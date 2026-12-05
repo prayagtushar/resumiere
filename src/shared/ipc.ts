@@ -32,7 +32,7 @@ export interface Settings {
   compileDelayMs: number
   aiModel: string
   hasApiKey: boolean
-  aiProvider: 'claude' | 'ollama'
+  aiProvider: 'anthropic' | 'ollama'
   ollamaUrl: string
   ollamaModel: string
   workspace: string | null
@@ -135,6 +135,7 @@ export interface RendererApi {
   aiRewrite(req: AiRequest): Promise<AiResult>
   update(install: boolean): Promise<UpdateStatus>
   spellCheck(texts: string[], ignore: string[]): Promise<{ text: number; start: number; len: number; word: string }[]>
+  aiModels(): Promise<{ id: string; name: string }[]>
   aiJson<T>(system: string, prompt: string, schema: Record<string, unknown>): Promise<T>
   githubSignals(username: string): Promise<GithubSignals>
   pickImportFile(): Promise<ImportFile | null>

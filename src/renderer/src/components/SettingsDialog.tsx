@@ -4,17 +4,15 @@ import type { Settings } from '../../../shared/ipc'
 import { useTheme, type ThemePref } from '../lib/theme'
 import { Dialog, Segmented } from './ui'
 
-const MODELS: [string, string][] = [
-  ['claude-opus-5-5', 'Claude Opus 5.5 (best quality)'],
-  ['claude-sonnet-5-5', 'Claude Sonnet 5.5 (faster, cheaper)'],
-  ['claude-haiku-5-5', 'Claude Haiku 5.5 (fastest, cheapest)']
-]
-
 export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(s: Settings): void }) {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [key, setKey] = useState('')
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [theme, setTheme] = useTheme()
+  const [models, setModels] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => {
+    if (settings?.hasApiKey && settings.aiProvider === 'anthropic') window.api.aiModels().then(setModels).catch(() => setModels([]))
+  }, [settings?.hasApiKey, settings?.aiProvider])
 
   useEffect(() => {
     window.api.getSettings().then(setSettings)
@@ -68,13 +66,13 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
             <p className="text-xs leading-relaxed text-fg-muted">
               Used for the ✦ writing help, the deep review and cleaning up imports. Nothing is sent until you click one of those. Everything else works fully offline.
             </p>
-            <Row label="Model runs on" hint={settings.aiProvider === 'ollama' ? 'A local model through Ollama: free and private.' : 'Claude, with your Anthropic API key.'}>
-              <Segmented<'claude' | 'ollama'>
+            <Row label="Model runs on" hint={settings.aiProvider === 'ollama' ? 'A local model through Ollama: free and private.' : 'The Anthropic API, with your own key.'}>
+              <Segmented<'anthropic' | 'ollama'>
                 label="AI provider"
                 value={settings.aiProvider}
                 onChange={(v) => save({ aiProvider: v })}
                 options={[
-                  { value: 'claude', label: 'Claude' },
+                  { value: 'anthropic', label: 'Anthropic API' },
                   { value: 'ollama', label: 'Ollama (local)' }
                 ]}
               />
@@ -94,7 +92,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
                 </p>
               </div>
             ) : (
-              <div key="claude" className="anim-rise space-y-3">
+              <div key="anthropic" className="anim-rise space-y-3">
               <div className="flex gap-2">
                 <div className="relative flex-1">
                   <KeyRound size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-faint" />
@@ -149,11 +147,13 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
               )}
               <Row label="Model">
                 <select className="field w-64" value={settings.aiModel} onChange={(e) => save({ aiModel: e.target.value })}>
-                  {MODELS.map(([id, label]) => (
-                    <option key={id} value={id}>
-                      {label}
+                  <option value="">Newest available</option>
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
                     </option>
                   ))}
+                  {settings.aiModel && !models.some((m) => m.id === settings.aiModel) && <option value={settings.aiModel}>{settings.aiModel}</option>}
                 </select>
               </Row>
               </div>

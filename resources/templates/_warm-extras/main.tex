@@ -1,5 +1,3 @@
-% Not a template (not listed in index.json). Compiled only by `bun run tex:warm`
-% so everyday packages and every built-in font users can pick also work offline.
 \documentclass{article}
 \usepackage{amsmath,amssymb,graphicx,multicol,tabularx,booktabs,array,setspace,ragged2e,titlesec,enumitem,xcolor,hyperref,geometry,fontspec,fontawesome5,paracol,tikz}
 \newcommand{\try}[4]{{\fontspec{#1}[BoldFont=#2,ItalicFont=#3,BoldItalicFont=#4] a \textbf{b} \textit{c} \textbf{\textit{d}}}}
@@ -15,8 +13,6 @@
 \try{texgyrepagella-regular.otf}{texgyrepagella-bold.otf}{texgyrepagella-italic.otf}{texgyrepagella-bolditalic.otf}
 \try{texgyreschola-regular.otf}{texgyreschola-bold.otf}{texgyreschola-italic.otf}{texgyreschola-bolditalic.otf}
 \try{texgyrecursor-regular.otf}{texgyrecursor-bold.otf}{texgyrecursor-italic.otf}{texgyrecursor-bolditalic.otf}
-% Default LaTeX fonts (Latin Modern) at every common size and style, plus math, so plain
-% documents written from scratch in LaTeX mode also compile offline.
 \normalfont
 \section{Section}\subsection{Subsection}\subsubsection{Sub}\paragraph{P}
 \textbf{b} \textit{i} \textsl{s} \textsc{Sc} \texttt{tt} \textsf{sf} \textbf{\textit{bi}} \textsf{\textbf{sfb}} \texttt{\textbf{ttb}}

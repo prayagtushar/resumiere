@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { bullets, contacts, esc, font, header, href, inline, linkLabel, nonEmpty, visible } from './common'
+import { bullets, contacts, esc, font, href, inline, linkLabel, nonEmpty, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.4in,bottom=0.35in,left=0.6in,right=0.6in]{geometry}
@@ -26,7 +26,6 @@ export const executive: TemplateRenderer = {
   render(input) {
     const { basics, sections } = input.data
     const out = [
-      header('Executive template: single-column, black-and-white business format.'),
       PREAMBLE(
         font(
           input,

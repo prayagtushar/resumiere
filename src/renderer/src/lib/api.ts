@@ -60,6 +60,7 @@ export const api: RendererApi = {
   aiRewrite: (req) => invoke('ai_rewrite', { req }),
   update: (install) => invoke('update', { install }),
   spellCheck: (texts, ignore) => invoke('spell_check', { texts, ignore }),
+  aiModels: () => invoke('ai_models'),
   aiJson: (system, prompt, schema) => invoke('ai_json', { system, prompt, schema }),
   githubSignals: (username) => invoke('github_signals', { username }),
   pickImportFile: () => invoke('pick_import_file'),

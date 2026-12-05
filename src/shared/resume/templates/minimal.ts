@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { bullets, contacts, esc, font, header, href, inline, linkLabel, nonEmpty, visible } from './common'
+import { bullets, contacts, esc, font, href, inline, linkLabel, nonEmpty, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.5in,bottom=0.45in,left=1.55in,right=0.55in]{geometry}
@@ -15,7 +15,6 @@ const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper
 ${fontLine}
 \\pagestyle{empty}
 \\setlength{\\parindent}{0pt}
-% Section labels sit in the left margin, aligned with the first line of the section.
 \\titleformat{\\section}[leftmargin]{\\normalfont\\small\\bfseries\\color{slate}\\raggedleft}{}{0pt}{\\color{slate}\\MakeUppercase}
 \\titlespacing*{\\section}{1.0in}{10pt}{0.18in}
 \\setlist[itemize]{leftmargin=1em,itemsep=1pt,topsep=2pt,label={\\color{muted}\\textbullet}}
@@ -27,7 +26,6 @@ export const minimal: TemplateRenderer = {
   render(input) {
     const { basics, sections } = input.data
     const out = [
-      header('Minimal template: section labels in the left margin, quiet slate accent.'),
       PREAMBLE(font(input, '\\setmainfont{Lato-Regular.ttf}[BoldFont=Lato-Bold.ttf,ItalicFont=Lato-Italic.ttf,BoldItalicFont=Lato-BoldItalic.ttf]')),
       '\\begin{document}\n',
       `\\hspace*{-1.0in}\\begin{minipage}{\\dimexpr\\linewidth+1.0in}\n{\\fontsize{22}{26}\\selectfont\\bfseries ${esc(basics.name)}}\\\\[3pt]\n`,

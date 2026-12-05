@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { bullets, contacts, esc, font, header, inline, nonEmpty, visible } from './common'
+import { bullets, contacts, esc, font, inline, nonEmpty, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.5in,bottom=0.45in,left=0.7in,right=0.7in]{geometry}
@@ -23,7 +23,6 @@ export const academic: TemplateRenderer = {
   render(input) {
     const { basics, sections } = input.data
     const out = [
-      header('Academic CV template: research-focused, serif, with publications and teaching.'),
       PREAMBLE(font(input, '\\setmainfont{EBGaramond-Regular.otf}[BoldFont=EBGaramond-Bold.otf,ItalicFont=EBGaramond-Italic.otf,BoldItalicFont=EBGaramond-BoldItalic.otf]')),
       '\n\\begin{document}\n\\fontsize{11.5}{14.4}\\selectfont\\raggedright\n\\begin{center}\n',
       `{\\scshape\\fontsize{24}{28}\\selectfont ${esc(basics.name)}}\\par\\vspace{3pt}\n`,

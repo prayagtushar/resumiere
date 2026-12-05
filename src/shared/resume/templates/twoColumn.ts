@@ -1,6 +1,6 @@
 import type { Link } from '../types'
 import type { TemplateRenderer } from './common'
-import { bullets, esc, font, header, href, inline, linkLabel, nonEmpty, visible } from './common'
+import { bullets, esc, font, href, inline, linkLabel, nonEmpty, visible } from './common'
 import type { Section } from '../types'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
@@ -12,11 +12,8 @@ const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper
 \\usepackage[hidelinks]{hyperref}
 ${fontLine}
 \\newfontfamily\\heavy{Lato-Black.ttf}
-% Icons straight from the Font Awesome 5 fonts: much faster than loading the fontawesome5
-% package, which defines thousands of icon commands on every compile.
 \\newfontfamily\\FAsolid{FontAwesome5Free-Solid-900.otf}
 \\newfontfamily\\FAbrands{FontAwesome5Brands-Regular-400.otf}
-% Icons are decoration: an empty ActualText makes PDF text extraction (ATS parsers) skip them.
 \\newcommand{\\noextract}[1]{\\special{pdf:literal direct /Span <</ActualText ()>> BDC}#1\\special{pdf:literal direct EMC}}
 \\newcommand{\\icAt}{\\noextract{{\\FAsolid\\symbol{"F1FA}}}}
 \\newcommand{\\icPhone}{\\noextract{{\\FAsolid\\symbol{"F879}}}}
@@ -42,7 +39,6 @@ ${fontLine}
 \\newcommand{\\org}[1]{{\\color{navy}\\bfseries #1}\\par\\vspace{1pt}}
 \\newcommand{\\meta}[2]{{\\small\\color{muted}\\icCalendar\\enspace #1\\hfill\\icPin\\enspace #2}\\par\\vspace{1pt}}
 \\newcommand{\\lnk}[2]{\\href{#1}{\\color{link}#2}}
-% A boxed tag; text too wide for the column wraps inside the box instead of overflowing.
 \\newsavebox{\\chipbox}
 \\newcommand{\\chip}[1]{\\setlength{\\fboxsep}{1.8pt}\\sbox{\\chipbox}{\\color{ink}\\footnotesize #1}%
   \\ifdim\\wd\\chipbox>\\dimexpr\\linewidth-2\\fboxsep-2\\fboxrule\\relax
@@ -95,7 +91,6 @@ export const twoColumn: TemplateRenderer = {
       if (nonEmpty(l.url)) contactParts.push(`{\\color{navy}${linkIcon(l)}}\\,${href(l.url, esc(l.label || l.url))}`)
 
     return [
-      header('Two-column template: experience and projects left, education and skills right.'),
       PREAMBLE(font(input, '\\setmainfont{Lato-Regular.ttf}[BoldFont=Lato-Bold.ttf,ItalicFont=Lato-Italic.ttf,BoldItalicFont=Lato-BoldItalic.ttf]')),
       '\n\\begin{document}\n\\color{ink}\n\\fontsize{10.4}{13.3}\\selectfont\\raggedright\n',
       `{\\heavy\\fontsize{24}{27}\\selectfont ${esc(basics.name.toUpperCase())}}\\par\n\\vspace{2pt}\n`,

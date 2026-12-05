@@ -205,7 +205,7 @@ function AiReview(p: Props) {
   const [result, setResult] = useState<ReturnType<typeof normalizeScore> | null>(null)
   useEffect(() => setResult(null), [roleId])
 
-  const provider = p.settings?.aiProvider === 'ollama' ? `Ollama · ${p.settings.ollamaModel}` : 'Claude'
+  const provider = p.settings?.aiProvider === 'ollama' ? `Ollama · ${p.settings.ollamaModel}` : 'Anthropic API'
   const ready = p.settings?.aiProvider === 'ollama' || p.settings?.hasApiKey
 
   const fetchGithub = async (): Promise<void> => {

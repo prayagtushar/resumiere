@@ -24,8 +24,8 @@ impl Default for Stored {
     fn default() -> Self {
         Self {
             compile_delay_ms: 1000,
-            ai_model: "claude-opus-5-5".into(),
-            ai_provider: "claude".into(),
+            ai_model: String::new(),
+            ai_provider: "anthropic".into(),
             ollama_url: "http://127.0.0.1:11434".into(),
             ollama_model: "gemma3:4b".into(),
             workspace: None,
@@ -60,7 +60,13 @@ fn file<R: Runtime>(app: &AppHandle<R>) -> std::path::PathBuf {
 pub fn stored<R: Runtime>(app: &AppHandle<R>) -> Stored {
     std::fs::read_to_string(file(app))
         .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
+        .and_then(|s| serde_json::from_str::<Stored>(&s).ok())
+        .map(|mut s| {
+            if s.ai_provider != "ollama" {
+                s.ai_provider = "anthropic".into();
+            }
+            s
+        })
         .unwrap_or_default()
 }
 
@@ -95,7 +101,7 @@ pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Setti
         s.compile_delay_ms = ms.clamp(300, 5000);
     }
     if let Some(m) = patch.ai_model {
-        if m.starts_with("claude-")
+        if m.len() <= 80
             && m.chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
         {
@@ -103,7 +109,7 @@ pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Setti
         }
     }
     if let Some(p) = patch.ai_provider {
-        if p == "claude" || p == "ollama" {
+        if p == "anthropic" || p == "ollama" {
             s.ai_provider = p;
         }
     }

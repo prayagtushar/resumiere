@@ -170,6 +170,7 @@ pub fn run() {
             settings::set_api_key,
             ai::ai_rewrite,
             ai::ai_json,
+            ai::ai_models,
             spell::spell_check,
             updates::update,
             github::github_signals,

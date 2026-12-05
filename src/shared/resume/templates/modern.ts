@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { bullets, contacts, esc, font, header, href, inline, linkLabel, nonEmpty, visible } from './common'
+import { bullets, contacts, esc, font, href, inline, linkLabel, nonEmpty, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0in,bottom=0.4in,left=0.55in,right=0.55in]{geometry}
@@ -27,7 +27,6 @@ export const modern: TemplateRenderer = {
   render(input) {
     const { basics, sections } = input.data
     const out = [
-      header('Modern template: colored header band, accent headings, Source Sans Pro.'),
       PREAMBLE(font(input, '\\setmainfont{SourceSansPro-Regular.otf}[BoldFont=SourceSansPro-Bold.otf,ItalicFont=SourceSansPro-RegularIt.otf,BoldItalicFont=SourceSansPro-BoldIt.otf]')),
       '\n\\begin{document}\n\\fontsize{10.5}{13.4}\\selectfont\\raggedright\n',
       '\\AddToHookNext{shipout/background}{\\put(0,-1.25in){\\color{band}\\rule{\\paperwidth}{1.25in}}}\n',

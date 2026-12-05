@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { bullets, contacts, esc, font, header, href, inline, linkLabel, nonEmpty, visible } from './common'
+import { bullets, contacts, esc, font, href, inline, linkLabel, nonEmpty, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[9pt,letterpaper]{extarticle}
 \\usepackage[top=0.35in,bottom=0.3in,left=0.45in,right=0.45in]{geometry}
@@ -25,7 +25,6 @@ export const compact: TemplateRenderer = {
   render(input) {
     const { basics, sections } = input.data
     const out = [
-      header('Compact template: dense layout that fits a long history on one page.'),
       PREAMBLE(font(input, '\\setmainfont{SourceSansPro-Regular.otf}[BoldFont=SourceSansPro-Bold.otf,ItalicFont=SourceSansPro-RegularIt.otf,BoldItalicFont=SourceSansPro-BoldIt.otf]')),
       '\n\\begin{document}\n\\fontsize{10.2}{13}\\selectfont\\raggedright\n',
       `{\\bfseries\\fontsize{18}{21}\\selectfont ${esc(basics.name)}}\\hfill{\\fontsize{11}{13}\\selectfont ${esc(basics.headline)}}\\par\n\\vspace{2pt}\n`,

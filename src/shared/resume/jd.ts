@@ -40,7 +40,7 @@ export const SKILLS: Skill[] = [
   ...S('ai', [
     ['machine learning', 'ML'], ['deep learning'], ['PyTorch'], ['TensorFlow'], 'Keras', ['scikit-learn', 'sklearn'], ['LLM', 'LLMs', 'large language models'],
     ['RAG', 'retrieval-augmented generation'], ['embeddings'], ['vector database', 'vector databases', 'vector DB'], ['prompt engineering'], ['fine-tuning', 'fine tuning'],
-    ['NLP', 'natural language processing'], ['computer vision'], 'LangChain', 'LlamaIndex', ['Hugging Face', 'HuggingFace'], ['OpenAI'], ['Anthropic', 'Claude'],
+    ['NLP', 'natural language processing'], ['computer vision'], 'LangChain', 'LlamaIndex', ['Hugging Face', 'HuggingFace'], ['OpenAI'], ['Anthropic'],
     ['MLOps'], ['agents', 'AI agents'], ['generative AI', 'GenAI'], 'XGBoost', ['evals', 'evaluation'], 'Jupyter', 'CUDA'
   ]),
   ...S('tool', [

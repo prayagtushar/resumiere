@@ -52,7 +52,7 @@ describe('generators', () => {
   for (const id of Object.keys(renderers)) {
     it(`${id}: renders a complete document from its sample`, () => {
       const tex = renderResume(doc(id))
-      expect(tex).toMatch(/^%/)
+      expect(tex).toMatch(/^\\documentclass/)
       expect(tex).toContain('\\begin{document}')
       expect(tex.trimEnd().endsWith('\\end{document}')).toBe(true)
       expect(tex.toLowerCase()).toContain(samples[id].basics.name.split(' ')[0].replace(/,.*/, '').toLowerCase())

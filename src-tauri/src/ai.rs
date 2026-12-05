@@ -43,13 +43,68 @@ pub async fn ai_rewrite<R: Runtime>(app: AppHandle<R>, req: AiRequest) -> AiResu
     let Some(key) = settings::api_key() else {
         return fail("Add your Anthropic API key in Settings to use AI writing help.");
     };
-    rewrite(
-        "https://api.anthropic.com",
-        &key,
-        &settings::stored(&app).ai_model,
-        &req,
-    )
-    .await
+    let model = match resolve_model(API, &key, &settings::stored(&app).ai_model).await {
+        Ok(m) => m,
+        Err(e) => return fail(e),
+    };
+    rewrite(API, &key, &model, &req).await
+}
+
+const API: &str = "https://api.anthropic.com";
+
+#[derive(Serialize)]
+pub struct ModelInfo {
+    id: String,
+    name: String,
+}
+
+async fn list_models(base_url: &str, key: &str) -> Result<Vec<ModelInfo>, String> {
+    let res = reqwest::Client::new()
+        .get(format!("{base_url}/v1/models?limit=50"))
+        .header("x-api-key", key)
+        .header("anthropic-version", "2023-06-01")
+        .timeout(std::time::Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|_| {
+            "Could not reach the API. AI features need an internet connection.".to_string()
+        })?;
+    if res.status().as_u16() == 401 {
+        return Err("Your API key was rejected. Check it in Settings.".into());
+    }
+    let v: serde_json::Value = res.json().await.unwrap_or_default();
+    Ok(v["data"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|m| {
+                    let id = m["id"].as_str()?.to_string();
+                    let name = m["display_name"].as_str().unwrap_or(&id).to_string();
+                    Some(ModelInfo { id, name })
+                })
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+pub async fn resolve_model(base_url: &str, key: &str, chosen: &str) -> Result<String, String> {
+    if !chosen.is_empty() {
+        return Ok(chosen.to_string());
+    }
+    list_models(base_url, key)
+        .await?
+        .into_iter()
+        .next()
+        .map(|m| m.id)
+        .ok_or_else(|| "No models are available for this API key.".to_string())
+}
+
+#[tauri::command]
+pub async fn ai_models() -> Result<Vec<ModelInfo>, String> {
+    let Some(key) = settings::api_key() else {
+        return Ok(vec![]);
+    };
+    list_models(API, &key).await
 }
 
 pub async fn rewrite(base_url: &str, key: &str, model: &str, req: &AiRequest) -> AiResult {
@@ -147,18 +202,11 @@ pub async fn ai_json<R: Runtime>(
             "Add your Anthropic API key in Settings, or switch AI to a local Ollama model.".into(),
         );
     };
-    claude_json(
-        "https://api.anthropic.com",
-        &key,
-        &s.ai_model,
-        &system,
-        &prompt,
-        &schema,
-    )
-    .await
+    let model = resolve_model(API, &key, &s.ai_model).await?;
+    anthropic_json(API, &key, &model, &system, &prompt, &schema).await
 }
 
-pub async fn claude_json(
+pub async fn anthropic_json(
     base_url: &str,
     key: &str,
     model: &str,
@@ -316,7 +364,7 @@ mod tests {
         let r = rewrite(
             &base,
             "sk-test",
-            "claude-opus-5-5",
+            "test-model",
             &req("Reduced the costs by about 30 percent by building a new pipeline"),
         )
         .await;
@@ -328,7 +376,7 @@ mod tests {
         assert!(lower.contains("anthropic-beta: server-side-fallback-2026-07-01"));
         let body: serde_json::Value =
             serde_json::from_str(&raw[raw.find("\r\n\r\n").unwrap() + 4..]).unwrap();
-        assert_eq!(body["model"], "claude-opus-5-5");
+        assert_eq!(body["model"], "test-model");
         assert_eq!(body["fallbacks"], "default");
         assert_eq!(body["output_config"]["effort"], "low");
         let content = body["messages"][0]["content"].as_str().unwrap();
@@ -350,7 +398,7 @@ mod tests {
         let r = rewrite(
             &base,
             "k",
-            "claude-opus-5-5",
+            "test-model",
             &AiRequest {
                 action: "tailor".into(),
                 text: "Built event pipelines".into(),
@@ -371,7 +419,7 @@ mod tests {
     #[tokio::test]
     async fn explains_a_rejected_key() {
         let (base, _c) = mock("401 Unauthorized", json!({"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}})).await;
-        match rewrite(&base, "bad", "claude-opus-5-5", &req("x")).await {
+        match rewrite(&base, "bad", "test-model", &req("x")).await {
             AiResult::Err { error, .. } => assert!(error.contains("rejected")),
             _ => panic!("expected error"),
         }
@@ -391,10 +439,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn claude_json_sends_the_schema_and_parses_the_answer() {
+    async fn anthropic_json_sends_the_schema_and_parses_the_answer() {
         let (base, req) = mock("200 OK", json!({"stop_reason": "end_turn", "content": [{"type": "text", "text": "{\"score\": 7}"}]})).await;
         let schema = json!({"type": "object", "properties": {"score": {"type": "integer"}}, "required": ["score"], "additionalProperties": false});
-        let v = claude_json(&base, "k", "claude-opus-5-5", "sys", "hi", &schema)
+        let v = anthropic_json(&base, "k", "test-model", "sys", "hi", &schema)
             .await
             .unwrap();
         assert_eq!(v["score"], 7);
@@ -424,5 +472,22 @@ mod tests {
             .await
             .unwrap_err();
         assert!(e.contains("ollama pull x"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn empty_model_resolves_to_the_newest_listed_model() {
+        let (base, req) = mock(
+            "200 OK",
+            json!({ "data": [{ "id": "model-new", "display_name": "New" }, { "id": "model-old" }] }),
+        )
+        .await;
+        assert_eq!(resolve_model(&base, "k", "").await.unwrap(), "model-new");
+        assert!(req.await.unwrap().starts_with("GET /v1/models"));
+        assert_eq!(
+            resolve_model("http://127.0.0.1:1", "k", "picked")
+                .await
+                .unwrap(),
+            "picked"
+        );
     }
 }

@@ -98,7 +98,6 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
     view.current = v
     v.focus()
     return () => v.destroy()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docKey])
 
   useEffect(() => {

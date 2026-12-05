@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { bullets, contacts, esc, font, header, href, inline, linkLabel, nonEmpty, visible } from './common'
+import { bullets, contacts, esc, font, href, inline, linkLabel, nonEmpty, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[11pt,letterpaper]{article}
 \\usepackage[margin=0.6in]{geometry}
@@ -24,7 +24,6 @@ export const classic: TemplateRenderer = {
   render(input) {
     const { basics, sections } = input.data
     const out = [
-      header('Classic template: clean single-column with ruled section headings.'),
       PREAMBLE(
         font(
           input,

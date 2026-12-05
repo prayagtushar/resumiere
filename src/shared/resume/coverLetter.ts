@@ -35,13 +35,10 @@ ${esc(date)}
 
 ${input.to?.trim() ? `Dear ${esc(input.to.trim())},` : 'Dear Hiring Manager,'}
 
-% Why this company and this role, in two or three sentences.
 I am writing to apply for ${esc(role)} at ${esc(company)}.
 
-% One or two concrete results from your resume that match what the job asks for.
 In my recent work I ...
 
-% Close: what you would bring, and a short thank you.
 I would welcome the chance to discuss how I can help ${esc(company)}. Thank you for your time and consideration.
 
 Sincerely,\\\\[1.2em]

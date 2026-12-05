@@ -513,7 +513,7 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (!ws) return
     const tick = (): void => {
-      if (document.hidden) return
+      if (document.hidden || !document.hasFocus()) return
       window.api.workspace().then((n) => setWs((o) => (JSON.stringify(o) === JSON.stringify(n) ? o : n))).catch(() => {})
     }
     const t = setInterval(tick, 4000)

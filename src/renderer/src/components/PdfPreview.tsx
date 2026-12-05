@@ -85,7 +85,12 @@ export function PdfPreview({ pdf, docKey, compiling, onLayout }: Props) {
         canvas.style.height = `${vp.height / dpr}px`
         canvas.className = 'pdf-page mx-auto mb-6 rounded-[2px] bg-white shadow-page'
         await page.render({ canvas, viewport: vp }).promise
-        if (cancelled) return
+        page.cleanup()
+        if (cancelled) {
+          for (const n of nodes) if (n instanceof HTMLCanvasElement) n.width = n.height = 0
+          canvas.width = canvas.height = 0
+          return
+        }
         if (i > 1) {
           const label = document.createElement('div')
           label.className = 'anim-rise mx-auto mb-2 w-fit rounded-full bg-warning-soft px-2.5 py-0.5 text-[11px] font-medium text-warning'
@@ -106,13 +111,18 @@ export function PdfPreview({ pdf, docKey, compiling, onLayout }: Props) {
       const el = scroller.current!
       const top = resetScroll.current ? 0 : el.scrollTop
       resetScroll.current = false
+      for (const c of pages.current!.querySelectorAll('canvas')) {
+        c.width = 0
+        c.height = 0
+      }
       pages.current!.replaceChildren(...nodes)
       el.scrollTop = top
       setReady(true)
-      void task.destroy()
-    })().catch((err) => {
-      if (!cancelled) console.error('pdf render failed', err)
-    })
+    })()
+      .catch((err) => {
+        if (!cancelled) console.error('pdf render failed', err)
+      })
+      .finally(() => void task.destroy())
 
     return () => {
       cancelled = true

@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest'
+import { esc, inline, prettyUrl } from '../src/shared/resume/tex'
+import { mainFontLine, replaceMainFont } from '../src/shared/resume/fonts'
+import { renderResume, renderers } from '../src/shared/resume/templates'
+import { samples } from '../src/shared/resume/samples'
+import type { ResumeDoc } from '../src/shared/resume/types'
+
+describe('escaping user text for LaTeX', () => {
+  it('escapes every special character', () => {
+    expect(esc('50% of $10 & #1_a {b} ~ ^ \\ | <>')).toBe(
+      '50\\% of \\$10 \\& \\#1\\_a \\{b\\} \\textasciitilde{} \\textasciicircum{} \\textbackslash{} \\textbar{} \\textless{}\\textgreater{}'
+    )
+  })
+
+  it('supports **bold**, *italic* and [links](url), escaping inside them', () => {
+    expect(inline('Cut costs **40%** for *R&D* — see [docs](https://x.com/a_b#c)')).toBe(
+      'Cut costs \\textbf{40\\%} for \\textit{R\\&D} — see \\href{https://x.com/a_b\\#c}{docs}'
+    )
+  })
+
+  it('leaves unicode alone (XeTeX handles it)', () => {
+    expect(esc('Zoë – Müller 日本')).toBe('Zoë – Müller 日本')
+  })
+
+  it('prettifies urls', () => {
+    expect(prettyUrl('https://www.example.com/jane/')).toBe('example.com/jane')
+  })
+})
+
+describe('fonts', () => {
+  it('builds \\setmainfont lines for each source', () => {
+    expect(mainFontLine(null)).toBeNull()
+    expect(mainFontLine({ family: 'Georgia', source: 'system' })).toBe('\\setmainfont{Georgia}')
+    expect(
+      mainFontLine({ family: 'Inter', source: 'custom', dir: 'google-inter', files: { regular: 'inter-400.ttf', bold: 'inter-700.ttf' } })
+    ).toBe('\\setmainfont{inter-400.ttf}[Path=fonts/google-inter/,BoldFont={inter-700.ttf}]')
+    expect(mainFontLine({ family: 'Lato', source: 'bundled', files: { regular: 'Lato-Regular.ttf' } })).toBe('\\setmainfont{Lato-Regular.ttf}')
+  })
+
+  it('replaces or inserts the main font in LaTeX sources', () => {
+    const src = '\\documentclass{article}\n\\usepackage{fontspec}\n\\setmainfont{Old}[X=1]\n\\begin{document}'
+    expect(replaceMainFont(src, '\\setmainfont{New}')).toContain('\\setmainfont{New}\n\\begin{document}')
+    expect(replaceMainFont('\\documentclass{article}\n\\begin{document}', '\\setmainfont{New}')).toBe(
+      '\\documentclass{article}\n\\usepackage{fontspec}\n\\setmainfont{New}\n\\begin{document}'
+    )
+  })
+})
+
+describe('generators', () => {
+  const doc = (template: string, data = samples[template]): ResumeDoc => ({ format: 'resume-builder', version: 1, template, font: null, data })
+
+  for (const id of Object.keys(renderers)) {
+    it(`${id}: renders a complete document from its sample`, () => {
+      const tex = renderResume(doc(id))
+      expect(tex).toMatch(/^%/)
+      expect(tex).toContain('\\begin{document}')
+      expect(tex.trimEnd().endsWith('\\end{document}')).toBe(true)
+      expect(tex.toLowerCase()).toContain(samples[id].basics.name.split(' ')[0].replace(/,.*/, '').toLowerCase())
+    })
+
+    it(`${id}: survives hostile input and empty sections`, () => {
+      const data = structuredClone(samples.classic)
+      data.basics.name = 'A & B #1 50% $x_y {z}'
+      data.sections.push({ id: 'e', kind: 'list', title: 'Empty', items: [] })
+      const tex = renderResume(doc(id, data))
+      expect(tex.toLowerCase()).toContain('a \\& b \\#1 50\\% \\$x\\_y \\{z\\}')
+      expect(tex).not.toContain('{Empty}')
+    })
+  }
+
+  it('applies a chosen font instead of the template font', () => {
+    const tex = renderResume({ ...doc('classic'), font: { family: 'Georgia', source: 'system' } })
+    expect(tex).toContain('\\setmainfont{Georgia}')
+    expect(tex).not.toContain('texgyreheros')
+  })
+})
+
+import { parseResume } from '../src/shared/resume/parse'
+
+describe('loading .resume files safely', () => {
+  const ids = Object.keys(renderers)
+
+  it('rejects files that are not resumes', () => {
+    expect(parseResume('not json', ids)).toBeNull()
+    expect(parseResume('{"format":"other"}', ids)).toBeNull()
+    expect(parseResume('[]', ids)).toBeNull()
+  })
+
+  it('repairs wrong types instead of crashing', () => {
+    const doc = parseResume(
+      JSON.stringify({
+        format: 'resume-builder',
+        template: 'no-such-template',
+        data: { basics: { name: 42, links: 'x' }, sections: [{ kind: 'entries', items: [{ bullets: [1, null, 'ok'] }] }, { kind: 'evil' }, null] }
+      }),
+      ids
+    )!
+    expect(doc.template).toBe(ids[0])
+    expect(doc.data.basics.name).toBe('42')
+    expect(doc.data.basics.email).toBe('')
+    expect(doc.data.basics.links).toEqual([])
+    expect(doc.data.sections).toHaveLength(1)
+    const s = doc.data.sections[0]
+    expect(s.kind === 'entries' && s.items[0].bullets).toEqual(['1', '', 'ok'])
+  })
+
+  it('drops font paths that try to leave the fonts folder', () => {
+    const doc = parseResume(
+      JSON.stringify({
+        format: 'resume-builder',
+        template: 'classic',
+        font: { family: 'X', source: 'custom', dir: '../../..', files: { regular: '../../secret', bold: 'ok.ttf' } },
+        data: { basics: {}, sections: [] }
+      }),
+      ids
+    )!
+    expect(doc.font?.dir).toBeUndefined()
+    expect(doc.font?.files).toBeUndefined()
+  })
+
+  it('cannot inject LaTeX or fontspec options through a font name', () => {
+    const line = mainFontLine({
+      family: 'X',
+      source: 'custom',
+      dir: '../x}',
+      files: { regular: 'a.ttf]\\input{/etc/passwd}', bold: 'b.ttf,Path=/' }
+    })!
+    expect(line).not.toMatch(/\\input|\.\.|Path=\//)
+    expect(line).toContain('Path=fonts/x/')
+  })
+})
+
+import { contentChecks, layoutChecks } from '../src/shared/resume/checks'
+
+describe('resume checks', () => {
+  it('warns when the PDF runs onto a second page, with how much spilled', () => {
+    const [c] = layoutChecks({ pages: 2, lastPageLines: 3, lastPageFill: 0.08 })
+    expect(c.id).toBe('overflow')
+    expect(c.level).toBe('warning')
+    expect(c.detail).toContain('about 3 lines')
+    expect(layoutChecks({ pages: 3, lastPageLines: 40, lastPageFill: 0.9 })[0].title).toBe('Runs onto 3 pages')
+  })
+
+  it('notes a mostly empty single page and stays quiet for a full one', () => {
+    expect(layoutChecks({ pages: 1, lastPageLines: 20, lastPageFill: 0.5 })[0].id).toBe('underfill')
+    expect(layoutChecks({ pages: 1, lastPageLines: 60, lastPageFill: 0.93 })).toEqual([])
+    expect(layoutChecks(null)).toEqual([])
+  })
+
+  it('flags sample details, missing contact info and long bullets', () => {
+    const doc = { format: 'resume-builder', version: 1, template: 'classic', font: null, data: structuredClone(samples.classic) } as const
+    const ids = (d: typeof doc) => contentChecks(d as never).map((c) => c.id)
+    expect(ids(doc)).toContain('sample')
+    const d2 = structuredClone(doc) as never as { data: { basics: { name: string; email: string; phone: string; links: [] }; sections: { kind: string; items: { bullets: string[] }[] }[] } }
+    Object.assign(d2.data.basics, { name: '', email: '', phone: '', links: [] })
+    d2.data.sections.find((s) => s.kind === 'entries')!.items[0].bullets.push('x'.repeat(300))
+    expect(ids(d2 as never)).toEqual(['name', 'contact', 'long-bullets'])
+  })
+})

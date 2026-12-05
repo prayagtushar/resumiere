@@ -1,0 +1,104 @@
+use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::{AppHandle, Emitter, Runtime};
+
+pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    let item =
+        |id: &str, label: &str, accel: Option<&str>| MenuItem::with_id(app, id, label, true, accel);
+    let app_menu = Submenu::with_items(
+        app,
+        "Résumière",
+        true,
+        &[
+            &PredefinedMenuItem::about(app, None, Some(AboutMetadata::default()))?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("check-updates", "Check for Updates…", None)?,
+            &item("settings", "Settings…", Some("CmdOrCtrl+,"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::services(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::hide(app, None)?,
+            &PredefinedMenuItem::hide_others(app, None)?,
+            &PredefinedMenuItem::show_all(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::quit(app, None)?,
+        ],
+    )?;
+    let export = Submenu::with_items(
+        app,
+        "Export",
+        true,
+        &[
+            &item("export-pdf", "PDF…", Some("CmdOrCtrl+E"))?,
+            &item("export-docx", "Word Document (.docx)…", None)?,
+            &item("export-tex", "LaTeX Source (.tex)…", None)?,
+        ],
+    )?;
+    let file = Submenu::with_items(
+        app,
+        "File",
+        true,
+        &[
+            &item("new", "New from Template…", Some("CmdOrCtrl+N"))?,
+            &item("open", "Open…", Some("CmdOrCtrl+O"))?,
+            &item(
+                "import",
+                "Import Resume (PDF or Word)…",
+                Some("CmdOrCtrl+Shift+I"),
+            )?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("save", "Save", Some("CmdOrCtrl+S"))?,
+            &item("save-as", "Save As…", Some("CmdOrCtrl+Shift+S"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &export,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::close_window(app, None)?,
+        ],
+    )?;
+    let edit = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None)?,
+            &PredefinedMenuItem::redo(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )?;
+    let format = Submenu::with_items(
+        app,
+        "Format",
+        true,
+        &[
+            &item("fonts", "Fonts…", Some("CmdOrCtrl+T"))?,
+            &item("toggle-mode", "Switch Form / LaTeX", Some("CmdOrCtrl+L"))?,
+            &item("sidebar", "Show/Hide Files", Some("Ctrl+Cmd+S"))?,
+            &item("review", "Review Panel", Some("CmdOrCtrl+R"))?,
+            &item("job-match", "ATS Check & Job Match", Some("CmdOrCtrl+J"))?,
+            &item("palette", "Command Palette…", Some("CmdOrCtrl+K"))?,
+        ],
+    )?;
+    let view = Submenu::with_items(
+        app,
+        "View",
+        true,
+        &[&PredefinedMenuItem::fullscreen(app, None)?],
+    )?;
+    let window = Submenu::with_items(
+        app,
+        "Window",
+        true,
+        &[
+            &PredefinedMenuItem::minimize(app, None)?,
+            &PredefinedMenuItem::maximize(app, None)?,
+        ],
+    )?;
+    Menu::with_items(app, &[&app_menu, &file, &edit, &format, &view, &window])
+}
+
+pub fn forward<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    let _ = app.emit("menu-command", id);
+}

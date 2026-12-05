@@ -1,0 +1,114 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CornerDownLeft, Search } from 'lucide-react'
+import { fuzzy } from '../lib/fuzzy'
+
+export interface Command {
+  id: string
+  label: string
+  group: string
+  hint?: string
+  icon?: ReactNode
+  keywords?: string
+  run(): void
+}
+
+export function CommandPalette({ commands, onClose }: { commands: Command[]; onClose(): void }) {
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
+  const list = useRef<HTMLDivElement>(null)
+  const [leaving, setLeaving] = useState(false)
+  const dismiss = (): void => {
+    if (leaving) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return onClose()
+    setLeaving(true)
+    setTimeout(onClose, 130)
+  }
+
+  const results = useMemo(() => {
+    if (!query.trim()) return commands
+    return commands
+      .map((c) => ({ c, s: Math.max(fuzzy(query, c.label) ?? -Infinity, (fuzzy(query, `${c.group} ${c.keywords ?? ''}`) ?? -Infinity) - 2) }))
+      .filter((x) => x.s > -Infinity)
+      .sort((a, b) => b.s - a.s)
+      .map((x) => x.c)
+  }, [commands, query])
+
+  useEffect(() => setActive(0), [query])
+  useEffect(() => {
+    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [active])
+
+  const run = (c: Command | undefined): void => {
+    if (!c) return
+    onClose()
+    c.run()
+  }
+
+  let lastGroup = ''
+  return (
+    <div data-leaving={leaving || undefined} className="anim-backdrop fixed inset-0 z-50 flex justify-center bg-black/20 pt-[12vh] dark:bg-black/45" onMouseDown={dismiss}>
+      <div
+        role="dialog"
+        aria-label="Command palette"
+        className="anim-dialog flex max-h-[60vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-2.5 border-b border-line px-4">
+          <Search size={16} className="shrink-0 text-fg-faint" />
+          <input
+            autoFocus
+            data-testid="palette-input"
+            className="no-ring h-12 flex-1 bg-transparent text-[14px] outline-none placeholder:text-fg-faint"
+            placeholder="Search actions, templates, recent files…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                setActive((a) => Math.min(results.length - 1, a + 1))
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                setActive((a) => Math.max(0, a - 1))
+              } else if (e.key === 'Enter') {
+                e.preventDefault()
+                run(results[active])
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                dismiss()
+              }
+            }}
+          />
+          <span className="kbd">esc</span>
+        </div>
+        <div ref={list} className="min-h-0 flex-1 overflow-auto p-1.5" role="listbox">
+          {results.length === 0 && <div className="px-3 py-8 text-center text-xs text-fg-faint">No matches for “{query}”.</div>}
+          {results.map((c, i) => {
+            const heading = !query.trim() && c.group !== lastGroup ? c.group : null
+            lastGroup = c.group
+            return (
+              <div key={c.id}>
+                {heading && <div className="px-2.5 pb-1 pt-2.5 text-[11px] font-medium text-fg-faint">{heading}</div>}
+                <button
+                  data-index={i}
+                  data-command={c.id}
+                  role="option"
+                  aria-selected={i === active}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${i === active ? 'bg-accent text-accent-fg' : 'hover:bg-surface-2'}`}
+                  onMouseMove={() => setActive(i)}
+                  onClick={() => run(c)}
+                >
+                  <span className={`flex w-4 justify-center ${i === active ? '' : 'text-fg-muted'}`}>{c.icon}</span>
+                  <span className="truncate">{c.label}</span>
+                  {query.trim() && <span className={`text-[11px] ${i === active ? 'opacity-75' : 'text-fg-faint'}`}>{c.group}</span>}
+                  <span className={`ml-auto pl-3 text-[11px] ${i === active ? 'opacity-80' : 'text-fg-faint'}`}>
+                    {i === active ? <CornerDownLeft size={13} /> : c.hint}
+                  </span>
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}

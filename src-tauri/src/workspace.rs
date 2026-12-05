@@ -1,0 +1,517 @@
+use crate::files::{inside, Granted};
+use crate::settings;
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Runtime, State};
+use tauri_plugin_dialog::DialogExt;
+
+const SHOWN: [&str; 4] = ["resume", "tex", "pdf", "docx"];
+const MAX_DEPTH: usize = 8;
+const MAX_ENTRIES: usize = 5000;
+
+const MAX_VISITS: usize = 200_000;
+
+const SKIP_DIRS: [&str; 12] = [
+    "node_modules",
+    "target",
+    "build",
+    "dist",
+    "out",
+    "venv",
+    "__pycache__",
+    "Pods",
+    "DerivedData",
+    "vendor",
+    "bower_components",
+    "site-packages",
+];
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Node {
+    name: String,
+
+    pub path: String,
+    is_dir: bool,
+
+    modified: u64,
+    pub children: Vec<Node>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Workspace {
+    root: String,
+    name: String,
+    tree: Vec<Node>,
+}
+
+pub fn valid_name(name: &str) -> bool {
+    let n = name.trim();
+    !n.is_empty()
+        && n.len() <= 120
+        && !n.starts_with('.')
+        && !n.contains(['/', '\\', ':', '\0'])
+        && n != ".."
+}
+
+pub struct Ws {
+    root: PathBuf,
+}
+
+impl Ws {
+    pub fn new(root: PathBuf) -> Self {
+        Self { root }
+    }
+
+    pub fn resolve(&self, rel: &str) -> Result<PathBuf, String> {
+        let rel = rel.trim_matches('/');
+        if rel
+            .split('/')
+            .any(|c| c.starts_with('.') || (c.is_empty() && !rel.is_empty()))
+        {
+            return Err("Invalid path.".into());
+        }
+        let p = if rel.is_empty() {
+            self.root.clone()
+        } else {
+            self.root.join(rel)
+        };
+        if p != self.root && !inside(&self.root, &p) {
+            return Err("That path is outside your workspace.".into());
+        }
+
+        if let (Ok(real), Ok(root)) = (std::fs::canonicalize(&p), std::fs::canonicalize(&self.root))
+        {
+            if real != root && !real.starts_with(&root) {
+                return Err("That path is outside your workspace.".into());
+            }
+        }
+        Ok(p)
+    }
+
+    fn rel(&self, p: &Path) -> String {
+        p.strip_prefix(&self.root)
+            .map(|r| r.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default()
+    }
+
+    pub fn tree(&self) -> Vec<Node> {
+        let mut count = 0;
+        let mut visits = 0;
+        self.walk(&self.root, 0, &mut count, &mut visits)
+    }
+
+    fn walk(&self, dir: &Path, depth: usize, count: &mut usize, visits: &mut usize) -> Vec<Node> {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return vec![];
+        };
+        let mut out = Vec::new();
+        for e in rd.flatten() {
+            *visits += 1;
+            if *count >= MAX_ENTRIES || *visits >= MAX_VISITS {
+                break;
+            }
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            let Ok(ft) = e.file_type() else { continue };
+            let path = e.path();
+            let modified = || {
+                e.metadata()
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0)
+            };
+            if ft.is_dir() {
+                if SKIP_DIRS.contains(&name.as_str()) || name.ends_with(".app") {
+                    continue;
+                }
+                let children = if depth < MAX_DEPTH {
+                    self.walk(&path, depth + 1, count, visits)
+                } else {
+                    vec![]
+                };
+                let empty = || {
+                    std::fs::read_dir(&path)
+                        .map(|mut r| {
+                            r.all(|e| {
+                                e.map(|e| e.file_name().to_string_lossy().starts_with('.'))
+                                    .unwrap_or(true)
+                            })
+                        })
+                        .unwrap_or(false)
+                };
+                if !children.is_empty() || empty() {
+                    *count += 1;
+                    out.push(Node {
+                        name,
+                        path: self.rel(&path),
+                        is_dir: true,
+                        modified: modified(),
+                        children,
+                    });
+                }
+            } else if path
+                .extension()
+                .and_then(|x| x.to_str())
+                .map(|x| SHOWN.contains(&x.to_ascii_lowercase().as_str()))
+                .unwrap_or(false)
+            {
+                *count += 1;
+                out.push(Node {
+                    name,
+                    path: self.rel(&path),
+                    is_dir: false,
+                    modified: modified(),
+                    children: vec![],
+                });
+            }
+        }
+
+        out.sort_by(|a, b| {
+            b.is_dir
+                .cmp(&a.is_dir)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        out
+    }
+
+    fn unique(&self, dir: &Path, stem: &str, ext: Option<&str>) -> PathBuf {
+        let make = |n: usize| {
+            let base = if n < 2 {
+                stem.to_string()
+            } else {
+                format!("{stem} {n}")
+            };
+            dir.join(match ext {
+                Some(e) => format!("{base}.{e}"),
+                None => base,
+            })
+        };
+        (1..).map(make).find(|p| !p.exists()).unwrap()
+    }
+
+    pub fn create_file(
+        &self,
+        dir: &str,
+        name: &str,
+        ext: &str,
+        content: &str,
+    ) -> Result<String, String> {
+        if !valid_name(name) || !["resume", "tex"].contains(&ext) {
+            return Err("Choose a name without slashes or a leading dot.".into());
+        }
+        let d = self.resolve(dir)?;
+        let stem = name.trim().trim_end_matches(&format!(".{ext}")).to_string();
+        let p = self.unique(&d, &stem, Some(ext));
+        std::fs::write(&p, content).map_err(|e| e.to_string())?;
+        Ok(self.rel(&p))
+    }
+
+    pub fn create_folder(&self, dir: &str, name: &str) -> Result<String, String> {
+        if !valid_name(name) {
+            return Err("Choose a folder name without slashes or a leading dot.".into());
+        }
+        let p = self.unique(&self.resolve(dir)?, name.trim(), None);
+        std::fs::create_dir(&p).map_err(|e| e.to_string())?;
+        Ok(self.rel(&p))
+    }
+
+    pub fn rename(&self, rel: &str, name: &str) -> Result<String, String> {
+        if !valid_name(name) {
+            return Err("Choose a name without slashes or a leading dot.".into());
+        }
+        let from = self.resolve(rel)?;
+        if from == self.root {
+            return Err("The workspace itself can't be renamed here.".into());
+        }
+
+        let mut name = name.trim().to_string();
+        if let Some(ext) = from.extension().and_then(|e| e.to_str()) {
+            if from.is_file()
+                && !name
+                    .to_lowercase()
+                    .ends_with(&format!(".{}", ext.to_lowercase()))
+            {
+                name = format!("{name}.{ext}");
+            }
+        }
+        let to = from.with_file_name(&name);
+        if to.exists()
+            && !to
+                .to_string_lossy()
+                .eq_ignore_ascii_case(&from.to_string_lossy())
+        {
+            return Err(format!("“{name}” already exists here."));
+        }
+        std::fs::rename(&from, &to).map_err(|e| e.to_string())?;
+        Ok(self.rel(&to))
+    }
+
+    pub fn move_to(&self, rel: &str, dir: &str) -> Result<String, String> {
+        let from = self.resolve(rel)?;
+        let into = self.resolve(dir)?;
+        if from == self.root || into.starts_with(&from) {
+            return Err("A folder can't be moved into itself.".into());
+        }
+        if !into.is_dir() {
+            return Err("Drop onto a folder.".into());
+        }
+        let name = from.file_name().ok_or("Invalid path.")?;
+        let to = into.join(name);
+        if to == from {
+            return Ok(self.rel(&to));
+        }
+        if to.exists() {
+            return Err(format!(
+                "“{}” already exists there.",
+                name.to_string_lossy()
+            ));
+        }
+        std::fs::rename(&from, &to).map_err(|e| e.to_string())?;
+        Ok(self.rel(&to))
+    }
+
+    pub fn duplicate(&self, rel: &str) -> Result<String, String> {
+        let from = self.resolve(rel)?;
+        if !from.is_file() {
+            return Err("Only files can be duplicated.".into());
+        }
+        let stem = from
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let ext = from.extension().map(|e| e.to_string_lossy().to_string());
+        let to = self.unique(
+            from.parent().unwrap_or(&self.root),
+            &format!("{stem} copy"),
+            ext.as_deref(),
+        );
+        std::fs::copy(&from, &to).map_err(|e| e.to_string())?;
+        Ok(self.rel(&to))
+    }
+
+    pub fn trash(&self, rel: &str) -> Result<(), String> {
+        let p = self.resolve(rel)?;
+        if p == self.root {
+            return Err("The workspace itself can't be deleted here.".into());
+        }
+        trash::delete(&p).map_err(|e| format!("Could not move to Trash: {e}"))
+    }
+}
+
+fn ws<R: Runtime>(app: &AppHandle<R>) -> Result<Ws, String> {
+    let root = settings::stored(app)
+        .workspace
+        .ok_or("Choose a workspace folder first.")?;
+    let root = PathBuf::from(root);
+    if !root.is_dir() {
+        return Err("Your workspace folder was moved or deleted. Choose it again.".into());
+    }
+    Ok(Ws::new(root))
+}
+
+fn snapshot<R: Runtime>(
+    app: &AppHandle<R>,
+    granted: &Granted,
+) -> Result<Option<Workspace>, String> {
+    let Some(root) = settings::stored(app).workspace else {
+        granted.clear_roots();
+        return Ok(None);
+    };
+    let root = PathBuf::from(root);
+    if !root.is_dir() {
+        granted.clear_roots();
+        return Ok(None);
+    }
+    granted.grant_root(&root);
+    let w = Ws::new(root.clone());
+    Ok(Some(Workspace {
+        name: root
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        root: root.to_string_lossy().to_string(),
+        tree: w.tree(),
+    }))
+}
+
+#[tauri::command]
+pub fn workspace<R: Runtime>(
+    app: AppHandle<R>,
+    granted: State<'_, Granted>,
+) -> Result<Option<Workspace>, String> {
+    snapshot(&app, &granted)
+}
+
+#[tauri::command]
+pub async fn choose_workspace<R: Runtime>(
+    app: AppHandle<R>,
+    granted: State<'_, Granted>,
+) -> Result<Option<Workspace>, String> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Choose a folder for your resumes")
+        .blocking_pick_folder()
+        .and_then(|p| p.into_path().ok());
+    let Some(dir) = picked else { return Ok(None) };
+    let real = dir.canonicalize().unwrap_or(dir.clone());
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    if real.components().count() < 3 || Some(&real) == home.as_ref() {
+        return Err(
+            "Choose a dedicated folder for your resumes, not your home or a system folder.".into(),
+        );
+    }
+    settings::set_workspace(&app, Some(dir.to_string_lossy().to_string()))?;
+    snapshot(&app, &granted)
+}
+
+#[tauri::command]
+pub fn close_workspace<R: Runtime>(
+    app: AppHandle<R>,
+    granted: State<'_, Granted>,
+) -> Result<(), String> {
+    granted.clear_roots();
+    settings::set_workspace(&app, None)
+}
+
+#[tauri::command]
+pub fn workspace_op<R: Runtime>(
+    app: AppHandle<R>,
+    op: String,
+    path: String,
+    name: Option<String>,
+    content: Option<String>,
+) -> Result<Option<String>, String> {
+    let w = ws(&app)?;
+    let name = name.unwrap_or_default();
+    match op.as_str() {
+        "new-resume" => w
+            .create_file(&path, &name, "resume", &content.unwrap_or_default())
+            .map(Some),
+        "new-tex" => w
+            .create_file(&path, &name, "tex", &content.unwrap_or_default())
+            .map(Some),
+        "new-folder" => w.create_folder(&path, &name).map(Some),
+        "rename" => w.rename(&path, &name).map(Some),
+        "move" => w.move_to(&path, &name).map(Some),
+        "duplicate" => w.duplicate(&path).map(Some),
+        "trash" => w.trash(&path).map(|_| None),
+        "reveal" => {
+            let p = w.resolve(&path)?;
+            std::process::Command::new("/usr/bin/open")
+                .arg("-R")
+                .arg(&p)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+            Ok(None)
+        }
+        "abs" => Ok(Some(w.resolve(&path)?.to_string_lossy().to_string())),
+        _ => Err("Unknown operation.".into()),
+    }
+}
+
+#[tauri::command]
+pub fn workspace_import<R: Runtime>(
+    app: AppHandle<R>,
+    path: String,
+) -> Result<crate::importer::ImportFile, String> {
+    crate::importer::read_import(&ws(&app)?.resolve(&path)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp() -> Ws {
+        let d = std::env::temp_dir().join(format!(
+            "rb-ws-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        Ws::new(std::fs::canonicalize(d).unwrap())
+    }
+
+    #[test]
+    fn creates_renames_moves_duplicates() {
+        let w = tmp();
+        let f = w.create_folder("", "Applications").unwrap();
+        assert_eq!(f, "Applications");
+        let a = w
+            .create_file("Applications", "Stripe", "resume", "{}")
+            .unwrap();
+        assert_eq!(a, "Applications/Stripe.resume");
+        assert_eq!(
+            w.create_file("Applications", "Stripe", "resume", "{}")
+                .unwrap(),
+            "Applications/Stripe 2.resume"
+        );
+        assert_eq!(
+            w.rename(&a, "Stripe backend").unwrap(),
+            "Applications/Stripe backend.resume"
+        );
+        assert_eq!(
+            w.duplicate("Applications/Stripe backend.resume").unwrap(),
+            "Applications/Stripe backend copy.resume"
+        );
+        assert_eq!(
+            w.move_to("Applications/Stripe 2.resume", "").unwrap(),
+            "Stripe 2.resume"
+        );
+        let tree = w.tree();
+        assert!(tree[0].is_dir && tree[0].children.len() == 2, "{tree:?}");
+        assert_eq!(tree[1].name, "Stripe 2.resume");
+    }
+
+    #[test]
+    fn refuses_to_leave_the_workspace() {
+        let w = tmp();
+        assert!(w.resolve("../x").is_err());
+        assert!(w.resolve("a/../../x").is_err());
+        assert!(w.create_file("", "../evil", "resume", "").is_err());
+        assert!(w.create_file("", "x", "sh", "").is_err());
+        assert!(w.rename("", "y").is_err());
+        assert!(!valid_name(".hidden"));
+
+        std::os::unix::fs::symlink("/etc", w.root.join("link")).unwrap();
+        assert!(w.resolve("link/hosts").is_err());
+        let f = w.create_folder("", "A").unwrap();
+        assert!(w.move_to(&f, &f).is_err(), "folder into itself");
+    }
+}
+
+#[cfg(test)]
+mod real_tree {
+    #[test]
+    #[ignore]
+    fn scan() {
+        let Ok(dir) = std::env::var("RB_TREE_DIR") else {
+            return;
+        };
+        let t = std::time::Instant::now();
+        let tree = super::Ws::new(dir.into()).tree();
+        fn show(n: &[super::Node], d: usize, lines: &mut usize) {
+            for x in n {
+                if d < 3 && *lines < 80 {
+                    println!(
+                        "{}{}{}",
+                        "  ".repeat(d),
+                        x.name,
+                        if x.is_dir { "/" } else { "" }
+                    );
+                    *lines += 1;
+                }
+                show(&x.children, d + 1, lines);
+            }
+        }
+        show(&tree, 0, &mut 0);
+        println!("scan took {:?}", t.elapsed());
+    }
+}

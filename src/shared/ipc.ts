@@ -1,0 +1,150 @@
+import type { CatalogFont, FontImportResult, InstalledFont } from './fonts'
+
+export interface Diagnostic {
+  severity: 'error' | 'warning'
+  file: string | null
+  line: number | null
+  message: string
+}
+
+export type CompileResult =
+  | { status: 'ok'; durationMs: number; diagnostics: Diagnostic[]; pdf: Uint8Array }
+  | { status: 'error'; durationMs: number; diagnostics: Diagnostic[] }
+  | { status: 'cancelled' }
+
+export interface OpenedFile {
+  path: string
+  content: string
+}
+
+export type DocKind = 'resume' | 'tex'
+
+export type ExportKind = 'pdf' | 'docx' | 'tex'
+
+export interface TemplateInfo {
+  id: string
+  name: string
+  description: string
+  thumbnail: string | null
+}
+
+export interface Settings {
+  compileDelayMs: number
+  aiModel: string
+  hasApiKey: boolean
+  aiProvider: 'claude' | 'ollama'
+  ollamaUrl: string
+  ollamaModel: string
+  workspace: string | null
+  autosave: boolean
+}
+
+export interface FileNode {
+  name: string
+  path: string
+  isDir: boolean
+  modified: number
+  children: FileNode[]
+}
+
+export interface Workspace {
+  root: string
+  name: string
+  tree: FileNode[]
+}
+
+export type WorkspaceOp = 'new-resume' | 'new-tex' | 'new-folder' | 'rename' | 'move' | 'duplicate' | 'trash' | 'reveal' | 'abs'
+
+export interface GithubSignals {
+  login: string
+  name: string
+  followers: number
+  publicRepos: number
+  ownStars: number
+  topRepos: { name: string; url: string; description: string; language: string; stars: number }[]
+  mergedPrsToOthers: number
+  contributions: { repo: string; stars: number; mergedPrs: number }[]
+}
+
+export type ImportFile = { kind: 'pdf'; name: string; base64: string } | { kind: 'docx'; name: string; text: string }
+
+export type AiAction = 'improve' | 'shorten' | 'quantify' | 'fix-grammar' | 'tailor'
+
+export interface AiRequest {
+  action: AiAction
+  text: string
+  target?: string
+}
+
+export type AiResult = { ok: true; text: string } | { ok: false; error: string }
+
+export type UpdateStatus =
+  | { status: 'notConfigured' }
+  | { status: 'upToDate'; current: string }
+  | { status: 'available'; current: string; version: string; notes: string | null }
+  | { status: 'installed'; version: string }
+
+export type MenuCommand =
+  | 'check-updates'
+  | 'new'
+  | 'open'
+  | 'save'
+  | 'save-as'
+  | 'export-pdf'
+  | 'export-docx'
+  | 'export-tex'
+  | 'fonts'
+  | 'settings'
+  | 'toggle-mode'
+  | 'job-match'
+  | 'import'
+  | 'palette'
+  | 'review'
+  | 'sidebar'
+
+export interface ExportPayload {
+  docId?: string
+  text?: string
+  bytes?: Uint8Array
+}
+
+export interface RendererApi {
+  compile(docId: string, source: string): Promise<CompileResult>
+  openFile(): Promise<OpenedFile | null>
+  openPath(path: string): Promise<OpenedFile>
+  saveFile(path: string, content: string): Promise<void>
+  saveFileAs(content: string, kind: DocKind, suggestedName?: string): Promise<string | null>
+  exportFile(kind: ExportKind, payload: ExportPayload, suggestedName: string): Promise<string | null>
+  loadTemplate(name: string): Promise<string>
+  listTemplates(): Promise<TemplateInfo[]>
+  listRecents(): Promise<string[]>
+
+  listFonts(): Promise<InstalledFont[]>
+  importFontsDialog(): Promise<FontImportResult | null>
+  importFontPaths(paths: string[]): Promise<FontImportResult>
+  fontCatalog(refresh?: boolean): Promise<CatalogFont[]>
+  installCatalogFont(font: CatalogFont): Promise<InstalledFont>
+  removeFont(dir: string): Promise<void>
+  fontBytes(dir: string, file: string): Promise<Uint8Array>
+  systemFonts(): Promise<string[]>
+  onDropPaths(cb: (paths: string[]) => void): () => void
+
+  getSettings(): Promise<Settings>
+  setSettings(patch: Partial<Omit<Settings, 'hasApiKey' | 'workspace'>>): Promise<Settings>
+  setApiKey(key: string): Promise<Settings>
+  aiRewrite(req: AiRequest): Promise<AiResult>
+  update(install: boolean): Promise<UpdateStatus>
+  spellCheck(texts: string[], ignore: string[]): Promise<{ text: number; start: number; len: number; word: string }[]>
+  aiJson<T>(system: string, prompt: string, schema: Record<string, unknown>): Promise<T>
+  githubSignals(username: string): Promise<GithubSignals>
+  pickImportFile(): Promise<ImportFile | null>
+
+  workspace(): Promise<Workspace | null>
+  chooseWorkspace(): Promise<Workspace | null>
+  closeWorkspace(): Promise<void>
+  workspaceOp(op: WorkspaceOp, path: string, name?: string, content?: string): Promise<string | null>
+  workspaceImport(path: string): Promise<ImportFile>
+
+  onOpenRequest(cb: (file: OpenedFile) => void): () => void
+  onMenuCommand(cb: (cmd: MenuCommand) => void): () => void
+}

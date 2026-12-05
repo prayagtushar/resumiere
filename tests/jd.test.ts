@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { extractKeywords, matchJob, resumeText, texText } from '../src/shared/resume/jd'
+import { samples } from '../src/shared/resume/samples'
+
+const JD = `Senior Backend Engineer, Payments
+
+About the role
+You'll build the payments platform that moves billions of dollars. Our payments services run on Go and PostgreSQL.
+
+Requirements:
+- 5+ years building backend services in Go or Java
+- Strong experience with PostgreSQL and Redis
+- Experience with Kafka and event-driven microservices
+- Familiar with Kubernetes (k8s), Docker and Terraform on AWS
+- You write unit tests and care about observability
+- Experience with payments, ledgers or reconciliation
+
+Nice to have:
+- gRPC and GraphQL
+- Experience with Rust
+- Background in fraud detection or risk models; risk models at scale
+`
+
+const doc = { format: 'resume-builder', version: 1, template: 'classic', font: null, data: samples.classic } as const
+
+describe('job description matching', () => {
+  it('finds skills, aliases and required vs nice-to-have', () => {
+    const k = Object.fromEntries(extractKeywords(JD).map((x) => [x.name, x]))
+    expect(k.Go.required).toBe(true)
+    expect(k.Kubernetes.mentions).toBe(2)
+    expect(k.PostgreSQL.required).toBe(true)
+    expect(k.gRPC.required).toBe(false)
+    expect(k.Rust.required).toBe(false)
+    expect(k['event-driven']).toBeDefined()
+    expect(k.payments?.kind).toBe('term')
+    expect(k['risk models']?.required).toBe(false)
+    expect(k.R).toBeUndefined()
+    expect(k.C).toBeUndefined()
+  })
+
+  it('does not match substrings or trip over C++/Node.js', () => {
+    const names = extractKeywords('We use C++ and Node.js; going forward, Javascript and React Native.\nreact native again').map((k) => k.name)
+    expect(names).toEqual(expect.arrayContaining(['C++', 'Node.js', 'JavaScript', 'React Native']))
+    expect(names).not.toContain('Go')
+    expect(names).not.toContain('React')
+  })
+
+  it('scores the resume and lists what is missing', () => {
+    const m = matchJob(JD, resumeText(doc as never))
+    const found = (n: string) => m.keywords.find((k) => k.name === n)?.found
+    expect(found('Go')).toBe(true)
+    expect(found('Kafka')).toBe(true)
+    expect(found('Kubernetes')).toBe(true)
+    expect(found('GraphQL')).toBe(false)
+    expect(m.keywords.find((k) => k.name === 'Java')?.coveredBy).toBe('Go')
+    expect(m.years).toContain('5+ years')
+    expect(m.score).toBeGreaterThan(30)
+    expect(m.score).toBeLessThan(100)
+  })
+
+  it('reads text out of LaTeX source', () => {
+    const t = texText('\\documentclass{article}\\usepackage{x}\\begin{document}\\textbf{Kafka} and \\href{https://x}{PostgreSQL} % Redis\n\\end{document}')
+    expect(t).toContain('Kafka')
+    expect(t).toContain('PostgreSQL')
+    expect(t).not.toContain('Redis')
+    expect(t).not.toContain('usepackage')
+  })
+})

@@ -1,0 +1,541 @@
+import { FIT_STEPS } from '../../../shared/resume/templates'
+import { useEffect, useRef, useState, type ReactNode, createContext, useContext } from 'react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { Spinner } from './ui'
+import type { AiAction } from '../../../shared/ipc'
+import type { Entry, ResumeDoc, Section, SectionKind } from '../../../shared/resume/types'
+import { newId } from '../../../shared/resume/types'
+import { confirm } from '../lib/confirm'
+
+interface Props {
+  doc: ResumeDoc
+  templates: { id: string; name: string }[]
+  onChange(doc: ResumeDoc): void
+  onOpenFonts(): void
+  jd?: string
+}
+
+function useEdit(doc: ResumeDoc, onChange: (d: ResumeDoc) => void) {
+  return (fn: (d: ResumeDoc) => void): void => {
+    const next = structuredClone(doc)
+    fn(next)
+    onChange(next)
+  }
+}
+
+function move<T>(list: T[], i: number, by: number): void {
+  const j = i + by
+  if (j < 0 || j >= list.length) return
+  ;[list[i], list[j]] = [list[j], list[i]]
+}
+
+const emptyEntry = (): Entry => ({ id: newId(), title: '', subtitle: '', date: '', location: '', url: '', urlLabel: '', bullets: [''] })
+
+const NEW_SECTION: Record<SectionKind, { title: string; make(): Section }> = {
+  entries: { title: 'Experience', make: () => ({ id: newId(), kind: 'entries', title: 'Experience', items: [emptyEntry()] }) },
+  text: { title: 'Summary', make: () => ({ id: newId(), kind: 'text', title: 'Summary', body: '' }) },
+  skills: { title: 'Skills', make: () => ({ id: newId(), kind: 'skills', title: 'Skills', items: [{ id: newId(), label: '', value: '' }] }) },
+  list: { title: 'List', make: () => ({ id: newId(), kind: 'list', title: 'Certifications', items: [{ id: newId(), text: '' }] }) }
+}
+
+const KIND_LABEL: Record<SectionKind, string> = {
+  entries: 'Jobs, schools, projects',
+  text: 'Paragraph',
+  skills: 'Label + value rows',
+  list: 'Simple list'
+}
+
+const JobContext = createContext('')
+
+export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: Props) {
+  const edit = useEdit(doc, onChange)
+  const b = doc.data.basics
+  const scroller = useRef<HTMLDivElement>(null)
+  const jump = (id: string): void => {
+    const el = scroller.current?.querySelector<HTMLElement>(`[data-anchor="${id}"]`)
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    el.classList.remove('flash')
+    void el.offsetWidth
+    el.classList.add('flash')
+  }
+  const twoCol = doc.template === 'two-column'
+
+  return (
+    <JobContext.Provider value={jd}>
+    <div className="h-full overflow-auto bg-bg select-text t-colors" ref={scroller}>
+      <nav
+        aria-label="Sections"
+        className="sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-line bg-bg/85 px-5 py-2 backdrop-blur [scrollbar-width:none]"
+      >
+        {[{ id: 'personal', title: 'Personal' }, ...doc.data.sections.map((s) => ({ id: s.id, title: s.title || 'Untitled' }))].map((s) => (
+          <button
+            key={s.id}
+            className="shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
+            onClick={() => jump(s.id)}
+          >
+            {s.title}
+          </button>
+        ))}
+      </nav>
+      <div className="mx-auto max-w-2xl space-y-3 px-5 py-5">
+        <Card>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <span className="label">Template</span>
+              <div className="relative">
+                <select
+                  data-field="template"
+                  className="field appearance-none pr-8"
+                  value={doc.template}
+                  onChange={(e) => edit((d) => void (d.template = e.target.value))}
+                >
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-fg-faint" />
+              </div>
+            </div>
+            <div>
+              <span className="label">Font</span>
+              <button data-field="font" onClick={onOpenFonts} className="field flex items-center text-left">
+                <span className="truncate">{doc.font?.family ?? 'Template default'}</span>
+                <span className="ml-auto pl-2 text-xs text-accent">Change</span>
+              </button>
+            </div>
+            <div>
+              <span className="label">Paper</span>
+              <div className="relative">
+                <select
+                  data-field="paper"
+                  className="field appearance-none pr-8"
+                  value={doc.page?.paper ?? 'letter'}
+                  onChange={(e) => edit((d) => void (d.page = { fit: 0, ...d.page, paper: e.target.value as 'letter' | 'a4' }))}
+                >
+                  <option value="letter">US Letter</option>
+                  <option value="a4">A4</option>
+                </select>
+                <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-fg-faint" />
+              </div>
+            </div>
+            <div>
+              <span className="label">Fit</span>
+              <div className="relative">
+                <select
+                  data-field="fit"
+                  className="field appearance-none pr-8"
+                  value={doc.page?.fit ?? 0}
+                  onChange={(e) => edit((d) => void (d.page = { paper: 'letter', ...d.page, fit: Number(e.target.value) as 0 | 1 | 2 | 3 }))}
+                >
+                  {FIT_STEPS.map((label, i) => (
+                    <option key={i} value={i}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-fg-faint" />
+              </div>
+            </div>
+          </div>
+          <p className="mt-3 text-[11.5px] text-fg-faint">
+            Tip: type <code className="text-fg-muted">**bold**</code>, <code className="text-fg-muted">*italic*</code> or{' '}
+            <code className="text-fg-muted">[link text](https://…)</code> in any field.
+          </p>
+        </Card>
+
+        <Collapsible anchor="personal" title={<span className="text-[13px] font-semibold">Personal details</span>}>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Full name" value={b.name} onChange={(v) => edit((d) => void (d.data.basics.name = v))} />
+            <Field label="Headline" value={b.headline} placeholder="e.g. Product Designer" onChange={(v) => edit((d) => void (d.data.basics.headline = v))} />
+            <Field label="Email" value={b.email} onChange={(v) => edit((d) => void (d.data.basics.email = v))} />
+            <Field label="Phone" value={b.phone} onChange={(v) => edit((d) => void (d.data.basics.phone = v))} />
+            <Field label="Location" value={b.location} onChange={(v) => edit((d) => void (d.data.basics.location = v))} />
+          </div>
+          <div className="mt-4">
+            <span className="label">Links</span>
+            <div className="space-y-2">
+              {b.links.map((l, i) => (
+                <Row key={l.id}>
+                  <input className="field w-36" placeholder="Label" value={l.label} onChange={(e) => edit((d) => void (d.data.basics.links[i].label = e.target.value))} />
+                  <input className="field flex-1" placeholder="https://…" value={l.url} onChange={(e) => edit((d) => void (d.data.basics.links[i].url = e.target.value))} />
+                  <Tools>
+                    <IconBtn title="Remove link" onClick={() => edit((d) => void d.data.basics.links.splice(i, 1))}>
+                      <X size={14} />
+                    </IconBtn>
+                  </Tools>
+                </Row>
+              ))}
+            </div>
+            <AddBtn onClick={() => edit((d) => void d.data.basics.links.push({ id: newId(), label: '', url: '' }))}>Add link</AddBtn>
+          </div>
+        </Collapsible>
+
+        {doc.data.sections.map((s, si) => (
+          <SectionCard
+            key={s.id}
+            section={s}
+            twoCol={twoCol}
+            first={si === 0}
+            last={si === doc.data.sections.length - 1}
+            edit={(fn) => edit((d) => fn(d.data.sections[si]))}
+            onMove={(by) => edit((d) => move(d.data.sections, si, by))}
+            onRemove={async () => {
+              if (await confirm(`Delete the "${s.title}" section?`, 'Delete')) edit((d) => void d.data.sections.splice(si, 1))
+            }}
+          />
+        ))}
+
+        <div className="pt-2">
+          <div className="mb-2 px-1 text-[11.5px] font-medium text-fg-faint">Add a section</div>
+          <div className="grid grid-cols-2 gap-2">
+            {(Object.keys(NEW_SECTION) as SectionKind[]).map((k) => (
+              <button
+                key={k}
+                data-add-section={k}
+                className="group rounded-xl border border-dashed border-line-strong px-3.5 py-2.5 text-left transition-all duration-150 hover:border-accent hover:bg-accent-soft active:scale-[0.98]"
+                onClick={() => edit((d) => void d.data.sections.push(NEW_SECTION[k].make()))}
+              >
+                <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                  <Plus size={14} className="text-fg-faint transition-colors group-hover:text-accent" />
+                  {NEW_SECTION[k].title}
+                </span>
+                <span className="mt-0.5 block pl-5 text-[11.5px] text-fg-faint">{KIND_LABEL[k]}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+    </JobContext.Provider>
+  )
+}
+
+interface SectionCardProps {
+  section: Section
+  twoCol: boolean
+  first: boolean
+  last: boolean
+  edit(fn: (s: Section) => void): void
+  onMove(by: number): void
+  onRemove(): void
+}
+
+function SectionCard({ section: s, twoCol, first, last, edit, onMove, onRemove }: SectionCardProps) {
+  return (
+    <Collapsible
+      anchor={s.id}
+      data-section={s.title}
+      title={
+        <input
+          className="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-[13px] font-semibold outline-none transition-colors hover:bg-surface-2 focus:bg-surface-2"
+          value={s.title}
+          aria-label="Section title"
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => edit((x) => void (x.title = e.target.value))}
+        />
+      }
+      tools={
+        <>
+          {twoCol && (
+            <select
+              className="field h-7 w-auto py-0 text-xs"
+              value={s.column ?? 'main'}
+              onChange={(e) => edit((x) => void (x.column = e.target.value as 'main' | 'side'))}
+              title="Column"
+            >
+              <option value="main">Left column</option>
+              <option value="side">Right column</option>
+            </select>
+          )}
+          <Tools>
+            <IconBtn title="Move section up" disabled={first} onClick={() => onMove(-1)}>
+              <ArrowUp size={14} />
+            </IconBtn>
+            <IconBtn title="Move section down" disabled={last} onClick={() => onMove(1)}>
+              <ArrowDown size={14} />
+            </IconBtn>
+            <IconBtn title="Delete section" danger onClick={onRemove}>
+              <Trash2 size={14} />
+            </IconBtn>
+          </Tools>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {s.kind === 'text' && <AiText value={s.body} rows={4} onChange={(v) => edit((x) => x.kind === 'text' && void (x.body = v))} />}
+
+        {s.kind === 'entries' &&
+          s.items.map((e, i) => (
+            <div key={e.id} className="group/entry anim-rise rounded-xl border border-line bg-bg/60 p-3" data-entry={e.title}>
+              <div className="mb-2.5 flex items-center gap-1">
+                <span className="truncate text-xs font-medium text-fg-muted">{e.title || 'New entry'}</span>
+                <span className="ml-auto" />
+                <div className="flex opacity-0 transition-opacity duration-150 group-hover/entry:opacity-100 focus-within:opacity-100">
+                  <IconBtn title="Move up" disabled={i === 0} onClick={() => edit((x) => x.kind === 'entries' && move(x.items, i, -1))}>
+                    <ArrowUp size={14} />
+                  </IconBtn>
+                  <IconBtn title="Move down" disabled={i === s.items.length - 1} onClick={() => edit((x) => x.kind === 'entries' && move(x.items, i, 1))}>
+                    <ArrowDown size={14} />
+                  </IconBtn>
+                  <IconBtn title="Delete entry" danger onClick={() => edit((x) => x.kind === 'entries' && void x.items.splice(i, 1))}>
+                    <Trash2 size={14} />
+                  </IconBtn>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(
+                  [
+                    ['title', 'Role / degree / project'],
+                    ['subtitle', 'Company / school / tech'],
+                    ['date', 'Dates'],
+                    ['location', 'Location'],
+                    ['url', 'Link (optional)'],
+                    ['urlLabel', 'Link text']
+                  ] as [keyof Entry, string][]
+                ).map(([k, label]) => (
+                  <Field key={k} label={label} value={e[k] as string} onChange={(v) => edit((x) => x.kind === 'entries' && void ((x.items[i][k] as string) = v))} />
+                ))}
+              </div>
+              <div className="mt-3">
+                <span className="label">Bullet points</span>
+                <div className="space-y-1.5">
+                  {e.bullets.map((bullet, bi) => (
+                    <Row key={bi}>
+                      <span className="mt-[15px] h-1 w-1 shrink-0 rounded-full bg-fg-faint" />
+                      <div className="flex-1">
+                        <AiText
+                          value={bullet}
+                          rows={2}
+                          target={`${e.title} ${e.subtitle}`.trim()}
+                          onChange={(v) => edit((x) => x.kind === 'entries' && void (x.items[i].bullets[bi] = v))}
+                        />
+                      </div>
+                      <Tools>
+                        <IconBtn title="Move up" disabled={bi === 0} onClick={() => edit((x) => x.kind === 'entries' && move(x.items[i].bullets, bi, -1))}>
+                          <ArrowUp size={14} />
+                        </IconBtn>
+                        <IconBtn title="Remove bullet" danger onClick={() => edit((x) => x.kind === 'entries' && void x.items[i].bullets.splice(bi, 1))}>
+                          <X size={14} />
+                        </IconBtn>
+                      </Tools>
+                    </Row>
+                  ))}
+                </div>
+                <AddBtn onClick={() => edit((x) => x.kind === 'entries' && void x.items[i].bullets.push(''))}>Add bullet</AddBtn>
+              </div>
+            </div>
+          ))}
+        {s.kind === 'entries' && <AddBtn onClick={() => edit((x) => x.kind === 'entries' && void x.items.push(emptyEntry()))}>Add entry</AddBtn>}
+
+        {s.kind === 'skills' && (
+          <div>
+            <div className="space-y-2">
+              {s.items.map((r, i) => (
+                <Row key={r.id}>
+                  <input className="field w-40" placeholder="Label" value={r.label} onChange={(e) => edit((x) => x.kind === 'skills' && void (x.items[i].label = e.target.value))} />
+                  <input className="field flex-1" placeholder="Value" value={r.value} onChange={(e) => edit((x) => x.kind === 'skills' && void (x.items[i].value = e.target.value))} />
+                  <Tools>
+                    <IconBtn title="Move up" disabled={i === 0} onClick={() => edit((x) => x.kind === 'skills' && move(x.items, i, -1))}>
+                      <ArrowUp size={14} />
+                    </IconBtn>
+                    <IconBtn title="Remove row" danger onClick={() => edit((x) => x.kind === 'skills' && void x.items.splice(i, 1))}>
+                      <X size={14} />
+                    </IconBtn>
+                  </Tools>
+                </Row>
+              ))}
+            </div>
+            <AddBtn onClick={() => edit((x) => x.kind === 'skills' && void x.items.push({ id: newId(), label: '', value: '' }))}>Add row</AddBtn>
+          </div>
+        )}
+
+        {s.kind === 'list' && (
+          <div>
+            <div className="space-y-2">
+              {s.items.map((l, i) => (
+                <Row key={l.id}>
+                  <div className="flex-1">
+                    <AiText value={l.text} rows={1} onChange={(v) => edit((x) => x.kind === 'list' && void (x.items[i].text = v))} />
+                  </div>
+                  <Tools>
+                    <IconBtn title="Move up" disabled={i === 0} onClick={() => edit((x) => x.kind === 'list' && move(x.items, i, -1))}>
+                      <ArrowUp size={14} />
+                    </IconBtn>
+                    <IconBtn title="Remove item" danger onClick={() => edit((x) => x.kind === 'list' && void x.items.splice(i, 1))}>
+                      <X size={14} />
+                    </IconBtn>
+                  </Tools>
+                </Row>
+              ))}
+            </div>
+            <AddBtn onClick={() => edit((x) => x.kind === 'list' && void x.items.push({ id: newId(), text: '' }))}>Add item</AddBtn>
+          </div>
+        )}
+      </div>
+    </Collapsible>
+  )
+}
+
+function Card({ children }: { children: ReactNode }) {
+  return <div className="card t-colors p-4">{children}</div>
+}
+
+function Collapsible({ title, tools, children, anchor, ...rest }: { title: ReactNode; tools?: ReactNode; children: ReactNode; anchor?: string; 'data-section'?: string }) {
+  const [open, setOpen] = useState(true)
+  return (
+    <div className="card t-colors group/card anim-rise scroll-mt-14" data-anchor={anchor} {...rest}>
+      <div className="flex items-center gap-1.5 px-3 py-2.5">
+        <button
+          className="btn btn-icon h-6 w-6"
+          title={open ? 'Collapse' : 'Expand'}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <ChevronRight size={15} className={`transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
+        </button>
+        {title}
+        <span className="flex-1" />
+        {tools}
+      </div>
+      <div className="collapsible" data-open={open} inert={!open}>
+        <div>
+          <div className="border-t border-line px-4 pb-4 pt-3.5">{children}</div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Row({ children }: { children: ReactNode }) {
+  return <div className="group/row anim-rise flex items-start gap-2">{children}</div>
+}
+
+function Tools({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex shrink-0 items-center pt-[3px] opacity-0 transition-opacity duration-150 group-hover/card:opacity-60 group-hover/row:!opacity-100 focus-within:!opacity-100">
+      {children}
+    </div>
+  )
+}
+
+function Field({ label, value, placeholder, onChange }: { label: string; value: string; placeholder?: string; onChange(v: string): void }) {
+  return (
+    <label className="block">
+      <span className="label">{label}</span>
+      <input className="field" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  )
+}
+
+function IconBtn({ danger, className, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { danger?: boolean }) {
+  return (
+    <button
+      {...props}
+      aria-label={props.title}
+      className={`btn btn-icon h-7 w-7 shrink-0 ${danger ? 'hover:!bg-danger-soft hover:!text-danger' : ''} ${className ?? ''}`}
+    />
+  )
+}
+
+function AddBtn({ onClick, children }: { onClick(): void; children: ReactNode }) {
+  return (
+    <button onClick={onClick} className="mt-2 inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-accent transition-colors hover:bg-accent-soft">
+      <Plus size={13} /> {children}
+    </button>
+  )
+}
+
+const AI_ACTIONS: [AiAction, string][] = [
+  ['improve', 'Improve wording'],
+  ['shorten', 'Make shorter'],
+  ['quantify', 'Show impact'],
+  ['fix-grammar', 'Fix grammar']
+]
+
+function AiText({ value, rows, target, onChange }: { value: string; rows: number; target?: string; onChange(v: string): void }) {
+  const jd = useContext(JobContext)
+  const [menu, setMenu] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [undo, setUndo] = useState<string | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!menu) return
+    const onDown = (e: MouseEvent): void => {
+      if (!box.current?.contains(e.target as Node)) setMenu(false)
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setMenu(false)
+    }
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [menu])
+
+  const run = async (action: AiAction): Promise<void> => {
+    setMenu(false)
+    setBusy(true)
+    setError(null)
+    const r = await window.api.aiRewrite({ action, text: value, target: action === 'tailor' ? jd.slice(0, 6000) : target })
+    setBusy(false)
+    if (r.ok) {
+      setUndo(value)
+      onChange(r.text)
+    } else setError(r.error)
+  }
+
+  return (
+    <div ref={box} className="group/ai relative">
+      <textarea
+        className={`field block pr-9 ${busy ? 'animate-pulse' : ''}`}
+        rows={rows}
+        style={{ minHeight: `${rows * 1.45 + 1.1}em` }}
+        value={value}
+        disabled={busy}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <button
+        title="AI writing help"
+        aria-label="AI writing help"
+        className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md text-fg-faint transition-all duration-150 hover:bg-accent-soft hover:text-accent ${
+          menu || busy ? 'bg-accent-soft text-accent opacity-100' : 'opacity-0 group-hover/ai:opacity-100 group-focus-within/ai:opacity-100'
+        }`}
+        onClick={() => setMenu(!menu)}
+      >
+        {busy ? <Spinner size={11} /> : <Sparkles size={13} />}
+      </button>
+      {menu && (
+        <div role="menu" className="anim-menu absolute right-0 top-8 z-20 w-44 rounded-xl border border-line bg-surface p-1 shadow-pop">
+          {[...AI_ACTIONS, ...(jd.trim() ? ([['tailor', 'Tailor to job']] as [AiAction, string][]) : [])].map(([a, label]) => (
+            <button key={a} role="menuitem" className="block w-full rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-surface-2" onClick={() => run(a)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {(error || undo !== null) && (
+        <div className="anim-rise mt-1 flex gap-2 text-[11.5px]">
+          {error && <span className="text-danger">{error}</span>}
+          {undo !== null && !error && (
+            <button
+              className="inline-flex items-center gap-1 text-accent hover:underline"
+              onClick={() => {
+                onChange(undo)
+                setUndo(null)
+              }}
+            >
+              <Undo2 size={12} /> Undo AI change
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d2a5c"/>
+      <stop offset="1" stop-color="#0b1024"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3d78b"/>
+      <stop offset="1" stop-color="#c99a3a"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#sheen)"/>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="183.5" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="3"/>
+  <g fill="#f6efe1">
+    <path d="M318 268 H520 C628 268 694 322 694 410 C694 482 650 528 580 546 L668 690 C688 722 712 736 748 738 V756 H640 L540 560 H436 V700 C436 730 450 738 486 740 V756 H300 V740 C336 738 350 730 350 700 V324 C350 294 336 286 300 284 V268 Z M436 296 V532 H508 C572 532 604 492 604 414 C604 336 570 296 506 296 Z"/>
+  </g>
+  <path d="M300 808 C430 790 620 790 748 806" fill="none" stroke="url(#gold)" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="776" cy="806" r="15" fill="url(#gold)"/>
+</svg>

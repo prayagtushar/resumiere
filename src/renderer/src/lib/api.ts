@@ -1,0 +1,89 @@
+import { invoke } from '@tauri-apps/api/core'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
+import type { CompileResult, Diagnostic, MenuCommand, OpenedFile, RendererApi } from '../../../shared/ipc'
+
+type Outcome =
+  | { status: 'ok'; durationMs: number; diagnostics: Diagnostic[] }
+  | { status: 'error'; durationMs: number; diagnostics: Diagnostic[] }
+  | { status: 'cancelled' }
+
+function subscribe(start: () => Promise<UnlistenFn>): () => void {
+  let un: UnlistenFn | null = null
+  let cancelled = false
+  start().then((fn) => (cancelled ? fn() : (un = fn)))
+  return () => {
+    cancelled = true
+    un?.()
+  }
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let s = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(s)
+}
+
+export const api: RendererApi = {
+  async compile(docId, source): Promise<CompileResult> {
+    const r = await invoke<Outcome>('compile', { docId, source })
+    if (r.status !== 'ok') return r
+    const pdf = new Uint8Array(await invoke<ArrayBuffer>('read_pdf', { docId }))
+    return { ...r, pdf }
+  },
+  openFile: () => invoke('open_file_dialog'),
+  openPath: (path) => invoke('open_path', { path }),
+  saveFile: (path, content) => invoke('save_file', { path, content }),
+  saveFileAs: (content, kind, suggested = 'resume') => invoke('save_file_as', { content, kind, suggested }),
+  exportFile: (kind, payload, suggested) =>
+    invoke('export_file', {
+      kind,
+      suggested,
+      docId: payload.docId ?? null,
+      text: payload.text ?? null,
+      base64: payload.bytes ? toBase64(payload.bytes) : null
+    }),
+  loadTemplate: (id) => invoke('load_template', { id }),
+  listTemplates: () => invoke('list_templates'),
+  listRecents: () => invoke('list_recents'),
+  listFonts: () => invoke('list_fonts'),
+  importFontsDialog: () => invoke('import_fonts_dialog'),
+  importFontPaths: (paths) => invoke('import_font_paths', { paths }),
+  fontCatalog: (refresh) => invoke('font_catalog', { refresh: !!refresh }),
+  installCatalogFont: (font) => invoke('install_catalog_font', { font }),
+  removeFont: (dir) => invoke('remove_font', { dir }),
+  fontBytes: async (dir, file) => new Uint8Array(await invoke<ArrayBuffer>('font_bytes', { dir, file })),
+  systemFonts: () => invoke('system_fonts'),
+  getSettings: () => invoke('get_settings'),
+  setSettings: (patch) => invoke('set_settings', { patch }),
+  setApiKey: (key) => invoke('set_api_key', { key }),
+  aiRewrite: (req) => invoke('ai_rewrite', { req }),
+  update: (install) => invoke('update', { install }),
+  spellCheck: (texts, ignore) => invoke('spell_check', { texts, ignore }),
+  aiJson: (system, prompt, schema) => invoke('ai_json', { system, prompt, schema }),
+  githubSignals: (username) => invoke('github_signals', { username }),
+  pickImportFile: () => invoke('pick_import_file'),
+  workspace: () => invoke('workspace'),
+  chooseWorkspace: () => invoke('choose_workspace'),
+  closeWorkspace: () => invoke('close_workspace'),
+  workspaceOp: (op, path, name, content) => invoke('workspace_op', { op, path, name, content }),
+  workspaceImport: (path) => invoke('workspace_import', { path }),
+  onDropPaths: (cb) =>
+    subscribe(() =>
+      getCurrentWebview().onDragDropEvent((e) => {
+        if (e.payload.type === 'drop') cb(e.payload.paths)
+      })
+    ),
+  onOpenRequest: (cb) => {
+    invoke<OpenedFile[]>('take_pending_opens').then((files) => files.forEach(cb))
+    return subscribe(() => listen<OpenedFile>('open-request', (e) => cb(e.payload)))
+  },
+  onMenuCommand: (cb) => subscribe(() => listen<MenuCommand>('menu-command', (e) => cb(e.payload)))
+}
+
+declare global {
+  interface Window {
+    api: RendererApi
+  }
+}
+window.api = api

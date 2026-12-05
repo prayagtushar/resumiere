@@ -1,0 +1,26 @@
+% Not a template (not listed in index.json). Compiled only by `bun run tex:warm`
+% so everyday packages and every built-in font users can pick also work offline.
+\documentclass{article}
+\usepackage{amsmath,amssymb,graphicx,multicol,tabularx,booktabs,array,setspace,ragged2e,titlesec,enumitem,xcolor,hyperref,geometry,fontspec,fontawesome5,paracol,tikz}
+\newcommand{\try}[4]{{\fontspec{#1}[BoldFont=#2,ItalicFont=#3,BoldItalicFont=#4] a \textbf{b} \textit{c} \textbf{\textit{d}}}}
+\begin{document}
+\try{Lato-Regular.ttf}{Lato-Bold.ttf}{Lato-Italic.ttf}{Lato-BoldItalic.ttf}
+\try{SourceSansPro-Regular.otf}{SourceSansPro-Bold.otf}{SourceSansPro-RegularIt.otf}{SourceSansPro-BoldIt.otf}
+\try{XCharter-Roman.otf}{XCharter-Bold.otf}{XCharter-Italic.otf}{XCharter-BoldItalic.otf}
+\try{EBGaramond-Regular.otf}{EBGaramond-Bold.otf}{EBGaramond-Italic.otf}{EBGaramond-BoldItalic.otf}
+\try{lmroman10-regular.otf}{lmroman10-bold.otf}{lmroman10-italic.otf}{lmroman10-bolditalic.otf}
+\try{texgyreheros-regular.otf}{texgyreheros-bold.otf}{texgyreheros-italic.otf}{texgyreheros-bolditalic.otf}
+\try{texgyreadventor-regular.otf}{texgyreadventor-bold.otf}{texgyreadventor-italic.otf}{texgyreadventor-bolditalic.otf}
+\try{texgyretermes-regular.otf}{texgyretermes-bold.otf}{texgyretermes-italic.otf}{texgyretermes-bolditalic.otf}
+\try{texgyrepagella-regular.otf}{texgyrepagella-bold.otf}{texgyrepagella-italic.otf}{texgyrepagella-bolditalic.otf}
+\try{texgyreschola-regular.otf}{texgyreschola-bold.otf}{texgyreschola-italic.otf}{texgyreschola-bolditalic.otf}
+\try{texgyrecursor-regular.otf}{texgyrecursor-bold.otf}{texgyrecursor-italic.otf}{texgyrecursor-bolditalic.otf}
+% Default LaTeX fonts (Latin Modern) at every common size and style, plus math, so plain
+% documents written from scratch in LaTeX mode also compile offline.
+\normalfont
+\section{Section}\subsection{Subsection}\subsubsection{Sub}\paragraph{P}
+\textbf{b} \textit{i} \textsl{s} \textsc{Sc} \texttt{tt} \textsf{sf} \textbf{\textit{bi}} \textsf{\textbf{sfb}} \texttt{\textbf{ttb}}
+{\tiny a}{\scriptsize a}{\footnotesize a}{\small a}{\large a}{\Large a \textbf{b}}{\LARGE a \textbf{b}}{\huge a \textbf{b}}{\Huge a \textbf{b}}
+$a^2+\sum_{i=1}^n \int_0^1 f(x)\,dx \le \sqrt{\alpha\beta}$ \[ \mathbf{x}\mathcal{A}\mathbb{R} \]
+\begin{itemize}\item a\end{itemize}\begin{enumerate}\item a\end{enumerate}\footnote{f}
+\end{document}

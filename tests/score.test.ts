@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import { offlineScore } from '../src/shared/resume/score'
+import { ROLES, normalizeScore, scorePrompt, scoreSchema } from '../src/shared/resume/roles'
+import { samples } from '../src/shared/resume/samples'
+import type { ResumeDoc } from '../src/shared/resume/types'
+
+const doc = (data = structuredClone(samples.classic)): ResumeDoc => ({ format: 'resume-builder', version: 1, template: 'classic', font: null, data })
+const full = { pages: 1, lastPageLines: 50, lastPageFill: 0.93 }
+
+describe('offline score', () => {
+  it('scores the polished sample highly, out of 100', () => {
+    const s = offlineScore(doc(), full)
+    expect(s.categories.reduce((n, c) => n + c.max, 0)).toBe(100)
+    expect(s.total).toBeGreaterThanOrEqual(70)
+  })
+
+  it('drops for weak bullets, missing links and overflow, with tips', () => {
+    const d = doc()
+    for (const s of d.data.sections) if (s.kind === 'entries') for (const e of s.items) e.bullets = e.bullets.map(() => 'Responsible for working on backend services')
+    d.data.basics.links = []
+    const s = offlineScore(d, { pages: 2, lastPageLines: 6, lastPageFill: 0.1 })
+    const cat = (k: string) => s.categories.find((c) => c.key === k)!
+    expect(cat('impact').score).toBe(0)
+    expect(cat('clarity').tips.join(' ')).toContain('responsible for')
+    expect(cat('evidence').tips.join(' ')).toContain('GitHub')
+    expect(cat('length').tips[0]).toContain('page 2')
+    expect(s.total).toBeLessThan(offlineScore(doc(), full).total - 25)
+  })
+
+  it('spots HackerRank bonus signals', () => {
+    const d = doc()
+    d.data.sections.push({ id: 'x', kind: 'list', title: 'Awards', items: [{ id: 'y', text: 'Google Summer of Code 2024 contributor' }] })
+    d.data.basics.links.push({ id: 'z', label: 'LinkedIn', url: 'https://linkedin.com/in/jane' })
+    const labels = offlineScore(d, full).signals.map((x) => x.label)
+    expect(labels).toEqual(expect.arrayContaining(['Google Summer of Code', 'LinkedIn profile']))
+  })
+})
+
+describe('AI rubric', () => {
+  const role = ROLES[0]
+
+  it('builds a strict schema and a prompt with fairness rules and every category', () => {
+    const schema = scoreSchema() as { additionalProperties: boolean; required: string[] }
+    expect(schema.additionalProperties).toBe(false)
+    expect(schema.required).toContain('categories')
+    const { system, prompt } = scorePrompt(role, 'RESUME TEXT', 'GITHUB')
+    expect(system).toMatch(/never depend on/i)
+    for (const c of role.categories) expect(prompt).toContain(c.key)
+    expect(prompt).toContain('=== GITHUB DATA ===')
+  })
+
+  it('clamps model output to the rubric', () => {
+    const r = normalizeScore(role, {
+      categories: [{ key: 'open_source', score: 99, evidence: 'e', improve: 'i' }],
+      bonuses: [{ label: 'GSoC', points: 15, evidence: '' }, { label: 'LinkedIn', points: 15, evidence: '' }],
+      deductions: [{ label: 'Padding', points: 3, reason: '' }],
+      summary: 's',
+      topFixes: ['a', 'b', 'c', 'd']
+    })
+    expect(r.categories.find((c) => c.key === 'open_source')!.score).toBe(35)
+    expect(r.categories).toHaveLength(role.categories.length)
+    expect(r.bonuses.reduce((n, b) => n + b.points, 0)).toBe(role.bonusMax)
+    expect(r.deductions[0].points).toBe(-3)
+    expect(r.total).toBe(35 + 20 - 3)
+    expect(r.topFixes).toHaveLength(3)
+  })
+})
+
+import { fuzzy } from '../src/renderer/src/lib/fuzzy'
+
+describe('command palette search', () => {
+  it('ranks whole-word matches above scattered letters', () => {
+    expect(fuzzy('ats', 'ATS parser view')!).toBeGreaterThan(fuzzy('ats', 'Use template: Classic')!)
+    expect(fuzzy('exp pdf', 'Export PDF')).not.toBeNull()
+    expect(fuzzy('xyz', 'Export PDF')).toBeNull()
+  })
+})

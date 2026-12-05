@@ -1,0 +1,141 @@
+import { useDeferredValue, useMemo, useState } from 'react'
+import { Check, ClipboardCopy, CornerDownRight, Plus, X } from 'lucide-react'
+import { Ring } from './ui'
+import { matchJob, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
+
+const KIND_LABEL: Record<KeywordKind, string> = {
+  language: 'Language',
+  framework: 'Framework',
+  cloud: 'Cloud & DevOps',
+  data: 'Data',
+  ai: 'AI / ML',
+  tool: 'Tool',
+  practice: 'Practice',
+  term: 'From the post'
+}
+
+interface Props {
+  jd: string
+  onJdChange(jd: string): void
+  resume: string
+  onAddSkill?(k: KeywordMatch): void
+}
+
+export function JobMatch({ jd, onJdChange, resume, onAddSkill }: Props) {
+  const deferredJd = useDeferredValue(jd)
+  const m = useMemo(() => (deferredJd.trim() ? matchJob(deferredJd, resume) : null), [deferredJd, resume])
+  const [copied, setCopied] = useState(false)
+
+  const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy) ?? []
+  const required = m?.keywords.filter((k) => k.required) ?? []
+  const nice = m?.keywords.filter((k) => !k.required) ?? []
+  const tone = !m ? '' : m.score >= 75 ? 'text-success' : m.score >= 50 ? 'text-warning' : 'text-danger'
+
+  return (
+    <>
+      <div className="flex flex-col">
+        <div className="flex flex-col p-4 pb-2">
+          <textarea
+            data-testid="jd-input"
+            className="field h-36 resize-y font-[inherit] text-[12.5px] [field-sizing:fixed]"
+            placeholder={'Paste the full job post here, including the requirements and "nice to have" sections.'}
+            value={jd}
+            autoFocus
+            onChange={(e) => onJdChange(e.target.value)}
+          />
+          {jd && (
+            <button className="btn mt-2 self-start text-fg-muted" onClick={() => onJdChange('')}>
+              <X size={13} /> Clear
+            </button>
+          )}
+        </div>
+
+        <div className="p-4 pt-2" data-testid="jd-results">
+          {!m && (
+            <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-xs text-fg-faint">
+              <CornerDownRight size={20} />
+              Your keyword checklist will appear here.
+            </div>
+          )}
+          {m && m.keywords.length === 0 && <p className="text-xs text-fg-muted">No skills or repeated terms found yet. Paste more of the post.</p>}
+          {m && m.keywords.length > 0 && (
+            <div className="anim-rise space-y-5">
+              <div className="flex items-center gap-4">
+                <Ring value={m.score} className={tone} />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-semibold" data-testid="jd-score">
+                    {m.score}% keyword match
+                  </div>
+                  <div className="mt-0.5 text-xs leading-relaxed text-fg-muted">
+                    {missing.length === 0
+                      ? 'Every keyword is covered.'
+                      : `${missing.length} missing. Add the ones you genuinely have, in a bullet that shows how you used them; ATS filters and recruiters both look for them.`}
+                    {m.years.length > 0 && <> Asks for {m.years.join(', ')} of experience.</>}
+                  </div>
+                </div>
+                {missing.length > 0 && (
+                  <button
+                    className="btn btn-outline shrink-0"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(missing.map((k) => `- ${k.name}`).join('\n'))
+                      setCopied(true)
+                      setTimeout(() => setCopied(false), 1500)
+                    }}
+                  >
+                    {copied ? <Check size={13} /> : <ClipboardCopy size={13} />} {copied ? 'Copied' : 'Copy'}
+                  </button>
+                )}
+              </div>
+              <Group title="Required" items={required} onAddSkill={onAddSkill} />
+              <Group title="Nice to have" items={nice} onAddSkill={onAddSkill} />
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function Group({ title, items, onAddSkill }: { title: string; items: KeywordMatch[]; onAddSkill?(k: KeywordMatch): void }) {
+  if (!items.length) return null
+  items = [...items].sort((a, b) => Number(!!(a.found || a.coveredBy)) - Number(!!(b.found || b.coveredBy)))
+  const have = items.filter((k) => k.found || k.coveredBy).length
+  return (
+    <section>
+      <h3 className="mb-1.5 flex items-center gap-2 text-[11.5px] font-semibold uppercase tracking-wide text-fg-faint">
+        {title}
+        <span className="normal-case tracking-normal">
+          {have}/{items.length}
+        </span>
+      </h3>
+      <ul className="space-y-px">
+        {items.map((k) => (
+          <li key={k.name} data-keyword={k.name} data-found={k.found || !!k.coveredBy} className="group flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-2">
+            <span
+              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+                k.found || k.coveredBy ? 'bg-success text-white' : 'border-[1.5px] border-line-strong'
+              }`}
+            >
+              {(k.found || k.coveredBy) && <Check size={10} strokeWidth={3} />}
+            </span>
+            <span className={`text-[13px] ${k.found || k.coveredBy ? 'text-fg-muted' : 'font-medium'}`}>{k.name}</span>
+            <span className="text-[11px] text-fg-faint">
+              {KIND_LABEL[k.kind]}
+              {k.mentions > 1 && ` · ${k.mentions}× in post`}
+              {k.coveredBy && ` · ${k.coveredBy} counts`}
+            </span>
+            {!k.found && !k.coveredBy && onAddSkill && k.kind !== 'term' && (
+              <button
+                className="btn ml-auto h-6 px-2 text-[11.5px] text-accent opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                title="Append to your Skills section. Only add skills you actually have."
+                onClick={() => onAddSkill(k)}
+              >
+                <Plus size={12} /> Skills
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

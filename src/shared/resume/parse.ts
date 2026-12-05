@@ -1,0 +1,109 @@
+import type { Column, Entry, FontChoice, FontFiles, PageSetup, ResumeDoc, Section } from './types'
+import { newId } from './types'
+
+const MAX_TEXT = 5000
+const MAX_ITEMS = 200
+
+const str = (v: unknown, max = MAX_TEXT): string => (typeof v === 'string' ? v.slice(0, max) : typeof v === 'number' ? String(v) : '')
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v.slice(0, MAX_ITEMS) : [])
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+const id = (v: unknown): string => (typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : newId())
+
+function entry(v: unknown): Entry {
+  const e = obj(v)
+  return {
+    id: id(e.id),
+    title: str(e.title),
+    subtitle: str(e.subtitle),
+    date: str(e.date),
+    location: str(e.location),
+    url: str(e.url),
+    urlLabel: str(e.urlLabel),
+    bullets: arr(e.bullets).map((b) => str(b))
+  }
+}
+
+function section(v: unknown): Section | null {
+  const s = obj(v)
+  const base = { id: id(s.id), title: str(s.title, 200), ...(s.column === 'side' || s.column === 'main' ? { column: s.column as Column } : {}) }
+  switch (s.kind) {
+    case 'text':
+      return { ...base, kind: 'text', body: str(s.body) }
+    case 'entries':
+      return { ...base, kind: 'entries', items: arr(s.items).map(entry) }
+    case 'skills':
+      return { ...base, kind: 'skills', items: arr(s.items).map((r) => ({ id: id(obj(r).id), label: str(obj(r).label, 200), value: str(obj(r).value) })) }
+    case 'list':
+      return { ...base, kind: 'list', items: arr(s.items).map((r) => ({ id: id(obj(r).id), text: str(obj(r).text) })) }
+    default:
+      return null
+  }
+}
+
+const FONT_SOURCES = ['template', 'bundled', 'system', 'custom'] as const
+
+function page(v: unknown): { page?: PageSetup } {
+  if (!v || typeof v !== 'object') return {}
+  const o = v as Record<string, unknown>
+  const paper = o.paper === 'a4' ? 'a4' : 'letter'
+  const fit = [0, 1, 2, 3].includes(o.fit as number) ? (o.fit as PageSetup['fit']) : 0
+  return paper === 'letter' && fit === 0 ? {} : { page: { paper, fit } }
+}
+
+function font(v: unknown): FontChoice | null {
+  if (!v) return null
+  const f = obj(v)
+  const source = FONT_SOURCES.find((s) => s === f.source)
+  const family = str(f.family, 200)
+  if (!source || !family) return null
+  const out: FontChoice = { family, source }
+  if (typeof f.dir === 'string' && /^[\w-]{1,100}$/.test(f.dir)) out.dir = f.dir
+  const files = obj(f.files)
+  const file = (k: string): string | undefined => {
+    const n = files[k]
+    return typeof n === 'string' && /^[^/\\]{1,200}$/.test(n) && !n.includes('..') ? n : undefined
+  }
+  const regular = file('regular')
+  if (regular) {
+    const ff: FontFiles = { regular }
+    for (const k of ['bold', 'italic', 'boldItalic'] as const) {
+      const n = file(k)
+      if (n) ff[k] = n
+    }
+    out.files = ff
+  }
+  return out
+}
+
+export function parseResume(content: string, knownTemplates: readonly string[]): ResumeDoc | null {
+  let raw: unknown
+  try {
+    raw = JSON.parse(content)
+  } catch {
+    return null
+  }
+  const d = obj(raw)
+  const data = obj(d.data)
+  if (d.format !== 'resume-builder' || !d.data) return null
+  const b = obj(data.basics)
+  return {
+    format: 'resume-builder',
+    version: 1,
+    template: typeof d.template === 'string' && knownTemplates.includes(d.template) ? d.template : knownTemplates[0],
+    font: font(d.font),
+    ...page(d.page),
+    data: {
+      basics: {
+        name: str(b.name, 200),
+        headline: str(b.headline, 300),
+        email: str(b.email, 200),
+        phone: str(b.phone, 100),
+        location: str(b.location, 200),
+        links: arr(b.links).map((l) => ({ id: id(obj(l).id), label: str(obj(l).label, 200), url: str(obj(l).url, 2000) }))
+      },
+      sections: arr(data.sections)
+        .map(section)
+        .filter((s): s is Section => s !== null)
+    }
+  }
+}

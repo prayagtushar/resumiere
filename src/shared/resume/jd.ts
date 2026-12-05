@@ -1,0 +1,245 @@
+import type { ResumeDoc } from './types'
+
+export type KeywordKind = 'language' | 'framework' | 'cloud' | 'data' | 'tool' | 'practice' | 'ai' | 'term'
+
+interface Skill {
+  name: string
+  kind: KeywordKind
+  aliases?: string[]
+}
+
+const S = (kind: KeywordKind, list: (string | [string, ...string[]])[]): Skill[] =>
+  list.map((x) => (Array.isArray(x) ? { name: x[0], kind, aliases: x.slice(1) } : { name: x, kind }))
+
+export const SKILLS: Skill[] = [
+  ...S('language', [
+    ['JavaScript', 'JS', 'ECMAScript'], ['TypeScript', 'TS'], 'Python', 'Java', ['Go', 'Golang'], 'Rust', ['C++', 'CPP'], ['C#', 'CSharp'], 'C',
+    'Kotlin', 'Swift', 'Objective-C', 'Ruby', 'PHP', 'Scala', 'Elixir', 'Erlang', 'Haskell', 'Clojure', 'Dart', 'Lua', 'Perl', 'R',
+    'MATLAB', 'Julia', ['Bash', 'Shell scripting', 'shell'], 'PowerShell', 'SQL', 'HTML', 'CSS', ['Sass', 'SCSS'], 'Solidity', 'Zig', 'OCaml', 'F#'
+  ]),
+  ...S('framework', [
+    ['React', 'React.js', 'ReactJS'], ['React Native'], ['Next.js', 'NextJS'], ['Vue', 'Vue.js', 'VueJS'], ['Nuxt', 'Nuxt.js'], 'Angular', 'Svelte', 'SvelteKit',
+    'Remix', 'Astro', 'Solid', ['Node.js', 'Node', 'NodeJS'], 'Deno', 'Bun', ['Express', 'Express.js'], 'NestJS', 'Fastify', 'Django', 'Flask', 'FastAPI',
+    ['Ruby on Rails', 'Rails'], ['Spring', 'Spring Boot'], ['.NET', 'dotnet', 'ASP.NET'], 'Laravel', 'Phoenix', 'Gin', 'Actix', 'Axum', 'Tokio',
+    'SwiftUI', 'UIKit', ['Jetpack Compose', 'Compose'], 'Flutter', 'Electron', 'Tauri', ['Tailwind', 'Tailwind CSS', 'TailwindCSS'], 'Redux', 'GraphQL',
+    ['gRPC'], ['REST', 'RESTful', 'REST APIs', 'REST API'], 'WebSockets', 'WebAssembly', ['Three.js'], 'D3', 'jQuery', 'Storybook', 'Webpack', 'Vite',
+    'Jest', 'Vitest', 'Cypress', 'Playwright', 'Selenium', 'pytest', 'JUnit', ['Unity'], ['Unreal Engine', 'Unreal']
+  ]),
+  ...S('cloud', [
+    ['AWS', 'Amazon Web Services'], ['GCP', 'Google Cloud', 'Google Cloud Platform'], ['Azure', 'Microsoft Azure'], 'Lambda', ['EC2'], ['S3'], ['ECS'], ['EKS'],
+    'CloudFormation', 'Terraform', 'Pulumi', 'Ansible', ['Kubernetes', 'k8s'], 'Docker', 'Helm', 'Istio', 'Serverless', 'Cloudflare', 'Vercel', 'Netlify',
+    'Heroku', 'Firebase', 'Supabase', 'Nginx', 'Linux', ['CI/CD', 'CI', 'continuous integration', 'continuous delivery'], ['GitHub Actions'], 'Jenkins',
+    'CircleCI', 'GitLab', 'ArgoCD', 'Prometheus', 'Grafana', 'Datadog', ['OpenTelemetry', 'OTel'], 'Sentry', 'New Relic', 'Splunk', ['ELK', 'Elastic Stack']
+  ]),
+  ...S('data', [
+    ['PostgreSQL', 'Postgres'], 'MySQL', 'SQLite', ['MongoDB', 'Mongo'], 'Redis', 'Cassandra', 'DynamoDB', 'Elasticsearch', 'OpenSearch', 'Kafka',
+    'RabbitMQ', ['SQS'], 'Snowflake', 'BigQuery', 'Redshift', 'Databricks', ['Spark', 'Apache Spark', 'PySpark'], 'Hadoop', 'Airflow', 'dbt', 'Flink',
+    'pandas', 'NumPy', 'Polars', 'Tableau', ['Power BI', 'PowerBI'], 'Looker', ['ETL', 'ELT'], ['data pipelines', 'data pipeline'], ['data warehouse', 'data warehousing'],
+    'ClickHouse', 'Neo4j', 'Prisma', ['ORM'], ['NoSQL'], 'Excel'
+  ]),
+  ...S('ai', [
+    ['machine learning', 'ML'], ['deep learning'], ['PyTorch'], ['TensorFlow'], 'Keras', ['scikit-learn', 'sklearn'], ['LLM', 'LLMs', 'large language models'],
+    ['RAG', 'retrieval-augmented generation'], ['embeddings'], ['vector database', 'vector databases', 'vector DB'], ['prompt engineering'], ['fine-tuning', 'fine tuning'],
+    ['NLP', 'natural language processing'], ['computer vision'], 'LangChain', 'LlamaIndex', ['Hugging Face', 'HuggingFace'], ['OpenAI'], ['Anthropic', 'Claude'],
+    ['MLOps'], ['agents', 'AI agents'], ['generative AI', 'GenAI'], 'XGBoost', ['evals', 'evaluation'], 'Jupyter', 'CUDA'
+  ]),
+  ...S('tool', [
+    'Git', 'GitHub', 'Jira', 'Confluence', 'Figma', 'Sketch', 'Notion', 'Postman', 'Xcode', ['Android Studio'], ['VS Code'], 'Bazel', 'Gradle', 'Maven',
+    ['npm'], 'Yarn', 'pnpm', 'fastlane', ['TestFlight'], ['App Store'], ['Google Play'], 'Stripe', 'Twilio', 'Salesforce', 'HubSpot', 'Segment', 'Amplitude',
+    'Mixpanel', ['Google Analytics', 'GA4'], 'Webflow', 'WordPress', 'Shopify'
+  ]),
+  ...S('practice', [
+    ['microservices', 'microservice'], ['distributed systems'], ['system design'], ['API design'], ['event-driven', 'event driven'], ['TDD', 'test-driven development'],
+    ['unit testing', 'unit tests'], ['integration testing', 'integration tests'], ['code review', 'code reviews'], ['Agile'], ['Scrum'], ['Kanban'],
+    ['DevOps'], ['SRE', 'site reliability'], ['observability'], ['monitoring'], ['incident response', 'on-call'], ['security'], ['OAuth', 'OAuth2'], ['SSO'],
+    ['accessibility', 'a11y', 'WCAG'], ['performance optimization', 'performance tuning'], ['caching'], ['scalability', 'scalable'], ['high availability'],
+    ['A/B testing', 'experimentation'], ['data modeling'], ['design systems', 'design system'], ['responsive design'], ['SEO'], ['mobile development'],
+    ['object-oriented programming', 'OOP'], ['functional programming'], ['data structures'], ['algorithms'], ['concurrency', 'multithreading'],
+    ['mentoring', 'mentorship'], ['technical leadership'], ['stakeholder management'], ['cross-functional'], ['product management'], ['user research'],
+    ['UX', 'user experience'], ['UI design'], ['prototyping'], ['documentation'], ['communication']
+  ])
+]
+
+export interface Keyword {
+  name: string
+  kind: KeywordKind
+  required: boolean
+  mentions: number
+  alternatives?: string[]
+}
+
+export interface KeywordMatch extends Keyword {
+  found: boolean
+  hits: number
+  coveredBy?: string
+}
+
+export interface JobMatch {
+  keywords: KeywordMatch[]
+  score: number
+  years: string[]
+}
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+function pattern(term: string): RegExp {
+  return new RegExp(`(?<![\\w+#.])${escapeRe(term).replace(/\\ /g, '[\\s-]+').replace(/ /g, '[\\s-]+')}(?![\\w+#]|\\.\\w)`, 'gi')
+}
+
+function compiled(term: string): RegExp {
+  const p = pattern(term)
+  return term.length <= 2 || ['Go', 'R', 'C', 'Solid', 'Bun', 'Express', 'Spring', 'Phoenix', 'Gin', 'Remix', 'Astro', 'Unity', 'Segment', 'agents', 'evaluation', 'security', 'monitoring', 'communication', 'documentation', 'caching', 'prototyping'].includes(term)
+    ? new RegExp(p.source, 'g')
+    : p
+}
+
+const MATCHERS = SKILLS.map((s) => ({ skill: s, longest: Math.max(...[s.name, ...(s.aliases ?? [])].map((a) => a.length)), res: [s.name, ...(s.aliases ?? [])].map(compiled) })).sort(
+  (a, b) => b.longest - a.longest
+)
+
+function count(text: string, res: RegExp[]): number {
+  let n = 0
+  for (const re of res) n += text.match(re)?.length ?? 0
+  return n
+}
+
+function countSkills(text: string): Map<string, number> {
+  const out = new Map<string, number>()
+  let rest = text
+  for (const { skill, res } of MATCHERS) {
+    let n = 0
+    for (const re of res)
+      rest = rest.replace(re, (m) => {
+        n++
+        return ' '.repeat(m.length)
+      })
+    if (n) out.set(skill.name, n)
+  }
+  return out
+}
+
+const NICE = /nice[\s-]to[\s-]have|preferred|bonus|a plus|plus if|ideally|desirable|good to have|great if|extra credit/i
+const REQUIRED_HEAD = /requirements|qualifications|must[\s-]have|what you('|’)ll need|you have|you bring|about you|skills|experience|responsibilities|what you('|’)ll do/i
+const NICE_HEAD = /nice[\s-]to[\s-]have|preferred|bonus|bonus points|good to have|extra|plus/i
+
+function tagLines(jd: string): { text: string; nice: boolean }[] {
+  let section: 'req' | 'nice' = 'req'
+  return jd.split(/\r?\n/).map((raw) => {
+    const line = raw.trim()
+    const isHeading = line.length > 0 && line.length < 60 && !/[.;]$/.test(line) && (line.endsWith(':') || /^#+\s|^[A-Z][^a-z]*$/.test(line) || REQUIRED_HEAD.test(line) || NICE_HEAD.test(line)) && !/^[-•*]/.test(line)
+    if (isHeading) {
+      if (NICE_HEAD.test(line)) section = 'nice'
+      else if (REQUIRED_HEAD.test(line)) section = 'req'
+    }
+    return { text: line, nice: section === 'nice' || NICE.test(line) }
+  })
+}
+
+const STOP = new Set(
+  ('a about above across after again against all also an and any are as at be because been before being below between both but by can could did do does doing ' +
+    'down during each few for from further had has have having he her here hers him his how i if in into is it its itself just me more most my no nor not of off on once ' +
+    'only or other our ours out over own same she should so some such than that the their theirs them then there these they this those through to too under until up ' +
+    'very was we were what when where which while who whom why will with would you your yours work working team teams role company help build building across ' +
+    'experience years year strong ability skills knowledge understanding including etc using use new well great good like join looking candidate candidates ' +
+    'responsibilities requirements qualifications preferred required plus must nice bonus ideal ideally opportunity benefits salary equal employer apply ' +
+    'within environment based job position people support world business products product customers customer users user time high best part make').split(' ')
+)
+
+function otherTerms(lines: { text: string; nice: boolean }[], known: Set<string>): Keyword[] {
+  const counts = new Map<string, { n: number; nice: boolean; display: string }>()
+  const add = (k: string, display: string, nice: boolean): void => {
+    const c = counts.get(k)
+    if (c) {
+      c.n++
+      c.nice &&= nice
+    } else counts.set(k, { n: 1, nice, display })
+  }
+  for (const { text, nice } of lines) {
+    const words = text.match(/[A-Za-z][A-Za-z0-9'-]+/g) ?? []
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i].toLowerCase().replace(/'s$/, '')
+      if (STOP.has(w) || w.length < 4) continue
+      add(w, words[i].replace(/'s$/, ''), nice)
+      const next = words[i + 1]?.toLowerCase()
+      if (next && !STOP.has(next) && next.length >= 3) add(`${w} ${next}`, `${words[i]} ${words[i + 1]}`, nice)
+    }
+  }
+  const out: Keyword[] = []
+  for (const [k, v] of counts) {
+    if (v.n < 2 || known.has(k)) continue
+    if (!k.includes(' ') && [...counts].some(([p, pv]) => p.includes(' ') && p.split(' ').includes(k) && pv.n >= v.n && pv.n >= 2)) continue
+    out.push({ name: v.display.toLowerCase() === v.display ? v.display : k, kind: 'term', required: !v.nice, mentions: v.n })
+  }
+  return out.sort((a, b) => b.mentions - a.mentions).slice(0, 12)
+}
+
+export function extractKeywords(jd: string): Keyword[] {
+  const lines = tagLines(jd)
+  const found: Keyword[] = []
+  const known = new Set<string>()
+  const perLine = lines.map((l) => countSkills(l.text))
+  for (const { skill } of MATCHERS) {
+    let mentions = 0
+    let required = false
+    lines.forEach((l, i) => {
+      const n = perLine[i].get(skill.name) ?? 0
+      if (n) {
+        mentions += n
+        if (!l.nice) required = true
+      }
+    })
+    if (mentions) {
+      found.push({ name: skill.name, kind: skill.kind, required, mentions })
+      for (const n of [skill.name, ...(skill.aliases ?? [])]) known.add(n.toLowerCase())
+    }
+  }
+  lines.forEach((l, i) => {
+    if (!/\bor\b|\//.test(l.text)) return
+    const names = [...perLine[i].keys()]
+    if (names.length < 2) return
+    for (const k of found) if (names.includes(k.name)) k.alternatives = [...new Set([...(k.alternatives ?? []), ...names.filter((n) => n !== k.name)])]
+  })
+  const terms = otherTerms(lines, known).filter((t) => !found.some((f) => f.name.toLowerCase().includes(t.name.toLowerCase())))
+  return [...found, ...terms].sort((a, b) => Number(b.required) - Number(a.required) || b.mentions - a.mentions)
+}
+
+export function resumeText(doc: ResumeDoc): string {
+  const b = doc.data.basics
+  const parts = [b.name, b.headline, b.location, ...b.links.map((l) => `${l.label} ${l.url}`)]
+  for (const s of doc.data.sections) {
+    parts.push(s.title)
+    if (s.kind === 'text') parts.push(s.body)
+    if (s.kind === 'entries') for (const e of s.items) parts.push(e.title, e.subtitle, e.location, e.urlLabel, ...e.bullets)
+    if (s.kind === 'skills') for (const r of s.items) parts.push(r.label, r.value)
+    if (s.kind === 'list') for (const l of s.items) parts.push(l.text)
+  }
+  return parts.join('\n').replace(/\*\*|\*|\[([^\]]*)\]\([^)]*\)/g, '$1')
+}
+
+export function texText(tex: string): string {
+  const body = tex.includes('\\begin{document}') ? tex.slice(tex.indexOf('\\begin{document}')) : tex
+  return body
+    .replace(/(?<!\\)%.*$/gm, '')
+    .replace(/\\(?:href|url)\{[^}]*\}/g, ' ')
+    .replace(/\\[a-zA-Z@]+\*?(\[[^\]]*\])?/g, ' ')
+    .replace(/[{}$&~^_]/g, ' ')
+    .replace(/\\([#%&_$])/g, '$1')
+}
+
+export function matchJob(jd: string, resume: string): JobMatch {
+  const inResume = countSkills(resume)
+  const keywords = extractKeywords(jd).map((k): KeywordMatch => {
+    const hits = k.kind === 'term' ? count(resume, [pattern(k.name)]) : (inResume.get(k.name) ?? 0)
+    return { ...k, found: hits > 0, hits }
+  })
+  for (const k of keywords)
+    if (!k.found && k.alternatives) {
+      const alt = keywords.find((o) => o.found && k.alternatives!.includes(o.name))
+      if (alt) k.coveredBy = alt.name
+    }
+  const weight = (k: Keyword): number => (k.kind === 'term' ? 0.5 : 1) * (k.required ? 2 : 1)
+  const total = keywords.reduce((s, k) => s + weight(k), 0)
+  const got = keywords.reduce((s, k) => s + (k.found || k.coveredBy ? weight(k) : 0), 0)
+  const years = [...new Set(jd.match(/\b\d+\+?\s*(?:-\s*\d+\s*)?years?\b/gi) ?? [])]
+  return { keywords, score: total ? Math.round((got / total) * 100) : 0, years }
+}

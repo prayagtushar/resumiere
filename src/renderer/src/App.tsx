@@ -1,0 +1,1092 @@
+import { Sidebar } from './components/Sidebar'
+import { History } from './lib/history'
+import { ignoreList, spellTargets } from '../../shared/resume/spelling'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { EditorHandle } from './components/LatexEditor'
+import { PdfPreview } from './components/PdfPreview'
+import { SplitPane } from './components/SplitPane'
+import { TemplatePicker } from './components/TemplatePicker'
+import { ResumeForm } from './components/ResumeForm'
+import { FontPanel } from './components/FontPanel'
+import { SettingsDialog } from './components/SettingsDialog'
+import { Inspector, type ReviewTab } from './components/Inspector'
+import { CommandPalette, type Command } from './components/CommandPalette'
+import { ImportDialog } from './components/ImportDialog'
+import { Welcome } from './components/Welcome'
+import { offlineScore } from '../../shared/resume/score'
+import { analyzeAtsText } from '../../shared/resume/ats'
+import { resumeText, texText, type KeywordKind, type KeywordMatch } from '../../shared/resume/jd'
+import { newId } from '../../shared/resume/types'
+import { useCompile, type CompileStatus } from './hooks/useCompile'
+import { Segmented, Spinner, useExit } from './components/ui'
+import { useTheme, type ThemePref } from './lib/theme'
+import {
+  Check,
+  Clock,
+  Code2,
+  Ellipsis,
+  FileInput,
+  Gauge,
+  LayoutTemplate,
+  Search,
+  ShieldCheck,
+  X,
+  ChevronDown,
+  CircleAlert,
+  ListChecks,
+  Download,
+  FileCode2,
+  FilePlus2,
+  FileText,
+  FileType2,
+  FolderOpen,
+  Monitor,
+  Moon,
+  Save,
+  Settings2,
+  Target,
+  Sun,
+  TriangleAlert,
+  Type,
+  Copy,
+  Undo2,
+  Redo2,
+  PanelLeftClose,
+  PanelLeftOpen
+} from 'lucide-react'
+import type { PageSetup } from '../../shared/resume/types'
+import type { FileNode, ImportFile, MenuCommand, OpenedFile, Settings, TemplateInfo, Workspace, WorkspaceOp } from '../../shared/ipc'
+import type { FontChoice, ResumeData, ResumeDoc } from '../../shared/resume/types'
+import { renderCoverLetter } from '../../shared/resume/coverLetter'
+import { FIT_STEPS, renderResume, renderers } from '../../shared/resume/templates'
+import { parseResume } from '../../shared/resume/parse'
+import { SMALL_OVERFLOW_LINES, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
+import { sampleFor } from '../../shared/resume/samples'
+import { mainFontLine, replaceMainFont } from '../../shared/resume/fonts'
+import { confirm } from './lib/confirm'
+import { pdfText } from './lib/pdfText'
+
+const LatexEditor = lazy(() => import('./components/LatexEditor').then((m) => ({ default: m.LatexEditor })))
+
+type Mode = 'form' | 'latex'
+
+interface Doc {
+  key: string
+  path: string | null
+  mode: Mode
+}
+
+const basename = (p: string): string => p.split('/').pop() ?? p
+const stem = (p: string): string => basename(p).replace(/\.[^.]+$/, '')
+
+function newResume(template: string): ResumeDoc {
+  return { format: 'resume-builder', version: 1, template, font: null, data: sampleFor(template) }
+}
+
+export default function App(): React.JSX.Element {
+  const [doc, setDoc] = useState<Doc | null>(null)
+  const [resume, setResume] = useState<ResumeDoc | null>(null)
+  const [tex, setTex] = useState('')
+  const [saved, setSaved] = useState('')
+  const [formBackup, setFormBackup] = useState<{ resume: ResumeDoc; path: string | null } | null>(null)
+  const [templates, setTemplates] = useState<TemplateInfo[]>([])
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | 'welcome' | null>(null)
+  const [review, setReview] = useState<ReviewTab | null>(() => {
+    try {
+      return (localStorage.getItem('rb-review') as ReviewTab | null) ?? null
+    } catch {
+      return null
+    }
+  })
+  const [importing, setImporting] = useState<{ file: ImportFile; text: string } | null>(null)
+  const [toast, setToast] = useState<{ msg: string; error?: boolean; leaving?: boolean } | null>(null)
+  const [recents, setRecents] = useState<string[]>([])
+  const [ws, setWs] = useState<Workspace | null>(null)
+  const [sidebar, setSidebar] = useState(() => {
+    try {
+      return localStorage.getItem('rb-sidebar') !== '0'
+    } catch {
+      return true
+    }
+  })
+  const [renamingPath, setRenamingPath] = useState<string | null>(null)
+  const [themePref, setThemePref] = useTheme()
+  const editor = useRef<EditorHandle | null>(null)
+
+  const source = useMemo(() => (doc?.mode === 'form' && resume ? renderResume(resume) : tex), [doc?.mode, resume, tex])
+  const snapshot = doc?.mode === 'form' ? JSON.stringify(resume) : tex
+  const dirty = !!doc && snapshot !== saved
+  const { pdf, diagnostics, status } = useCompile(doc?.key ?? 'none', source, settings?.compileDelayMs ?? 1000)
+  const [layout, setLayout] = useState<PdfLayout | null>(null)
+  const jdKey = `rb-jd:${doc?.path ?? 'unsaved'}`
+  const [jd, setJdState] = useState('')
+  useEffect(() => {
+    try {
+      setJdState(localStorage.getItem(jdKey) ?? '')
+    } catch {
+      setJdState('')
+    }
+  }, [jdKey])
+  const setJd = (v: string): void => {
+    setJdState(v)
+    try {
+      if (v) localStorage.setItem(jdKey, v)
+      else localStorage.removeItem(jdKey)
+    } catch {
+    }
+  }
+  const plainResume = useMemo(() => (resume ? resumeText(resume) : texText(tex)), [resume, tex])
+  useEffect(() => setLayout(null), [doc?.key])
+
+  const dismissToast = (t: { msg: string } | null): void => {
+    setToast((cur) => (cur && (t === null || cur === t) ? { ...cur, leaving: true } : cur))
+    window.setTimeout(() => setToast((cur) => (cur?.leaving ? null : cur)), 180)
+  }
+  const notify = useCallback((msg: string, error = false) => {
+    const t = { msg, error }
+    setToast(t)
+    window.setTimeout(() => dismissToast(t), error ? 6000 : 3500)
+  }, [])
+  useEffect(() => {
+    try {
+      localStorage.setItem('rb-sidebar', sidebar ? '1' : '0')
+    } catch {
+    }
+  }, [sidebar])
+  useEffect(() => {
+    try {
+      if (review) localStorage.setItem('rb-review', review)
+      else localStorage.removeItem('rb-review')
+    } catch {
+    }
+  }, [review])
+
+  const history = useRef(new History<ResumeDoc>())
+  const resumeRef = useRef(resume)
+  resumeRef.current = resume
+  const editResume = useCallback((r: ResumeDoc) => {
+    if (resumeRef.current) history.current.push(resumeRef.current)
+    setResume(r)
+  }, [])
+  const stepHistory = useCallback((dir: 'undo' | 'redo') => {
+    const cur = resumeRef.current
+    if (!cur) return false
+    const r = dir === 'undo' ? history.current.undo(cur) : history.current.redo(cur)
+    if (r) setResume(r)
+    return !!r
+  }, [])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (!e.metaKey || e.key.toLowerCase() !== 'z') return
+      const t = e.target as HTMLElement | null
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest('.cm-editor'))) return
+      if (stepHistory(e.shiftKey ? 'redo' : 'undo')) e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [stepHistory])
+
+  const loadForm = useCallback((r: ResumeDoc, path: string | null) => {
+    history.current.clear()
+    setDoc({ key: crypto.randomUUID(), path, mode: 'form' })
+    setResume(r)
+    setTex('')
+    setFormBackup(null)
+    setSaved(JSON.stringify(r))
+  }, [])
+
+  const loadTex = useCallback((content: string, path: string | null) => {
+    setDoc({ key: crypto.randomUUID(), path, mode: 'latex' })
+    setResume(null)
+    setTex(content)
+    setFormBackup(null)
+    setSaved(content)
+  }, [])
+
+  const loadFile = useCallback(
+    (f: OpenedFile) => {
+      if (f.path.endsWith('.resume')) {
+        const r = parseResume(f.content, Object.keys(renderers))
+        if (!r) return notify(`${basename(f.path)} is not a valid resume file.`)
+        loadForm(r, f.path)
+      } else loadTex(f.content, f.path)
+    },
+    [loadForm, loadTex, notify]
+  )
+
+  const confirmDiscard = useCallback(
+    async () => !dirty || (await confirm('Discard unsaved changes?\n\nYour edits to this resume have not been saved.', 'Discard')),
+    [dirty]
+  )
+
+  const person = (resume ?? formBackup?.resume)?.data.basics.name
+  const name = doc?.path ? stem(doc.path) : person ? `${person} Resume` : 'Resume'
+
+  const actions = useRef({} as Record<MenuCommand, () => Promise<void> | void>)
+  Object.assign(actions.current, {
+    new: () => setDialog('templates'),
+    open: async () => {
+      if (!(await confirmDiscard())) return
+      const f = await window.api.openFile()
+      if (f) loadFile(f)
+    },
+    'save-as': async () => {
+      if (!doc) return
+      const kind = doc.mode === 'form' ? 'resume' : 'tex'
+      const content = doc.mode === 'form' ? JSON.stringify(resume, null, 2) : tex
+      const p = await window.api.saveFileAs(content, kind, name)
+      if (!p) return
+      setDoc({ ...doc, path: p })
+      setSaved(snapshot)
+    },
+    save: async () => {
+      if (!doc) return
+      if (!doc.path) return actions.current['save-as']()
+      await window.api.saveFile(doc.path, doc.mode === 'form' ? JSON.stringify(resume, null, 2) : tex)
+      setSaved(snapshot)
+    },
+    'export-pdf': async () => {
+      if (!pdf) return notify('Nothing to export yet. Fix the errors so the resume compiles first.')
+      if (status.kind === 'error' && !(await confirm('The latest changes have errors.\n\nExport the last version that compiled?', 'Export'))) return
+      const p = await window.api.exportFile('pdf', { docId: doc!.key }, name)
+      if (p) notify(`Exported ${basename(p)}`)
+    },
+    'export-docx': async () => {
+      const data = resume ?? formBackup?.resume
+      if (!data) return notify('Word export needs a resume made with the form editor. LaTeX-only documents can be exported as PDF.')
+      if (doc?.mode === 'latex') notify('Word export uses the form data, not your LaTeX edits.')
+      const { resumeToDocx } = await import('./lib/docx')
+      const p = await window.api.exportFile('docx', { bytes: await resumeToDocx(data.data) }, name)
+      if (p) notify(`Exported ${basename(p)}`)
+    },
+    'export-tex': async () => {
+      const p = await window.api.exportFile('tex', { text: source }, name)
+      if (p) notify(`Exported ${basename(p)}`)
+    },
+    fonts: () => setDialog('fonts'),
+    settings: () => setDialog('settings'),
+    'job-match': () => setReview(review === 'job' ? null : 'job'),
+    review: () => setReview(review ? null : 'score'),
+    palette: () => setDialog(dialog === 'palette' ? null : 'palette'),
+    sidebar: () => setSidebar((v) => !v),
+    'check-updates': async () => {
+      try {
+        const s = await window.api.update(false)
+        if (s.status === 'notConfigured') return notify('Updates aren’t set up in this build yet.')
+        if (s.status === 'upToDate') return notify(`You’re up to date (version ${s.current}).`)
+        if (s.status !== 'available') return
+        const ok = await confirm(`Version ${s.version} is available.\n\nYou have ${s.current}.${s.notes ? `\n\n${s.notes.slice(0, 600)}` : ''}`, 'Install update')
+        if (!ok) return
+        notify('Downloading update…')
+        const done = await window.api.update(true)
+        if (done.status === 'installed') notify(`Version ${done.version} installed. Quit and reopen Résumière to use it.`)
+      } catch (e) {
+        notify(String(e), true)
+      }
+    },
+    import: async () => {
+      try {
+        const file = await window.api.pickImportFile()
+        if (!file) return
+        const text = file.kind === 'pdf' ? await pdfText(Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))) : file.text
+        setImporting({ file, text })
+        setDialog('import')
+      } catch (e) {
+        notify(String(e), true)
+      }
+    },
+    'toggle-mode': async () => {
+      if (!doc) return
+      if (doc.mode === 'form' && resume) {
+        const ok = await confirm(
+          'Switch to LaTeX?\n\nYour resume becomes a LaTeX document you can edit freely. You can switch back to the form, but any LaTeX edits will be lost when you do.',
+          'Switch to LaTeX'
+        )
+        if (!ok) return
+        const generated = renderResume(resume)
+        setFormBackup({ resume, path: doc.path })
+        setDoc({ key: crypto.randomUUID(), path: null, mode: 'latex' })
+        setResume(null)
+        setTex(generated)
+        setSaved(generated)
+      } else if (doc.mode === 'latex' && formBackup) {
+        if (tex !== renderResume(formBackup.resume) && !(await confirm('Switch back to the form?\n\nYour LaTeX edits will be lost.', 'Switch to Form'))) return
+        const back = formBackup
+        setDoc({ key: crypto.randomUUID(), path: back.path, mode: 'form' })
+        setResume(back.resume)
+        setTex('')
+        setFormBackup(null)
+        setSaved(JSON.stringify(back.resume))
+      }
+    }
+  })
+
+  useEffect(() => window.api.onMenuCommand((cmd) => void actions.current[cmd]?.()), [])
+  const openRef = useRef<(f: OpenedFile) => void>(() => undefined)
+  openRef.current = async (f) => {
+    if (await confirmDiscard()) loadFile(f)
+  }
+  useEffect(() => window.api.onOpenRequest((f) => openRef.current(f)), [])
+  const dialogRef = useRef(dialog)
+  dialogRef.current = dialog
+  useEffect(
+    () =>
+      window.api.onDropPaths(async (paths) => {
+        if (dialogRef.current === 'fonts') return
+        const path = paths.find((p) => /\.(resume|tex)$/i.test(p))
+        if (path) openRef.current(await window.api.openPath(path))
+      }),
+    []
+  )
+
+  useEffect(() => {
+    window.api.listTemplates().then(setTemplates)
+    window.api.listRecents().then(setRecents)
+    window.api.getSettings().then(setSettings)
+    window.api.workspace().then(setWs).catch(() => setWs(null))
+    loadForm(newResume('classic'), null)
+    try {
+      if (!localStorage.getItem('rb-welcomed')) {
+        localStorage.setItem('rb-welcomed', '1')
+        setDialog('welcome')
+      }
+    } catch {
+    }
+  }, [loadForm])
+
+  const autosave = settings?.autosave ?? true
+  useEffect(() => {
+    if (!autosave || !dirty || !doc?.path) return
+    const t = window.setTimeout(() => void actions.current.save()?.catch?.((e: unknown) => notify(String(e), true)), 1500)
+    return () => window.clearTimeout(t)
+  }, [autosave, dirty, doc?.path, snapshot, notify])
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      try {
+        if (dirty && doc) localStorage.setItem('rb-recovery', JSON.stringify({ path: doc.path, mode: doc.mode, content: snapshot, at: Date.now() }))
+        else localStorage.removeItem('rb-recovery')
+      } catch {
+      }
+    }, 800)
+    return () => window.clearTimeout(t)
+  }, [dirty, doc, snapshot])
+  useEffect(() => {
+    let rec: { path: string | null; mode: 'form' | 'latex'; content: string; at: number } | null = null
+    try {
+      rec = JSON.parse(localStorage.getItem('rb-recovery') ?? 'null')
+    } catch {
+      rec = null
+    }
+    if (!rec?.content) return
+    const when = new Date(rec.at).toLocaleString()
+    void confirm(`Restore unsaved changes?\n\n${rec.path ? basename(rec.path) : 'An untitled resume'} had edits that weren't saved (${when}).`, 'Restore').then((ok) => {
+      if (!ok) {
+        try {
+          localStorage.removeItem('rb-recovery')
+        } catch {
+        }
+        return
+      }
+      if (rec!.mode === 'form') {
+        const r = parseResume(rec!.content, Object.keys(renderers))
+        if (!r) return
+        loadForm(r, rec!.path)
+        setResume(r)
+      } else loadTex(rec!.content, rec!.path)
+      setSaved('')
+    })
+  }, [loadForm, loadTex])
+
+  useEffect(() => {
+    window.api.listRecents().then(setRecents)
+  }, [doc?.path])
+
+  useEffect(() => {
+    document.title = `${doc?.path ? basename(doc.path) : name}${dirty ? ' — Edited' : ''}`
+  }, [doc?.path, name, dirty])
+
+  const useFont = (font: FontChoice | null) => {
+    if (doc?.mode === 'form' && resume) editResume({ ...resume, font })
+    else if (doc?.mode === 'latex') {
+      if (!font) return notify('In LaTeX mode, edit the \\setmainfont line to go back to a template font.')
+      const line = mainFontLine(font)!
+      editor.current?.setText(replaceMainFont(tex, line))
+    }
+    notify(font ? `Using ${font.family}` : 'Using the template font')
+  }
+
+  const [learned, setLearned] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('rb-spell-ignore') ?? '[]')
+    } catch {
+      return []
+    }
+  })
+  const [typos, setTypos] = useState<{ word: string; where: string }[]>([])
+  useEffect(() => {
+    if (doc?.mode !== 'form' || !resume) return setTypos([])
+    const t = window.setTimeout(() => {
+      const targets = spellTargets(resume)
+      window.api
+        .spellCheck(targets.map((x) => x.text), ignoreList(resume, learned))
+        .then((found) => setTypos(found.map((m) => ({ word: m.word, where: targets[m.text].where }))))
+        .catch(() => setTypos([]))
+    }, 1200)
+    return () => window.clearTimeout(t)
+  }, [resume, doc?.mode, learned])
+  const ignoreWord = (w: string): void => {
+    const next = [...new Set([...learned, w])]
+    setLearned(next)
+    try {
+      localStorage.setItem('rb-spell-ignore', JSON.stringify(next))
+    } catch {
+    }
+  }
+  const [liveSpell, setLiveSpell] = useState(() => {
+    try {
+      return localStorage.getItem('rb-native-spell') === '1'
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    document.body.spellcheck = liveSpell
+    try {
+      localStorage.setItem('rb-native-spell', liveSpell ? '1' : '0')
+    } catch {
+    }
+  }, [liveSpell])
+  const uniqTypos = [...new Map(typos.map((t) => [t.word.toLowerCase(), t])).values()]
+
+  const errors = diagnostics.filter((d) => d.severity === 'error')
+  const notices = diagnostics.filter((d) => d.severity === 'warning' && d.line === null)
+  const margin = diagnostics.filter((d) => d.severity === 'warning' && d.message.startsWith('Text runs'))
+  const checks: ResumeCheck[] = [
+    ...layoutChecks(layout),
+    ...(margin.length
+      ? [
+          {
+            id: 'margin',
+            level: 'warning' as const,
+            title: margin.length === 1 ? 'Text runs past the margin' : `Text runs past the margin in ${margin.length} places`,
+            detail:
+              margin[0].message.replace(/^Text runs (\d+ mm) past the right margin\./, 'By up to $1.') +
+              (doc?.mode === 'latex' && margin[0].line ? ` First at line ${margin[0].line}.` : '')
+          }
+        ]
+      : []),
+    ...(doc?.mode === 'form' ? contentChecks(resume) : []),
+    ...(uniqTypos.length
+      ? [
+          {
+            id: 'spelling',
+            level: 'warning' as const,
+            title: uniqTypos.length === 1 ? `Possible typo: “${uniqTypos[0].word}”` : `${uniqTypos.length} possible typos`,
+            detail: uniqTypos
+              .slice(0, 8)
+              .map((t) => `“${t.word}” in ${t.where}`)
+              .join(' · ') + (uniqTypos.length > 8 ? ' …' : '') + '. Technical terms and your own names are already ignored.',
+            actions: uniqTypos.slice(0, 8).map((t) => ({ label: `Ignore “${t.word}”`, run: () => ignoreWord(t.word) }))
+          }
+        ]
+      : []),
+    ...(layout?.text ? analyzeAtsText(layout.text).checks.filter((c) => c.level === 'warning') : [])
+  ]
+  const overflow = layout && layout.pages > 1 ? layout : null
+  const score = useMemo(() => (resume ? offlineScore(resume, layout).total : null), [resume, layout])
+  const warnCount = checks.filter((c) => c.level === 'warning').length
+
+  const openRecent = async (p: string): Promise<void> => {
+    if (!(await confirmDiscard())) return
+    try {
+      loadFile(await window.api.openPath(p))
+    } catch (e) {
+      notify(String(e), true)
+    }
+  }
+
+  const sideExit = useExit(sidebar && true, 180)
+  const reviewExit = useExit(review, 180)
+  const refreshWs = useCallback(async () => setWs(await window.api.workspace()), [])
+  useEffect(() => {
+    if (!ws) return
+    const tick = (): void => {
+      if (document.hidden) return
+      window.api.workspace().then((n) => setWs((o) => (JSON.stringify(o) === JSON.stringify(n) ? o : n))).catch(() => {})
+    }
+    const t = setInterval(tick, 4000)
+    window.addEventListener('focus', tick)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('focus', tick)
+    }
+  }, [ws?.root])
+  const absOf = (rel: string): string => `${ws!.root}/${rel}`
+  const relOf = (abs: string | null | undefined): string | null =>
+    ws && abs && abs.startsWith(ws.root + '/') ? abs.slice(ws.root.length + 1) : null
+  const wsOp = async (op: WorkspaceOp, path: string, extra?: { name?: string; content?: string }): Promise<string | null> => {
+    try {
+      const r = await window.api.workspaceOp(op, path, extra?.name, extra?.content)
+      await refreshWs()
+      return r
+    } catch (e) {
+      notify(String(e), true)
+      return null
+    }
+  }
+  const openNode = async (node: FileNode): Promise<void> => {
+    if (absOf(node.path) === doc?.path) return
+    if (/\.(pdf|docx)$/i.test(node.name)) {
+      try {
+        const file = await window.api.workspaceImport(node.path)
+        const text = file.kind === 'pdf' ? await pdfText(Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))) : file.text
+        setImporting({ file, text })
+        setDialog('import')
+      } catch (e) {
+        notify(String(e), true)
+      }
+      return
+    }
+    if (!(await confirmDiscard())) return
+    try {
+      loadFile(await window.api.openPath(absOf(node.path)))
+    } catch (e) {
+      notify(String(e), true)
+    }
+  }
+  const newInWorkspace = async (dir: string): Promise<void> => {
+    if (!(await confirmDiscard())) return
+    const fresh = newResume(resume?.template ?? 'classic')
+    const rel = await wsOp('new-resume', dir, { name: 'Untitled resume', content: JSON.stringify(fresh, null, 2) })
+    if (!rel) return
+    loadForm(fresh, absOf(rel))
+    setRenamingPath(rel)
+  }
+  const duplicateAs = async (): Promise<void> => {
+    const rel = relOf(doc?.path)
+    if (!rel) return notify('Save this resume into your workspace folder first, then duplicate it per job.')
+    if (dirty) await actions.current.save()
+    const copy = await wsOp('duplicate', rel)
+    if (!copy) return
+    loadFile(await window.api.openPath(absOf(copy)))
+    setRenamingPath(copy)
+    setSidebar(true)
+  }
+
+  const setPage = (patch: Partial<PageSetup>): void => {
+    if (!resume) return notify('Page settings apply to resumes made with the form editor.')
+    editResume({ ...resume, page: { paper: 'letter', fit: 0, ...resume.page, ...patch } })
+  }
+  function fitOnePage(): void {
+    const next = Math.min(3, (resume?.page?.fit ?? 0) + 1) as PageSetup['fit']
+    setPage({ fit: next })
+    notify(`${FIT_STEPS[next]}. Undo with “Reset page fit” in ⌘K.`)
+  }
+
+  const coverLetter = async (): Promise<void> => {
+    const data = resume ?? formBackup?.resume
+    if (!data) return notify('Cover letters are made from a form resume. Open one first.')
+    if (!(await confirmDiscard())) return
+    const content = renderCoverLetter(data)
+    const rel = relOf(doc?.path)
+    if (rel) {
+      const made = await wsOp('new-tex', rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: `${stem(rel)} – Cover letter`, content })
+      if (made) {
+        loadTex(content, absOf(made))
+        return notify('Cover letter created next to your resume. Edit the text in LaTeX.')
+      }
+    }
+    loadTex(content, null)
+    notify('Cover letter ready. Edit the text, then Save.')
+  }
+
+  const commands: Command[] = [
+    { id: 'live-spell', group: 'Edit', label: liveSpell ? 'Turn off spelling underlines while typing' : 'Underline spelling while typing (macOS)', icon: <ListChecks size={14} />, keywords: 'spell check typo dictionary', run: () => setLiveSpell((v) => !v) },
+    { id: 'spell-reset', group: 'Edit', label: `Forget ignored spellings (${learned.length})`, icon: <ListChecks size={14} />, keywords: 'spell dictionary', run: () => { setLearned([]); try { localStorage.removeItem('rb-spell-ignore') } catch {} } },
+    { id: 'check-updates', group: 'App', label: 'Check for updates…', icon: <Download size={14} />, keywords: 'update version upgrade', run: () => actions.current['check-updates']() },
+    { id: 'undo-form', group: 'Edit', label: 'Undo form change', hint: '⌘Z', icon: <Undo2 size={14} />, keywords: 'back revert', run: () => void (stepHistory('undo') || notify('Nothing to undo.')) },
+    { id: 'redo-form', group: 'Edit', label: 'Redo form change', hint: '⇧⌘Z', icon: <Redo2 size={14} />, run: () => void (stepHistory('redo') || notify('Nothing to redo.')) },
+    { id: 'cover-letter', group: 'File', label: 'New cover letter from this resume', icon: <FileText size={14} />, keywords: 'letter application', run: () => void coverLetter() },
+    { id: 'fit', group: 'Page', label: 'Fit to one page (next step)', icon: <Gauge size={14} />, keywords: 'shrink margins overflow squeeze', run: fitOnePage },
+    { id: 'fit-reset', group: 'Page', label: 'Reset page fit', icon: <Gauge size={14} />, keywords: 'margins default', run: () => setPage({ fit: 0 }) },
+    { id: 'paper-a4', group: 'Page', label: 'Paper size: A4', icon: <FileText size={14} />, keywords: 'europe india paper', run: () => setPage({ paper: 'a4' }) },
+    { id: 'paper-letter', group: 'Page', label: 'Paper size: US Letter', icon: <FileText size={14} />, keywords: 'paper', run: () => setPage({ paper: 'letter' }) },
+    { id: 'new', group: 'File', label: 'New from template…', hint: '⌘N', icon: <FilePlus2 size={14} />, run: () => actions.current.new() },
+    { id: 'open', group: 'File', label: 'Open…', hint: '⌘O', icon: <FolderOpen size={14} />, run: () => actions.current.open() },
+    { id: 'import', group: 'File', label: 'Import resume (PDF or Word)…', hint: '⇧⌘I', icon: <FileInput size={14} />, keywords: 'upload docx pdf parse', run: () => actions.current.import() },
+    { id: 'save', group: 'File', label: 'Save', hint: '⌘S', icon: <Save size={14} />, run: () => actions.current.save() },
+    { id: 'duplicate-as', group: 'File', label: 'Duplicate as new version…', icon: <Copy size={14} />, keywords: 'job variant copy tailor', run: () => void duplicateAs() },
+    { id: 'sidebar', group: 'View', label: sidebar ? 'Hide files' : 'Show files', hint: '⌃⌘S', icon: <FolderOpen size={14} />, keywords: 'sidebar project tree workspace', run: () => setSidebar((v) => !v) },
+    { id: 'workspace', group: 'File', label: ws ? 'Change workspace folder…' : 'Choose workspace folder…', icon: <FolderOpen size={14} />, keywords: 'project folder', run: () => void window.api.chooseWorkspace().then((w) => w && (setWs(w), setSidebar(true))).catch((e) => notify(String(e), true)) },
+    { id: 'save-as', group: 'File', label: 'Save as…', hint: '⇧⌘S', icon: <Save size={14} />, run: () => actions.current['save-as']() },
+    { id: 'export-pdf', group: 'Export', label: 'Export PDF', hint: '⌘E', icon: <FileText size={14} />, run: () => actions.current['export-pdf']() },
+    { id: 'export-docx', group: 'Export', label: 'Export Word (.docx)', icon: <FileType2 size={14} />, run: () => actions.current['export-docx']() },
+    { id: 'export-tex', group: 'Export', label: 'Export LaTeX (.tex)', icon: <FileCode2 size={14} />, run: () => actions.current['export-tex']() },
+    { id: 'review-score', group: 'Review', label: 'Show score', hint: '⌘R', icon: <Gauge size={14} />, keywords: 'rating grade', run: () => setReview('score') },
+    { id: 'review-checks', group: 'Review', label: 'Show checks', icon: <ListChecks size={14} />, keywords: 'warnings overflow page', run: () => setReview('checks') },
+    { id: 'review-ats', group: 'Review', label: 'ATS parser view', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking parse', run: () => setReview('ats') },
+    { id: 'review-job', group: 'Review', label: 'Match a job description', hint: '⌘J', icon: <Target size={14} />, keywords: 'jd keywords', run: () => setReview('job') },
+    { id: 'toggle-mode', group: 'Edit', label: doc?.mode === 'latex' ? 'Switch to form' : 'Switch to LaTeX', hint: '⌘L', icon: <Code2 size={14} />, run: () => actions.current['toggle-mode']() },
+    { id: 'fonts', group: 'Edit', label: 'Fonts…', hint: '⌘T', icon: <Type size={14} />, run: () => actions.current.fonts() },
+    { id: 'theme', group: 'App', label: `Theme: ${themePref === 'system' ? 'System' : themePref === 'light' ? 'Light' : 'Dark'} (change)`, icon: <Monitor size={14} />, keywords: 'dark light appearance', run: () => setThemePref(themePref === 'system' ? 'light' : themePref === 'light' ? 'dark' : 'system') },
+    { id: 'settings', group: 'App', label: 'Settings…', hint: '⌘,', icon: <Settings2 size={14} />, keywords: 'api key ollama preferences', run: () => actions.current.settings() },
+    ...templates.map((t) => ({
+      id: `tpl-${t.id}`,
+      group: 'Templates',
+      label: doc?.mode === 'form' ? `Use template: ${t.name}` : `New from template: ${t.name}`,
+      icon: <LayoutTemplate size={14} />,
+      run: async () => {
+        if (doc?.mode === 'form' && resume) return editResume({ ...resume, template: t.id })
+        if (await confirmDiscard()) loadForm(newResume(t.id), null)
+      }
+    })),
+    ...recents.slice(0, 8).map((p) => ({ id: `recent-${p}`, group: 'Recent', label: basename(p), icon: <Clock size={14} />, keywords: p, run: () => void openRecent(p) }))
+  ]
+  const canToggle = doc?.mode === 'form' || !!formBackup
+
+  const savedLabel = !doc?.path ? 'Not saved yet' : dirty ? 'Edited' : 'Saved'
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-bg text-fg">
+      <header data-tauri-drag-region className="t-colors flex h-[52px] shrink-0 items-center gap-2 border-b border-line bg-surface pl-[78px] pr-3">
+        <button
+          className={`btn btn-icon ${sidebar ? 'text-fg' : ''}`}
+          onClick={() => setSidebar((v) => !v)}
+          title={sidebar ? 'Hide files (⌃⌘S)' : 'Show files (⌃⌘S)'}
+          aria-label={sidebar ? 'Hide files' : 'Show files'}
+          aria-pressed={sidebar}
+          data-testid="toggle-sidebar"
+        >
+          {sidebar ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+        </button>
+        <div data-tauri-drag-region className="flex min-w-0 max-w-[260px] flex-col leading-tight">
+          <span data-tauri-drag-region className="truncate text-[13px] font-semibold" data-testid="doc-title">
+            {doc?.path ? basename(doc.path) : name}
+          </span>
+          <span data-tauri-drag-region className="flex items-center gap-1 text-[11px] text-fg-faint">
+            {dirty && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
+            {savedLabel}
+          </span>
+        </div>
+
+        <div className="ml-3">
+          <Segmented
+            label="Editing mode"
+            value={doc?.mode ?? 'form'}
+            onChange={() => actions.current['toggle-mode']()}
+            options={[
+              { value: 'form', label: 'Form', title: canToggle ? 'Edit with a form (⌘L)' : 'This file was opened as LaTeX, so there is no form data', disabled: !canToggle && doc?.mode !== 'form' },
+              { value: 'latex', label: 'LaTeX', title: 'Edit the LaTeX source (⌘L)' }
+            ]}
+          />
+        </div>
+
+        <div data-tauri-drag-region className="min-w-4 flex-1 self-stretch" />
+
+        <button
+          className="flex h-7 w-52 items-center gap-2 rounded-lg border border-line bg-bg/70 px-2.5 text-[12px] text-fg-faint transition-colors hover:border-line-strong hover:text-fg-muted"
+          onClick={() => actions.current.palette()}
+          data-testid="open-palette"
+        >
+          <Search size={13} /> Search commands
+          <span className="kbd ml-auto">⌘K</span>
+        </button>
+
+        <div data-tauri-drag-region className="min-w-4 flex-1 self-stretch" />
+
+        <StatusPill status={status} errorCount={errors.length} />
+
+        <button
+          className={`btn gap-1.5 ${review ? 'bg-surface-3' : ''}`}
+          onClick={() => actions.current.review()}
+          title="Score, checks, ATS and job match (⌘R)"
+          aria-pressed={!!review}
+          data-testid="review-toggle"
+        >
+          <Gauge size={15} />
+          Review
+          {score !== null && (
+            <span className={`rounded-md px-1.5 text-[11px] font-semibold tabular-nums ${score >= 75 ? 'bg-success/15 text-success' : score >= 50 ? 'bg-warning-soft text-warning' : 'bg-danger-soft text-danger'}`} data-testid="score-badge">
+              {score}
+            </span>
+          )}
+          {warnCount > 0 && (
+            <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold text-white" data-testid="checks">
+              {warnCount}
+            </span>
+          )}
+        </button>
+
+        <Menu
+          label="Export"
+          primary
+          trigger={
+            <>
+              <Download size={15} /> Export <ChevronDown size={13} className="opacity-80" />
+            </>
+          }
+          items={[
+            { label: 'PDF', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
+            { label: 'Word (.docx)', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
+            { label: 'LaTeX source (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() }
+          ]}
+        />
+        <Menu
+          label="More"
+          icon
+          trigger={<Ellipsis size={17} />}
+          items={[
+            { label: 'New from template…', hint: '⌘N', icon: <FilePlus2 size={14} />, onSelect: () => actions.current.new() },
+            { label: 'Open…', hint: '⌘O', icon: <FolderOpen size={14} />, onSelect: () => actions.current.open() },
+            { label: 'Import PDF or Word…', hint: '⇧⌘I', icon: <FileInput size={14} />, onSelect: () => actions.current.import() },
+            { label: 'Save', hint: '⌘S', icon: <Save size={14} />, onSelect: () => actions.current.save() },
+            ...(recents.length ? [{ separator: true } as const, { heading: 'Recent' } as const] : []),
+            ...recents.slice(0, 6).map((p) => ({
+              label: basename(p),
+              icon: p.endsWith('.tex') ? <FileCode2 size={14} /> : <FileText size={14} />,
+              onSelect: () => void openRecent(p)
+            })),
+            { separator: true } as const,
+            { label: 'Fonts…', hint: '⌘T', icon: <Type size={14} />, onSelect: () => actions.current.fonts() },
+            { label: 'Settings…', hint: '⌘,', icon: <Settings2 size={14} />, onSelect: () => actions.current.settings() }
+          ]}
+        />
+        <ThemeButton pref={themePref} onChange={setThemePref} />
+      </header>
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+      {sideExit.shown && (
+        <div className="panel-exit-left flex shrink-0" data-leaving={sideExit.leaving || undefined}>
+        <Sidebar
+          ws={ws}
+          activePath={relOf(doc?.path)}
+          dirty={dirty}
+          onChoose={async () => {
+            try {
+              const w = await window.api.chooseWorkspace()
+              if (w) setWs(w)
+            } catch (e) {
+              notify(String(e), true)
+            }
+          }}
+          onOpen={(n) => void openNode(n)}
+          onNewResume={(d) => void newInWorkspace(d)}
+          onNewFolder={async (d) => {
+            const rel = await wsOp('new-folder', d, { name: 'New folder' })
+            if (rel) setRenamingPath(rel)
+          }}
+          onRename={async (n, newName) => {
+            const wasOpen = absOf(n.path) === doc?.path || (n.isDir && doc?.path?.startsWith(absOf(n.path) + '/'))
+            const rel = await wsOp('rename', n.path, { name: newName })
+            if (rel && wasOpen && doc?.path) setDoc({ ...doc, path: absOf(rel) + doc.path.slice(absOf(n.path).length) })
+          }}
+          onMove={async (n, dir) => {
+            const wasOpen = absOf(n.path) === doc?.path || (n.isDir && doc?.path?.startsWith(absOf(n.path) + '/'))
+            const rel = await wsOp('move', n.path, { name: dir })
+            if (rel && wasOpen && doc?.path) setDoc({ ...doc, path: absOf(rel) + doc.path.slice(absOf(n.path).length) })
+          }}
+          onDuplicate={(n) => void wsOp('duplicate', n.path).then((r) => r && setRenamingPath(r))}
+          onTrash={async (n) => {
+            if (!(await confirm(`Move “${n.name}” to the Trash?`, 'Move to Trash'))) return
+            const wasOpen = absOf(n.path) === doc?.path || (n.isDir && doc?.path?.startsWith(absOf(n.path) + '/'))
+            try {
+              await window.api.workspaceOp('trash', n.path)
+            } catch (e) {
+              return notify(String(e), true)
+            } finally {
+              await refreshWs()
+            }
+            if (wasOpen && doc) {
+              setDoc({ ...doc, path: null })
+              setSaved('')
+            }
+          }}
+          onReveal={(n) => void wsOp('reveal', n.path)}
+          onHide={() => setSidebar(false)}
+          renaming={renamingPath}
+          onRenamingDone={() => setRenamingPath(null)}
+        />
+        </div>
+      )}
+      <SplitPane
+        left={
+          <div className="flex h-full flex-col bg-bg">
+            <div className="min-h-0 flex-1">
+              {doc?.mode === 'form' && resume && (
+                <ResumeForm doc={resume} jd={jd} templates={templates} onChange={editResume} onOpenFonts={() => setDialog('fonts')} />
+              )}
+              {doc?.mode === 'latex' && (
+                <Suspense fallback={<div className="flex h-full items-center justify-center gap-2 text-fg-faint"><Spinner /> Loading editor…</div>}>
+                  <LatexEditor docKey={doc.key} initialValue={tex} diagnostics={diagnostics} onChange={setTex} handleRef={editor} />
+                </Suspense>
+              )}
+            </div>
+            {notices.length > 0 && errors.length === 0 && (
+              <ul className="anim-rise max-h-24 shrink-0 overflow-auto border-t border-line bg-warning-soft text-xs text-warning select-text">
+                {notices.map((d, i) => (
+                  <li key={i} className="flex gap-2 px-4 py-2">
+                    <TriangleAlert size={14} className="mt-px shrink-0" /> {d.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {errors.length > 0 && (
+              <ul className="anim-rise max-h-40 shrink-0 overflow-auto border-t border-line bg-danger-soft text-xs select-text">
+                {errors.map((d, i) => (
+                  <li key={i}>
+                    <button
+                      className="flex w-full gap-2 px-4 py-2 text-left text-fg transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+                      onClick={() => d.line && doc?.mode === 'latex' && editor.current?.goToLine(d.line)}
+                      title={doc?.mode === 'latex' && d.line ? 'Jump to this line' : undefined}
+                    >
+                      <CircleAlert size={14} className="mt-px shrink-0 text-danger" />
+                      <span>
+                        {d.line && doc?.mode === 'latex' && <span className="mr-1.5 font-mono font-medium text-danger">Line {d.line}</span>}
+                        {d.message}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        }
+        right={
+          <div className="relative h-full">
+            <PdfPreview pdf={pdf} docKey={doc?.key} compiling={status.kind === 'compiling'} onLayout={setLayout} />
+            {overflow && (
+              <div
+                key={overflow.pages}
+                role="status"
+                data-testid="overflow-badge"
+                className="anim-rise pointer-events-none absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-warning/30 bg-warning-soft/95 px-3 py-1 text-[12px] font-medium text-warning shadow-card backdrop-blur"
+              >
+                <TriangleAlert size={13} />
+                {overflow.pages === 2 ? 'Runs onto page 2' : `${overflow.pages} pages`}
+                {overflow.pages === 2 && overflow.lastPageLines <= SMALL_OVERFLOW_LINES && (
+                  <span className="font-normal opacity-80">· about {overflow.lastPageLines} line{overflow.lastPageLines === 1 ? '' : 's'} over</span>
+                )}
+                {doc?.mode === 'form' && resume && (resume.page?.fit ?? 0) < 3 && (
+                  <button className="pointer-events-auto ml-1 rounded-full bg-warning px-2 py-0.5 text-[11px] font-semibold text-white hover:opacity-90" onClick={fitOnePage} data-testid="fit-page">
+                    Fit to one page
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        }
+      />
+      {reviewExit.shown && (
+        <div className="panel-exit-right flex h-full shrink-0" data-leaving={reviewExit.leaving || undefined}>
+        <Inspector
+          tab={reviewExit.shown}
+          onTab={setReview}
+          onClose={() => setReview(null)}
+          resume={doc?.mode === 'form' ? resume : null}
+          plainResume={plainResume}
+          layout={layout}
+          checks={checks}
+          jd={jd}
+          onJdChange={setJd}
+          onAddSkill={doc?.mode === 'form' && resume ? (k) => editResume(addSkill(resume, k)) : undefined}
+          onUseAtsLayout={doc?.mode === 'form' && resume ? () => editResume({ ...resume, template: ATS_TEMPLATE, font: null }) : undefined}
+          atsLayout={resume?.template === ATS_TEMPLATE && !resume.font}
+          settings={settings}
+          onOpenSettings={() => setDialog('settings')}
+        />
+        </div>
+      )}
+      </div>
+
+      {dialog === 'templates' && (
+        <TemplatePicker
+          onClose={() => setDialog(null)}
+          onPick={async (id) => {
+            if (!(await confirmDiscard())) return
+            setDialog(null)
+            loadForm(newResume(id), null)
+          }}
+        />
+      )}
+      {dialog === 'fonts' && (
+        <FontPanel current={doc?.mode === 'form' ? (resume?.font ?? null) : null} onUse={useFont} onClose={() => setDialog(null)} />
+      )}
+      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
+      {dialog === 'palette' && <CommandPalette commands={commands} onClose={() => setDialog(null)} />}
+      {dialog === 'welcome' && (
+        <Welcome
+          onClose={() => setDialog(null)}
+          onTemplate={() => setDialog('templates')}
+          onImport={() => {
+            setDialog(null)
+            void actions.current.import()
+          }}
+          onOpen={() => {
+            setDialog(null)
+            void actions.current.open()
+          }}
+        />
+      )}
+      {dialog === 'import' && importing && (
+        <ImportDialog
+          file={importing.file}
+          text={importing.text}
+          settings={settings}
+          templates={templates}
+          onClose={() => setDialog(null)}
+          onImport={async (data: ResumeData, template: string) => {
+            if (!(await confirmDiscard())) return
+            setDialog(null)
+            loadForm({ format: 'resume-builder', version: 1, template, font: null, data }, null)
+            notify(`Imported ${importing.file.name}. Check each section, then save.`)
+          }}
+        />
+      )}
+
+      {toast && (
+        <div
+          key={toast.msg}
+          data-leaving={toast.leaving || undefined}
+          role={toast.error ? 'alert' : 'status'}
+          className="anim-toast fixed bottom-6 left-1/2 z-[60] flex max-w-[560px] -translate-x-1/2 items-center gap-2 rounded-xl border border-white/10 bg-neutral-900/95 px-4 py-2.5 text-[13px] text-white shadow-pop backdrop-blur dark:bg-neutral-800/95"
+        >
+          {toast.error ? <CircleAlert size={14} className="shrink-0 text-red-400" /> : <Check size={14} className="shrink-0 text-emerald-400" />}
+          <span>{toast.msg}</span>
+          <button className="-mr-1 ml-1 rounded p-0.5 text-white/60 hover:text-white" onClick={() => dismissToast(null)} aria-label="Dismiss">
+            <X size={13} />
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const ATS_TEMPLATE = 'classic'
+
+const SKILL_ROW: Partial<Record<KeywordKind, RegExp>> = {
+  language: /language/i,
+  framework: /framework|librar|frontend|backend|web|mobile/i,
+  cloud: /cloud|devops|infra|platform/i,
+  data: /data|database|storage/i,
+  ai: /\bai\b|\bml\b|machine|learning/i,
+  tool: /tool/i,
+  practice: /practice|method|concept/i
+}
+
+function addSkill(doc: ResumeDoc, k: KeywordMatch): ResumeDoc {
+  const next = structuredClone(doc)
+  let section = next.data.sections.find((s) => s.kind === 'skills')
+  if (!section) {
+    section = { id: newId(), kind: 'skills', title: 'Skills', items: [] }
+    next.data.sections.push(section)
+  }
+  if (section.kind !== 'skills') return next
+  const re = SKILL_ROW[k.kind]
+  let row = (re && section.items.find((r) => re.test(r.label))) || section.items[section.items.length - 1]
+  if (!row) {
+    row = { id: newId(), label: 'Skills', value: '' }
+    section.items.push(row)
+  }
+  row.value = row.value.trim() ? `${row.value.trim().replace(/[,;]$/, '')}, ${k.name}` : k.name
+  return next
+}
+
+type MenuItem =
+  | { label: string; hint?: string; icon?: React.ReactNode; onSelect(): void }
+  | { separator: true }
+  | { heading: string }
+
+function Menu({ label, trigger, items, primary, icon }: { label: string; trigger: React.ReactNode; items: MenuItem[]; primary?: boolean; icon?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent): void => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+  return (
+    <div ref={box} className="relative">
+      <button
+        className={`btn ${primary ? 'btn-primary' : ''} ${icon ? 'btn-icon' : ''} ${open && !primary ? 'bg-surface-3' : ''}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={label}
+        title={icon ? label : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        {trigger}
+      </button>
+      {open && (
+        <div role="menu" className="anim-menu absolute right-0 top-[34px] z-30 min-w-52 rounded-xl border border-line bg-surface p-1 shadow-pop">
+          {items.map((it, i) =>
+            'separator' in it ? (
+              <div key={i} className="my-1 h-px bg-line" />
+            ) : 'heading' in it ? (
+              <div key={i} className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium text-fg-faint">{it.heading}</div>
+            ) : (
+              <button
+                key={i}
+                role="menuitem"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-surface-2"
+                onClick={() => {
+                  setOpen(false)
+                  it.onSelect()
+                }}
+              >
+                {it.icon && <span className="text-fg-muted">{it.icon}</span>}
+                <span className="truncate">{it.label}</span>
+                {it.hint && <span className="kbd ml-auto pl-4">{it.hint}</span>}
+              </button>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ThemeButton({ pref, onChange }: { pref: ThemePref; onChange(p: ThemePref): void }) {
+  const next: Record<ThemePref, ThemePref> = { system: 'light', light: 'dark', dark: 'system' }
+  const label = { system: 'Theme: System', light: 'Theme: Light', dark: 'Theme: Dark' }[pref]
+  const Icon = pref === 'system' ? Monitor : pref === 'light' ? Sun : Moon
+  return (
+    <button className="btn btn-icon" title={`${label} (click to change)`} aria-label={label} onClick={() => onChange(next[pref])}>
+      <Icon key={pref} size={16} className="anim-rise" />
+    </button>
+  )
+}
+
+function StatusPill({ status, errorCount }: { status: CompileStatus; errorCount: number }) {
+  const base = 'flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors'
+  if (status.kind === 'compiling')
+    return (
+      <span className={`${base} text-fg-muted`} data-testid="status">
+        <Spinner size={11} /> Updating preview
+      </span>
+    )
+  if (status.kind === 'error')
+    return (
+      <span className={`${base} bg-danger-soft text-danger`} data-testid="status">
+        <CircleAlert size={13} /> {errorCount || 1} error{errorCount === 1 ? '' : 's'}
+      </span>
+    )
+  if (status.kind === 'ok')
+    return (
+      <span className={`${base} text-fg-muted`} title={`Compiled in ${Math.round(status.ms)} ms`} data-testid="status">
+        <span className="h-1.5 w-1.5 rounded-full bg-success" /> Up to date
+      </span>
+    )
+  return null
+}

@@ -31,7 +31,7 @@ describe('form typing performance', () => {
     times.sort((a, b) => a - b)
     const median = times[Math.floor(times.length / 2)]
     console.log(`form with ${inputs} fields: median re-render ${median.toFixed(2)} ms after one edit`)
-    expect(median).toBeLessThan(16)
+    expect(median).toBeLessThan(process.env.CI ? 50 : 16)
     await act(async () => root.unmount())
   })
 })

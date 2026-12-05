@@ -45,14 +45,17 @@ export function PdfPreview({ pdf, docKey, compiling, onLayout }: Props) {
 
   useEffect(() => {
     const el = scroller.current!
-    let raf = 0
+    let t = 0
+    let first = true
     const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(() => setWidth(el.clientWidth))
+      clearTimeout(t)
+      if (el.clientWidth === 0) return
+      t = window.setTimeout(() => setWidth((w) => (Math.abs(w - el.clientWidth) < 2 ? w : el.clientWidth)), first ? 0 : 200)
+      first = false
     })
     ro.observe(el)
     return () => {
-      cancelAnimationFrame(raf)
+      clearTimeout(t)
       ro.disconnect()
     }
   }, [])

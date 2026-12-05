@@ -813,7 +813,7 @@ export default function App(): React.JSX.Element {
       <SplitPane
         left={
           <div className="flex h-full flex-col bg-bg">
-            <div className="min-h-0 flex-1">
+            <div key={doc?.mode} className="anim-swap min-h-0 flex-1">
               {doc?.mode === 'form' && resume && (
                 <ResumeForm doc={resume} jd={jd} templates={templates} onChange={editResume} onOpenFonts={() => setDialog('fonts')} />
               )}

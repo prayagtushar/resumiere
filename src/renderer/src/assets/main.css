@@ -565,3 +565,35 @@ svg.lucide {
   animation: panel-out-left 180ms var(--ease-in-out) forwards;
   pointer-events: none;
 }
+
+.panel-exit-left,
+.panel-exit-right {
+  display: grid;
+  grid-template-columns: 1fr;
+  overflow: hidden;
+  animation: col-open 240ms var(--ease-out) both;
+}
+.panel-exit-left > *,
+.panel-exit-right > * {
+  min-width: 0;
+}
+.panel-exit-left[data-leaving],
+.panel-exit-right[data-leaving] {
+  animation: col-close 180ms var(--ease-in-out) forwards;
+}
+@keyframes col-open {
+  from { grid-template-columns: 0fr; }
+}
+@keyframes col-close {
+  to { grid-template-columns: 0fr; }
+}
+.anim-swap {
+  animation: fade-in 200ms ease both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-exit-left,
+  .panel-exit-right,
+  .anim-swap {
+    animation: none;
+  }
+}

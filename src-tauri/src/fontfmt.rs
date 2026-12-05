@@ -56,9 +56,14 @@ fn build_sfnt(version: u32, mut tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
     out
 }
 
-fn extract_face(d: &[u8], dir: usize) -> Result<Vec<u8>, String> {
+const MAX_TABLES: usize = 64;
+
+fn extract_face(d: &[u8], dir: usize, budget: &mut usize) -> Result<Vec<u8>, String> {
     let version = u32_at(d, dir)?;
     let n = u16_at(d, dir + 4)? as usize;
+    if n > MAX_TABLES {
+        return Err("font has too many tables".into());
+    }
     let mut tables = Vec::with_capacity(n);
     for i in 0..n {
         let rec = dir + 12 + i * 16;
@@ -69,9 +74,13 @@ fn extract_face(d: &[u8], dir: usize) -> Result<Vec<u8>, String> {
             .unwrap();
         let off = u32_at(d, rec + 8)? as usize;
         let len = u32_at(d, rec + 12)? as usize;
+        *budget = budget
+            .checked_sub(len)
+            .ok_or("font collection is too large")?;
+        let end = off.checked_add(len).ok_or("font table is out of bounds")?;
         tables.push((
             tag,
-            d.get(off..off + len)
+            d.get(off..end)
                 .ok_or("font table is out of bounds")?
                 .to_vec(),
         ));
@@ -125,17 +134,9 @@ pub fn faces(data: &[u8]) -> Result<Vec<Vec<u8>>, String> {
     match data.get(..4) {
         Some(b"ttcf") => {
             let count = u32_at(data, 8)? as usize;
-            let mut total = 0usize;
+            let mut budget = MAX_DECODED;
             (0..count.min(256))
-                .map(|i| {
-                    let face = extract_face(data, u32_at(data, 12 + i * 4)? as usize)?;
-                    total += face.len();
-                    if total > MAX_DECODED {
-                        Err("font collection is too large".to_string())
-                    } else {
-                        Ok(face)
-                    }
-                })
+                .map(|i| extract_face(data, u32_at(data, 12 + i * 4)? as usize, &mut budget))
                 .collect()
         }
         Some(b"wOFF") => Ok(vec![decode_woff1(data)?]),
@@ -270,5 +271,21 @@ mod web_font_files {
 
     fn r_installed_is_empty(json: &str) -> bool {
         json.contains("\"installed\": []")
+    }
+}
+
+#[cfg(test)]
+mod limits {
+    #[test]
+    fn collection_over_budget_is_refused_before_copying() {
+        let mut d = b"ttcf\0\x01\0\0\0\0\0\x03\0\0\0\x18\0\0\0\x18\0\0\0\x18".to_vec();
+        d.extend_from_slice(&[0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
+        d.extend_from_slice(b"glyf\0\0\0\0\0\0\0\0");
+        let big = (super::MAX_DECODED / 2 + 1) as u32;
+        d.extend_from_slice(&big.to_be_bytes());
+        d.resize(48 + big as usize, 0);
+        let off = 0u32.to_be_bytes();
+        d[44..48].copy_from_slice(&off);
+        assert!(super::faces(&d).unwrap_err().contains("too large"));
     }
 }

@@ -108,6 +108,12 @@ function ownPdfs(): string[] {
     return []
   }
 }
+function setOwnPdfs(list: string[]): void {
+  try {
+    localStorage.setItem('rb-own-pdfs', JSON.stringify(list.slice(0, 300)))
+  } catch {
+  }
+}
 function markOwnPdf(p: string): void {
   try {
     localStorage.setItem('rb-own-pdfs', JSON.stringify([p, ...ownPdfs().filter((x) => x !== p)].slice(0, 300)))
@@ -769,6 +775,30 @@ export default function App(): React.JSX.Element {
       notify(String(e), true)
     }
   }
+  const followed = async (n: FileNode, rel: string, wasOpen: boolean | undefined): Promise<void> => {
+    const from = absOf(n.path)
+    const to = absOf(rel)
+    const moved = (p: string): string => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p)
+    for (const p of [...savedPaths.current]) if (moved(p) !== p) (savedPaths.current.delete(p), savedPaths.current.add(moved(p)))
+    for (const [p, v] of [...lossy.current]) if (moved(p) !== p) (lossy.current.delete(p), lossy.current.set(moved(p), v))
+    if (wasOpen && doc?.path) setDoc({ ...doc, path: moved(doc.path) })
+    if (n.isDir) return setOwnPdfs(ownPdfs().map(moved))
+    if (!/\.(resume|tex)$/i.test(n.name)) return
+    const pdf = from.replace(/\.[^./]+$/, '.pdf')
+    const pdfRel = n.path.replace(/\.[^./]+$/, '.pdf')
+    if (!ownPdfs().includes(pdf)) return
+    const want = to.replace(/\.[^./]+$/, '.pdf')
+    const wantDir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : ''
+    const fromDir = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : ''
+    try {
+      let r = pdfRel
+      if (wantDir !== fromDir) r = (await window.api.workspaceOp('move', r, wantDir)) ?? r
+      if (basename(r) !== basename(want)) r = (await window.api.workspaceOp('rename', r, basename(want))) ?? r
+      markOwnPdf(absOf(r))
+    } catch {
+    }
+    await refreshWs()
+  }
   const newInWorkspace = async (dir: string): Promise<void> => {
     if (!(await confirmDiscard())) return
     const fresh = newResume(resume?.template ?? 'classic')
@@ -780,12 +810,16 @@ export default function App(): React.JSX.Element {
   const duplicateAs = async (): Promise<void> => {
     const rel = relOf(doc?.path)
     if (!rel) return notify('Save this resume into your workspace folder first, then duplicate it per job.')
-    if (dirty) await actions.current.save()
-    const copy = await wsOp('duplicate', rel)
-    if (!copy) return
-    loadFile(await window.api.openPath(absOf(copy)))
-    setRenamingPath(copy)
-    setSidebar(true)
+    try {
+      if (dirty) await actions.current.save()
+      const copy = await wsOp('duplicate', rel)
+      if (!copy) return
+      loadFile(await window.api.openPath(absOf(copy)))
+      setRenamingPath(copy)
+      setSidebar(true)
+    } catch (e) {
+      if (String(e) !== 'Error: cancelled') notify(String(e), true)
+    }
   }
 
   const setPage = (patch: Partial<PageSetup>): void => {
@@ -993,12 +1027,12 @@ export default function App(): React.JSX.Element {
           onRename={async (n, newName) => {
             const wasOpen = absOf(n.path) === doc?.path || (n.isDir && doc?.path?.startsWith(absOf(n.path) + '/'))
             const rel = await wsOp('rename', n.path, { name: newName })
-            if (rel && wasOpen && doc?.path) setDoc({ ...doc, path: absOf(rel) + doc.path.slice(absOf(n.path).length) })
+            if (rel) await followed(n, rel, wasOpen)
           }}
           onMove={async (n, dir) => {
             const wasOpen = absOf(n.path) === doc?.path || (n.isDir && doc?.path?.startsWith(absOf(n.path) + '/'))
             const rel = await wsOp('move', n.path, { name: dir })
-            if (rel && wasOpen && doc?.path) setDoc({ ...doc, path: absOf(rel) + doc.path.slice(absOf(n.path).length) })
+            if (rel) await followed(n, rel, wasOpen)
           }}
           onDuplicate={(n) => void wsOp('duplicate', n.path).then((r) => r && setRenamingPath(r))}
           onTrash={async (n) => {

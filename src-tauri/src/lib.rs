@@ -142,6 +142,9 @@ pub fn run() {
         .manage(files::Granted::default())
         .manage(Unsaved::default())
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                finder::record_drop(paths);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.state::<Unsaved>().0.load(Ordering::SeqCst) {
                     api.prevent_close();

@@ -525,6 +525,12 @@ fn workspace_op_sync<R: Runtime>(
         "bring-in" => {
             let sources: Vec<String> = serde_json::from_str(&content.unwrap_or_default())
                 .map_err(|_| "Invalid file list.".to_string())?;
+            if !crate::finder::user_supplied(&sources) {
+                return Err(
+                    "Those files can't be added. Drop them here or copy them in Finder first."
+                        .into(),
+                );
+            }
             w.bring_in(&path, &sources).map(|v| v.last().cloned())
         }
         "quick-look" => {
@@ -540,6 +546,13 @@ fn workspace_op_sync<R: Runtime>(
         }
         "open-default" => {
             let p = w.resolve(&path)?;
+            let ext = p
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_ascii_lowercase);
+            if !p.is_file() || !matches!(ext.as_deref(), Some("pdf" | "docx")) {
+                return Err("Only PDF and Word files open in another app.".into());
+            }
             std::process::Command::new("/usr/bin/open")
                 .arg(&p)
                 .spawn()

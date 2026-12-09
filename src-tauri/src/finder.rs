@@ -20,6 +20,34 @@ fn checked<R: tauri::Runtime>(
     Ok(paths)
 }
 
+/// Files the user actually dropped on the window most recently. Copying into
+/// the workspace only accepts these or what's on the pasteboard, never a path
+/// the web page made up.
+static DROPPED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+pub fn record_drop(paths: &[PathBuf]) {
+    *DROPPED.lock().unwrap() = paths.to_vec();
+}
+
+/// Whether every source came from the user's last drop or the pasteboard.
+pub fn user_supplied(sources: &[String]) -> bool {
+    let canon = |p: &std::path::Path| p.canonicalize().ok();
+    let mut allowed: Vec<PathBuf> = DROPPED
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|p| canon(p))
+        .collect();
+    allowed.extend(
+        pasteboard_files()
+            .iter()
+            .filter_map(|p| canon(std::path::Path::new(p))),
+    );
+    sources
+        .iter()
+        .all(|s| canon(std::path::Path::new(s)).is_some_and(|c| allowed.contains(&c)))
+}
+
 #[tauri::command]
 pub fn workspace_drag_out<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,

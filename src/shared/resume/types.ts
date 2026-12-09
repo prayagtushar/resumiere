@@ -84,6 +84,8 @@ export interface ResumeDoc {
 export interface PageSetup {
   paper: 'letter' | 'a4'
   fit: 0 | 1 | 2 | 3
+  /** Keep this resume on one page: fit tightens and loosens on its own as it changes. */
+  onePage?: boolean
 }
 
 export const newId = (): string =>

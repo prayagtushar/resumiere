@@ -132,9 +132,13 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
                   data-field="fit"
                   aria-label="Fit"
                   className="field appearance-none pr-8"
-                  value={doc.page?.fit ?? 0}
-                  onChange={(e) => edit((d) => void (d.page = { paper: 'letter', ...d.page, fit: Number(e.target.value) as 0 | 1 | 2 | 3 }))}
+                  value={doc.page?.onePage ? 'auto' : (doc.page?.fit ?? 0)}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    edit((d) => void (d.page = v === 'auto' ? { paper: 'letter', fit: 0, ...d.page, onePage: true } : { paper: 'letter', ...d.page, fit: Number(v) as 0 | 1 | 2 | 3, onePage: false }))
+                  }}
                 >
+                  <option value="auto">{doc.page?.onePage ? `Auto: one page (${FIT_STEPS[doc.page.fit].toLowerCase()})` : 'Auto: keep on one page'}</option>
                   {FIT_STEPS.map((label, i) => (
                     <option key={i} value={i}>
                       {label}

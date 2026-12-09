@@ -47,7 +47,9 @@ function page(v: unknown): { page?: PageSetup } {
   const o = v as Record<string, unknown>
   const paper = o.paper === 'a4' ? 'a4' : 'letter'
   const fit = [0, 1, 2, 3].includes(o.fit as number) ? (o.fit as PageSetup['fit']) : 0
-  return paper === 'letter' && fit === 0 ? {} : { page: { paper, fit } }
+  const onePage = o.onePage === true
+  if (paper === 'letter' && fit === 0 && !onePage) return {}
+  return { page: { paper, fit, ...(onePage ? { onePage } : {}) } }
 }
 
 function font(v: unknown): FontChoice | null {

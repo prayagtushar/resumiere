@@ -1,4 +1,5 @@
 import { Sidebar } from './components/Sidebar'
+import { freshFitRun, nextFit } from '../../shared/resume/fit'
 import { AGENT_ORDER } from './lib/ai'
 import { History } from './lib/history'
 import { ignoreList, spellTargets } from '../../shared/resume/spelling'
@@ -891,26 +892,35 @@ export default function App(): React.JSX.Element {
   }
   // One click keeps tightening, a step per compile, until the resume fits on
   // one page or the tightest step is reached.
-  const autoFit = useRef(false)
+  // "Keep on one page": each compile tightens a step if the resume spills onto
+  // page 2, or tries one step looser if it fits (see shared/resume/fit.ts).
+  const fitRun = useRef(freshFitRun())
+  const fitAnnounce = useRef(false)
   function fitOnePage(): void {
     const next = Math.min(3, (resume?.page?.fit ?? 0) + 1) as PageSetup['fit']
-    autoFit.current = true
-    setPage({ fit: next })
+    fitRun.current = freshFitRun()
+    fitAnnounce.current = true
+    setPage({ fit: next, onePage: true })
+  }
+  /** Automatic fit steps change the page without adding undo steps. */
+  const autoPage = (fit: PageSetup['fit']): void => {
+    const r = resumeRef.current
+    if (r) setResume({ ...r, page: { paper: 'letter', ...r.page, fit } })
   }
   useEffect(() => {
-    if (!autoFit.current || !layout || !resume) return
-    const fit = resume.page?.fit ?? 0
-    if (layout.pages <= 1) {
-      autoFit.current = false
-      notify(`Fits on one page (${FIT_STEPS[fit].toLowerCase()}). Undo with “Reset page fit” in ⌘K.`)
-    } else if (fit >= 3) {
-      autoFit.current = false
-      notify(`Still runs onto page ${layout.pages} at the tightest setting. Cut about ${layout.lastPageLines} line${layout.lastPageLines === 1 ? '' : 's'} to fit.`, true)
-    } else setPage({ fit: (fit + 1) as PageSetup['fit'] })
+    if (!layout || !resume || doc?.mode !== 'form' || !resume.page?.onePage) return
+    const fit = resume.page.fit
+    const a = nextFit(fitRun.current, JSON.stringify(resume.data), fit, layout.pages)
+    if ('set' in a) return autoPage(a.set)
+    if (!fitAnnounce.current) return
+    fitAnnounce.current = false
+    if (a.done === 'too-long') notify(`Still runs onto page ${layout.pages} at the tightest setting. Cut about ${layout.lastPageLines} line${layout.lastPageLines === 1 ? '' : 's'} to fit.`, true)
+    else notify(fit === 0 ? 'Fits on one page with the template’s own spacing.' : `Fits on one page (${FIT_STEPS[fit].toLowerCase()}). It loosens again as you cut text. Turn off with “Reset page fit” in ⌘K.`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout])
   useEffect(() => {
-    autoFit.current = false
+    fitRun.current = freshFitRun()
+    fitAnnounce.current = false
   }, [doc?.key])
 
   const coverLetter = async (): Promise<void> => {
@@ -938,7 +948,7 @@ export default function App(): React.JSX.Element {
     { id: 'redo-form', group: 'Edit', label: 'Redo form change', hint: '⇧⌘Z', icon: <Redo2 size={14} />, run: () => void (stepHistory('redo') || notify('Nothing to redo.')) },
     { id: 'cover-letter', group: 'File', label: 'New cover letter from this resume', icon: <FileText size={14} />, keywords: 'letter application', run: () => void coverLetter() },
     { id: 'fit', group: 'Page', label: 'Fit to one page', icon: <Gauge size={14} />, keywords: 'shrink margins overflow squeeze', run: fitOnePage },
-    { id: 'fit-reset', group: 'Page', label: 'Reset page fit', icon: <Gauge size={14} />, keywords: 'margins default', run: () => setPage({ fit: 0 }) },
+    { id: 'fit-reset', group: 'Page', label: 'Reset page fit', icon: <Gauge size={14} />, keywords: 'margins default one page off', run: () => setPage({ fit: 0, onePage: false }) },
     { id: 'paper-a4', group: 'Page', label: 'Paper size: A4', icon: <FileText size={14} />, keywords: 'europe india paper', run: () => setPage({ paper: 'a4' }) },
     { id: 'paper-letter', group: 'Page', label: 'Paper size: US Letter', icon: <FileText size={14} />, keywords: 'paper', run: () => setPage({ paper: 'letter' }) },
     { id: 'new', group: 'File', label: 'New from template…', hint: '⌘N', icon: <FilePlus2 size={14} />, run: () => actions.current.new() },

@@ -32,6 +32,8 @@ fn is_noise_warning(message: &str) -> bool {
         || message.starts_with("warnings were issued by the TeX engine")
         // Icon fonts have no text mapping; the PDF is fine.
         || message.contains("ToUnicode CMap")
+        // The macOS fallback font is read by absolute path on purpose.
+        || message.starts_with("accessing absolute path")
 }
 
 fn overfull(message: &str) -> Option<Option<String>> {
@@ -44,6 +46,13 @@ fn overfull(message: &str) -> Option<Option<String>> {
     Some(Some(format!(
         "Text runs {mm:.0} mm past the right margin. A long word, URL or line that can't wrap is usually the cause; shorten it or add a space."
     )))
+}
+
+/// "🚀 (U+1F680)": pictographs from the emoji planes, which no PDF font here can draw.
+fn is_emoji(ch: &str) -> bool {
+    ch.rsplit_once("(U+")
+        .and_then(|(_, hex)| u32::from_str_radix(hex.trim_end_matches(')'), 16).ok())
+        .is_some_and(|cp| (0x1F000..=0x1FAFF).contains(&cp) || cp == 0xFE0F || cp == 0x200D)
 }
 
 pub fn parse(stderr: &str) -> Vec<Diagnostic> {
@@ -92,10 +101,18 @@ pub fn parse(stderr: &str) -> Vec<Diagnostic> {
             severity: "warning",
             file: None,
             line: None,
-            message: format!(
-                "The font has no glyphs for {}; they are left out of the PDF. Pick a font that covers them.",
-                missing.join(", ")
-            ),
+            message: if missing.iter().all(|c| is_emoji(c)) {
+                format!(
+                    "Emoji can't be printed in the PDF, so {} {} left out. Many applicant tracking systems drop them too; use words instead.",
+                    missing.join(", "),
+                    if missing.len() == 1 { "is" } else { "are" }
+                )
+            } else {
+                format!(
+                    "The font has no glyphs for {}; they are left out of the PDF. Pick a font that covers them.",
+                    missing.join(", ")
+                )
+            },
         });
     }
 
@@ -147,6 +164,12 @@ mod tests {
                 message: "Package fontspec Error: The font \"X\" cannot be found.".into()
             }]
         );
+    }
+
+    #[test]
+    fn explains_emoji_separately() {
+        let d = parse("Missing character: There is no 🚀 (U+1F680) in font [x.otf]/OT:script=latn;!\n");
+        assert!(d[0].message.starts_with("Emoji can't be printed"), "{}", d[0].message);
     }
 
     #[test]

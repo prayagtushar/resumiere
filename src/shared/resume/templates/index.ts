@@ -1,5 +1,6 @@
 import type { PageSetup, ResumeDoc } from '../types'
 import { mainFontLine } from '../fonts'
+import { FALLBACK_PREAMBLE } from '../tex'
 import { clean, type TemplateRenderer } from './common'
 import { classic } from './classic'
 import { executive } from './executive'
@@ -20,9 +21,15 @@ export const renderers: Record<string, TemplateRenderer> = Object.fromEntries(
 /** Templates that place `column: 'side'` sections in a second column, and where it sits. */
 export const SIDE_COLUMN: Record<string, 'left' | 'right'> = { 'two-column': 'right', sidebar: 'left' }
 
+/** Adds the fallback-font macro to a document that uses it (and only then). */
+export function withFallback(tex: string): string {
+  if (!tex.includes('\\rbfb{') || tex.includes('\\newcommand\\rbfb')) return tex
+  return tex.replace('\\begin{document}', `${FALLBACK_PREAMBLE}\\begin{document}`)
+}
+
 export function renderResume(doc: ResumeDoc): string {
   const r = renderers[doc.template] ?? classic
-  return applyPage(r.render({ data: clean(doc.data), fontLine: mainFontLine(doc.font) }), doc.page)
+  return applyPage(withFallback(r.render({ data: clean(doc.data), fontLine: mainFontLine(doc.font) })), doc.page)
 }
 
 export const FIT_STEPS = ['Template default', 'Smaller margins', 'Smaller margins, tighter lines', 'Smaller margins, tighter lines, smaller text'] as const

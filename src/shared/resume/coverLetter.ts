@@ -1,5 +1,5 @@
 import type { ResumeDoc } from './types'
-import { renderResume } from './templates'
+import { renderResume, withFallback } from './templates'
 import { contacts, esc } from './templates/common'
 
 export interface LetterInput {
@@ -14,7 +14,8 @@ const NEUTRAL = /^(muted|rule|ink|band)$/
 export function renderCoverLetter(doc: ResumeDoc, input: LetterInput = {}): string {
   const tex = renderResume(doc)
   const cut = tex.indexOf('\\begin{document}')
-  const preamble = cut >= 0 ? tex.slice(0, cut) : '\\documentclass[11pt,letterpaper]{article}\n'
+  // Page decorations (Sidebar's tinted panel) belong to the resume, not the letter.
+  const preamble = cut >= 0 ? tex.slice(0, cut).replace(/^\\AddToHook\{shipout\/background\}.*$/gm, '') : '\\documentclass[11pt,letterpaper]{article}\n'
   const accent = [...preamble.matchAll(/\\definecolor\{(\w+)\}/g)].map((m) => m[1]).find((c) => !NEUTRAL.test(c))
   const b = doc.data.basics
   const role = input.role?.trim() || 'the role'
@@ -22,13 +23,13 @@ export function renderCoverLetter(doc: ResumeDoc, input: LetterInput = {}): stri
   const date = (input.date ?? new Date()).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
   const name = esc(b.name || 'Your Name')
   const nameLine = accent ? `{\\color{${accent}}${name}}` : name
-  return `${preamble}\\begin{document}
+  return withFallback(`${preamble}\\begin{document}
 \\pagestyle{empty}
 \\setlength{\\parindent}{0pt}
 \\setlength{\\parskip}{0.8em}
 
 {\\LARGE\\bfseries ${nameLine}}\\\\[2pt]
-${b.headline ? `{\\large ${esc(b.headline)}}\\\\[2pt]\n` : ''}{\\small ${contacts(b).join(' \\enspace$\\cdot$\\enspace ')}}
+${b.headline ? `{\\large ${esc(b.headline)}}\\\\[2pt]\n` : ''}{\\small ${contacts(b).join('\\enspace·\\enspace{} ')}}
 
 \\vspace{1.2em}
 ${esc(date)}
@@ -45,5 +46,5 @@ Sincerely,\\\\[1.2em]
 ${name}
 
 \\end{document}
-`
+`)
 }

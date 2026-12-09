@@ -18,6 +18,15 @@
 \newlength\labelw
 \setlength\labelw{1.0in}
 \titlespacing*{\section}{\labelw}{10pt}{0.18in}
+% A label can wrap to several lines in its 1in column. Each section keeps going
+% at least as far down as its label, so a long label never runs into the next one.
+\newsavebox\labelbox
+\newlength\labelh
+\newlength\secstart
+\newcount\secpage
+\newcommand{\closesect}{\par\ifnum\value{page}=\secpage\relax\ifdim\dimexpr\pagetotal-\secstart\relax<\labelh\vspace*{\dimexpr\labelh-\pagetotal+\secstart\relax}\fi\fi\setlength\labelh{0pt}}
+\newcommand{\sect}[1]{\closesect\sbox\labelbox{\parbox[t]{\labelw}{\normalfont\small\bfseries\raggedleft\MakeUppercase{#1}}}%
+  \setlength\labelh{\dimexpr\ht\labelbox+\dp\labelbox+2pt\relax}\section{#1}\par\penalty10000\setlength\secstart{\pagetotal}\secpage=\value{page}}
 \setlist[itemize]{leftmargin=1em,itemsep=1pt,topsep=2pt,label={\color{muted}\textbullet}}
 \newcommand{\rflush}[1]{{\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#1}\parfillskip=0pt\par}}
 \newcommand{\role}[2]{\textbf{#1}\rflush{\color{muted}#2}}
@@ -30,10 +39,10 @@
 \end{minipage}
 \vspace{4pt}
 
-\section{Profile}
+\sect{Profile}
 Data engineer who builds pipelines people trust. Seven years turning messy event streams into clean, documented tables for analysts, finance and machine learning teams.
 
-\section{Experience}
+\sect{Experience}
 \role{Senior Data Engineer}{2022 – Present}
 \org{Bluepeak Logistics}{Denver, CO}
 \begin{itemize}
@@ -59,7 +68,7 @@ Data engineer who builds pipelines people trust. Seven years turning messy event
   \item Trained 25 store managers to use self-serve dashboards in Looker.
 \end{itemize}
 
-\section{Projects}
+\sect{Projects}
 \role{Lakehouse cost explorer}{}
 \org{TypeScript, DuckDB}{}
 \begin{itemize}
@@ -71,20 +80,21 @@ Data engineer who builds pipelines people trust. Seven years turning messy event
   \item Open-source CLI that profiles Parquet files and flags schema drift; 900 GitHub stars.
 \end{itemize}
 
-\section{Education}
+\sect{Education}
 \role{B.S. Applied Mathematics}{2017}
 \org{Front Range State University}{Fort Collins, CO}
 
-\section{Skills}
+\sect{Skills}
 \begin{tabularx}{\linewidth}[t]{@{}lX@{}}
   \textbf{Languages} & Python, SQL, Rust, Scala \\
   \textbf{Data} & Flink, Spark, Kafka, dbt, Airflow, Iceberg, Snowflake \\
   \textbf{Cloud} & AWS (S3, EMR, Glue), Terraform, Docker \\
 \end{tabularx}
 
-\section{Certifications}
+\sect{Certifications}
 Snowflake SnowPro Core (2023) \enspace\textbullet\enspace AWS Certified Data Engineer – Associate (2024)
 
-\section{Speaking}
+\sect{Speaking}
 “Contracts before dashboards”, Rocky Mountain Data Meetup (2024) \enspace\textbullet\enspace “Streaming without tears”, Data Council community track (2023)
+\closesect
 \end{document}

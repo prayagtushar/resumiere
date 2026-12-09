@@ -14,12 +14,31 @@ const SPECIAL: Record<string, string> = {
   '>': '\\textgreater{}'
 }
 
-export function esc(text: string): string {
+function escPlain(text: string): string {
   // Non-breaking and soft hyphens are missing from several bundled fonts.
   return text.replace(/[\\&%$#_{}~^|<>]/g, (c) => SPECIAL[c]).replace(/\u2011/g, '\\mbox{-}')
     // Straight double quotes come out as two closing quotes; curl them by position.
     .replace(/(^|[\s([{\u2014\u2013-])"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/\u00ad/g, '\\-')
 }
+
+/** Greek, Cyrillic, CJK, Hangul, arrows and symbol blocks: scripts many bundled
+ *  fonts lack. Each is wrapped in \\rbfb, which keeps the template font when it
+ *  has the glyph and otherwise switches to Arial Unicode (part of macOS). */
+const FALLBACK_RUN = /[\u0370-\u052F\u2190-\u21FF\u2300-\u23FF\u25A0-\u27BF\u2B00-\u2BFF\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]+/g
+
+export function esc(text: string): string {
+  const wrap = (t: string): string => `\\rbfb{"${t.codePointAt(0)!.toString(16).toUpperCase()}}{${t}}`
+  // A font has all of a CJK run or none of it; Greek and Cyrillic coverage is often
+  // partial (Heros has Ε but not ά), so those are checked letter by letter.
+  return escPlain(text).replace(FALLBACK_RUN, (run) => (/^[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/.test(run) ? wrap(run) : [...run].map(wrap).join('')))
+}
+
+/** Preamble for \\rbfb, added only to documents that use it. Arial Unicode ships
+ *  with macOS; without it, text stays in the template font. */
+export const FALLBACK_PREAMBLE = `\\IfFileExists{/System/Library/Fonts/Supplemental/Arial Unicode.ttf}{\\newfontfamily\\rbfbfont{Arial Unicode.ttf}[Path=/System/Library/Fonts/Supplemental/,Scale=MatchLowercase,BoldFont={Arial Unicode.ttf},BoldFeatures={FakeBold=2.5}]}{\\let\\rbfbfont\\relax}
+% Expandable on purpose, so \\MakeUppercase still reaches the letters inside.
+\\newcommand\\rbfb[2]{\\iffontchar\\font#1\\relax#2\\else{\\rbfbfont#2}\\fi}
+`
 
 export function escUrl(url: string): string {
   return url.replace(/[\\{}%#]/g, (c) => '\\' + c).replace(/\s/g, '%20')

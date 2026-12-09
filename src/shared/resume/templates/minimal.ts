@@ -21,6 +21,15 @@ ${fontLine}
 \\newlength\\labelw
 \\setlength\\labelw{1.0in}
 \\titlespacing*{\\section}{\\labelw}{10pt}{0.18in}
+% A label can wrap to several lines in its 1in column. Each section keeps going
+% at least as far down as its label, so a long label never runs into the next one.
+\\newsavebox\\labelbox
+\\newlength\\labelh
+\\newlength\\secstart
+\\newcount\\secpage
+\\newcommand{\\closesect}{\\par\\ifnum\\value{page}=\\secpage\\relax\\ifdim\\dimexpr\\pagetotal-\\secstart\\relax<\\labelh\\vspace*{\\dimexpr\\labelh-\\pagetotal+\\secstart\\relax}\\fi\\fi\\setlength\\labelh{0pt}}
+\\newcommand{\\sect}[1]{\\closesect\\sbox\\labelbox{\\parbox[t]{\\labelw}{\\normalfont\\small\\bfseries\\raggedleft\\MakeUppercase{#1}}}%
+  \\setlength\\labelh{\\dimexpr\\ht\\labelbox+\\dp\\labelbox+2pt\\relax}\\section{#1}\\par\\penalty10000\\setlength\\secstart{\\pagetotal}\\secpage=\\value{page}}
 \\setlist[itemize]{leftmargin=1em,itemsep=1pt,topsep=2pt,label={\\color{muted}\\textbullet}}
 ${RFLUSH}
 \\newcommand{\\role}[2]{\\textbf{#1}\\rflush{\\color{muted}#2}}
@@ -39,7 +48,7 @@ export const minimal: TemplateRenderer = {
       `{\\small\\color{muted}${contacts(basics, { pretty: true }).join(' \\enspace\\textbullet\\enspace ')}}\n\\end{minipage}\n\\vspace{4pt}\n`
     ]
     for (const s of visible(sections)) {
-      out.push(nonEmpty(s.title) ? `\n\\section{${esc(s.title)}}\n` : '\n\\par\\vspace{6pt}\n')
+      out.push(nonEmpty(s.title) ? `\n\\sect{${esc(s.title)}}\n` : '\n\\closesect\\vspace{6pt}\n')
       if (s.kind === 'text') out.push(`${inline(s.body)}\n`)
       else if (s.kind === 'entries')
         s.items.forEach((e, i) => {
@@ -56,7 +65,7 @@ export const minimal: TemplateRenderer = {
         out.push(`\\begin{tabularx}{\\linewidth}[t]{@{}lX@{}}\n${s.items.map((r) => (nonEmpty(r.label) ? `  \\textbf{${esc(r.label)}} & ${inline(r.value)} \\\\` : `  \\multicolumn{2}{@{}X@{}}{${inline(r.value)}} \\\\`)).join('\n')}\n\\end{tabularx}\n`)
       else out.push(`${s.items.map((l) => inline(l.text)).join(' \\enspace\\textbullet\\enspace ')}\n`)
     }
-    out.push('\\end{document}\n')
+    out.push('\\closesect\n\\end{document}\n')
     return out.join('')
   }
 }

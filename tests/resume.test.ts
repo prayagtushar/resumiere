@@ -18,8 +18,10 @@ describe('escaping user text for LaTeX', () => {
     )
   })
 
-  it('leaves unicode alone (XeTeX handles it)', () => {
-    expect(esc('Zoë – Müller 日本')).toBe('Zoë – Müller 日本')
+  it('leaves Latin unicode alone and marks other scripts for the fallback font', () => {
+    expect(esc('Zoë – Müller')).toBe('Zoë – Müller')
+    expect(esc('日本 ok')).toBe('\\rbfb{"65E5}{日本} ok')
+    expect(esc('Ωa')).toBe('\\rbfb{"3A9}{Ω}a')
   })
 
   it('prettifies urls', () => {

@@ -52,8 +52,14 @@ export function useAgents(): { agents: AgentStatus[] | null; refresh(): void; sc
   }, [])
   useEffect(() => {
     refresh()
-    window.addEventListener('focus', refresh)
-    return () => window.removeEventListener('focus', refresh)
+    let last = Date.now()
+    const onFocus = (): void => {
+      if (Date.now() - last < 20000) return
+      last = Date.now()
+      refresh()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
   }, [refresh])
   return { agents, refresh, scanning }
 }

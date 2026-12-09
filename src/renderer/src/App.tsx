@@ -61,6 +61,7 @@ import type { FontChoice, ResumeData, ResumeDoc } from '../../shared/resume/type
 import { renderCoverLetter } from '../../shared/resume/coverLetter'
 import { FIT_STEPS, renderResume, renderers } from '../../shared/resume/templates'
 import { parseResume, resumeLosses } from '../../shared/resume/parse'
+import { applyResumeEdit, applyTextEdit, type EditResult } from '../../shared/resume/applyEdit'
 import { SMALL_OVERFLOW_LINES, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
 import { sampleFor } from '../../shared/resume/samples'
 import { mainFontLine, replaceMainFont } from '../../shared/resume/fonts'
@@ -878,44 +879,16 @@ export default function App(): React.JSX.Element {
     }
   }
 
-  const applyEdit = (e: { find: string; replace: string }): 'applied' | 'missing' | 'ambiguous' => {
-    const find = e.find.trim()
-    if (!find) return 'missing'
-    const count = (hay: string): number => hay.split(find).length - 1
+  const applyEdit = (e: { find: string; replace: string }): EditResult => {
     if (doc?.mode === 'latex') {
-      const n = count(tex)
-      if (n === 0) return 'missing'
-      if (n > 1) return 'ambiguous'
-      editor.current?.setText(tex.replace(find, () => e.replace))
-      return 'applied'
+      const r = applyTextEdit(tex, e.find, e.replace)
+      if (r.result === 'applied') editor.current?.setText(r.text)
+      return r.result
     }
     if (!resume) return 'missing'
-    const plain = (x: string): string => x.replace(/\*\*|\*|__/g, '').trim()
-    const hits: { o: Record<string, unknown>; k: string; whole: boolean }[] = []
-    let total = 0
-    const walk = (o: Record<string, unknown>): void => {
-      for (const k of Object.keys(o)) {
-        const v = o[k]
-        if (typeof v === 'string' && k !== 'id') {
-          const n = count(v)
-          if (n) {
-            total += n
-            hits.push({ o, k, whole: false })
-          } else if (plain(v) === plain(find)) {
-            total++
-            hits.push({ o, k, whole: true })
-          }
-        } else if (v && typeof v === 'object') walk(v as Record<string, unknown>)
-      }
-    }
-    const next = structuredClone(resume)
-    walk(next.data as unknown as Record<string, unknown>)
-    if (total === 0) return 'missing'
-    if (total > 1) return 'ambiguous'
-    const h = hits[0]
-    h.o[h.k] = h.whole ? e.replace : (h.o[h.k] as string).replace(find, () => e.replace)
-    editResume(next)
-    return 'applied'
+    const r = applyResumeEdit(resume, e.find, e.replace)
+    if (r.result === 'applied') editResume(r.resume)
+    return r.result
   }
   const setPage = (patch: Partial<PageSetup>): void => {
     if (!resume) return notify('Page settings apply to resumes made with the form editor.')

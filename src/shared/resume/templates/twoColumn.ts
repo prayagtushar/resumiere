@@ -98,11 +98,17 @@ export const twoColumn: TemplateRenderer = {
         ? `{\\color{navy}\\bfseries\\fontsize{12.5}{14}\\selectfont ${esc(basics.headline)}}\\par\n\\vspace{3pt}\n`
         : '',
       `{\\small\\bfseries\n${contactParts.join('\\hspace{1em}\n')}}\\par\n\\vspace{-6pt}\n\n`,
-      '\\columnratio{0.62}\n\\begin{paracol}{2}\n',
-      ...shown.filter((s) => s.column !== 'side').map(renderSection),
-      '\\switchcolumn\n',
-      ...shown.filter((s) => s.column === 'side').map(renderSection),
-      '\\end{paracol}\n\\end{document}\n'
+      // Nothing in the right column: use the full width rather than leave it blank.
+      ...(shown.some((s) => s.column === 'side')
+        ? [
+            '\\columnratio{0.62}\n\\begin{paracol}{2}\n',
+            ...shown.filter((s) => s.column !== 'side').map(renderSection),
+            '\\switchcolumn\n',
+            ...shown.filter((s) => s.column === 'side').map(renderSection),
+            '\\end{paracol}\n'
+          ]
+        : ['\\vspace{6pt}\n', ...shown.map(renderSection)]),
+      '\\end{document}\n'
     ].join('')
   }
 }

@@ -149,6 +149,22 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
               </div>
             </div>
           </div>
+          {twoCol && !doc.data.sections.some((s) => s.column === 'side') && doc.data.sections.some((s) => s.kind === 'skills' || s.kind === 'list') && (
+            <div className="anim-rise mt-3 flex items-center gap-2 rounded-lg bg-accent-soft px-3 py-2 text-[12px]">
+              <span className="min-w-0 flex-1">The right column is empty, so everything runs full width. Move short sections there to use the two-column layout.</span>
+              <button
+                className="btn btn-primary h-7 shrink-0"
+                onClick={() =>
+                  onChange({
+                    ...doc,
+                    data: { ...doc.data, sections: doc.data.sections.map((s) => (s.kind === 'skills' || s.kind === 'list' ? { ...s, column: 'side' } : s)) }
+                  })
+                }
+              >
+                Move skills & lists right
+              </button>
+            </div>
+          )}
           <p className="mt-3 text-[11.5px] text-fg-faint">
             Tip: type <code className="text-fg-muted">**bold**</code>, <code className="text-fg-muted">*italic*</code> or{' '}
             <code className="text-fg-muted">[link text](https://…)</code> in any field.

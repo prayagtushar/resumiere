@@ -18,3 +18,14 @@ describe('page setup', () => {
     expect(renderResume(doc)).toContain('a4paper')
   })
 })
+
+describe('two-column with nothing in the right column', () => {
+  it('runs full width instead of leaving the right column blank', async () => {
+    const { sampleFor } = await import('../src/shared/resume/samples')
+    const data = sampleFor('two-column')
+    const doc = { format: 'resume-builder' as const, version: 1 as const, template: 'two-column', font: null, data }
+    expect(renderResume(doc)).toContain('\\begin{paracol}')
+    data.sections.forEach((s) => (s.column = 'main'))
+    expect(renderResume(doc)).not.toContain('\\begin{paracol}')
+  })
+})

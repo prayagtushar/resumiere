@@ -30,6 +30,8 @@ fn is_noise_warning(message: &str) -> bool {
     message.starts_with("Underfull \\")
         || message.starts_with("Overfull \\vbox")
         || message.starts_with("warnings were issued by the TeX engine")
+        // Icon fonts have no text mapping; the PDF is fine.
+        || message.contains("ToUnicode CMap")
 }
 
 fn overfull(message: &str) -> Option<Option<String>> {

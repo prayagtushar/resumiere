@@ -128,7 +128,6 @@ fn sandbox_profile(bin: &Path, cwd: &Path) -> String {
         home.join(".local/share/opencode"),
         home.join(".local/state/opencode"),
         home.join(".cache"),
-        home.join(".config/opencode"),
         home.join(".gemini"),
         PathBuf::from("/private/var/folders"),
         PathBuf::from("/private/tmp"),
@@ -158,6 +157,33 @@ fn sandbox_profile(bin: &Path, cwd: &Path) -> String {
         .iter()
         .map(|p| format!("(subpath {})", sb_quote(p)))
         .collect();
+    // Agents keep sign-in and history in these folders, but the files that
+    // configure them (hooks, plugins, settings, instructions) must stay
+    // read-only, or a hijacked run could plant something that runs later
+    // outside the sandbox.
+    let protected: Vec<String> = [
+        ".codex/config.toml",
+        ".codex/hooks.json",
+        ".codex/AGENTS.md",
+        ".codex/rules",
+        ".codex/skills",
+        ".codex/plugins",
+        ".codex/node_modules",
+        ".gemini/settings.json",
+        ".gemini/GEMINI.md",
+        ".gemini/config",
+        ".gemini/extensions",
+        ".gemini/antigravity-cli/settings.json",
+        ".gemini/antigravity-cli/keybindings.json",
+        ".gemini/antigravity-cli/bin",
+        ".gemini/antigravity-cli/builtin",
+        ".gemini/antigravity-cli/plugins",
+        ".gemini/antigravity-cli/updater",
+        ".local/bin",
+    ]
+    .iter()
+    .map(|p| format!("(subpath {})", sb_quote(&home.join(p))))
+    .collect();
     let agy = bin.file_name().is_some_and(|n| n == "agy");
     let r: Vec<String> = private
         .iter()
@@ -166,7 +192,7 @@ fn sandbox_profile(bin: &Path, cwd: &Path) -> String {
         .map(|p| format!("(subpath {})", sb_quote(&home.join(p))))
         .collect();
     format!(
-        "(version 1)\n(allow default)\n(deny process-exec)\n(allow process-exec (literal {}){})\n(deny file-write*)\n(allow file-write* {} (literal \"/dev/null\") (literal \"/dev/tty\"))\n(deny file-read* {})\n",
+        "(version 1)\n(allow default)\n(deny process-exec)\n(allow process-exec (literal {}){})\n(deny file-write*)\n(allow file-write* {} (literal \"/dev/null\") (literal \"/dev/tty\"))\n(deny file-write* {})\n(deny file-read* {})\n",
         sb_quote(&real),
         // Antigravity reads its sign-in token through the keychain tool.
         if agy {
@@ -175,6 +201,7 @@ fn sandbox_profile(bin: &Path, cwd: &Path) -> String {
             ""
         },
         w.join(" "),
+        protected.join(" "),
         r.join(" ")
     )
 }

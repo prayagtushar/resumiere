@@ -23,13 +23,40 @@ export const FIT_STEPS = ['Template default', 'Smaller margins', 'Smaller margin
 export function applyPage(tex: string, page: PageSetup | undefined): string {
   if (!page) return tex
   let out = page.paper === 'a4' ? tex.replace(/\\documentclass\[([^\]]*)letterpaper/, '\\documentclass[$1a4paper') : tex
-  if (page.fit > 0) {
-    const k = 1 - 0.15 * page.fit
-    out = out.replace(/\\usepackage\[([^\]]*)\]\{geometry\}/, (_m, opts: string) =>
-      `\\usepackage[${opts.replace(/([\d.]+)in/g, (_x, n: string) => (Number(n) === 0 ? '0in' : `${Math.max(0.3, Number(n) * k).toFixed(2)}in`))}]{geometry}`
-    )
-    const extra = [page.fit >= 2 ? '\\linespread{0.94}' : '', page.fit >= 3 ? '\\AtBeginDocument{\\small}' : ''].filter(Boolean).join('\n')
-    if (extra) out = out.replace('\\begin{document}', `${extra}\n\\begin{document}`)
-  }
+  if (page.fit > 0) out = fit(out, page.fit)
+  return out
+}
+
+const LABEL_COLUMN_IN = 1.0
+
+const num = (n: number): string => String(Number(n.toFixed(2)))
+
+/**
+ * Each step squeezes the whole layout, not just the outer margins: margins and
+ * the gap between columns, every fixed vertical gap, and (last step) every
+ * font size, including the explicit \fontsize ones most templates use.
+ * Column ratios are relative, so both columns widen together.
+ */
+function fit(tex: string, step: 1 | 2 | 3): string {
+  const margin = 1 - 0.15 * step
+  const gap = 1 - 0.2 * step
+  const text = step >= 3 ? 0.94 : 1
+  // A template with a hanging label column keeps that column at full width.
+  const hanging = tex.includes('\\newlength\\labelw') ? LABEL_COLUMN_IN : 0
+  let out = tex.replace(/\\usepackage\[([^\]]*)\]\{geometry\}/, (_m, opts: string) =>
+    `\\usepackage[${opts.replace(/(\w+)=([\d.]+)in/g, (_x, side: string, n: string) => {
+      const v = Number(n)
+      if (v === 0) return `${side}=0in`
+      const keep = side === 'left' ? hanging : 0
+      return `${side}=${(keep + Math.max(0.3, (v - keep) * margin)).toFixed(2)}in`
+    })}]{geometry}`
+  )
+  out = out.replace(/(\\setlength\{\\columnsep\}\{)([\d.]+)in\}/, (_m, pre: string, n: string) => `${pre}${num(Number(n) * margin)}in}`)
+  // Fixed vertical gaps: \vspace{4pt}, \addvspace{9pt}, itemsep=2pt, \\[3pt], titlesec spacing.
+  out = out.replace(/(\\(?:add)?vspace\*?\{|itemsep=|topsep=|\\\\\[)([\d.]+)pt/g, (_m, pre: string, n: string) => `${pre}${num(Number(n) * gap)}pt`)
+  out = out.replace(/(\\titlespacing\*?\{\\\w+\}\{[^}]*\})\{([\d.]+)pt\}\{([\d.]+)pt\}/g, (_m, pre: string, a: string, b: string) => `${pre}{${num(Number(a) * gap)}pt}{${num(Number(b) * gap)}pt}`)
+  if (text < 1) out = out.replace(/\\fontsize\{([\d.]+)\}\{([\d.]+)\}/g, (_m, a: string, b: string) => `\\fontsize{${num(Number(a) * text)}}{${num(Number(b) * text)}}`)
+  const extra = [step >= 2 ? '\\linespread{0.94}' : '', step >= 3 ? '\\AtBeginDocument{\\small}' : ''].filter(Boolean).join('\n')
+  if (extra) out = out.replace('\\begin{document}', `${extra}\n\\begin{document}`)
   return out
 }

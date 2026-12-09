@@ -16,7 +16,11 @@ ${fontLine}
 \\pagestyle{empty}
 \\setlength{\\parindent}{0pt}
 \\titleformat{\\section}[leftmargin]{\\normalfont\\small\\bfseries\\color{slate}\\raggedleft}{}{0pt}{\\color{slate}\\MakeUppercase}
-\\titlespacing*{\\section}{1.0in}{10pt}{0.18in}
+% Section labels hang in a 1in column inside the left margin. Fit to page
+% only shrinks the whitespace outside it (see LABEL_COLUMN_IN in index.ts).
+\\newlength\\labelw
+\\setlength\\labelw{1.0in}
+\\titlespacing*{\\section}{\\labelw}{10pt}{0.18in}
 \\setlist[itemize]{leftmargin=1em,itemsep=1pt,topsep=2pt,label={\\color{muted}\\textbullet}}
 \\newcommand{\\role}[4]{\\textbf{#1}\\hfill{\\color{muted}#2}\\\\{\\color{muted}#3}\\hfill{\\color{muted}#4}}
 `
@@ -28,7 +32,7 @@ export const minimal: TemplateRenderer = {
     const out = [
       PREAMBLE(font(input, '\\setmainfont{Lato-Regular.ttf}[BoldFont=Lato-Bold.ttf,ItalicFont=Lato-Italic.ttf,BoldItalicFont=Lato-BoldItalic.ttf]')),
       '\\begin{document}\n',
-      `\\hspace*{-1.0in}\\begin{minipage}{\\dimexpr\\linewidth+1.0in}\n{\\fontsize{22}{26}\\selectfont\\bfseries ${esc(basics.name)}}\\\\[3pt]\n`,
+      `\\hspace*{-\\labelw}\\begin{minipage}{\\dimexpr\\linewidth+\\labelw}\n{\\fontsize{22}{26}\\selectfont\\bfseries ${esc(basics.name)}}\\\\[3pt]\n`,
       nonEmpty(basics.headline) ? `{\\large\\color{slate}${esc(basics.headline)}}\\\\[3pt]\n` : '',
       `{\\small\\color{muted}${contacts(basics, { pretty: true }).join(' \\enspace\\textbullet\\enspace ')}}\n\\end{minipage}\n\\vspace{4pt}\n`
     ]

@@ -127,7 +127,9 @@ export function AskTab(p: Props) {
       .join('\n\n')
     const prompt = `${p.latex ? 'RESUME (LaTeX source; copy "find" exactly from this source, including LaTeX commands)' : 'RESUME (plain text)'}:\n<<<\n${p.resume.slice(0, 30000)}\n>>>\n\n${p.jd.trim() ? `JOB POST:\n<<<\n${p.jd.slice(0, 12000)}\n>>>\n\n` : ''}CONVERSATION:\n${convo}\n\nAnswer the user's last message.`
     try {
-      const r = await window.api.aiJson<{ reply: string; edits?: Edit[] }>(SYSTEM, prompt, SCHEMA)
+      const rid = crypto.randomUUID()
+      request.current = rid
+      const r = await window.api.aiJson<{ reply: string; edits?: Edit[] }>(SYSTEM, prompt, SCHEMA, rid)
       if (id !== runId.current) return
       const edits = (r.edits ?? [])
         .filter((e) => e.find?.trim() && typeof e.replace === 'string' && e.find !== e.replace)

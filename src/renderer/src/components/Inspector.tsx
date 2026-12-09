@@ -234,8 +234,16 @@ function AiReview(p: Props) {
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<(ReturnType<typeof normalizeScore> & { roleId: string }) | null>(null)
   const runId = useRef(0)
-  useEffect(() => {
+  const request = useRef<string | null>(null)
+  const stop = (): void => {
     runId.current++
+    setBusy(false)
+    if (request.current) void window.api.agentCancel(request.current).catch(() => {})
+    request.current = null
+  }
+  useEffect(() => stop, [])
+  useEffect(() => {
+    stop()
     setResult(null)
     setGh(null)
     setBusy(false)
@@ -262,6 +270,8 @@ function AiReview(p: Props) {
 
   const run = async (): Promise<void> => {
     const id = ++runId.current
+    const rid = crypto.randomUUID()
+    request.current = rid
     const r0 = role
     const g = ghFresh
     setBusy(true)
@@ -271,12 +281,15 @@ function AiReview(p: Props) {
         ? `Profile ${g.login}: ${g.publicRepos} public repos, ${g.followers} followers, ${g.ownStars} stars on own repos.\nOwn repositories: ${g.topRepos.map((r) => `${r.name} (${r.stars}★, ${r.language || 'n/a'}) ${r.description}`).join('; ') || 'none'}.\nMerged pull requests to other people's repositories: ${g.mergedPrsToOthers}${g.contributions.length ? ` — ${g.contributions.map((c) => `${c.repo} (${c.stars}★, ${c.mergedPrs} PRs)`).join('; ')}` : ''}.`
         : undefined
       const { system, prompt } = scorePrompt(r0, p.plainResume, ghText)
-      const scored = normalizeScore(r0, await window.api.aiJson<AiScore>(system, prompt, scoreSchema()))
+      const scored = normalizeScore(r0, await window.api.aiJson<AiScore>(system, prompt, scoreSchema(), rid))
       if (id === runId.current) setResult({ ...scored, roleId: r0.id })
     } catch (e) {
       if (id === runId.current) setError(String(e))
     } finally {
-      if (id === runId.current) setBusy(false)
+      if (id === runId.current) {
+        setBusy(false)
+        request.current = null
+      }
     }
   }
 
@@ -320,10 +333,10 @@ function AiReview(p: Props) {
       </div>
 
       {ready ? (
-        <button className="btn btn-primary mt-3 w-full justify-center" disabled={busy} onClick={run} data-testid="run-ai-review">
+        <button className={`btn mt-3 w-full justify-center ${busy ? 'btn-outline' : 'btn-primary'}`} onClick={busy ? stop : run} data-testid="run-ai-review">
           {busy ? (
             <>
-              <Spinner size={12} /> Reviewing…
+              <Spinner size={12} /> Reviewing… <span className="text-fg-faint">Stop</span>
             </>
           ) : result ? (
             'Review again'

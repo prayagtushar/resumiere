@@ -35,6 +35,7 @@ const ICONS: Record<AgentId, ReactNode> = {
 }
 
 let cache: AgentStatus[] | null = null
+let forceScan = false
 
 export function useAgents(): { agents: AgentStatus[] | null; refresh(): void; scanning: boolean } {
   const [agents, setAgents] = useState(cache)
@@ -54,7 +55,8 @@ export function useAgents(): { agents: AgentStatus[] | null; refresh(): void; sc
     refresh()
     let last = Date.now()
     const onFocus = (): void => {
-      if (Date.now() - last < 20000) return
+      if (!forceScan && Date.now() - last < 20000) return
+      forceScan = false
       last = Date.now()
       refresh()
     }
@@ -177,7 +179,10 @@ export function AiProviders({ settings, save }: Props) {
               </p>
               <button
                 className="btn btn-primary h-7"
-                onClick={() => void window.api.agentSignIn(current.id)}
+                onClick={() => {
+                  forceScan = true
+                  void window.api.agentSignIn(current.id)
+                }}
               >
                 <LogIn size={13} /> Sign in in Terminal
               </button>

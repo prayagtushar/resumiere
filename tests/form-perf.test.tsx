@@ -18,22 +18,24 @@ describe('form typing performance', () => {
     await act(async () => render())
     const inputs = host.querySelectorAll('input, textarea').length
 
+    // Type into the first bullet the way a user does, through the form's own edit path.
+    const textarea = host.querySelector('textarea')!
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
     const times: number[] = []
     for (let i = 0; i < 40; i++) {
-      const next = structuredClone(doc)
-      const s = next.data.sections.find((x) => x.kind === 'entries')!
-      if (s.kind === 'entries') s.items[0].bullets[0] += 'x'
-      doc = next
       const t0 = performance.now()
+      await act(async () => {
+        setValue.call(textarea, textarea.value + 'x')
+        textarea.dispatchEvent(new Event('input', { bubbles: true }))
+      })
       await act(async () => render())
       times.push(performance.now() - t0)
     }
+    expect(textarea.value.endsWith('x'.repeat(40))).toBe(true)
     times.sort((a, b) => a - b)
-    // Other test files compile TeX in parallel, which inflates some samples. The
-    // fastest tenth still shows a regression: if every render got slow, so would it.
-    const fast = times[Math.floor(times.length / 10)]
-    console.log(`form with ${inputs} fields: p10 re-render ${fast.toFixed(2)} ms after one edit`)
-    expect(fast).toBeLessThan(process.env.CI ? 50 : 16)
+    const median = times[Math.floor(times.length / 2)]
+    console.log(`form with ${inputs} fields: median re-render ${median.toFixed(2)} ms after one edit`)
+    expect(median).toBeLessThan(process.env.CI ? 50 : 16)
     await act(async () => root.unmount())
   })
 })

@@ -162,4 +162,16 @@ describe('resume checks', () => {
       if (s.kind === 'entries') for (const e of s.items) e.url = ''
     expect(ids(d2 as never)).toEqual(['name', 'contact', 'long-bullets'])
   })
+
+  it('names where emoji are, but not symbols the fallback font prints', () => {
+    const doc = { format: 'resume-builder', version: 1, template: 'classic', font: null, data: structuredClone(samples.classic) }
+    const emoji = () => contentChecks(doc as never).find((c) => c.id === 'emoji')
+    expect(emoji()).toBeUndefined()
+    doc.data.basics.headline = 'Engineer ✓ ★ →'
+    expect(emoji()).toBeUndefined()
+    doc.data.basics.headline = 'Engineer 🚀'
+    const s = doc.data.sections.find((x) => x.kind === 'entries')!
+    if (s.kind === 'entries') s.items[0].bullets[0] += ' 🎉'
+    expect(emoji()?.detail).toContain(`Personal details, ${s.title}`)
+  })
 })

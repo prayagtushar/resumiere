@@ -70,6 +70,20 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
       title: 'Sample details are still in place',
       detail: 'Replace the example.com email and links (including project links) with your own.'
     })
+  // Same rule as the compile diagnostics: pictographs from U+1F000 have no PDF font
+  // (symbols such as ✓ ★ → do print, through the fallback font).
+  const emoji = /[\u{1F000}-\u{1FAFF}]/u
+  const withEmoji: string[] = []
+  if ([b.name, b.headline, b.email, b.phone, b.location, ...b.links.flatMap((l) => [l.label, l.url])].some((t) => emoji.test(t ?? '')))
+    withEmoji.push('Personal details')
+  for (const s of doc.data.sections) if (emoji.test(JSON.stringify(s))) withEmoji.push(s.title || 'Untitled section')
+  if (withEmoji.length)
+    out.push({
+      id: 'emoji',
+      level: 'warning',
+      title: 'Emoji won’t appear in the PDF',
+      detail: `In ${withEmoji.slice(0, 3).join(', ')}. The PDF has no font for them and many applicant tracking systems drop them; use words instead.`
+    })
   const long: string[] = []
   for (const s of doc.data.sections) {
     if (s.kind !== 'entries') continue

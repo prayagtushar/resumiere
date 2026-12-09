@@ -1,5 +1,5 @@
 import { FIT_STEPS, SIDE_COLUMN } from '../../../shared/resume/templates'
-import { useEffect, useRef, useState, type ReactNode, createContext, useContext } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode, createContext, useContext } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, PenLine, Plus, Scissors, SpellCheck, Target, Trash2, TrendingUp, Undo2, X } from 'lucide-react'
 import { Spinner } from './ui'
 import type { AiAction } from '../../../shared/ipc'
@@ -15,14 +15,23 @@ interface Props {
   jd?: string
 }
 
-function useEdit(doc: ResumeDoc, onChange: (d: ResumeDoc) => void) {
-  const latest = useRef(doc)
-  latest.current = doc
-  return (fn: (d: ResumeDoc) => void): void => {
-    const next = structuredClone(latest.current)
+type Edit = (fn: (d: ResumeDoc) => void) => void
+
+/** A stable edit function. Sections the edit left alone keep their old objects,
+ *  so their (memoized) cards skip re-rendering while the user types. */
+function useEdit(doc: ResumeDoc, onChange: (d: ResumeDoc) => void): Edit {
+  const latest = useRef({ doc, onChange })
+  latest.current = { doc, onChange }
+  return useCallback((fn) => {
+    const prev = latest.current.doc
+    const next = structuredClone(prev)
     fn(next)
-    onChange(next)
-  }
+    next.data.sections = next.data.sections.map((sec) => {
+      const old = prev.data.sections.find((o) => o.id === sec.id)
+      return old && JSON.stringify(old) === JSON.stringify(sec) ? old : sec
+    })
+    latest.current.onChange(next)
+  }, [])
 }
 
 function move<T>(list: T[], i: number, by: number): void {
@@ -207,13 +216,9 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
             key={s.id}
             section={s}
             side={side}
-            first={si === 0}
+            index={si}
             last={si === doc.data.sections.length - 1}
-            edit={(fn) => edit((d) => fn(d.data.sections[si]))}
-            onMove={(by) => edit((d) => move(d.data.sections, si, by))}
-            onRemove={async () => {
-              if (await confirm(`Delete the "${s.title}" section?`, 'Delete')) edit((d) => void d.data.sections.splice(si, 1))
-            }}
+            editDoc={edit}
           />
         ))}
 
@@ -245,14 +250,18 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
 interface SectionCardProps {
   section: Section
   side: 'left' | 'right' | undefined
-  first: boolean
+  index: number
   last: boolean
-  edit(fn: (s: Section) => void): void
-  onMove(by: number): void
-  onRemove(): void
+  editDoc: Edit
 }
 
-function SectionCard({ section: s, side, first, last, edit, onMove, onRemove }: SectionCardProps) {
+const SectionCard = memo(function SectionCard({ section: s, side, index, last, editDoc }: SectionCardProps) {
+  const first = index === 0
+  const edit = (fn: (s: Section) => void): void => editDoc((d) => fn(d.data.sections[index]))
+  const onMove = (by: number): void => editDoc((d) => move(d.data.sections, index, by))
+  const onRemove = async (): Promise<void> => {
+    if (await confirm(`Delete the "${s.title}" section?`, 'Delete')) editDoc((d) => void d.data.sections.splice(index, 1))
+  }
   return (
     <Collapsible
       anchor={s.id}
@@ -406,7 +415,7 @@ function SectionCard({ section: s, side, first, last, edit, onMove, onRemove }: 
       </div>
     </Collapsible>
   )
-}
+})
 
 function Card({ children }: { children: ReactNode }) {
   return <div className="card t-colors p-4">{children}</div>

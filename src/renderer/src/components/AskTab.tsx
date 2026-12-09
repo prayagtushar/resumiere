@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, Check, CornerDownLeft, Sparkles, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
 import { aiLabel, aiReady } from '../lib/ai'
@@ -33,7 +33,12 @@ Rules:
 - When a concrete change to the resume would help, include it in "edits". Each edit's "find" must be an exact, contiguous substring copied from the resume text (one bullet, line or phrase), and "replace" is the new text for it. Keep the same markdown style (**bold**). At most 5 edits. Leave "edits" empty when no change is needed.
 - "why" is one short sentence explaining the edit.`
 
-const SUGGESTIONS = ['What are the three weakest bullets, and how do I fix them?', 'Tighten my summary for the job I pasted', 'Which skills is the job post asking for that I should show more clearly?', 'What will an interviewer most likely ask me about?']
+const SUGGESTIONS = [
+  'What are the three weakest bullets, and how do I fix them?',
+  'Tighten my summary for the job I pasted',
+  'Which skills is the job post asking for that I should show more clearly?',
+  'What will an interviewer most likely ask me about?'
+]
 
 const SCHEMA = {
   type: 'object',
@@ -43,7 +48,11 @@ const SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { find: { type: 'string' }, replace: { type: 'string' }, why: { type: 'string' } },
+        properties: {
+          find: { type: 'string' },
+          replace: { type: 'string' },
+          why: { type: 'string' }
+        },
         required: ['find', 'replace', 'why']
       }
     }
@@ -67,7 +76,9 @@ export function AskTab(p: Props) {
     setError(null)
   }, [p.docKey])
 
-  useEffect(() => end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }), [msgs.length, busy])
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
+  }, [msgs.length, busy])
 
   const send = async (text: string): Promise<void> => {
     const q = text.trim()
@@ -86,8 +97,13 @@ export function AskTab(p: Props) {
     try {
       const r = await window.api.aiJson<{ reply: string; edits?: Edit[] }>(SYSTEM, prompt, SCHEMA)
       if (id !== runId.current) return
-      const edits = (r.edits ?? []).filter((e) => e.find?.trim() && typeof e.replace === 'string' && e.find !== e.replace).slice(0, 5)
-      setMsgs((m) => [...m, { role: 'assistant', text: String(r.reply ?? '').trim() || 'Done.', edits }])
+      const edits = (r.edits ?? [])
+        .filter((e) => e.find?.trim() && typeof e.replace === 'string' && e.find !== e.replace)
+        .slice(0, 5)
+      setMsgs((m) => [
+        ...m,
+        { role: 'assistant', text: String(r.reply ?? '').trim() || 'Done.', edits }
+      ])
     } catch (e) {
       if (id === runId.current) setError(String(e))
     } finally {
@@ -96,7 +112,11 @@ export function AskTab(p: Props) {
   }
 
   const mark = (mi: number, ei: number, state: 'applied' | 'missing' | 'dismissed'): void =>
-    setMsgs((m) => m.map((x, i) => (i !== mi ? x : { ...x, edits: x.edits?.map((e, j) => (j === ei ? { ...e, state } : e)) })))
+    setMsgs((m) =>
+      m.map((x, i) =>
+        i !== mi ? x : { ...x, edits: x.edits?.map((e, j) => (j === ei ? { ...e, state } : e)) }
+      )
+    )
 
   if (!ready)
     return (
@@ -105,7 +125,10 @@ export function AskTab(p: Props) {
           <Sparkles size={20} />
         </span>
         <div className="text-[13px] font-semibold">Ask about your resume</div>
-        <p className="text-xs leading-relaxed text-fg-muted">Connect Claude Code, Codex, OpenCode, an API key or Ollama to chat with a coach that knows your resume.</p>
+        <p className="text-xs leading-relaxed text-fg-muted">
+          Connect Claude Code, Codex, OpenCode, an API key or Ollama to chat with a coach that knows
+          your resume.
+        </p>
         <button className="btn btn-primary" onClick={p.onOpenSettings}>
           Set up AI
         </button>
@@ -123,7 +146,9 @@ export function AskTab(p: Props) {
               </span>
               <div>
                 <div className="text-[13px] font-semibold">Resume coach</div>
-                <div className="text-[11px] text-fg-faint">{aiLabel(p.settings)} · knows this resume{p.jd.trim() ? ' and the job post' : ''}</div>
+                <div className="text-[11px] text-fg-faint">
+                  {aiLabel(p.settings)} · knows this resume{p.jd.trim() ? ' and the job post' : ''}
+                </div>
               </div>
             </div>
             <div className="space-y-1.5">
@@ -141,33 +166,54 @@ export function AskTab(p: Props) {
         )}
         {msgs.map((m, mi) =>
           m.role === 'user' ? (
-            <div key={mi} className="anim-rise ml-8 rounded-2xl rounded-br-md bg-accent px-3 py-2 text-[12.5px] leading-relaxed text-accent-fg [overflow-wrap:anywhere]">
+            <div
+              key={mi}
+              className="anim-rise ml-8 rounded-2xl rounded-br-md bg-accent px-3 py-2 text-[12.5px] leading-relaxed text-accent-fg [overflow-wrap:anywhere]"
+            >
               {m.text}
             </div>
           ) : (
             <div key={mi} className="anim-rise space-y-2">
-              <div className="whitespace-pre-wrap text-[12.5px] leading-relaxed [overflow-wrap:anywhere]">{m.text}</div>
+              <div className="whitespace-pre-wrap text-[12.5px] leading-relaxed [overflow-wrap:anywhere]">
+                {bold(m.text)}
+              </div>
               {m.edits?.map((e, ei) => (
                 <div
                   key={ei}
                   className={`rounded-xl border p-2.5 text-[12px] transition-opacity duration-200 ${e.state === 'dismissed' ? 'opacity-40' : ''} ${e.state === 'applied' ? 'border-success/40 bg-success-soft/40' : 'border-line bg-surface'}`}
                 >
-                  <div className="text-fg-faint line-through decoration-danger/50 [overflow-wrap:anywhere]">{e.find}</div>
-                  <div className="mt-1 [overflow-wrap:anywhere]">{e.replace}</div>
+                  <div className="text-fg-faint line-through decoration-danger/50 [overflow-wrap:anywhere]">
+                    {e.find.replace(/\*\*/g, '')}
+                  </div>
+                  <div className="mt-1 [overflow-wrap:anywhere]">{bold(e.replace)}</div>
                   {e.why && <div className="mt-1.5 text-[11px] text-fg-muted">{e.why}</div>}
                   <div className="mt-2 flex items-center gap-1.5">
                     {!e.state && (
                       <>
-                        <button className="btn btn-primary h-6 px-2 text-[11.5px]" onClick={() => mark(mi, ei, p.onApply(e) ? 'applied' : 'missing')}>
+                        <button
+                          className="btn btn-primary h-6 px-2 text-[11.5px]"
+                          onClick={() => mark(mi, ei, p.onApply(e) ? 'applied' : 'missing')}
+                        >
                           <Check size={12} /> Apply
                         </button>
-                        <button className="btn h-6 px-2 text-[11.5px] text-fg-muted" onClick={() => mark(mi, ei, 'dismissed')}>
+                        <button
+                          className="btn h-6 px-2 text-[11.5px] text-fg-muted"
+                          onClick={() => mark(mi, ei, 'dismissed')}
+                        >
                           <X size={12} /> Skip
                         </button>
                       </>
                     )}
-                    {e.state === 'applied' && <span className="flex items-center gap-1 text-[11px] text-success"><Check size={12} /> Applied. ⌘Z to undo</span>}
-                    {e.state === 'missing' && <span className="text-[11px] text-warning">That text isn't in the resume anymore.</span>}
+                    {e.state === 'applied' && (
+                      <span className="flex items-center gap-1 text-[11px] text-success">
+                        <Check size={12} /> Applied. ⌘Z to undo
+                      </span>
+                    )}
+                    {e.state === 'missing' && (
+                      <span className="text-[11px] text-warning">
+                        That text isn't in the resume anymore.
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}
@@ -213,9 +259,22 @@ export function AskTab(p: Props) {
           </button>
         </div>
         <div className="mt-1.5 flex items-center gap-1 text-[10.5px] text-fg-faint">
-          <CornerDownLeft size={10} /> to send · ⇧↩ new line · only your resume and job post are sent
+          <CornerDownLeft size={10} /> to send · ⇧↩ new line · only your resume and job post are
+          sent
         </div>
       </form>
     </div>
   )
+}
+
+function bold(text: string): ReactNode[] {
+  return text
+    .split(/(\*\*[^*]+\*\*)/g)
+    .map((part, i) =>
+      part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
+        <strong key={i}>{part.slice(2, -2)}</strong>
+      ) : (
+        part
+      )
+    )
 }

@@ -252,7 +252,7 @@ async fn probe<R: Runtime>(app: &AppHandle<R>, id: &'static str) -> AgentStatus 
                 let v: serde_json::Value = serde_json::from_str(&o.stdout).unwrap_or_default();
                 s.signed_in = v["loggedIn"].as_bool().unwrap_or(false);
                 s.detail = match v["authMethod"].as_str() {
-                    Some("claude.ai") if s.signed_in => "Signed in with your Claude plan".into(),
+                    Some("claude.ai") if s.signed_in => "Claude plan".into(),
                     Some(_) if s.signed_in => "Signed in".into(),
                     _ => "Not signed in".into(),
                 };
@@ -267,7 +267,7 @@ async fn probe<R: Runtime>(app: &AppHandle<R>, id: &'static str) -> AgentStatus 
                 s.detail = if !s.signed_in {
                     "Not signed in".into()
                 } else if text.contains("ChatGPT") {
-                    "Signed in with ChatGPT".into()
+                    "ChatGPT plan".into()
                 } else {
                     "Signed in".into()
                 };
@@ -275,7 +275,7 @@ async fn probe<R: Runtime>(app: &AppHandle<R>, id: &'static str) -> AgentStatus 
         }
         _ => {
             s.signed_in = true;
-            s.detail = "Ready, free models included".into();
+            s.detail = "Free models".into();
         }
     }
     s

@@ -20,7 +20,7 @@ ${RFLUSH}
 % Dates sit in a 1in column; a thin rule with a dot per entry runs beside them.
 \\newlength\\datew
 \\setlength\\datew{1.0in}
-\\newcommand{\\sect}[1]{\\par\\addvspace{11pt}{\\color{accent}\\bfseries\\fontsize{11.5}{13}\\selectfont\\MakeUppercase{#1}}\\par\\vspace{6pt}}
+\\newcommand{\\sect}[1]{\\par\\addvspace{11pt}\\rneed{4\\baselineskip}{\\color{accent}\\bfseries\\fontsize{11.5}{13}\\selectfont\\MakeUppercase{#1}}\\par\\nobreak\\vspace{6pt}}
 \\newcommand{\\tlrow}[3]{\\par\\nointerlineskip\\hbox{\\parbox[t]{\\datew}{\\raggedright\\small\\strut\\color{muted}#1}\\hspace{8pt}{\\color{line}\\vrule width 1.2pt}\\hspace{-.6pt}\\makebox[0pt]{#2}\\hspace{.6pt}\\hspace{10pt}\\parbox[t]{\\dimexpr\\linewidth-\\datew-19.2pt}{\\raggedright\\strut #3\\par\\vspace{6pt}}}\\par}
 \\newcommand{\\tl}[2]{\\tlrow{#1}{\\color{accent}\\raisebox{.5pt}{\\textbullet}}{#2}}
 \\newcommand{\\tlplain}[2]{\\tlrow{#1}{}{#2}}

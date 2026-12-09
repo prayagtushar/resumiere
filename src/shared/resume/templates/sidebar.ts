@@ -22,11 +22,11 @@ ${fontLine}
 \\setlength{\\emergencystretch}{1.5em}
 \\setlist[itemize]{leftmargin=1em,label={\\color{accent}\\textbullet},labelsep=.4em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt}
 ${RFLUSH}
-\\newcommand{\\sect}[1]{\\par\\addvspace{11pt}{\\color{accent}\\semibold\\fontsize{11.5}{13}\\selectfont\\MakeUppercase{#1}}\\par\\vspace{2pt}{\\color{accent}\\hrule height .8pt}\\vspace{5pt}}
+\\newcommand{\\sect}[1]{\\par\\addvspace{11pt}\\rneed{4\\baselineskip}{\\color{accent}\\semibold\\fontsize{11.5}{13}\\selectfont\\MakeUppercase{#1}}\\par\\nobreak\\vspace{2pt}\\nobreak{\\color{accent}\\hrule height .8pt}\\nobreak\\vspace{5pt}}
 \\newcommand{\\sidesect}[1]{\\par\\addvspace{13pt}{\\color{accent}\\semibold\\fontsize{10}{12}\\selectfont\\MakeUppercase{#1}}\\par\\vspace{4pt}}
 \\newcommand{\\entry}[2]{{\\semibold\\fontsize{10.8}{13}\\selectfont #1}\\rflush{\\color{muted}\\small #2}}
 \\newcommand{\\org}[2]{{\\color{accent}#1}\\rflush{\\color{muted}\\small #2}}
-\\newcommand{\\gap}{\\par\\vspace{7pt}}
+\\newcommand{\\gap}{\\par\\vspace{7pt}\\rneed{3\\baselineskip}}
 \\columnratio{0.3}
 % The tinted panel runs from the paper edge to the middle of the column gap.
 \\AddToHook{shipout/background}{\\put(0,-\\paperheight){\\color{panel}\\rule{\\dimexpr1in+\\hoffset+\\oddsidemargin+0.3\\textwidth+0.2\\columnsep\\relax}{\\paperheight}}}

@@ -1,6 +1,6 @@
 import type { Link } from '../types'
 import type { TemplateRenderer } from './common'
-import { bullets, esc, font, href, inline, linkLabel, nonEmpty, skillText, visible } from './common'
+import { RNEED, bullets, esc, font, href, inline, linkLabel, nonEmpty, skillText, visible } from './common'
 import type { Section } from '../types'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
@@ -34,18 +34,19 @@ ${fontLine}
 \\setlength{\\columnsep}{0.26in}
 \\setlength{\\emergencystretch}{1.5em}
 \\setlist[itemize]{leftmargin=1.0em,label={\\color{muted}\\textbullet},labelsep=.4em,itemsep=2pt,topsep=2pt,parsep=0pt,partopsep=0pt}
-\\newcommand{\\sect}[1]{\\par\\addvspace{12pt}{\\color{navy}\\heavy\\fontsize{13.5}{15}\\selectfont\\MakeUppercase{#1}}\\par\\vspace{1.5pt}{\\color{navy}\\hrule height 1.5pt}\\vspace{4pt}}
-\\newcommand{\\job}[1]{{\\fontsize{11.2}{13.2}\\selectfont #1}\\par\\vspace{.5pt}}
-\\newcommand{\\org}[1]{{\\color{navy}\\bfseries #1}\\par\\vspace{1pt}}
-\\newcommand{\\meta}[2]{{\\small\\color{muted}\\icCalendar\\enspace #1\\hfill\\icPin\\enspace #2}\\par\\vspace{1pt}}
+${RNEED}
+\\newcommand{\\sect}[1]{\\par\\addvspace{12pt}\\rneed{4\\baselineskip}{\\color{navy}\\heavy\\fontsize{13.5}{15}\\selectfont\\MakeUppercase{#1}}\\par\\nobreak\\vspace{1.5pt}\\nobreak{\\color{navy}\\hrule height 1.5pt}\\nobreak\\vspace{4pt}}
+\\newcommand{\\job}[1]{{\\fontsize{11.2}{13.2}\\selectfont #1}\\par\\nobreak\\vspace{.5pt}}
+\\newcommand{\\org}[1]{{\\color{navy}\\bfseries #1}\\par\\nobreak\\vspace{1pt}}
+\\newcommand{\\meta}[2]{{\\small\\color{muted}\\icCalendar\\enspace #1\\hfill\\icPin\\enspace #2}\\par\\nobreak\\vspace{1pt}}
 \\newcommand{\\lnk}[2]{\\href{#1}{\\color{link}#2}}
 \\newsavebox{\\chipbox}
 \\newcommand{\\chip}[1]{\\setlength{\\fboxsep}{1.8pt}\\sbox{\\chipbox}{\\color{ink}\\footnotesize #1}%
   \\ifdim\\wd\\chipbox>\\dimexpr\\linewidth-2\\fboxsep-2\\fboxrule\\relax
     {\\color{pill}\\fbox{\\parbox{\\dimexpr\\linewidth-2\\fboxsep-2\\fboxrule}{\\color{ink}\\footnotesize\\raggedright #1}}}%
   \\else{\\color{pill}\\fbox{\\usebox{\\chipbox}}}\\fi\\par\\vspace{4pt}}
-\\newcommand{\\entrygap}{\\par\\vspace{9pt}}
-\\newcommand{\\stack}[1]{{\\small\\color{muted}\\itshape #1}\\par\\vspace{1pt}}
+\\newcommand{\\entrygap}{\\par\\vspace{9pt}\\rneed{3\\baselineskip}}
+\\newcommand{\\stack}[1]{{\\small\\color{muted}\\itshape #1}\\par\\nobreak\\vspace{1pt}}
 `
 
 function linkIcon(l: Link): string {

@@ -15,10 +15,10 @@ ${fontLine}
 \\setlength{\\parindent}{0pt}
 \\setlength{\\parskip}{0pt}
 \\setlist[itemize]{leftmargin=1em,label=\\textbullet,labelsep=.35em,itemsep=0pt,topsep=1pt,parsep=0pt}
-\\newcommand{\\sect}[1]{\\par\\addvspace{5pt}{\\bfseries\\fontsize{10.5}{12}\\selectfont\\MakeUppercase{#1}}\\hspace{6pt}{\\color{rule}\\leaders\\hrule height .5pt\\hfill\\kern0pt}\\par\\vspace{2pt}}
+\\newcommand{\\sect}[1]{\\par\\addvspace{5pt}\\rneed{4\\baselineskip}{\\bfseries\\fontsize{10.5}{12}\\selectfont\\MakeUppercase{#1}}\\hspace{6pt}{\\color{rule}\\leaders\\hrule height .5pt\\hfill\\kern0pt}\\par\\nobreak\\vspace{2pt}}
 ${RFLUSH}
 \\newcommand{\\entry}[2]{#1\\rflush{\\color{muted}#2}}
-\\newcommand{\\gap}{\\par\\vspace{3pt}}
+\\newcommand{\\gap}{\\par\\vspace{3pt}\\rneed{3\\baselineskip}}
 `
 
 export const compact: TemplateRenderer = {

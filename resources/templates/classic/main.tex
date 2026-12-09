@@ -14,6 +14,7 @@
 \titlespacing*{\section}{0pt}{11pt}{6pt}
 \setlist[itemize]{leftmargin=1.2em,itemsep=1.5pt,topsep=3pt}
 \newcommand{\rflush}[1]{{\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#1}\parfillskip=0pt\par}}
+\newcommand{\rneed}[1]{\par\begingroup\dimen0=\dimexpr#1\relax\vskip0pt plus\dimen0\penalty-100\vskip0pt plus-\dimen0\vskip\dimen0\penalty9999\vskip-\dimen0\endgroup}
 \newcommand{\role}[2]{\textbf{#1}\rflush{#2}}
 \newcommand{\org}[2]{\textit{#1}\rflush{#2}}
 \begin{document}

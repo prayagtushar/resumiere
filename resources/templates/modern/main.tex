@@ -14,11 +14,12 @@
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0pt}
 \setlist[itemize]{leftmargin=1.1em,label={\color{accent}\small$\blacktriangleright$},labelsep=.45em,itemsep=1.5pt,topsep=2pt,parsep=0pt}
-\newcommand{\sect}[1]{\par\addvspace{10pt}{\color{accent}\semibold\fontsize{12}{14}\selectfont\MakeUppercase{#1}}\par\vspace{3pt}}
+\newcommand{\sect}[1]{\par\addvspace{10pt}\rneed{4\baselineskip}{\color{accent}\semibold\fontsize{12}{14}\selectfont\MakeUppercase{#1}}\par\nobreak\vspace{3pt}}
 \newcommand{\rflush}[1]{{\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#1}\parfillskip=0pt\par}}
+\newcommand{\rneed}[1]{\par\begingroup\dimen0=\dimexpr#1\relax\vskip0pt plus\dimen0\penalty-100\vskip0pt plus-\dimen0\vskip\dimen0\penalty9999\vskip-\dimen0\endgroup}
 \newcommand{\entry}[2]{{\semibold\fontsize{11}{13}\selectfont #1}\rflush{\color{muted}\small #2}}
 \newcommand{\org}[2]{{\color{accent}#1}\rflush{\color{muted}\small #2}}
-\newcommand{\gap}{\par\vspace{7pt}}
+\newcommand{\gap}{\par\vspace{7pt}\rneed{3\baselineskip}}
 
 \begin{document}
 \fontsize{10.5}{13.4}\selectfont\raggedright

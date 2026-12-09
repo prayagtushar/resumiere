@@ -14,11 +14,11 @@ ${fontLine}
 \\setlength{\\parskip}{0pt}
 \\setlength{\\emergencystretch}{1.5em}
 \\setlist[itemize]{leftmargin=1.1em,label=\\textbullet,labelsep=.45em,itemsep=0.5pt,topsep=2pt,parsep=0pt,partopsep=0pt}
-\\newcommand{\\sect}[1]{\\par\\addvspace{7pt}{\\bfseries\\fontsize{11}{13}\\selectfont\\MakeUppercase{#1}}\\par\\vspace{2pt}\\hrule height .6pt\\vspace{4pt}}
+\\newcommand{\\sect}[1]{\\par\\addvspace{7pt}\\rneed{4\\baselineskip}{\\bfseries\\fontsize{11}{13}\\selectfont\\MakeUppercase{#1}}\\par\\nobreak\\vspace{2pt}\\hrule height .6pt\\vspace{4pt}}
 ${RFLUSH}
 \\newcommand{\\entry}[2]{{\\bfseries #1}\\rflush{#2}}
 \\newcommand{\\role}[2]{{\\itshape #1}\\rflush{#2}}
-\\newcommand{\\entrygap}{\\par\\vspace{5pt}}
+\\newcommand{\\entrygap}{\\par\\vspace{5pt}\\rneed{3\\baselineskip}}
 \\newcommand{\\rolegap}{\\par\\vspace{3pt}}
 `
 

@@ -17,11 +17,11 @@ ${fontLine}
 \\setlength{\\parindent}{0pt}
 \\setlength{\\parskip}{0pt}
 \\setlist[itemize]{leftmargin=1.1em,label={\\color{accent}\\small$\\blacktriangleright$},labelsep=.45em,itemsep=1.5pt,topsep=2pt,parsep=0pt}
-\\newcommand{\\sect}[1]{\\par\\addvspace{10pt}{\\color{accent}\\semibold\\fontsize{12}{14}\\selectfont\\MakeUppercase{#1}}\\par\\vspace{3pt}}
+\\newcommand{\\sect}[1]{\\par\\addvspace{10pt}\\rneed{4\\baselineskip}{\\color{accent}\\semibold\\fontsize{12}{14}\\selectfont\\MakeUppercase{#1}}\\par\\nobreak\\vspace{3pt}}
 ${RFLUSH}
 \\newcommand{\\entry}[2]{{\\semibold\\fontsize{11}{13}\\selectfont #1}\\rflush{\\color{muted}\\small #2}}
 \\newcommand{\\org}[2]{{\\color{accent}#1}\\rflush{\\color{muted}\\small #2}}
-\\newcommand{\\gap}{\\par\\vspace{7pt}}
+\\newcommand{\\gap}{\\par\\vspace{7pt}\\rneed{3\\baselineskip}}
 `
 
 export const modern: TemplateRenderer = {

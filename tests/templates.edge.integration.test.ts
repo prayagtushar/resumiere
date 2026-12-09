@@ -66,3 +66,38 @@ describe('cover letters compile in every template', () => {
     }, 120_000)
   }
 })
+
+/** Section headings left alone at the foot of a page, with their content on the next. */
+async function strandedHeadings(pdf: Uint8Array, titles: string[]): Promise<string[]> {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const doc = await getDocument({ data: pdf }).promise
+  const wanted = new Set(titles.map((t) => t.trim().toUpperCase()))
+  const out: string[] = []
+  for (let p = 1; p < doc.numPages; p++) {
+    const items = ((await (await doc.getPage(p)).getTextContent()).items as { str: string; transform: number[] }[])
+      .filter((i) => i.str.trim())
+      .map((i) => ({ str: i.str.trim(), x: i.transform[4], y: i.transform[5] }))
+    for (const h of items.filter((i) => wanted.has(i.str.toUpperCase()))) {
+      // Anything set below the heading, in the same column, counts as its content.
+      const below = items.some((i) => i !== h && i.y < h.y - 2 && Math.abs(i.x - h.x) < 150)
+      if (!below) out.push(`"${h.str}" ends page ${p}`)
+    }
+  }
+  return out
+}
+
+describe('no heading is stranded at the foot of a page', () => {
+  for (const template of Object.keys(renderers)) {
+    it(template, async () => {
+      const problems = await Promise.all(
+        Object.entries(samples).map(async ([name, data]) => {
+          const source = renderResume({ format: 'resume-builder', version: 1, template, font: null, page: { paper: 'letter', fit: 0 }, data })
+          const r = await runTectonic(paths, { source, workDir: mkdtempSync(join(tmpdir(), `strand-${template}-`)) })
+          if (r.status !== 'ok') return [`${name}: does not compile`]
+          return (await strandedHeadings(r.pdf, data.sections.map((s) => s.title))).map((m) => `${name}: ${m}`)
+        })
+      )
+      expect(problems.flat()).toEqual([])
+    }, 180_000)
+  }
+})

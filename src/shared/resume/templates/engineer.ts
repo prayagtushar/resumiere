@@ -19,7 +19,7 @@ ${fontLine}
 ${RFLUSH}
 \\newcommand{\\head}[2]{\\textbf{#1}\\rflush{#2}}
 \\newcommand{\\sub}[2]{{\\small\\itshape #1}\\rflush{\\small\\itshape #2}}
-\\newcommand{\\gap}{\\par\\vspace{5pt}}
+\\newcommand{\\gap}{\\par\\vspace{5pt}\\rneed{3\\baselineskip}}
 `
 
 export const engineer: TemplateRenderer = {

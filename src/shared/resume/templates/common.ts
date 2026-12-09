@@ -11,10 +11,17 @@ export interface TemplateRenderer {
   render(input: RenderInput): string
 }
 
+/** \\rneed{len}: start a new page here unless \\rneed's length of space is left,
+ *  so a heading or entry title never sits alone at the foot of a page
+ *  (the needspace package's trick, inlined: the offline bundle may lack it). */
+export const RNEED =
+  '\\newcommand{\\rneed}[1]{\\par\\begingroup\\dimen0=\\dimexpr#1\\relax\\vskip0pt plus\\dimen0\\penalty-100\\vskip0pt plus-\\dimen0\\vskip\\dimen0\\penalty9999\\vskip-\\dimen0\\endgroup}'
+
 /** \\rflush{date}: sets the date flush right on the current line, or, when the
- *  line is too full, flush right on a line of its own (never split mid-date). */
+ *  line is too full, flush right on a line of its own (never split mid-date).
+ *  Templates that include it also get \\rneed. */
 export const RFLUSH =
-  '\\newcommand{\\rflush}[1]{{\\unskip\\nobreak\\hfill\\penalty50\\hskip1em\\hbox{}\\nobreak\\hfill\\mbox{#1}\\parfillskip=0pt\\par}}'
+  '\\newcommand{\\rflush}[1]{{\\unskip\\nobreak\\hfill\\penalty50\\hskip1em\\hbox{}\\nobreak\\hfill\\mbox{#1}\\parfillskip=0pt\\par}}\n' + RNEED
 
 /** Text set in a narrow column that may wrap after . @ / - _ (emails, URLs). */
 export const breakable = (text: string): string => text.split(/(?<=[./@\-_])/).map(esc).join('\\allowbreak{}')

@@ -16,10 +16,10 @@ ${fontLine}
 \\setlength{\\emergencystretch}{1.5em}
 \\setlist[itemize]{leftmargin=1em,label={\\color{accent}\\rule[1.6pt]{3.2pt}{3.2pt}},labelsep=.5em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt}
 ${RFLUSH}
-\\newcommand{\\sect}[1]{\\par\\addvspace{11pt}{\\color{accent}\\rule[-1.5pt]{3.5pt}{11pt}}\\hspace{7pt}{\\bfseries\\fontsize{11}{13}\\selectfont\\MakeUppercase{#1}}\\par\\vspace{5pt}}
+\\newcommand{\\sect}[1]{\\par\\addvspace{11pt}\\rneed{4\\baselineskip}{\\color{accent}\\rule[-1.5pt]{3.5pt}{11pt}}\\hspace{7pt}{\\bfseries\\fontsize{11}{13}\\selectfont\\MakeUppercase{#1}}\\par\\nobreak\\vspace{5pt}}
 \\newcommand{\\entry}[2]{{\\bfseries #1}\\rflush{\\color{accent}\\small\\bfseries #2}}
 \\newcommand{\\org}[2]{{\\color{muted}#1}\\rflush{\\color{muted}\\small #2}}
-\\newcommand{\\gap}{\\par\\vspace{7pt}}
+\\newcommand{\\gap}{\\par\\vspace{7pt}\\rneed{3\\baselineskip}}
 \\newcommand{\\badge}[1]{{\\setlength\\fboxsep{0pt}\\colorbox{accent}{\\parbox[c][0.62in][c]{0.62in}{\\centering\\color{white}\\bfseries\\fontsize{19}{19}\\selectfont #1}}}}
 `
 

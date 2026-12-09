@@ -71,6 +71,7 @@ export const api: RendererApi = {
   closeWorkspace: () => invoke('close_workspace'),
   workspaceOp: (op, path, name, content) => invoke('workspace_op', { op, path, name, content }),
   workspaceImport: (path) => invoke('workspace_import', { path }),
+  importDropped: (path) => invoke('import_dropped', { path }),
   onDropPaths: (cb) =>
     subscribe(() =>
       getCurrentWebview().onDragDropEvent((e) => {

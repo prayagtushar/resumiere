@@ -308,6 +308,14 @@ export default function App(): React.JSX.Element {
   const person = (resume ?? formBackup?.resume)?.data.basics.name
   const name = doc?.path ? stem(doc.path) : person ? `${person} Resume` : 'Resume'
 
+  const beginImport = async (file: ImportFile): Promise<void> => {
+    const text = file.kind === 'pdf' ? await pdfText(Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))) : file.text
+    if (!text.trim()) return notify(`No text found in ${file.name}. If it's a scanned image, the app can't read it.`, true)
+    setImporting({ file, text })
+    setDialog('import')
+  }
+  const importRef = useRef(beginImport)
+  importRef.current = beginImport
   const actions = useRef({} as Record<MenuCommand, () => Promise<void> | void>)
   Object.assign(actions.current, {
     new: () => setDialog('templates'),
@@ -407,9 +415,7 @@ export default function App(): React.JSX.Element {
       try {
         const file = await window.api.pickImportFile()
         if (!file) return
-        const text = file.kind === 'pdf' ? await pdfText(Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))) : file.text
-        setImporting({ file, text })
-        setDialog('import')
+        await beginImport(file)
       } catch (e) {
         notify(String(e), true)
       }
@@ -453,7 +459,14 @@ export default function App(): React.JSX.Element {
       window.api.onDropPaths(async (paths) => {
         if (dialogRef.current === 'fonts') return
         const path = paths.find((p) => /\.(resume|tex)$/i.test(p))
-        if (path) openRef.current(await window.api.openPath(path))
+        const other = paths.find((p) => /\.(pdf|docx)$/i.test(p))
+        try {
+          if (path) openRef.current(await window.api.openPath(path))
+          else if (other) importRef.current(await window.api.importDropped(other))
+          else if (paths.length) notify('Drop a .resume or .tex file to open it, or a PDF or Word resume to import it.')
+        } catch (e) {
+          notify(String(e), true)
+        }
       }),
     []
   )
@@ -763,9 +776,7 @@ export default function App(): React.JSX.Element {
     if (/\.(pdf|docx)$/i.test(node.name)) {
       try {
         const file = await window.api.workspaceImport(node.path)
-        const text = file.kind === 'pdf' ? await pdfText(Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))) : file.text
-        setImporting({ file, text })
-        setDialog('import')
+        await beginImport(file)
       } catch (e) {
         notify(String(e), true)
       }

@@ -175,6 +175,7 @@ pub fn run() {
             files::save_file,
             files::write_pdf_beside,
             files::peek_file,
+            files::import_dropped,
             files::save_file_as,
             files::export_file,
             files::load_template,

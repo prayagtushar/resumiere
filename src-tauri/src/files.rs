@@ -72,6 +72,26 @@ impl Granted {
     }
 }
 
+impl Granted {
+    pub fn check_any(&self, path: &Path) -> Result<(), String> {
+        if self.files.lock().unwrap().contains(path) || self.in_root(path) {
+            Ok(())
+        } else {
+            Err(format!("Open {} with File → Import first.", path.display()))
+        }
+    }
+}
+
+#[tauri::command]
+pub fn import_dropped(
+    granted: State<'_, Granted>,
+    path: String,
+) -> Result<crate::importer::ImportFile, String> {
+    let p = PathBuf::from(&path);
+    granted.check_any(&p)?;
+    crate::importer::read_import(&p)
+}
+
 fn is_doc(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())

@@ -151,6 +151,7 @@ export interface RendererApi {
   closeWorkspace(): Promise<void>
   workspaceOp(op: WorkspaceOp, path: string, name?: string, content?: string): Promise<string | null>
   workspaceImport(path: string): Promise<ImportFile>
+  importDropped(path: string): Promise<ImportFile>
 
   onOpenRequest(cb: (file: OpenedFile) => void): () => void
   onMenuCommand(cb: (cmd: MenuCommand) => void): () => void

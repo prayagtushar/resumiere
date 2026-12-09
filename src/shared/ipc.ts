@@ -102,6 +102,9 @@ export type MenuCommand =
   | 'palette'
   | 'review'
   | 'sidebar'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'zoom-reset'
 
 export interface ExportPayload {
   docId?: string

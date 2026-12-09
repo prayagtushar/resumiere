@@ -385,6 +385,9 @@ export default function App(): React.JSX.Element {
     review: () => setReview(review ? null : 'score'),
     palette: () => setDialog(dialog === 'palette' ? null : 'palette'),
     sidebar: () => setSidebar((v) => !v),
+    'zoom-in': () => void window.dispatchEvent(new CustomEvent('rb-zoom', { detail: 1 })),
+    'zoom-out': () => void window.dispatchEvent(new CustomEvent('rb-zoom', { detail: -1 })),
+    'zoom-reset': () => void window.dispatchEvent(new CustomEvent('rb-zoom', { detail: 0 })),
     'check-updates': async () => {
       try {
         const s = await window.api.update(false)
@@ -1102,7 +1105,7 @@ export default function App(): React.JSX.Element {
         }
         right={
           <div className="relative h-full">
-            <PdfPreview pdf={pdf} docKey={doc?.key} compiling={status.kind === 'compiling'} onLayout={setLayout} />
+            <PdfPreview pdf={pdf} docKey={doc?.key} compiling={status.kind === 'compiling'} failed={status.kind === 'error'} onLayout={setLayout} />
             {overflow && (
               <div
                 key={overflow.pages}

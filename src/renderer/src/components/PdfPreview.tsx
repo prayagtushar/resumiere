@@ -11,6 +11,7 @@ interface Props {
   pdf: Uint8Array | null
   docKey?: string
   compiling?: boolean
+  failed?: boolean
   onLayout?(layout: PdfLayout): void
 }
 
@@ -29,7 +30,7 @@ async function measure(page: pdfjs.PDFPageProxy): Promise<{ lines: number; top: 
 
 const ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
 
-export function PdfPreview({ pdf, docKey, compiling, onLayout }: Props) {
+export function PdfPreview({ pdf, docKey, compiling, failed, onLayout }: Props) {
   const onLayoutRef = useRef(onLayout)
   onLayoutRef.current = onLayout
   const scroller = useRef<HTMLDivElement>(null)
@@ -59,6 +60,13 @@ export function PdfPreview({ pdf, docKey, compiling, onLayout }: Props) {
       ro.disconnect()
     }
   }, [])
+
+  useEffect(() => {
+    if (pdf || !pages.current) return
+    for (const c of pages.current.querySelectorAll('canvas')) c.width = c.height = 0
+    pages.current.replaceChildren()
+    setReady(false)
+  }, [pdf])
 
   useEffect(() => {
     if (!pdf || width === 0) return
@@ -141,6 +149,15 @@ export function PdfPreview({ pdf, docKey, compiling, onLayout }: Props) {
   const stepRef = useRef(step)
   stepRef.current = step
   useEffect(() => {
+    const onZoom = (e: Event): void => {
+      const d = (e as CustomEvent<number>).detail
+      if (d === 0) setZoom(1)
+      else stepRef.current(d > 0 ? 1 : -1)
+    }
+    window.addEventListener('rb-zoom', onZoom)
+    return () => window.removeEventListener('rb-zoom', onZoom)
+  }, [])
+  useEffect(() => {
     const el = scroller.current!
     let acc = 0
     const onWheel = (e: WheelEvent): void => {
@@ -166,8 +183,14 @@ export function PdfPreview({ pdf, docKey, compiling, onLayout }: Props) {
         <div ref={pages} className={`transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`} />
         {!ready && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] text-fg-faint">
-            <Spinner size={18} />
-            Building your preview…
+            {failed && !compiling ? (
+              <span className="max-w-64 text-center leading-relaxed">No preview yet. Fix the errors on the left and it will appear here.</span>
+            ) : (
+              <>
+                <Spinner size={18} />
+                Building your preview…
+              </>
+            )}
           </div>
         )}
       </div>

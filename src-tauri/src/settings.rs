@@ -14,6 +14,7 @@ pub struct Stored {
     pub ai_provider: String,
     pub ollama_url: String,
     pub ollama_model: String,
+    pub agent_model: String,
 
     pub workspace: Option<String>,
 
@@ -28,6 +29,7 @@ impl Default for Stored {
             ai_provider: "anthropic".into(),
             ollama_url: "http://127.0.0.1:11434".into(),
             ollama_model: "gemma3:4b".into(),
+            agent_model: String::new(),
             workspace: None,
             autosave: true,
         }
@@ -50,6 +52,7 @@ pub struct Patch {
     ai_provider: Option<String>,
     ollama_url: Option<String>,
     ollama_model: Option<String>,
+    agent_model: Option<String>,
     autosave: Option<bool>,
 }
 
@@ -109,7 +112,10 @@ pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Setti
         }
     }
     if let Some(p) = patch.ai_provider {
-        if p == "anthropic" || p == "ollama" {
+        if p == "anthropic" || p == "ollama" || crate::agents::IDS.contains(&p.as_str()) {
+            if p != s.ai_provider {
+                s.agent_model = String::new();
+            }
             s.ai_provider = p;
         }
     }
@@ -126,6 +132,14 @@ pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Setti
                 .all(|c| c.is_ascii_alphanumeric() || "-_.:/".contains(c))
         {
             s.ollama_model = m;
+        }
+    }
+    if let Some(m) = patch.agent_model {
+        if m.len() < 100
+            && m.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-_.:/#[]".contains(c))
+        {
+            s.agent_model = m;
         }
     }
     if let Some(a) = patch.autosave {

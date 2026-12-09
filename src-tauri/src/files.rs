@@ -491,10 +491,20 @@ mod tests {
         std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o640)).unwrap();
         atomic_write(&f, b"new").await.unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "new");
-        assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o640);
+        assert_eq!(
+            std::fs::metadata(&f).unwrap().permissions().mode() & 0o777,
+            0o640
+        );
         assert!(!d.join(".cv.resume.part").exists());
         atomic_write(&d.join("fresh.tex"), b"x").await.unwrap();
-        assert_eq!(std::fs::metadata(d.join("fresh.tex")).unwrap().permissions().mode() & 0o777, 0o644);
+        assert_eq!(
+            std::fs::metadata(d.join("fresh.tex"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o644
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -505,7 +515,10 @@ mod tests {
         std::fs::write(&target, "keep").unwrap();
         let link = d.join("link.resume");
         std::os::unix::fs::symlink(&target, &link).unwrap();
-        assert!(atomic_write(&link, b"evil").await.unwrap_err().contains("is a link"));
+        assert!(atomic_write(&link, b"evil")
+            .await
+            .unwrap_err()
+            .contains("is a link"));
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep");
         std::fs::create_dir(d.join("dir.pdf")).unwrap();
         assert!(atomic_write(&d.join("dir.pdf"), b"x").await.is_err());

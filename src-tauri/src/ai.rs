@@ -40,6 +40,43 @@ fn instruction(action: &str) -> &'static str {
 
 #[tauri::command]
 pub async fn ai_rewrite<R: Runtime>(app: AppHandle<R>, req: AiRequest) -> AiResult {
+    let s = settings::stored(&app);
+    if s.ai_provider != "anthropic" {
+        let text = req.text.trim();
+        if text.is_empty() {
+            return fail("There is no text to rewrite.");
+        }
+        let prompt = rewrite_prompt(&req);
+        let schema =
+            json!({"type":"object","properties":{"text":{"type":"string"}},"required":["text"]});
+        let out = if s.ai_provider == "ollama" {
+            match settings::loopback_url(&s.ollama_url) {
+                Some(url) => ollama_json(&url, &s.ollama_model, SYSTEM, &prompt, &schema).await,
+                None => Err("The Ollama address must be on this Mac.".into()),
+            }
+        } else {
+            crate::agents::ask(
+                &app,
+                &s.ai_provider,
+                &s.agent_model,
+                SYSTEM,
+                &prompt,
+                Some(&schema),
+            )
+            .await
+        };
+        return match out {
+            Ok(v) => match v["text"].as_str().map(|t| {
+                t.trim()
+                    .trim_matches(|c| c == '"' || c == '“' || c == '”')
+                    .to_string()
+            }) {
+                Some(t) if !t.is_empty() => AiResult::Ok { ok: true, text: t },
+                _ => fail("The model returned no text."),
+            },
+            Err(e) => fail(e),
+        };
+    }
     let Some(key) = settings::api_key() else {
         return fail("Add your Anthropic API key in Settings to use AI writing help.");
     };
@@ -107,24 +144,33 @@ pub async fn ai_models() -> Result<Vec<ModelInfo>, String> {
     list_models(API, &key).await
 }
 
-pub async fn rewrite(base_url: &str, key: &str, model: &str, req: &AiRequest) -> AiResult {
-    let text = req.text.trim();
-    if text.is_empty() {
-        return fail("There is no text to rewrite.");
-    }
+fn rewrite_prompt(req: &AiRequest) -> String {
     let target = match req.target.as_deref().map(str::trim) {
         Some(t) if !t.is_empty() => {
             format!("\n\nTailor it towards this role or job description:\n{t}")
         }
         _ => String::new(),
     };
+    format!(
+        "{}{target}\n\nOriginal:\n{}",
+        instruction(&req.action),
+        req.text.trim()
+    )
+}
+
+pub async fn rewrite(base_url: &str, key: &str, model: &str, req: &AiRequest) -> AiResult {
+    let text = req.text.trim();
+    if text.is_empty() {
+        return fail("There is no text to rewrite.");
+    }
+
     let body = json!({
         "model": model,
         "max_tokens": 1024,
         "output_config": { "effort": "low" },
         "fallbacks": "default",
         "system": SYSTEM,
-        "messages": [{ "role": "user", "content": format!("{}{target}\n\nOriginal:\n{text}", instruction(&req.action)) }]
+        "messages": [{ "role": "user", "content": rewrite_prompt(req) }]
     });
     let res = reqwest::Client::new()
         .post(format!("{base_url}/v1/messages"))
@@ -189,6 +235,17 @@ pub async fn ai_json<R: Runtime>(
         return Err("The text is too long to send.".into());
     }
     let s = settings::stored(&app);
+    if crate::agents::IDS.contains(&s.ai_provider.as_str()) {
+        return crate::agents::ask(
+            &app,
+            &s.ai_provider,
+            &s.agent_model,
+            &system,
+            &prompt,
+            Some(&schema),
+        )
+        .await;
+    }
     if s.ai_provider == "ollama" {
         let Some(url) = settings::loopback_url(&s.ollama_url) else {
             return Err(

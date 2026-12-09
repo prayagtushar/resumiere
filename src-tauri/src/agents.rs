@@ -1,0 +1,533 @@
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::OnceLock;
+use std::time::Duration;
+use tauri::{AppHandle, Manager, Runtime};
+use tokio::io::AsyncWriteExt;
+use tokio::process::Command;
+
+pub const IDS: [&str; 3] = ["claude-code", "codex", "opencode"];
+const RUN_TIMEOUT: Duration = Duration::from_secs(240);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(12);
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentStatus {
+    id: &'static str,
+    name: &'static str,
+    installed: bool,
+    signed_in: bool,
+    version: Option<String>,
+    detail: String,
+}
+
+fn binary_name(id: &str) -> &'static str {
+    match id {
+        "claude-code" => "claude",
+        "codex" => "codex",
+        _ => "opencode",
+    }
+}
+
+fn display_name(id: &str) -> &'static str {
+    match id {
+        "claude-code" => "Claude Code",
+        "codex" => "Codex",
+        _ => "OpenCode",
+    }
+}
+
+fn login_path() -> &'static str {
+    static PATH: OnceLock<String> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let mut parts: Vec<String> = Vec::new();
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        if let Ok(out) = std::process::Command::new(&shell)
+            .args(["-lc", "printf %s \"$PATH\""])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+        {
+            parts.extend(
+                String::from_utf8_lossy(&out.stdout)
+                    .split(':')
+                    .filter(|p| p.starts_with('/'))
+                    .map(String::from),
+            );
+        }
+        for extra in [
+            format!("{home}/.local/bin"),
+            format!("{home}/.bun/bin"),
+            format!("{home}/.npm-global/bin"),
+            format!("{home}/.opencode/bin"),
+            format!("{home}/.claude/local"),
+            "/opt/homebrew/bin".into(),
+            "/usr/local/bin".into(),
+            "/usr/bin".into(),
+            "/bin".into(),
+        ] {
+            if !parts.contains(&extra) {
+                parts.push(extra);
+            }
+        }
+        parts.join(":")
+    })
+}
+
+fn find(id: &str) -> Option<PathBuf> {
+    let name = binary_name(id);
+    login_path()
+        .split(':')
+        .map(|d| Path::new(d).join(name))
+        .find(|p| p.is_file())
+}
+
+fn work_dir<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("agent");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+struct Output {
+    ok: bool,
+    stdout: String,
+    stderr: String,
+}
+
+async fn run(
+    bin: &Path,
+    args: &[&str],
+    stdin: Option<&str>,
+    cwd: &Path,
+    limit: Duration,
+) -> Result<Output, String> {
+    let mut cmd = Command::new(bin);
+    cmd.args(args)
+        .current_dir(cwd)
+        .env("PATH", login_path())
+        .env("NO_COLOR", "1")
+        .stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Couldn't start {}: {e}", bin.display()))?;
+    if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
+        let text = text.to_string();
+        tokio::spawn(async move {
+            let _ = pipe.write_all(text.as_bytes()).await;
+            let _ = pipe.shutdown().await;
+        });
+    }
+    let out = tokio::time::timeout(limit, child.wait_with_output())
+        .await
+        .map_err(|_| "The agent took too long to answer.".to_string())?
+        .map_err(|e| e.to_string())?;
+    Ok(Output {
+        ok: out.status.success(),
+        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+    })
+}
+
+async fn probe<R: Runtime>(app: &AppHandle<R>, id: &'static str) -> AgentStatus {
+    let mut s = AgentStatus {
+        id,
+        name: display_name(id),
+        installed: false,
+        signed_in: false,
+        version: None,
+        detail: "Not installed".into(),
+    };
+    let Some(bin) = find(id) else { return s };
+    s.installed = true;
+    let cwd = work_dir(app);
+    if let Ok(o) = run(&bin, &["--version"], None, &cwd, PROBE_TIMEOUT).await {
+        s.version = o
+            .stdout
+            .split_whitespace()
+            .find(|w| {
+                w.chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_digit() || c == 'v')
+            })
+            .map(|v| v.trim_start_matches('v').to_string());
+    }
+    match id {
+        "claude-code" => {
+            if let Ok(o) = run(
+                &bin,
+                &["auth", "status", "--json"],
+                None,
+                &cwd,
+                PROBE_TIMEOUT,
+            )
+            .await
+            {
+                let v: serde_json::Value = serde_json::from_str(&o.stdout).unwrap_or_default();
+                s.signed_in = v["loggedIn"].as_bool().unwrap_or(false);
+                s.detail = match v["authMethod"].as_str() {
+                    Some("claude.ai") if s.signed_in => "Signed in with your Claude plan".into(),
+                    Some(_) if s.signed_in => "Signed in".into(),
+                    _ => "Not signed in".into(),
+                };
+            }
+        }
+        "codex" => {
+            if let Ok(o) = run(&bin, &["login", "status"], None, &cwd, PROBE_TIMEOUT).await {
+                let text = format!("{}{}", o.stdout, o.stderr);
+                s.signed_in = o.ok
+                    && text.to_lowercase().contains("logged in")
+                    && !text.to_lowercase().contains("not logged in");
+                s.detail = if !s.signed_in {
+                    "Not signed in".into()
+                } else if text.contains("ChatGPT") {
+                    "Signed in with ChatGPT".into()
+                } else {
+                    "Signed in".into()
+                };
+            }
+        }
+        _ => {
+            s.signed_in = true;
+            s.detail = "Ready, free models included".into();
+        }
+    }
+    s
+}
+
+#[tauri::command]
+pub async fn detect_agents<R: Runtime>(app: AppHandle<R>) -> Vec<AgentStatus> {
+    let (a, b, c) = tokio::join!(
+        probe(&app, IDS[0]),
+        probe(&app, IDS[1]),
+        probe(&app, IDS[2])
+    );
+    vec![a, b, c]
+}
+
+#[tauri::command]
+pub fn agent_sign_in(id: String) -> Result<(), String> {
+    if !IDS.contains(&id.as_str()) {
+        return Err("Unknown agent.".into());
+    }
+    let bin = find(&id).ok_or_else(|| format!("{} isn't installed.", display_name(&id)))?;
+    let sub = match id.as_str() {
+        "claude-code" => "auth login",
+        "codex" => "login",
+        _ => "auth login",
+    };
+    let line = format!(
+        "'{}' {sub}",
+        bin.display().to_string().replace('\'', "'\\''")
+    );
+    let script = format!(
+        "tell application \"Terminal\"\nactivate\ndo script \"{}\"\nend tell",
+        line.replace('\\', "\\\\").replace('"', "\\\"")
+    );
+    std::process::Command::new("/usr/bin/osascript")
+        .args(["-e", &script])
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn failure(id: &str, o: &Output) -> String {
+    let raw = format!("{}\n{}", o.stderr, o.stdout);
+    let lower = raw.to_lowercase();
+    if lower.contains("not logged in")
+        || lower.contains("please run") && lower.contains("login")
+        || lower.contains("unauthorized")
+    {
+        return format!(
+            "{} isn't signed in. Use Sign in in Settings → AI.",
+            display_name(id)
+        );
+    }
+    if lower.contains("rate limit")
+        || lower.contains("usage limit")
+        || lower.contains("limit reached")
+    {
+        return format!(
+            "{} hit its usage limit. Try again later or pick another provider.",
+            display_name(id)
+        );
+    }
+    let line = raw
+        .lines()
+        .map(str::trim)
+        .rfind(|l| !l.is_empty() && !l.starts_with('{'))
+        .unwrap_or("no details");
+    format!(
+        "{} failed: {}",
+        display_name(id),
+        line.chars().take(300).collect::<String>()
+    )
+}
+
+fn extract_json(text: &str) -> Option<serde_json::Value> {
+    let t = text
+        .trim()
+        .trim_start_matches("```json")
+        .trim_start_matches("```")
+        .trim_end_matches("```")
+        .trim();
+    if let Ok(v) = serde_json::from_str(t) {
+        return Some(v);
+    }
+    let start = t.find('{')?;
+    let end = t.rfind('}')?;
+    serde_json::from_str(&t[start..=end]).ok()
+}
+
+pub async fn ask_in(
+    cwd: &Path,
+    id: &str,
+    model: &str,
+    system: &str,
+    prompt: &str,
+    schema: Option<&serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let bin =
+        find(id).ok_or_else(|| format!("{} isn't installed on this Mac.", display_name(id)))?;
+    let cwd = cwd.to_path_buf();
+    let model = model.trim();
+    match id {
+        "claude-code" => {
+            let schema_str = schema.map(|s| s.to_string());
+            let mut args = vec![
+                "-p",
+                "--output-format",
+                "json",
+                "--system-prompt",
+                system,
+                "--tools",
+                "",
+                "--disable-slash-commands",
+                "--strict-mcp-config",
+                "--permission-mode",
+                "dontAsk",
+                "--no-session-persistence",
+            ];
+            if !model.is_empty() {
+                args.extend(["--model", model]);
+            }
+            if let Some(s) = &schema_str {
+                args.extend(["--json-schema", s.as_str()]);
+            }
+            let o = run(&bin, &args, Some(prompt), &cwd, RUN_TIMEOUT).await?;
+            let v: serde_json::Value =
+                serde_json::from_str(o.stdout.trim()).map_err(|_| failure(id, &o))?;
+            if v["is_error"].as_bool().unwrap_or(false) {
+                return Err(failure(
+                    id,
+                    &Output {
+                        ok: false,
+                        stdout: String::new(),
+                        stderr: v["result"].as_str().unwrap_or("unknown error").into(),
+                    },
+                ));
+            }
+            if schema.is_some() {
+                if v["structured_output"].is_object() {
+                    return Ok(v["structured_output"].clone());
+                }
+                return extract_json(v["result"].as_str().unwrap_or(""))
+                    .ok_or_else(|| "Claude Code didn't return the expected format.".into());
+            }
+            Ok(serde_json::Value::String(
+                v["result"].as_str().unwrap_or("").to_string(),
+            ))
+        }
+        "codex" => {
+            let tag = format!("{}-{}", std::process::id(), rand_tag());
+            let out_file = cwd.join(format!("out-{tag}.txt"));
+            let schema_file = cwd.join(format!("schema-{tag}.json"));
+            let out_s = out_file.to_string_lossy().to_string();
+            let schema_s = schema_file.to_string_lossy().to_string();
+            let mut args = vec![
+                "exec",
+                "--ephemeral",
+                "--skip-git-repo-check",
+                "-s",
+                "read-only",
+                "--config",
+                "model_reasoning_effort=\"low\"",
+                "--config",
+                "features.hooks=false",
+                "--output-last-message",
+                out_s.as_str(),
+            ];
+            if !model.is_empty() {
+                args.extend(["--model", model]);
+            }
+            if let Some(s) = schema {
+                std::fs::write(&schema_file, strict(s).to_string()).map_err(|e| e.to_string())?;
+                args.extend(["--output-schema", schema_s.as_str()]);
+            }
+            args.push("-");
+            let full = format!("{system}\n\n{prompt}");
+            let o = run(&bin, &args, Some(&full), &cwd, RUN_TIMEOUT).await;
+            let text = std::fs::read_to_string(&out_file).unwrap_or_default();
+            let _ = std::fs::remove_file(&out_file);
+            let _ = std::fs::remove_file(&schema_file);
+            let o = o?;
+            if !o.ok || text.trim().is_empty() {
+                return Err(failure(id, &o));
+            }
+            if schema.is_some() {
+                return extract_json(&text)
+                    .ok_or_else(|| "Codex didn't return the expected format.".into());
+            }
+            Ok(serde_json::Value::String(text.trim().to_string()))
+        }
+        _ => {
+            let shape = schema
+                .map(|s| format!("\n\nReply with only a JSON object, no prose or code fences, matching this JSON Schema:\n{s}"))
+                .unwrap_or_default();
+            let message = format!("{system}\n\n{prompt}{shape}");
+            let mut args = vec!["run", "--format", "json", "--archived"];
+            if !model.is_empty() {
+                args.extend(["-m", model]);
+            }
+            args.push(message.as_str());
+            let o = run(&bin, &args, None, &cwd, RUN_TIMEOUT).await?;
+            let text: String = o
+                .stdout
+                .lines()
+                .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+                .filter(|v| v["type"] == "text")
+                .filter_map(|v| v["part"]["text"].as_str().map(String::from))
+                .collect::<Vec<_>>()
+                .join("");
+            if text.trim().is_empty() {
+                return Err(failure(id, &o));
+            }
+            if schema.is_some() {
+                return extract_json(&text)
+                    .ok_or_else(|| "OpenCode didn't return the expected format.".into());
+            }
+            Ok(serde_json::Value::String(text.trim().to_string()))
+        }
+    }
+}
+
+pub async fn ask<R: Runtime>(
+    app: &AppHandle<R>,
+    id: &str,
+    model: &str,
+    system: &str,
+    prompt: &str,
+    schema: Option<&serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    ask_in(&work_dir(app), id, model, system, prompt, schema).await
+}
+
+fn rand_tag() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
+}
+
+fn strict(schema: &serde_json::Value) -> serde_json::Value {
+    let mut s = schema.clone();
+    fn walk(v: &mut serde_json::Value) {
+        if let Some(o) = v.as_object_mut() {
+            if o.get("type").and_then(|t| t.as_str()) == Some("object") {
+                o.entry("additionalProperties")
+                    .or_insert(serde_json::Value::Bool(false));
+                if let Some(props) = o.get("properties").and_then(|p| p.as_object()) {
+                    let keys: Vec<serde_json::Value> = props
+                        .keys()
+                        .map(|k| serde_json::Value::String(k.clone()))
+                        .collect();
+                    o.insert("required".into(), serde_json::Value::Array(keys));
+                }
+            }
+            for (_, child) in o.iter_mut() {
+                walk(child);
+            }
+        } else if let Some(a) = v.as_array_mut() {
+            a.iter_mut().for_each(walk);
+        }
+    }
+    walk(&mut s);
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    #[ignore]
+    async fn live_agents_answer_with_json() {
+        let dir = std::env::temp_dir().join("rb-agent-live");
+        let _ = std::fs::create_dir_all(&dir);
+        let schema = serde_json::json!({"type":"object","properties":{"text":{"type":"string"}},"required":["text"]});
+        for (id, model) in [
+            ("claude-code", "haiku"),
+            ("codex", ""),
+            ("opencode", "opencode/big-pickle"),
+        ] {
+            if find(id).is_none() {
+                continue;
+            }
+            let t = std::time::Instant::now();
+            let r = ask_in(
+                &dir,
+                id,
+                model,
+                "You rewrite resume lines.",
+                "Rewrite: 'did work on api'",
+                Some(&schema),
+            )
+            .await;
+            println!("{id}: {:?} in {:?}", r, t.elapsed());
+            assert!(r.unwrap()["text"].as_str().unwrap().len() > 3);
+        }
+    }
+
+    #[test]
+    fn pulls_json_out_of_chatty_replies() {
+        assert_eq!(extract_json("```json\n{\"a\":1}\n```").unwrap()["a"], 1);
+        assert_eq!(
+            extract_json("Sure! {\"a\":2} hope that helps").unwrap()["a"],
+            2
+        );
+        assert!(extract_json("no json here").is_none());
+    }
+
+    #[test]
+    fn codex_schemas_are_strict() {
+        let s = strict(
+            &serde_json::json!({"type":"object","properties":{"a":{"type":"object","properties":{"b":{"type":"string"}}}}}),
+        );
+        assert_eq!(s["additionalProperties"], false);
+        assert_eq!(s["required"], serde_json::json!(["a"]));
+        assert_eq!(s["properties"]["a"]["required"], serde_json::json!(["b"]));
+    }
+
+    #[test]
+    fn explains_sign_in_and_limits() {
+        let o = |e: &str| Output {
+            ok: false,
+            stdout: String::new(),
+            stderr: e.into(),
+        };
+        assert!(failure("codex", &o("Error: Not logged in")).contains("isn't signed in"));
+        assert!(failure("claude-code", &o("Claude usage limit reached")).contains("usage limit"));
+    }
+}

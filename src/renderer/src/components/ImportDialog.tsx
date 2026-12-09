@@ -1,3 +1,4 @@
+import { aiReady } from '../lib/ai'
 import { useMemo, useState } from 'react'
 import { Check, FileText, Sparkles, TriangleAlert } from 'lucide-react'
 import type { ImportFile, Settings } from '../../../shared/ipc'
@@ -21,7 +22,7 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [cleaned, setCleaned] = useState(false)
-  const aiReady = settings?.aiProvider === 'ollama' || settings?.hasApiKey
+  const aiOk = aiReady(settings)
 
   const entries = data.sections.reduce((n, s) => n + (s.kind === 'entries' ? s.items.length : 0), 0)
   const bullets = data.sections.reduce((n, s) => n + (s.kind === 'entries' ? s.items.reduce((m, e) => m + e.bullets.length, 0) : 0), 0)
@@ -120,7 +121,7 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
                   ? 'Cleaned up by AI. Wording was kept as written; check it before you send it anywhere.'
                   : 'Read offline from the text in your file. If sections or dates landed in the wrong place, AI can sort them without changing your wording.'}
               </p>
-              {aiReady && (
+              {aiOk && (
                 <button className="btn btn-outline shrink-0" disabled={busy || cleaned} onClick={aiClean}>
                   {busy ? <Spinner size={11} /> : cleaned ? <Check size={13} /> : <Sparkles size={13} />} {cleaned ? 'Cleaned' : 'Clean up with AI'}
                 </button>

@@ -1,3 +1,4 @@
+mod agents;
 mod ai;
 mod compile;
 mod diagnostics;
@@ -197,6 +198,8 @@ pub fn run() {
             ai::ai_rewrite,
             ai::ai_json,
             ai::ai_models,
+            agents::detect_agents,
+            agents::agent_sign_in,
             spell::spell_check,
             updates::update,
             github::github_signals,

@@ -1,3 +1,4 @@
+import { AiProviders } from './AiProviders'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Check, KeyRound, Monitor, Moon, Sun } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
@@ -37,6 +38,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
   return (
     <Dialog
       title="Settings"
+      width="max-w-2xl"
       onClose={onClose}
       footer={
         <button className="btn btn-primary ml-auto" onClick={onClose}>
@@ -75,20 +77,10 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
 
           <Section title="AI" badge="Optional">
             <p className="text-xs leading-relaxed text-fg-muted">
-              Used for the ✦ writing help, the deep review and cleaning up imports. Nothing is sent until you click one of those. Everything else works fully offline.
+              Powers the ✦ writing help, the deep review and import clean-up. Nothing is sent until you use one of those. Everything else works fully offline.
             </p>
-            <Row label="Model runs on" hint={settings.aiProvider === 'ollama' ? 'A local model through Ollama: free and private.' : 'The Anthropic API, with your own key.'}>
-              <Segmented<'anthropic' | 'ollama'>
-                label="AI provider"
-                value={settings.aiProvider}
-                onChange={(v) => save({ aiProvider: v })}
-                options={[
-                  { value: 'anthropic', label: 'Anthropic API' },
-                  { value: 'ollama', label: 'Ollama (local)' }
-                ]}
-              />
-            </Row>
-            {settings.aiProvider === 'ollama' ? (
+            <AiProviders settings={settings} save={save} />
+            {settings.aiProvider === 'ollama' && (
               <div key="ollama" className="anim-rise grid grid-cols-[1fr_1.4fr] gap-2">
                 <label>
                   <span className="label">Model</span>
@@ -103,7 +95,8 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
                 </p>
                 {status && !status.ok && <p className="anim-rise col-span-2 text-xs text-danger">{status.text}</p>}
               </div>
-            ) : (
+            )}
+            {settings.aiProvider === 'anthropic' && (
               <div key="anthropic" className="anim-rise space-y-3">
               <div className="flex gap-2">
                 <div className="relative flex-1">

@@ -353,9 +353,11 @@ fn snapshot<R: Runtime>(
 
 #[tauri::command]
 pub async fn workspace<R: Runtime>(app: AppHandle<R>) -> Result<Option<Workspace>, String> {
-    tauri::async_runtime::spawn_blocking(move || snapshot(&app, &tauri::Manager::state::<Granted>(&app)))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        snapshot(&app, &tauri::Manager::state::<Granted>(&app))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

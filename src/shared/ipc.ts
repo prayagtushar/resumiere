@@ -32,7 +32,8 @@ export interface Settings {
   compileDelayMs: number
   aiModel: string
   hasApiKey: boolean
-  aiProvider: 'anthropic' | 'ollama'
+  aiProvider: AiProvider
+  agentModel: string
   ollamaUrl: string
   ollamaModel: string
   workspace: string | null
@@ -45,6 +46,18 @@ export interface FileNode {
   isDir: boolean
   modified: number
   children: FileNode[]
+}
+
+export type AgentId = 'claude-code' | 'codex' | 'opencode'
+export type AiProvider = 'anthropic' | 'ollama' | AgentId
+
+export interface AgentStatus {
+  id: AgentId
+  name: string
+  installed: boolean
+  signedIn: boolean
+  version: string | null
+  detail: string
 }
 
 export interface Workspace {
@@ -155,6 +168,8 @@ export interface RendererApi {
 
   onOpenRequest(cb: (file: OpenedFile) => void): () => void
   onMenuCommand(cb: (cmd: MenuCommand) => void): () => void
+  detectAgents(): Promise<AgentStatus[]>
+  agentSignIn(id: AgentId): Promise<void>
   setUnsaved(unsaved: boolean): Promise<void>
   quitNow(): Promise<void>
   onQuitRequested(cb: () => void): () => void

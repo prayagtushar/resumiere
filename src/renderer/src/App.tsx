@@ -496,7 +496,23 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     window.api.listTemplates().then(setTemplates)
     window.api.listRecents().then(setRecents)
-    window.api.getSettings().then(setSettings)
+    window.api.getSettings().then(async (st) => {
+      setSettings(st)
+      let asked = false
+      try {
+        asked = !!localStorage.getItem('rb-agent-auto')
+      } catch {
+      }
+      if (asked || st.aiProvider !== 'anthropic' || st.hasApiKey) return
+      const found = (await window.api.detectAgents().catch(() => [])).find((a) => a.signedIn && a.id !== 'opencode')
+      if (!found) return
+      try {
+        localStorage.setItem('rb-agent-auto', '1')
+      } catch {
+      }
+      setSettings(await window.api.setSettings({ aiProvider: found.id }))
+      notify(`AI help will use ${found.name}, which you're already signed in to. Change it in Settings.`)
+    })
     loadForm(newResume('classic'), null)
     const recovering = (() => {
       try {

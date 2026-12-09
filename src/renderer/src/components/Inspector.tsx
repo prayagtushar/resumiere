@@ -1,3 +1,4 @@
+import { aiLabel, aiReady } from '../lib/ai'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Check,
@@ -234,8 +235,8 @@ function AiReview(p: Props) {
   const ghFresh = gh && gh.login.toLowerCase() === user.trim().toLowerCase() ? gh : null
   const shownRole = ROLES.find((r) => r.id === result?.roleId) ?? role
 
-  const provider = p.settings?.aiProvider === 'ollama' ? `Ollama · ${p.settings.ollamaModel}` : 'Anthropic API'
-  const ready = p.settings?.aiProvider === 'ollama' || p.settings?.hasApiKey
+  const provider = aiLabel(p.settings)
+  const ready = aiReady(p.settings)
 
   const fetchGithub = async (): Promise<void> => {
     setGhBusy(true)

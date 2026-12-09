@@ -241,9 +241,28 @@ pub async fn write_pdf_beside(
         return Err("The document is already a PDF.".into());
     }
     let bytes = last_pdf(&state, &doc_id).ok_or("Nothing compiled yet.")?;
+    if tokio::fs::symlink_metadata(&target)
+        .await
+        .is_ok_and(|m| !m.is_file())
+    {
+        return Err(format!("{} is not a regular file.", target.display()));
+    }
     let tmp = target.with_extension("pdf.part");
-    tokio::fs::write(&tmp, bytes).await.map_err(|e| e.to_string())?;
-    tokio::fs::rename(&tmp, &target).await.map_err(|e| e.to_string())?;
+    let _ = tokio::fs::remove_file(&tmp).await;
+    let mut f = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .await
+        .map_err(|e| e.to_string())?;
+    tokio::io::AsyncWriteExt::write_all(&mut f, &bytes)
+        .await
+        .map_err(|e| e.to_string())?;
+    drop(f);
+    if let Err(e) = tokio::fs::rename(&tmp, &target).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(e.to_string());
+    }
     Ok(target.to_string_lossy().to_string())
 }
 

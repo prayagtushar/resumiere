@@ -151,48 +151,114 @@ export function Sidebar(p: Props) {
     p.onBringIn(dir, files)
   }
 
-  // Files dragged over the window, from Finder or from this list (drags out of
-  // the list are native, so they come back here like any other file drag).
+  /** Where a drop at (x, y) would land: a folder path, '' for the top level, or null (not on the list). */
+  const hoverAt = (x: number, y: number): { target: string | null; node: FileNode | null } => {
+    const hit = x < 0 ? null : document.elementFromPoint(x, y)
+    if (!hit?.closest('[data-testid="file-tree"]')) return { target: null, node: null }
+    const row = hit.closest<HTMLElement>('[data-path]')
+    const node = row ? findNode(p.ws?.tree ?? [], row.dataset.path!) : null
+    return { target: node ? dirFor(node) : '', node }
+  }
+  const showHover = (x: number, y: number): void => {
+    const { target, node } = hoverAt(x, y)
+    setDropTarget(target)
+    if (node?.isDir && !expanded.has(node.path)) {
+      if (spring.current?.path !== node.path) {
+        if (spring.current) clearTimeout(spring.current.timer)
+        const path = node.path
+        spring.current = { path, timer: window.setTimeout(() => setExpanded((x) => new Set([...x, path])), 650) }
+      }
+    } else if (spring.current) {
+      clearTimeout(spring.current.timer)
+      spring.current = null
+    }
+  }
+  const endHover = (): void => {
+    setDropTarget(null)
+    if (spring.current) clearTimeout(spring.current.timer)
+    spring.current = null
+  }
+  /** Moves workspace items (relative paths) into `target`, skipping no-ops. */
+  const moveInto = async (rels: string[], target: string): Promise<void> => {
+    let moved = 0
+    for (const rel of rels) {
+      const n = findNode(p.ws?.tree ?? [], rel)
+      if (!n || parentOf(rel) === target || rel === target) continue
+      if (n.isDir && target.startsWith(rel + '/')) {
+        p.notify(`“${n.name}” can't be moved into itself.`, true)
+        continue
+      }
+      await p.onMove(n, target)
+      moved++
+    }
+    if (moved && target) setExpanded((x) => new Set([...x, target]))
+  }
+
+  // Drags that start in the list are handled here (fast, exact). Only when the
+  // pointer leaves the window does it become a native drag, so Finder, the
+  // Desktop or Mail can take the files.
+  const [drag, setDrag] = useState<{ items: FileNode[]; x: number; y: number } | null>(null)
+  const dragRef = useRef(drag)
+  dragRef.current = drag
+  const startDrag = (items: FileNode[], x: number, y: number): void => setDrag({ items, x, y })
+  useEffect(() => {
+    if (!drag) return
+    document.body.style.userSelect = 'none'
+    document.body.style.cursor = 'grabbing'
+    const move = (e: PointerEvent): void => {
+      const d = dragRef.current
+      if (!d) return
+      const out = e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth - 1 || e.clientY >= window.innerHeight - 1
+      if (out) {
+        setDrag(null)
+        endHover()
+        void window.api.workspaceDragOut(d.items.map((x) => x.path)).catch((err) => p.notify(String(err), true))
+        return
+      }
+      setDrag({ ...d, x: e.clientX, y: e.clientY })
+      showHover(e.clientX, e.clientY)
+    }
+    const up = (e: PointerEvent): void => {
+      const d = dragRef.current
+      setDrag(null)
+      const { target } = hoverAt(e.clientX, e.clientY)
+      endHover()
+      if (d && target !== null) void moveInto(d.items.map((x) => x.path), target)
+    }
+    const key = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        setDrag(null)
+        endHover()
+      }
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    window.addEventListener('keydown', key)
+    return () => {
+      document.body.style.userSelect = ''
+      document.body.style.cursor = ''
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      window.removeEventListener('keydown', key)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!drag])
+
+  // Files dragged in from Finder (or a native drag of ours coming back).
   const dropRef = useRef<(e: FileDrag) => void>(() => undefined)
   dropRef.current = (e) => {
-    const hit = e.kind === 'leave' ? null : document.elementFromPoint(e.x, e.y)
-    const inList = hit?.closest('[data-testid="file-tree"]')
-    const row = hit?.closest<HTMLElement>('[data-path]')
-    const node = row ? findNode(p.ws?.tree ?? [], row.dataset.path!) : null
-    const target = !inList ? null : node ? dirFor(node) : ''
-    if (e.kind !== 'drop') {
-      setDropTarget(target)
-      if (node?.isDir && !expanded.has(node.path)) {
-        if (spring.current?.path !== node.path) {
-          if (spring.current) clearTimeout(spring.current.timer)
-          const path = node.path
-          spring.current = { path, timer: window.setTimeout(() => setExpanded((x) => new Set([...x, path])), 650) }
-        }
-      } else if (spring.current) {
-        clearTimeout(spring.current.timer)
-        spring.current = null
-      }
-      return
-    }
-    setDropTarget(null)
+    if (dragRef.current) return
+    if (e.kind === 'leave') return endHover()
+    if (e.kind === 'over') return showHover(e.x, e.y)
+    const { target } = hoverAt(e.x, e.y)
+    endHover()
     if (target === null || !e.paths.length) return
     const inside = (x: string): string | null => (root && x.startsWith(root + '/') ? x.slice(root.length + 1) : null)
     const ours = e.paths.map(inside)
-    if (ours.every((x) => x !== null)) {
-      // Moving within the workspace.
-      void (async () => {
-        for (const rel of ours as string[]) {
-          const n = findNode(p.ws?.tree ?? [], rel)
-          if (!n || parentOf(rel) === target || rel === target) continue
-          if (n.isDir && target.startsWith(rel + '/')) {
-            p.notify(`“${n.name}” can't be moved into itself.`, true)
-            continue
-          }
-          await p.onMove(n, target)
-        }
-      })()
-      if (target) setExpanded((x) => new Set([...x, target]))
-    } else {
+    if (ours.every((x) => x !== null)) void moveInto(ours as string[], target)
+    else {
       p.onBringIn(target, e.paths)
       if (target) setExpanded((x) => new Set([...x, target]))
     }
@@ -337,10 +403,23 @@ export function Sidebar(p: Props) {
         <Nodes
           nodes={tree}
           depth={0}
-          {...{ expanded, toggle, selection, setSelection, anchor, setAnchor, renaming, setRenaming, dropTarget, openMenu, forceOpen: !!query, focusPath: focusPath ?? undefined, targets, copy, paste, dirFor }}
+          {...{ expanded, toggle, selection, setSelection, anchor, setAnchor, renaming, setRenaming, dropTarget, openMenu, forceOpen: !!query, focusPath: focusPath ?? undefined, targets, copy, paste, dirFor, startDrag, dragging: !!drag }}
           props={p}
         />
       </div>
+      {drag &&
+        createPortal(
+          <div
+            className="pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-md border border-line bg-surface/95 px-2 py-1 text-[12px] shadow-pop backdrop-blur"
+            style={{ left: drag.x + 12, top: drag.y + 8 }}
+            data-testid="drag-ghost"
+          >
+            <FileText size={12} className="text-fg-muted" />
+            {drag.items.length === 1 ? drag.items[0].name.replace(/\.resume$/, '') : `${drag.items.length} items`}
+            {dropTarget !== null && <span className="text-fg-faint">→ {dropTarget ? dropTarget.split('/').pop() : p.ws!.name}</span>}
+          </div>,
+          document.body
+        )}
       {menu && (
         <ContextMenu
           x={menu.x}
@@ -402,6 +481,8 @@ interface NodesProps {
   copy(nodes: FileNode[]): Promise<void>
   paste(dir: string): Promise<void>
   dirFor(node: FileNode | null): string
+  startDrag(items: FileNode[], x: number, y: number): void
+  dragging: boolean
   props: Props
 }
 
@@ -445,18 +526,17 @@ function Nodes(n: NodesProps) {
                 if (!d || d.started || !(e.buttons & 1)) return
                 if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_SLOP) return
                 d.started = true
-                // A native drag: Finder, the Desktop, Mail or any app can take
-                // the files, and drops back on this list are moves.
                 const items = n.targets(d.node)
                 if (!n.selection.has(d.node.path)) select(true)
-                void window.api.workspaceDragOut(items.map((x) => x.path)).catch((err) => p.notify(String(err), true))
+                n.startDrag(items, e.clientX, e.clientY)
               }}
               onPointerUp={() => {
                 press.current = null
               }}
               onClick={(e) => {
-                if (press.current?.started) return
+                const wasDrag = press.current?.started
                 press.current = null
+                if (wasDrag) return
                 if (e.metaKey) {
                   const next = new Set(n.selection)
                   if (next.has(node.path)) next.delete(node.path)

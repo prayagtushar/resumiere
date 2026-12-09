@@ -878,36 +878,44 @@ export default function App(): React.JSX.Element {
     }
   }
 
-  const applyEdit = (e: { find: string; replace: string }): boolean => {
+  const applyEdit = (e: { find: string; replace: string }): 'applied' | 'missing' | 'ambiguous' => {
     const find = e.find.trim()
-    if (!find) return false
+    if (!find) return 'missing'
+    const count = (hay: string): number => hay.split(find).length - 1
     if (doc?.mode === 'latex') {
-      if (!tex.includes(find)) return false
+      const n = count(tex)
+      if (n === 0) return 'missing'
+      if (n > 1) return 'ambiguous'
       editor.current?.setText(tex.replace(find, () => e.replace))
-      return true
+      return 'applied'
     }
-    if (!resume) return false
-    const next = structuredClone(resume)
+    if (!resume) return 'missing'
     const plain = (x: string): string => x.replace(/\*\*|\*|__/g, '').trim()
-    let done = false
-    const walk = (o: Record<string, unknown> | unknown[]): void => {
+    const hits: { o: Record<string, unknown>; k: string; whole: boolean }[] = []
+    let total = 0
+    const walk = (o: Record<string, unknown>): void => {
       for (const k of Object.keys(o)) {
-        if (done) return
-        const v = (o as Record<string, unknown>)[k]
+        const v = o[k]
         if (typeof v === 'string' && k !== 'id') {
-          if (v.includes(find)) {
-            ;(o as Record<string, unknown>)[k] = v.replace(find, () => e.replace)
-            done = true
+          const n = count(v)
+          if (n) {
+            total += n
+            hits.push({ o, k, whole: false })
           } else if (plain(v) === plain(find)) {
-            ;(o as Record<string, unknown>)[k] = e.replace
-            done = true
+            total++
+            hits.push({ o, k, whole: true })
           }
         } else if (v && typeof v === 'object') walk(v as Record<string, unknown>)
       }
     }
+    const next = structuredClone(resume)
     walk(next.data as unknown as Record<string, unknown>)
-    if (done) editResume(next)
-    return done
+    if (total === 0) return 'missing'
+    if (total > 1) return 'ambiguous'
+    const h = hits[0]
+    h.o[h.k] = h.whole ? e.replace : (h.o[h.k] as string).replace(find, () => e.replace)
+    editResume(next)
+    return 'applied'
   }
   const setPage = (patch: Partial<PageSetup>): void => {
     if (!resume) return notify('Page settings apply to resumes made with the form editor.')

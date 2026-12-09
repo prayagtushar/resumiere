@@ -44,7 +44,7 @@ interface Props {
   docKey?: string
   chatKey?: string
   askSource?: string
-  onApplyEdit(edit: Edit): boolean
+  onApplyEdit(edit: Edit): 'applied' | 'missing' | 'ambiguous'
 }
 
 export function Inspector(p: Props) {

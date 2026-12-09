@@ -13,7 +13,7 @@ export interface Edit {
 interface Msg {
   role: 'user' | 'assistant'
   text: string
-  edits?: (Edit & { state?: 'applied' | 'missing' | 'dismissed' })[]
+  edits?: (Edit & { state?: 'applied' | 'missing' | 'ambiguous' | 'dismissed' })[]
 }
 
 interface Props {
@@ -24,7 +24,7 @@ interface Props {
   chatKey?: string
   latex?: boolean
   onOpenSettings(): void
-  onApply(edit: Edit): boolean
+  onApply(edit: Edit): 'applied' | 'missing' | 'ambiguous'
 }
 
 const SYSTEM = `You are the resume coach inside Résumière, a resume editor. You only help with this person's resume, cover letters, job applications and interview prep tied to this resume. If asked anything else (general coding, trivia, other tasks), reply briefly that you only help with their resume and suggest a resume question instead, with no edits.
@@ -143,7 +143,7 @@ export function AskTab(p: Props) {
     }
   }
 
-  const mark = (mi: number, ei: number, state: 'applied' | 'missing' | 'dismissed'): void =>
+  const mark = (mi: number, ei: number, state: 'applied' | 'missing' | 'ambiguous' | 'dismissed'): void =>
     setMsgs((m) =>
       m.map((x, i) =>
         i !== mi ? x : { ...x, edits: x.edits?.map((e, j) => (j === ei ? { ...e, state } : e)) }
@@ -224,7 +224,7 @@ export function AskTab(p: Props) {
                       <>
                         <button
                           className="btn btn-primary h-6 px-2 text-[11.5px]"
-                          onClick={() => mark(mi, ei, p.onApply(e) ? 'applied' : 'missing')}
+                          onClick={() => mark(mi, ei, p.onApply(e))}
                         >
                           <Check size={12} /> Apply
                         </button>

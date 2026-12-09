@@ -223,6 +223,15 @@ export function AskTab(p: Props) {
         {busy && (
           <div className="anim-rise flex items-center gap-2 text-[12px] text-fg-faint">
             <Spinner size={11} /> Thinking…
+            <button
+              className="ml-auto rounded-md px-2 py-0.5 text-[11.5px] text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
+              onClick={() => {
+                runId.current++
+                setBusy(false)
+              }}
+            >
+              Stop
+            </button>
           </div>
         )}
         {error && <p className="anim-rise text-xs text-danger [overflow-wrap:anywhere]">{error}</p>}

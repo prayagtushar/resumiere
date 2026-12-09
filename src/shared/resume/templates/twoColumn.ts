@@ -1,6 +1,6 @@
 import type { Link } from '../types'
 import type { TemplateRenderer } from './common'
-import { bullets, esc, font, href, inline, linkLabel, nonEmpty, visible } from './common'
+import { bullets, esc, font, href, inline, linkLabel, nonEmpty, skillText, visible } from './common'
 import type { Section } from '../types'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
@@ -56,7 +56,7 @@ function linkIcon(l: Link): string {
 }
 
 function renderSection(s: Section): string {
-  const out = [`\\sect{${esc(s.title)}}\n`]
+  const out = [`${nonEmpty(s.title) ? `\\sect{${esc(s.title)}}` : '\\par\\vspace{6pt}'}\n`]
   if (s.kind === 'text') out.push(`${inline(s.body)}\\par\n`)
   else if (s.kind === 'entries')
     s.items.forEach((e, i) => {
@@ -65,14 +65,14 @@ function renderSection(s: Section): string {
         out.push(`\\job{\\textbf{${esc(e.title)}}\\hfill\\lnk{${e.url.replace(/[\\{}%#]/g, (c) => '\\' + c)}}{\\small${/github/i.test(e.url) ? '\\icGithub' : '\\icLink'}\\ ${linkLabel(e)}}}\n`)
         if (nonEmpty(e.subtitle)) out.push(`\\stack{${esc(e.subtitle)}}\n`)
       } else {
-        out.push(`\\job{${esc(e.title)}}\n`)
+        if (nonEmpty(e.title)) out.push(`\\job{${esc(e.title)}}\n`)
         if (nonEmpty(e.subtitle)) out.push(`\\org{${esc(e.subtitle)}}\n`)
         if (nonEmpty(e.date) || nonEmpty(e.location)) out.push(`\\meta{${esc(e.date)}}{${esc(e.location)}}\n`)
       }
       out.push(bullets(e.bullets))
     })
   else if (s.kind === 'skills')
-    out.push(s.items.map((r) => `\\chip{\\textbf{${esc(r.label)}:} ${inline(r.value)}}\n`).join(''))
+    out.push(s.items.map((r) => `\\chip{${skillText(r)}}\n`).join(''))
   else out.push(s.items.map((l) => `\\chip{${inline(l.text)}}\n`).join(''))
   return out.join('') + '\n'
 }
@@ -93,7 +93,7 @@ export const twoColumn: TemplateRenderer = {
     return [
       PREAMBLE(font(input, '\\setmainfont{Lato-Regular.ttf}[BoldFont=Lato-Bold.ttf,ItalicFont=Lato-Italic.ttf,BoldItalicFont=Lato-BoldItalic.ttf]')),
       '\n\\begin{document}\n\\color{ink}\n\\fontsize{10.4}{13.3}\\selectfont\\raggedright\n',
-      `{\\heavy\\fontsize{24}{27}\\selectfont ${esc(basics.name.toUpperCase())}}\\par\n\\vspace{2pt}\n`,
+      nonEmpty(basics.name) ? `{\\heavy\\fontsize{24}{27}\\selectfont ${esc(basics.name.toUpperCase())}}\\par\n\\vspace{2pt}\n` : '',
       nonEmpty(basics.headline)
         ? `{\\color{navy}\\bfseries\\fontsize{12.5}{14}\\selectfont ${esc(basics.headline)}}\\par\n\\vspace{3pt}\n`
         : '',
@@ -108,6 +108,8 @@ export const twoColumn: TemplateRenderer = {
             '\\end{paracol}\n'
           ]
         : ['\\vspace{6pt}\n', ...shown.map(renderSection)]),
+      // An entirely blank resume still needs one box, or there is no page to show.
+      !nonEmpty(basics.name) && !contactParts.length && !shown.length ? '\\null\n' : '',
       '\\end{document}\n'
     ].join('')
   }

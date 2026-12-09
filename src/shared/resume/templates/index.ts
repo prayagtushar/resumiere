@@ -1,6 +1,6 @@
 import type { PageSetup, ResumeDoc } from '../types'
 import { mainFontLine } from '../fonts'
-import type { TemplateRenderer } from './common'
+import { clean, type TemplateRenderer } from './common'
 import { classic } from './classic'
 import { executive } from './executive'
 import { twoColumn } from './twoColumn'
@@ -8,14 +8,21 @@ import { modern } from './modern'
 import { compact } from './compact'
 import { academic } from './academic'
 import { minimal } from './minimal'
+import { sidebar } from './sidebar'
+import { timeline } from './timeline'
+import { engineer } from './engineer'
+import { bold } from './bold'
 
 export const renderers: Record<string, TemplateRenderer> = Object.fromEntries(
-  [classic, executive, twoColumn, modern, compact, academic, minimal].map((r) => [r.id, r])
+  [classic, executive, twoColumn, modern, compact, academic, minimal, sidebar, timeline, engineer, bold].map((r) => [r.id, r])
 )
+
+/** Templates that place `column: 'side'` sections in a second column, and where it sits. */
+export const SIDE_COLUMN: Record<string, 'left' | 'right'> = { 'two-column': 'right', sidebar: 'left' }
 
 export function renderResume(doc: ResumeDoc): string {
   const r = renderers[doc.template] ?? classic
-  return applyPage(r.render({ data: doc.data, fontLine: mainFontLine(doc.font) }), doc.page)
+  return applyPage(r.render({ data: clean(doc.data), fontLine: mainFontLine(doc.font) }), doc.page)
 }
 
 export const FIT_STEPS = ['Template default', 'Smaller margins', 'Smaller margins, tighter lines', 'Smaller margins, tighter lines, smaller text'] as const

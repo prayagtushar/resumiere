@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { bullets, contacts, esc, font, href, inline, linkLabel, nonEmpty, visible } from './common'
+import { RFLUSH, bullets, contacts, esc, font, href, inline, linkLabel, nonEmpty, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.5in,bottom=0.45in,left=1.55in,right=0.55in]{geometry}
@@ -22,7 +22,9 @@ ${fontLine}
 \\setlength\\labelw{1.0in}
 \\titlespacing*{\\section}{\\labelw}{10pt}{0.18in}
 \\setlist[itemize]{leftmargin=1em,itemsep=1pt,topsep=2pt,label={\\color{muted}\\textbullet}}
-\\newcommand{\\role}[4]{\\textbf{#1}\\hfill{\\color{muted}#2}\\\\{\\color{muted}#3}\\hfill{\\color{muted}#4}}
+${RFLUSH}
+\\newcommand{\\role}[2]{\\textbf{#1}\\rflush{\\color{muted}#2}}
+\\newcommand{\\org}[2]{{\\color{muted}#1}\\rflush{\\color{muted}#2}}
 `
 
 export const minimal: TemplateRenderer = {
@@ -32,23 +34,26 @@ export const minimal: TemplateRenderer = {
     const out = [
       PREAMBLE(font(input, '\\setmainfont{Lato-Regular.ttf}[BoldFont=Lato-Bold.ttf,ItalicFont=Lato-Italic.ttf,BoldItalicFont=Lato-BoldItalic.ttf]')),
       '\\begin{document}\n',
-      `\\hspace*{-\\labelw}\\begin{minipage}{\\dimexpr\\linewidth+\\labelw}\n{\\fontsize{22}{26}\\selectfont\\bfseries ${esc(basics.name)}}\\\\[3pt]\n`,
-      nonEmpty(basics.headline) ? `{\\large\\color{slate}${esc(basics.headline)}}\\\\[3pt]\n` : '',
+      `\\hspace*{-\\labelw}\\begin{minipage}{\\dimexpr\\linewidth+\\labelw}\\raggedright\n{\\fontsize{22}{26}\\selectfont\\bfseries ${esc(basics.name)}}\\par\\vspace{3pt}\n`,
+      nonEmpty(basics.headline) ? `{\\large\\color{slate}${esc(basics.headline)}}\\par\\vspace{3pt}\n` : '',
       `{\\small\\color{muted}${contacts(basics, { pretty: true }).join(' \\enspace\\textbullet\\enspace ')}}\n\\end{minipage}\n\\vspace{4pt}\n`
     ]
     for (const s of visible(sections)) {
-      out.push(`\n\\section{${esc(s.title)}}\n`)
+      out.push(nonEmpty(s.title) ? `\n\\section{${esc(s.title)}}\n` : '\n\\par\\vspace{6pt}\n')
       if (s.kind === 'text') out.push(`${inline(s.body)}\n`)
       else if (s.kind === 'entries')
         s.items.forEach((e, i) => {
           if (i) out.push('\\vspace{5pt}\n')
           if (nonEmpty(e.url))
-            out.push(`\\textbf{${esc(e.title)}}${nonEmpty(e.subtitle) ? ` {\\color{muted}· ${esc(e.subtitle)}}` : ''}\\hfill{\\small ${href(e.url, linkLabel(e))}}\n`)
-          else out.push(`\\role{${esc(e.title)}}{${esc(e.date)}}{${esc(e.subtitle)}}{${esc(e.location)}}\n`)
+            out.push(`\\textbf{${esc(e.title)}}${nonEmpty(e.subtitle) ? ` {\\color{muted}· ${esc(e.subtitle)}}` : ''}\\rflush{\\small ${href(e.url, linkLabel(e))}}\n`)
+          else {
+            out.push(`\\role{${esc(e.title)}}{${esc(e.date)}}\n`)
+            if (nonEmpty(e.subtitle) || nonEmpty(e.location)) out.push(`\\org{${esc(e.subtitle)}}{${esc(e.location)}}\n`)
+          }
           out.push(bullets(e.bullets))
         })
       else if (s.kind === 'skills')
-        out.push(`\\begin{tabularx}{\\linewidth}[t]{@{}lX@{}}\n${s.items.map((r) => `  \\textbf{${esc(r.label)}} & ${inline(r.value)} \\\\`).join('\n')}\n\\end{tabularx}\n`)
+        out.push(`\\begin{tabularx}{\\linewidth}[t]{@{}lX@{}}\n${s.items.map((r) => (nonEmpty(r.label) ? `  \\textbf{${esc(r.label)}} & ${inline(r.value)} \\\\` : `  \\multicolumn{2}{@{}X@{}}{${inline(r.value)}} \\\\`)).join('\n')}\n\\end{tabularx}\n`)
       else out.push(`${s.items.map((l) => inline(l.text)).join(' \\enspace\\textbullet\\enspace ')}\n`)
     }
     out.push('\\end{document}\n')

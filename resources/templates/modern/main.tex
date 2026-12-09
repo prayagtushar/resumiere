@@ -15,24 +15,29 @@
 \setlength{\parskip}{0pt}
 \setlist[itemize]{leftmargin=1.1em,label={\color{accent}\small$\blacktriangleright$},labelsep=.45em,itemsep=1.5pt,topsep=2pt,parsep=0pt}
 \newcommand{\sect}[1]{\par\addvspace{10pt}{\color{accent}\semibold\fontsize{12}{14}\selectfont\MakeUppercase{#1}}\par\vspace{3pt}}
-\newcommand{\entry}[4]{{\semibold\fontsize{11}{13}\selectfont #1}\hfill{\color{muted}\small #2}\par{\color{accent}#3}\hfill{\color{muted}\small #4}\par}
+\newcommand{\rflush}[1]{{\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#1}\parfillskip=0pt\par}}
+\newcommand{\entry}[2]{{\semibold\fontsize{11}{13}\selectfont #1}\rflush{\color{muted}\small #2}}
+\newcommand{\org}[2]{{\color{accent}#1}\rflush{\color{muted}\small #2}}
 \newcommand{\gap}{\par\vspace{7pt}}
 
 \begin{document}
 \fontsize{10.5}{13.4}\selectfont\raggedright
-\AddToHookNext{shipout/background}{\put(0,-1.25in){\color{band}\rule{\paperwidth}{1.25in}}}
-\vspace*{0.15in}
-{\color{white}
+\newsavebox\headbox\newlength\bandh
+\sbox\headbox{\parbox[b]{\linewidth}{\raggedright\color{white}
 {\semibold\fontsize{26}{30}\selectfont Maya Chen}\par\vspace{2pt}
 {\fontsize{12.5}{15}\selectfont Product Engineer • Frontend \& Design Systems}\par\vspace{5pt}
-{\small \href{mailto:maya.chen@example.com}{maya.chen@example.com}\quad\textbullet\quad +1 (555) 013-7788\quad\textbullet\quad San Francisco, CA\quad\textbullet\quad \href{https://example.com/maya}{example.com/maya}}\par}
-\vspace{0.3in}
+{\small \href{mailto:maya.chen@example.com}{maya.chen@example.com}\quad\textbullet\quad +1 (555) 013-7788\quad\textbullet\quad San Francisco, CA\quad\textbullet\quad \href{https://example.com/maya}{example.com/maya}}}}
+\setlength\bandh{\dimexpr\ht\headbox+\dp\headbox+0.35in}\ifdim\bandh<1.25in\setlength\bandh{1.25in}\fi
+\AddToHookNext{shipout/background}{\put(0,-\bandh){\color{band}\rule{\paperwidth}{\bandh}}}
+\vbox to \bandh{\vspace*{0.15in}\usebox\headbox\vfil}
+\vspace{0.05in}
 
 \sect{Profile}
 Product engineer who bridges design and engineering. Five years shipping consumer web apps, most recently leading a design system used by 40 engineers across 6 product teams.\par
 
 \sect{Experience}
-\entry{Staff Frontend Engineer}{Mar 2023 – Present}{Lumen Health}{San Francisco, CA}
+\entry{Staff Frontend Engineer}{Mar 2023 – Present}
+\org{Lumen Health}{San Francisco, CA}
 \begin{itemize}
   \item Led the design system (React, TypeScript, Storybook) adopted by 6 teams, cutting new-screen build time by about 40\%.
   \item Rebuilt patient onboarding, raising completion from 61\% to 78\% across 300k monthly sign-ups.
@@ -40,37 +45,42 @@ Product engineer who bridges design and engineering. Five years shipping consume
   \item Partnered with design leads to run accessibility audits; reached WCAG 2.2 AA on all core flows.
 \end{itemize}
 \gap
-\entry{Senior Frontend Engineer}{Jan 2021 – Feb 2023}{Parcel \& Co.}{Remote}
+\entry{Senior Frontend Engineer}{Jan 2021 – Feb 2023}
+\org{Parcel \& Co.}{Remote}
 \begin{itemize}
   \item Shipped the merchant dashboard used by 20k small businesses to track orders and returns.
   \item Moved the app from client rendering to server rendering, improving largest contentful paint from 3.8 s to 1.6 s.
   \item Introduced a feature-flag workflow so product managers could run A/B tests without deploys.
 \end{itemize}
 \gap
-\entry{Frontend Engineer}{Jun 2019 – Dec 2020}{Brightside Studio}{Oakland, CA}
+\entry{Frontend Engineer}{Jun 2019 – Dec 2020}
+\org{Brightside Studio}{Oakland, CA}
 \begin{itemize}
   \item Built marketing sites and web apps for 14 clients, from early sketches to production.
   \item Created the studio's component starter kit, reducing project setup from a week to a day.
 \end{itemize}
 
 \sect{Selected Projects}
-\entry{Tokenset}{2024}{Open-source design-token compiler}{\href{https://example.com/tokenset}{example.com/tokenset}}
+\entry{Tokenset}{2024}
+\org{Open-source design-token compiler}{\href{https://example.com/tokenset}{example.com/tokenset}}
 \begin{itemize}
   \item Converts Figma variables into CSS, iOS and Android themes; 2.4k weekly npm downloads.
 \end{itemize}
 \gap
-\entry{Contrast Checker}{2022}{Browser extension}{\href{https://example.com/contrast}{example.com/contrast}}
+\entry{Contrast Checker}{2022}
+\org{Browser extension}{\href{https://example.com/contrast}{example.com/contrast}}
 \begin{itemize}
   \item Flags low-contrast text on any page and suggests the nearest accessible color; 15k users.
 \end{itemize}
 
 \sect{Speaking \& Leadership}
-\textbf{Speaker}, Frontend Systems Summit 2024 – "Design Tokens That Survive a Rebrand"\par\vspace{2pt}
+\textbf{Speaker}, Frontend Systems Summit 2024 – “Design Tokens That Survive a Rebrand”\par\vspace{2pt}
 \textbf{Mentor}, Code Bridge (2021 – present) – coached 12 career-switchers into first frontend roles\par\vspace{2pt}
 \textbf{Organizer}, SF Design Systems Meetup – monthly talks for 150+ members\par\vspace{2pt}
 
 \sect{Education}
-\entry{B.A. Cognitive Science, minor in Computer Science}{2015 – 2019}{University of California}{Berkeley, CA}
+\entry{B.A. Cognitive Science, minor in Computer Science}{2015 – 2019}
+\org{University of California}{Berkeley, CA}
 
 \sect{Skills}
 \textbf{Frontend:} React, TypeScript, Next.js, CSS architecture, Storybook, Testing Library\par

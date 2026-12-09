@@ -13,12 +13,13 @@
 \setlength{\parskip}{0pt}
 \setlist[itemize]{leftmargin=1em,label=\textbullet,labelsep=.35em,itemsep=0pt,topsep=1pt,parsep=0pt}
 \newcommand{\sect}[1]{\par\addvspace{5pt}{\bfseries\fontsize{10.5}{12}\selectfont\MakeUppercase{#1}}\hspace{6pt}{\color{rule}\leaders\hrule height .5pt\hfill\kern0pt}\par\vspace{2pt}}
-\newcommand{\entry}[4]{\textbf{#1}, {\itshape #2}\hfill{\color{muted}#3 \textbar\ #4}\par}
+\newcommand{\rflush}[1]{{\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#1}\parfillskip=0pt\par}}
+\newcommand{\entry}[2]{#1\rflush{\color{muted}#2}}
 \newcommand{\gap}{\par\vspace{3pt}}
 
 \begin{document}
 \fontsize{10.2}{13}\selectfont\raggedright
-{\bfseries\fontsize{18}{21}\selectfont Sam Rivera}\hfill{\fontsize{11}{13}\selectfont Senior Data Engineer}\par
+{\bfseries\fontsize{18}{21}\selectfont Sam Rivera}\rflush{\fontsize{11}{13}\selectfont Senior Data Engineer}
 \vspace{2pt}
 {\color{muted}\href{mailto:sam.rivera@example.com}{sam.rivera@example.com} \textbar\ +1 (555) 014-3321 \textbar\ Chicago, IL \textbar\ \href{https://example.com/samrivera}{example.com/samrivera} \textbar\ \href{https://linkedin.com/in/samrivera}{linkedin.com/in/samrivera}}\par
 
@@ -26,7 +27,7 @@
 Data engineer with 9 years building batch and streaming pipelines for retail and logistics. Owns data platforms end to end: ingestion, modeling, quality checks and the dashboards people actually use.\par
 
 \sect{Experience}
-\entry{Senior Data Engineer}{Freightline}{2022 – Present}{Chicago, IL}
+\entry{\textbf{Senior Data Engineer}, \textit{Freightline}}{2022 – Present \textbar\ Chicago, IL}
 \begin{itemize}
   \item Designed the lakehouse (Spark, Delta Lake, dbt) that replaced 4 legacy warehouses; cut monthly compute cost by \$38k.
   \item Built streaming shipment tracking (Kafka, Flink) processing 22M events a day with under 30 s end-to-end delay.
@@ -36,7 +37,7 @@ Data engineer with 9 years building batch and streaming pipelines for retail and
   \item Cut warehouse query costs 28\% by adding clustering, materialized aggregates and usage-based alerts.
 \end{itemize}
 \gap
-\entry{Data Engineer}{Cartwheel Retail}{2019 – 2022}{Chicago, IL}
+\entry{\textbf{Data Engineer}, \textit{Cartwheel Retail}}{2019 – 2022 \textbar\ Chicago, IL}
 \begin{itemize}
   \item Migrated 600 Airflow jobs from on-prem Hadoop to AWS, finishing two months ahead of schedule.
   \item Modeled the sales and inventory marts used by 200 analysts; standardized metric definitions across teams.
@@ -44,35 +45,35 @@ Data engineer with 9 years building batch and streaming pipelines for retail and
   \item Set up on-call runbooks and lineage tracking, halving the time to diagnose failed pipelines.
 \end{itemize}
 \gap
-\entry{Data Engineer}{Northbeam Insurance}{2017 – 2019}{Milwaukee, WI}
+\entry{\textbf{Data Engineer}, \textit{Northbeam Insurance}}{2017 – 2019 \textbar\ Milwaukee, WI}
 \begin{itemize}
   \item Automated claims ingestion from 14 partner formats, cutting manual processing time by 70\%.
   \item Built the first CI pipeline for SQL transformations with unit tests and code review.
   \item Partnered with actuaries to deliver a loss-ratio model feed refreshed hourly instead of weekly.
 \end{itemize}
 \gap
-\entry{BI Developer}{Northbeam Insurance}{2015 – 2017}{Milwaukee, WI}
+\entry{\textbf{BI Developer}, \textit{Northbeam Insurance}}{2015 – 2017 \textbar\ Milwaukee, WI}
 \begin{itemize}
   \item Delivered 40+ executive dashboards in Tableau and maintained the reporting warehouse.
   \item Trained 60 business users on self-service reporting through monthly workshops.
 \end{itemize}
 
 \sect{Projects}
-\textbf{dbt-slo} \textbar\ \textit{Python} \hfill {\color{muted}\href{https://example.com/dbt-slo}{example.com/dbt-slo}}\par
+\textbf{dbt-slo} \textbar\ \textit{Python}\rflush{\color{muted}\href{https://example.com/dbt-slo}{example.com/dbt-slo}}
 Open-source package that tracks data-freshness objectives for dbt models; used by 300+ teams.\par
 \gap
-\textbf{Rail Delay Explorer} \textbar\ \textit{DuckDB, Observable} \hfill {\color{muted}\href{https://example.com/rail}{example.com/rail}}\par
+\textbf{Rail Delay Explorer} \textbar\ \textit{DuckDB, Observable}\rflush{\color{muted}\href{https://example.com/rail}{example.com/rail}}
 Public dashboard analyzing 10 years of commuter-rail delays; featured in a local newspaper.\par
 \gap
-\textbf{Schema Diff} \textbar\ \textit{Go} \hfill {\color{muted}\href{https://example.com/schemadiff}{example.com/schemadiff}}\par
+\textbf{Schema Diff} \textbar\ \textit{Go}\rflush{\color{muted}\href{https://example.com/schemadiff}{example.com/schemadiff}}
 CLI that compares warehouse schemas across environments and flags breaking changes in pull requests.\par
 
 \sect{Leadership}
-Speaker, Data Council 2024 ("Data Contracts in Practice") \textbar\ Mentor, Chicago Women in Data (2021 – present) \textbar\ Organizer, Chicago dbt Meetup\par
+Speaker, Data Council 2024 (“Data Contracts in Practice”) \textbar\ Mentor, Chicago Women in Data (2021 – present) \textbar\ Organizer, Chicago dbt Meetup\par
 
 \sect{Education}
-\entry{M.S. Computer Science}{University of Illinois}{2015}{Urbana, IL}
-\entry{B.S. Mathematics}{Marquette University}{2013}{Milwaukee, WI}
+\entry{\textbf{M.S. Computer Science}, \textit{University of Illinois}}{2015 \textbar\ Urbana, IL}
+\entry{\textbf{B.S. Mathematics}, \textit{Marquette University}}{2013 \textbar\ Milwaukee, WI}
 
 \sect{Certifications}
 AWS Certified Data Analytics – Specialty (2023) \textbar\ Databricks Certified Data Engineer Professional (2022) \textbar\ dbt Analytics Engineering (2021)\par

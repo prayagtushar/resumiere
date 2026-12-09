@@ -1,9 +1,13 @@
 [
-  { "id": "classic", "name": "Classic", "description": "Clean single column with ruled headings. Safe for any industry." },
-  { "id": "executive", "name": "Executive", "description": "Black-and-white business format in Charter. Great for business school and consulting." },
-  { "id": "two-column", "name": "Two Column", "description": "Experience on the left, education and skills on the right, with icons and accent color." },
-  { "id": "modern", "name": "Modern", "description": "Colored header band and teal accents. Suits product, design and frontend roles." },
-  { "id": "compact", "name": "Compact", "description": "Dense layout that fits 10 years of experience on one page." },
-  { "id": "academic", "name": "Academic CV", "description": "Serif research CV with publications, grants, teaching and service." },
-  { "id": "minimal", "name": "Minimal", "description": "Section labels in the left margin and a quiet slate accent. Calm and easy to scan." }
+  {"id": "classic", "name": "Classic", "description": "Clean single column with ruled headings. Safe for any industry."},
+  {"id": "executive", "name": "Executive", "description": "Black-and-white business format in Charter. Great for business school and consulting."},
+  {"id": "two-column", "name": "Two Column", "description": "Experience on the left, education and skills on the right, with icons and accent color."},
+  {"id": "modern", "name": "Modern", "description": "Colored header band and teal accents. Suits product, design and frontend roles."},
+  {"id": "compact", "name": "Compact", "description": "Dense layout that fits 10 years of experience on one page."},
+  {"id": "academic", "name": "Academic CV", "description": "Serif research CV with publications, grants, teaching and service."},
+  {"id": "minimal", "name": "Minimal", "description": "Section labels in the left margin and a quiet slate accent. Calm and easy to scan."},
+  {"id": "sidebar", "name": "Sidebar", "description": "Tinted left panel for contact details, skills and education; experience gets the wide column."},
+  {"id": "timeline", "name": "Timeline", "description": "Dates in their own column beside a thin timeline. Clear career progression for any field."},
+  {"id": "engineer", "name": "Engineer", "description": "Dense, ATS-friendly LaTeX look loved by students and new grads. Education, projects and skills first."},
+  {"id": "bold", "name": "Bold", "description": "Initials badge, indigo accents and geometric type. Stands out for marketing, sales and creative roles."}
 ]

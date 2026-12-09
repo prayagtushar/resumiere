@@ -13,13 +13,19 @@
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
 \titleformat{\section}[leftmargin]{\normalfont\small\bfseries\color{slate}\raggedleft}{}{0pt}{\color{slate}\MakeUppercase}
-\titlespacing*{\section}{1.0in}{10pt}{0.18in}
+% Section labels hang in a 1in column inside the left margin. Fit to page
+% only shrinks the whitespace outside it (see LABEL_COLUMN_IN in index.ts).
+\newlength\labelw
+\setlength\labelw{1.0in}
+\titlespacing*{\section}{\labelw}{10pt}{0.18in}
 \setlist[itemize]{leftmargin=1em,itemsep=1pt,topsep=2pt,label={\color{muted}\textbullet}}
-\newcommand{\role}[4]{\textbf{#1}\hfill{\color{muted}#2}\\{\color{muted}#3}\hfill{\color{muted}#4}}
+\newcommand{\rflush}[1]{{\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#1}\parfillskip=0pt\par}}
+\newcommand{\role}[2]{\textbf{#1}\rflush{\color{muted}#2}}
+\newcommand{\org}[2]{{\color{muted}#1}\rflush{\color{muted}#2}}
 \begin{document}
-\hspace*{-1.0in}\begin{minipage}{\dimexpr\linewidth+1.0in}
-{\fontsize{22}{26}\selectfont\bfseries Tomás Lindqvist}\\[3pt]
-{\large\color{slate}Data Platform Engineer}\\[3pt]
+\hspace*{-\labelw}\begin{minipage}{\dimexpr\linewidth+\labelw}\raggedright
+{\fontsize{22}{26}\selectfont\bfseries Tomás Lindqvist}\par\vspace{3pt}
+{\large\color{slate}Data Platform Engineer}\par\vspace{3pt}
 {\small\color{muted}\href{mailto:tomas.lindqvist@example.net}{tomas.lindqvist@example.net} \enspace\textbullet\enspace +1 555 0142 \enspace\textbullet\enspace Denver, CO \enspace\textbullet\enspace \href{https://github.com/tlindqvist-example}{github.com/tlindqvist-example} \enspace\textbullet\enspace \href{https://example.net}{example.net}}
 \end{minipage}
 \vspace{4pt}
@@ -28,7 +34,8 @@
 Data engineer who builds pipelines people trust. Seven years turning messy event streams into clean, documented tables for analysts, finance and machine learning teams.
 
 \section{Experience}
-\role{Senior Data Engineer}{2022 – Present}{Bluepeak Logistics}{Denver, CO}
+\role{Senior Data Engineer}{2022 – Present}
+\org{Bluepeak Logistics}{Denver, CO}
 \begin{itemize}
   \item Rebuilt the shipment events pipeline on Flink and Iceberg, cutting data delay from 6 hours to 4 minutes.
   \item Introduced data contracts and dbt tests for 140 tables; broken dashboards fell from weekly to twice a quarter.
@@ -36,14 +43,16 @@ Data engineer who builds pipelines people trust. Seven years turning messy event
   \item Mentor two engineers and run the monthly data reliability review.
 \end{itemize}
 \vspace{5pt}
-\role{Data Engineer}{2019 – 2022}{Harborline Health}{Remote}
+\role{Data Engineer}{2019 – 2022}
+\org{Harborline Health}{Remote}
 \begin{itemize}
   \item Built the HIPAA-compliant ingestion layer for 12 clinic systems using Airflow and Postgres CDC.
   \item Wrote the deduplication service that matches 9M patient records nightly at 99.7\% precision.
   \item Created the on-call runbook adopted by three other data teams.
 \end{itemize}
 \vspace{5pt}
-\role{Analytics Engineer}{2017 – 2019}{Fernway Retail}{Boulder, CO}
+\role{Analytics Engineer}{2017 – 2019}
+\org{Fernway Retail}{Boulder, CO}
 \begin{itemize}
   \item Moved 40 hand-built Excel reports into a tested dbt project with daily refresh.
   \item Built the inventory forecast model that reduced stockouts by 18\% in pilot stores.
@@ -51,18 +60,20 @@ Data engineer who builds pipelines people trust. Seven years turning messy event
 \end{itemize}
 
 \section{Projects}
-\role{Lakehouse cost explorer}{}{TypeScript, DuckDB}{}
+\role{Lakehouse cost explorer}{}
+\org{TypeScript, DuckDB}{}
 \begin{itemize}
   \item Internal tool showing per-team warehouse spend; used weekly by 30 engineering leads.
 \end{itemize}
 \vspace{5pt}
-\textbf{tidewater} {\color{muted}· Rust, Arrow}\hfill{\small \href{https://github.com/tlindqvist-example/tidewater}{github.com/tlindqvist-example/tidewater}}
+\textbf{tidewater} {\color{muted}· Rust, Arrow}\rflush{\small \href{https://github.com/tlindqvist-example/tidewater}{github.com/tlindqvist-example/tidewater}}
 \begin{itemize}
   \item Open-source CLI that profiles Parquet files and flags schema drift; 900 GitHub stars.
 \end{itemize}
 
 \section{Education}
-\role{B.S. Applied Mathematics}{2017}{Front Range State University}{Fort Collins, CO}
+\role{B.S. Applied Mathematics}{2017}
+\org{Front Range State University}{Fort Collins, CO}
 
 \section{Skills}
 \begin{tabularx}{\linewidth}[t]{@{}lX@{}}

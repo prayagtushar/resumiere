@@ -1,4 +1,4 @@
-import { FIT_STEPS } from '../../../shared/resume/templates'
+import { FIT_STEPS, SIDE_COLUMN } from '../../../shared/resume/templates'
 import { useEffect, useRef, useState, type ReactNode, createContext, useContext } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, PenLine, Plus, Scissors, SpellCheck, Target, Trash2, TrendingUp, Undo2, X } from 'lucide-react'
 import { Spinner } from './ui'
@@ -61,7 +61,7 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
     void el.offsetWidth
     el.classList.add('flash')
   }
-  const twoCol = doc.template === 'two-column'
+  const side = SIDE_COLUMN[doc.template]
 
   return (
     <JobContext.Provider value={jd}>
@@ -149,9 +149,13 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
               </div>
             </div>
           </div>
-          {twoCol && !doc.data.sections.some((s) => s.column === 'side') && doc.data.sections.some((s) => s.kind === 'skills' || s.kind === 'list') && (
+          {side && !doc.data.sections.some((s) => s.column === 'side') && doc.data.sections.some((s) => s.kind === 'skills' || s.kind === 'list') && (
             <div className="anim-rise mt-3 flex items-center gap-2 rounded-lg bg-accent-soft px-3 py-2 text-[12px]">
-              <span className="min-w-0 flex-1">The right column is empty, so everything runs full width. Move short sections there to use the two-column layout.</span>
+              <span className="min-w-0 flex-1">
+                {side === 'right'
+                  ? 'The right column is empty, so everything runs full width. Move short sections there to use the two-column layout.'
+                  : 'The sidebar only holds your contact details. Move short sections there to fill it.'}
+              </span>
               <button
                 className="btn btn-primary h-7 shrink-0"
                 onClick={() =>
@@ -161,13 +165,13 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
                   })
                 }
               >
-                Move skills & lists right
+                {side === 'right' ? 'Move skills & lists right' : 'Move skills & lists to sidebar'}
               </button>
             </div>
           )}
           <p className="mt-3 text-[11.5px] text-fg-faint">
             Tip: type <code className="text-fg-muted">**bold**</code>, <code className="text-fg-muted">*italic*</code> or{' '}
-            <code className="text-fg-muted">[link text](https://…)</code> in any field.
+            <code className="text-fg-muted">[link text](https://…)</code> in bullets, summaries and skills.
           </p>
         </Card>
 
@@ -202,7 +206,7 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
           <SectionCard
             key={s.id}
             section={s}
-            twoCol={twoCol}
+            side={side}
             first={si === 0}
             last={si === doc.data.sections.length - 1}
             edit={(fn) => edit((d) => fn(d.data.sections[si]))}
@@ -240,7 +244,7 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
 
 interface SectionCardProps {
   section: Section
-  twoCol: boolean
+  side: 'left' | 'right' | undefined
   first: boolean
   last: boolean
   edit(fn: (s: Section) => void): void
@@ -248,7 +252,7 @@ interface SectionCardProps {
   onRemove(): void
 }
 
-function SectionCard({ section: s, twoCol, first, last, edit, onMove, onRemove }: SectionCardProps) {
+function SectionCard({ section: s, side, first, last, edit, onMove, onRemove }: SectionCardProps) {
   return (
     <Collapsible
       anchor={s.id}
@@ -264,15 +268,15 @@ function SectionCard({ section: s, twoCol, first, last, edit, onMove, onRemove }
       }
       tools={
         <>
-          {twoCol && (
+          {side && (
             <select
               className="field h-7 w-auto py-0 text-xs"
               value={s.column ?? 'main'}
               onChange={(e) => edit((x) => void (x.column = e.target.value as 'main' | 'side'))}
               title="Column"
             >
-              <option value="main">Left column</option>
-              <option value="side">Right column</option>
+              <option value="main">{side === 'right' ? 'Left column' : 'Main column'}</option>
+              <option value="side">{side === 'right' ? 'Right column' : 'Sidebar'}</option>
             </select>
           )}
           <Tools>

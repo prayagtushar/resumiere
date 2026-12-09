@@ -1,0 +1,75 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[top=0.45in,bottom=0.45in,left=0.5in,right=0.5in]{geometry}
+\usepackage{fontspec}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setmainfont{lmroman10}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic,SmallCapsFont=lmromancaps10-regular]
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{1.5em}
+\raggedright
+\titleformat{\section}{\scshape\large}{}{0em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{9pt}{5pt}
+\setlist[itemize]{leftmargin=1.3em,label=\textbullet,labelsep=.5em,itemsep=0pt,topsep=1pt,parsep=0pt,partopsep=0pt,before=\small}
+\newcommand{\rflush}[1]{{\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#1}\parfillskip=0pt\par}}
+\newcommand{\head}[2]{\textbf{#1}\rflush{#2}}
+\newcommand{\sub}[2]{{\small\itshape #1}\rflush{\small\itshape #2}}
+\newcommand{\gap}{\par\vspace{5pt}}
+
+\begin{document}
+\begin{center}
+{\Huge\scshape Alex Kim}\par\vspace{4pt}
+{\small \href{mailto:alex.kim@example.edu}{alex.kim@example.edu}\enspace\textbar\enspace{} (555) 010-7781\enspace\textbar\enspace{} Ann Arbor, MI\enspace\textbar\enspace{} \href{https://github.com/alexkim-example}{github.com/alexkim-example}\enspace\textbar\enspace{} \href{https://linkedin.com/in/alexkim-example}{linkedin.com/in/alexkim-example}}\par
+\end{center}
+\vspace{-8pt}
+
+\section{Education}
+\head{University of Michigan}{Aug 2022 – May 2026}
+\sub{B.S.E. in Computer Science, GPA 3.8/4.0}{Ann Arbor, MI}
+\begin{itemize}
+  \item Coursework: Data Structures, Operating Systems, Computer Networks, Databases, Machine Learning
+\end{itemize}
+
+\section{Experience}
+\head{Software Engineering Intern}{May 2025 – Aug 2025}
+\sub{Northwind Logistics}{Chicago, IL}
+\begin{itemize}
+  \item Built a route-cost API in Go serving 3k requests per minute, replacing a nightly batch export.
+  \item Cut p95 latency of the shipment search page from 1.9 s to 450 ms by adding a Postgres index and caching.
+  \item Wrote integration tests that caught two billing regressions before release.
+\end{itemize}
+\gap
+\head{Undergraduate Research Assistant}{Jan 2024 – Present}
+\sub{Systems Lab, University of Michigan}{Ann Arbor, MI}
+\begin{itemize}
+  \item Profiled a distributed key-value store and found a lock contention issue costing 18\% throughput.
+  \item Automated benchmark runs on a 16-node cluster with Python and Ansible.
+\end{itemize}
+\gap
+\head{Teaching Assistant, Data Structures}{Aug 2023 – Dec 2023}
+\sub{University of Michigan}{Ann Arbor, MI}
+\begin{itemize}
+  \item Held weekly office hours and lab sections for 120 students; rewrote two autograder test suites.
+\end{itemize}
+
+\section{Projects}
+\textbf{Tiny Raft} \textbar{} \textit{\small Rust, gRPC}\rflush{{\small \href{https://github.com/alexkim-example/tiny-raft}{GitHub}} \textbar{} 2025}
+\begin{itemize}
+  \item Raft consensus implementation with leader election, log replication and snapshotting.
+  \item Survives random node crashes in a 1,000-run fault-injection test.
+\end{itemize}
+\gap
+\textbf{Course Planner} \textbar{} \textit{\small TypeScript, React, SQLite}\rflush{{\small \href{https://example.com/planner}{Live}} \textbar{} 2024}
+\begin{itemize}
+  \item Web app that checks degree requirements and suggests schedules; used by 900 students.
+\end{itemize}
+
+\section{Technical Skills}
+{\small
+\textbf{Languages:} Go, Rust, Python, TypeScript, C++, SQL\par
+\textbf{Frameworks:} React, Node.js, Flask, gRPC\par
+\textbf{Tools:} Git, Docker, Linux, Postgres, AWS, GitHub Actions\par
+}
+\end{document}

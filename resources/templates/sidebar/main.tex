@@ -1,0 +1,111 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[top=0.45in,bottom=0.4in,left=0.35in,right=0.5in]{geometry}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{paracol}
+\usepackage[hidelinks]{hyperref}
+\setmainfont{SourceSansPro-Regular.otf}[BoldFont=SourceSansPro-Bold.otf,ItalicFont=SourceSansPro-RegularIt.otf,BoldItalicFont=SourceSansPro-BoldIt.otf]
+\newfontfamily\semibold{SourceSansPro-Semibold.otf}
+\definecolor{panel}{HTML}{EDF1F5}
+\definecolor{accent}{HTML}{1E4E79}
+\definecolor{muted}{HTML}{56606C}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\setlength{\columnsep}{0.45in}
+\setlength{\emergencystretch}{1.5em}
+\setlist[itemize]{leftmargin=1em,label={\color{accent}\textbullet},labelsep=.4em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt}
+\newcommand{\rflush}[1]{{\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#1}\parfillskip=0pt\par}}
+\newcommand{\sect}[1]{\par\addvspace{11pt}{\color{accent}\semibold\fontsize{11.5}{13}\selectfont\MakeUppercase{#1}}\par\vspace{2pt}{\color{accent}\hrule height .8pt}\vspace{5pt}}
+\newcommand{\sidesect}[1]{\par\addvspace{13pt}{\color{accent}\semibold\fontsize{10}{12}\selectfont\MakeUppercase{#1}}\par\vspace{4pt}}
+\newcommand{\entry}[2]{{\semibold\fontsize{10.8}{13}\selectfont #1}\rflush{\color{muted}\small #2}}
+\newcommand{\org}[2]{{\color{accent}#1}\rflush{\color{muted}\small #2}}
+\newcommand{\gap}{\par\vspace{7pt}}
+\columnratio{0.3}
+% The tinted panel runs from the paper edge to the middle of the column gap.
+\AddToHook{shipout/background}{\put(0,-\paperheight){\color{panel}\rule{\dimexpr1in+\hoffset+\oddsidemargin+0.3\textwidth+0.2\columnsep\relax}{\paperheight}}}
+
+\begin{document}
+\fontsize{10.3}{13}\selectfont\raggedright
+\begin{paracol}{2}
+{\semibold\fontsize{21}{24}\selectfont Nadia Okoro}\par\vspace{5pt}
+{\color{accent}\fontsize{11.5}{14}\selectfont Senior Product Designer}\par
+\sidesect{Contact}
+{\small
+\href{mailto:nadia.okoro@example.com}{nadia.\allowbreak{}okoro@\allowbreak{}example.\allowbreak{}com}\par\vspace{2pt}
++1 (555) 016-2290\par\vspace{2pt}
+Toronto, ON\par\vspace{2pt}
+\href{https://example.com/nadia}{example.\allowbreak{}com/\allowbreak{}nadia}\par\vspace{2pt}
+\href{https://linkedin.com/in/nadia-okoro-example}{linkedin.\allowbreak{}com/\allowbreak{}in/\allowbreak{}nadia-\allowbreak{}okoro-\allowbreak{}example}\par\vspace{2pt}
+}
+\sidesect{Skills}
+{\small
+{\semibold Design}\par
+Interaction design, prototyping, design systems, accessibility\par
+\vspace{4pt}
+{\semibold Research}\par
+Usability testing, interviews, journey mapping\par
+\vspace{4pt}
+{\semibold Tools}\par
+Figma, FigJam, Framer, Maze, Jira\par
+\vspace{4pt}
+}
+\sidesect{Education}
+{\small
+{\semibold B.Des. Interaction Design}\par
+Ontario College of Art\par
+{\color{muted}2012 – 2016, Toronto, ON}\par
+}
+\sidesect{Certifications}
+{\small
+Certified Usability Analyst (2019)\par\vspace{2pt}
+Nielsen Norman UX Certificate (2020)\par\vspace{2pt}
+}
+\sidesect{Languages}
+{\small
+English (native)\par\vspace{2pt}
+French (professional)\par\vspace{2pt}
+Yoruba (conversational)\par\vspace{2pt}
+}
+\switchcolumn
+\sect{Profile}
+Product designer with 8 years turning research into shipped features for fintech and health apps. Known for clear prototypes, tidy design systems and working closely with engineers from kickoff to launch.\par
+\sect{Experience}
+\entry{Senior Product Designer}{2021 – Present}
+\org{Maplewood Bank}{Toronto, ON}
+\begin{itemize}
+  \item Led the redesign of mobile onboarding; account opening completion rose from 54\% to 71\%.
+  \item Built and maintain the design system used by 9 product squads across iOS, Android and web.
+  \item Run monthly usability sessions with customers and share findings in a 10-minute video digest.
+  \item Mentor two mid-level designers and review all payment-flow designs before handoff.
+\end{itemize}
+\gap
+\entry{Product Designer}{2018 – 2021}
+\org{Clearwell Health}{Remote}
+\begin{itemize}
+  \item Designed the appointment booking flow, cutting phone bookings by 35\% in the first year.
+  \item Partnered with clinicians to simplify the intake form from 42 questions to 18.
+  \item Introduced accessibility reviews; every release now meets WCAG 2.1 AA.
+\end{itemize}
+\gap
+\entry{UX Designer}{2016 – 2018}
+\org{Brightpath Studio}{Toronto, ON}
+\begin{itemize}
+  \item Delivered research, wireframes and visual design for 12 client websites and apps.
+  \item Created the studio’s usability testing kit, still used for every project.
+\end{itemize}
+\sect{Selected Projects}
+\entry{Budget Buddy}{2023}
+\org{Personal finance app concept}{\href{https://example.com/budget-buddy}{Case study}}
+\begin{itemize}
+  \item Case study on helping first-time earners plan a monthly budget; featured in a design newsletter.
+\end{itemize}
+\gap
+\entry{Clinic Signage System}{2020}
+\org{Wayfinding for 6 clinics}{}
+\begin{itemize}
+  \item Signage and maps that reduced front-desk direction questions by about half.
+\end{itemize}
+\end{paracol}
+\end{document}

@@ -328,7 +328,7 @@ const academic: ResumeData = {
       e('Ph.D., Computer Science', 'Lakeside University', '2019 – 2024', '', [
         '*Dissertation:* Measuring What Matters: Clinician-Grounded Evaluation of Language Models. Advisor: Prof. A. Okafor'
       ]),
-      e('B.S., Computer Science and Statistics', 'Hillcrest College, *summa cum laude*', '2015 – 2019', '', [])
+      e('B.S., Computer Science and Statistics', 'Hillcrest College, summa cum laude', '2015 – 2019', '', [])
     ]),
     entries('Appointments', [
       e('Postdoctoral Researcher', 'Lakeside University, Human-AI Interaction Lab', '2024 – now', '', []),
@@ -404,6 +404,176 @@ const minimal: ResumeData = {
   ]
 }
 
+const sidebar: ResumeData = {
+  basics: basics({
+    name: 'Nadia Okoro',
+    headline: 'Senior Product Designer',
+    email: 'nadia.okoro@example.com',
+    phone: '+1 (555) 016-2290',
+    location: 'Toronto, ON',
+    links: [['Portfolio', 'https://example.com/nadia'], ['LinkedIn', 'https://linkedin.com/in/nadia-okoro-example']]
+  }),
+  sections: [
+    text('Profile', 'Product designer with 8 years turning research into shipped features for fintech and health apps. Known for clear prototypes, tidy design systems and working closely with engineers from kickoff to launch.'),
+    entries('Experience', [
+      e('Senior Product Designer', 'Maplewood Bank', '2021 – Present', 'Toronto, ON', [
+        'Led the redesign of mobile onboarding; account opening completion rose from 54% to 71%.',
+        'Built and maintain the design system used by 9 product squads across iOS, Android and web.',
+        'Run monthly usability sessions with customers and share findings in a 10-minute video digest.',
+        'Mentor two mid-level designers and review all payment-flow designs before handoff.'
+      ]),
+      e('Product Designer', 'Clearwell Health', '2018 – 2021', 'Remote', [
+        'Designed the appointment booking flow, cutting phone bookings by 35% in the first year.',
+        'Partnered with clinicians to simplify the intake form from 42 questions to 18.',
+        'Introduced accessibility reviews; every release now meets WCAG 2.1 AA.'
+      ]),
+      e('UX Designer', 'Brightpath Studio', '2016 – 2018', 'Toronto, ON', [
+        'Delivered research, wireframes and visual design for 12 client websites and apps.',
+        'Created the studio’s usability testing kit, still used for every project.'
+      ])
+    ]),
+    entries('Selected Projects', [
+      e('Budget Buddy', 'Personal finance app concept', '2023', '', ['Case study on helping first-time earners plan a monthly budget; featured in a design newsletter.'], 'https://example.com/budget-buddy', 'Case study'),
+      e('Clinic Signage System', 'Wayfinding for 6 clinics', '2020', '', ['Signage and maps that reduced front-desk direction questions by about half.'])
+    ]),
+    skills('Skills', [
+      ['Design', 'Interaction design, prototyping, design systems, accessibility'],
+      ['Research', 'Usability testing, interviews, journey mapping'],
+      ['Tools', 'Figma, FigJam, Framer, Maze, Jira']
+    ], 'side'),
+    entries('Education', [e('B.Des. Interaction Design', 'Ontario College of Art', '2012 – 2016', 'Toronto, ON', [])], 'side'),
+    list('Certifications', ['Certified Usability Analyst (2019)', 'Nielsen Norman UX Certificate (2020)'], 'side'),
+    list('Languages', ['English (native)', 'French (professional)', 'Yoruba (conversational)'], 'side')
+  ]
+}
+
+const timeline: ResumeData = {
+  basics: basics({
+    name: 'Daniel Reyes',
+    headline: 'Clinical Nurse Manager',
+    email: 'daniel.reyes@example.com',
+    phone: '+1 (555) 013-4471',
+    location: 'Phoenix, AZ',
+    links: [['LinkedIn', 'https://linkedin.com/in/daniel-reyes-example']]
+  }),
+  sections: [
+    text('Summary', 'Registered nurse with 11 years in emergency and critical care, the last four leading a 38-person unit. Focused on safe staffing, calm handoffs and training new nurses who stay.'),
+    entries('Experience', [
+      e('Clinical Nurse Manager, Emergency Department', 'Desert Valley Medical Center', '2021 – Present', 'Phoenix, AZ', [
+        'Lead 38 nurses and techs across three shifts in a 44-bed emergency department seeing 70,000 visits a year.',
+        'Cut average door-to-provider time from 41 to 24 minutes by redesigning triage and fast-track flow.',
+        'Reduced first-year nurse turnover from 31% to 12% with a structured preceptor program.',
+        'Chair the unit safety huddle; medication errors reported fell 28% over two years.'
+      ]),
+      e('Charge Nurse, Intensive Care Unit', 'Saguaro Regional Hospital', '2016 – 2021', 'Tempe, AZ', [
+        'Coordinated care for 20 ICU beds per shift and managed staffing during the 2020 surge.',
+        'Trained 60 nurses on a new sepsis protocol; time to antibiotics improved by 35 minutes.',
+        'Served on the hospital’s rapid response team for five years.'
+      ]),
+      e('Staff Nurse, Emergency Department', 'Saguaro Regional Hospital', '2013 – 2016', 'Tempe, AZ', [
+        'Provided emergency care for adult and pediatric patients, including trauma and stroke cases.',
+        'Earned the hospital’s Daisy Award for compassionate care (2015).'
+      ])
+    ]),
+    entries('Education', [
+      e('Master of Science in Nursing, Leadership', 'Arizona State University', '2019 – 2021', 'Tempe, AZ', []),
+      e('Bachelor of Science in Nursing', 'Grand Canyon University', '2009 – 2013', 'Phoenix, AZ', [])
+    ]),
+    skills('Licenses', [
+      ['Nursing', 'Registered Nurse, Arizona (multistate compact)'],
+      ['Specialty', 'CEN (Certified Emergency Nurse), CCRN'],
+      ['Support', 'ACLS, PALS, TNCC instructor']
+    ]),
+    skills('Skills', [
+      ['Leadership', 'Staffing and scheduling, budgeting, coaching, Joint Commission readiness'],
+      ['Systems', 'Epic, Pyxis, Kronos']
+    ])
+  ]
+}
+
+const engineer: ResumeData = {
+  basics: basics({
+    name: 'Alex Kim',
+    headline: '',
+    email: 'alex.kim@example.edu',
+    phone: '(555) 010-7781',
+    location: 'Ann Arbor, MI',
+    links: [['GitHub', 'https://github.com/alexkim-example'], ['LinkedIn', 'https://linkedin.com/in/alexkim-example']]
+  }),
+  sections: [
+    entries('Education', [
+      e('University of Michigan', 'B.S.E. in Computer Science, GPA 3.8/4.0', 'Aug 2022 – May 2026', 'Ann Arbor, MI', [
+        'Coursework: Data Structures, Operating Systems, Computer Networks, Databases, Machine Learning'
+      ])
+    ]),
+    entries('Experience', [
+      e('Software Engineering Intern', 'Northwind Logistics', 'May 2025 – Aug 2025', 'Chicago, IL', [
+        'Built a route-cost API in Go serving 3k requests per minute, replacing a nightly batch export.',
+        'Cut p95 latency of the shipment search page from 1.9 s to 450 ms by adding a Postgres index and caching.',
+        'Wrote integration tests that caught two billing regressions before release.'
+      ]),
+      e('Undergraduate Research Assistant', 'Systems Lab, University of Michigan', 'Jan 2024 – Present', 'Ann Arbor, MI', [
+        'Profiled a distributed key-value store and found a lock contention issue costing 18% throughput.',
+        'Automated benchmark runs on a 16-node cluster with Python and Ansible.'
+      ]),
+      e('Teaching Assistant, Data Structures', 'University of Michigan', 'Aug 2023 – Dec 2023', 'Ann Arbor, MI', [
+        'Held weekly office hours and lab sections for 120 students; rewrote two autograder test suites.'
+      ])
+    ]),
+    entries('Projects', [
+      e('Tiny Raft', 'Rust, gRPC', '2025', '', [
+        'Raft consensus implementation with leader election, log replication and snapshotting.',
+        'Survives random node crashes in a 1,000-run fault-injection test.'
+      ], 'https://github.com/alexkim-example/tiny-raft', 'GitHub'),
+      e('Course Planner', 'TypeScript, React, SQLite', '2024', '', [
+        'Web app that checks degree requirements and suggests schedules; used by 900 students.'
+      ], 'https://example.com/planner', 'Live')
+    ]),
+    skills('Technical Skills', [
+      ['Languages', 'Go, Rust, Python, TypeScript, C++, SQL'],
+      ['Frameworks', 'React, Node.js, Flask, gRPC'],
+      ['Tools', 'Git, Docker, Linux, Postgres, AWS, GitHub Actions']
+    ])
+  ]
+}
+
+const bold: ResumeData = {
+  basics: basics({
+    name: 'Jordan Blake',
+    headline: 'Growth Marketing Manager',
+    email: 'jordan.blake@example.com',
+    phone: '+1 (555) 018-3345',
+    location: 'Austin, TX',
+    links: [['LinkedIn', 'https://linkedin.com/in/jordan-blake-example'], ['Portfolio', 'https://example.com/jordan']]
+  }),
+  sections: [
+    text('Summary', 'Growth marketer with 7 years building acquisition and lifecycle programs for B2B software. Pairs creative campaigns with careful measurement, and enjoys turning messy funnels into steady, predictable pipeline.'),
+    entries('Experience', [
+      e('Growth Marketing Manager', 'Fieldnote Software', '2022 – Present', 'Austin, TX', [
+        'Own a $1.8M annual paid budget across search, social and review sites; cost per qualified lead down 32%.',
+        'Launched a product-led trial flow that now drives 41% of new revenue.',
+        'Built lifecycle email journeys that lifted trial-to-paid conversion from 9% to 14%.',
+        'Manage two marketers and an agency; set quarterly goals with sales leadership.'
+      ]),
+      e('Senior Marketing Specialist', 'Hollow Pine Analytics', '2019 – 2022', 'Remote', [
+        'Grew organic traffic from 40k to 210k monthly visits with a content and SEO program.',
+        'Ran 60+ landing page experiments; the winning templates raised sign-ups by 23%.',
+        'Coordinated three product launches with sales, product and customer success.'
+      ]),
+      e('Marketing Coordinator', 'Lumen Events', '2017 – 2019', 'Austin, TX', [
+        'Promoted 25 conferences a year; email list grew from 8k to 31k subscribers.'
+      ])
+    ]),
+    skills('Skills', [
+      ['Channels', 'Paid search, paid social, SEO, lifecycle email, webinars'],
+      ['Analytics', 'Google Analytics 4, Looker Studio, SQL, A/B testing'],
+      ['Tools', 'HubSpot, Salesforce, Webflow, Figma']
+    ]),
+    entries('Education', [e('B.B.A. Marketing', 'University of Texas at Austin', '2013 – 2017', 'Austin, TX', [])]),
+    list('Achievements', ['Fieldnote “Impact Award” for the trial launch (2023)', 'Speaker, SaaS Growth Summit (2024)'])
+  ]
+}
+
 export const samples: Record<string, ResumeData> = {
   classic,
   executive,
@@ -411,7 +581,11 @@ export const samples: Record<string, ResumeData> = {
   modern,
   compact,
   academic,
-  minimal
+  minimal,
+  sidebar,
+  timeline,
+  engineer,
+  bold
 }
 
 export function sampleFor(template: string): ResumeData {

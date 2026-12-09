@@ -1,0 +1,77 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[top=0.5in,bottom=0.45in,left=0.6in,right=0.6in]{geometry}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setmainfont{texgyrepagella}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\definecolor{accent}{HTML}{9A3412}
+\definecolor{muted}{HTML}{66615C}
+\definecolor{line}{HTML}{DCCBBF}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{1.5em}
+\setlist[itemize]{leftmargin=1em,label={\color{accent}\textendash},labelsep=.4em,itemsep=1pt,topsep=2pt,parsep=0pt,partopsep=0pt}
+\newcommand{\rflush}[1]{{\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#1}\parfillskip=0pt\par}}
+% Dates sit in a 1in column; a thin rule with a dot per entry runs beside them.
+\newlength\datew
+\setlength\datew{1.0in}
+\newcommand{\sect}[1]{\par\addvspace{11pt}{\color{accent}\bfseries\fontsize{11.5}{13}\selectfont\MakeUppercase{#1}}\par\vspace{6pt}}
+\newcommand{\tlrow}[3]{\par\nointerlineskip\hbox{\parbox[t]{\datew}{\raggedright\small\strut\color{muted}#1}\hspace{8pt}{\color{line}\vrule width 1.2pt}\hspace{-.6pt}\makebox[0pt]{#2}\hspace{.6pt}\hspace{10pt}\parbox[t]{\dimexpr\linewidth-\datew-19.2pt}{\raggedright\strut #3\par\vspace{6pt}}}\par}
+\newcommand{\tl}[2]{\tlrow{#1}{\color{accent}\raisebox{.5pt}{\textbullet}}{#2}}
+\newcommand{\tlplain}[2]{\tlrow{#1}{}{#2}}
+
+\begin{document}
+\fontsize{10.4}{13.2}\selectfont\raggedright
+{\bfseries\fontsize{24}{28}\selectfont Daniel Reyes}\par\vspace{3pt}
+{\itshape\color{accent}\fontsize{12}{15}\selectfont Clinical Nurse Manager}\par\vspace{3pt}
+{\small\color{muted}\href{mailto:daniel.reyes@example.com}{daniel.reyes@example.com}\enspace·\enspace{} +1 (555) 013-4471\enspace·\enspace{} Phoenix, AZ\enspace·\enspace{} \href{https://linkedin.com/in/daniel-reyes-example}{linkedin.com/in/daniel-reyes-example}}\par
+\vspace{4pt}{\color{line}\hrule height .8pt}\vspace{2pt}
+
+\sect{Summary}
+\tlplain{}{Registered nurse with 11 years in emergency and critical care, the last four leading a 38-person unit. Focused on safe staffing, calm handoffs and training new nurses who stay.}
+
+\sect{Experience}
+\tl{2021 – Present}{\textbf{Clinical Nurse Manager, Emergency Department}\par
+\textit{Desert Valley Medical Center}, Phoenix, AZ\par
+\begin{itemize}
+  \item Lead 38 nurses and techs across three shifts in a 44-bed emergency department seeing 70,000 visits a year.
+  \item Cut average door-to-provider time from 41 to 24 minutes by redesigning triage and fast-track flow.
+  \item Reduced first-year nurse turnover from 31\% to 12\% with a structured preceptor program.
+  \item Chair the unit safety huddle; medication errors reported fell 28\% over two years.
+\end{itemize}
+}
+\tl{2016 – 2021}{\textbf{Charge Nurse, Intensive Care Unit}\par
+\textit{Saguaro Regional Hospital}, Tempe, AZ\par
+\begin{itemize}
+  \item Coordinated care for 20 ICU beds per shift and managed staffing during the 2020 surge.
+  \item Trained 60 nurses on a new sepsis protocol; time to antibiotics improved by 35 minutes.
+  \item Served on the hospital’s rapid response team for five years.
+\end{itemize}
+}
+\tl{2013 – 2016}{\textbf{Staff Nurse, Emergency Department}\par
+\textit{Saguaro Regional Hospital}, Tempe, AZ\par
+\begin{itemize}
+  \item Provided emergency care for adult and pediatric patients, including trauma and stroke cases.
+  \item Earned the hospital’s Daisy Award for compassionate care (2015).
+\end{itemize}
+}
+
+\sect{Education}
+\tl{2019 – 2021}{\textbf{Master of Science in Nursing, Leadership}\par
+\textit{Arizona State University}, Tempe, AZ\par
+}
+\tl{2009 – 2013}{\textbf{Bachelor of Science in Nursing}\par
+\textit{Grand Canyon University}, Phoenix, AZ\par
+}
+
+\sect{Licenses}
+\tlplain{Nursing}{Registered Nurse, Arizona (multistate compact)}
+\tlplain{Specialty}{CEN (Certified Emergency Nurse), CCRN}
+\tlplain{Support}{ACLS, PALS, TNCC instructor}
+
+\sect{Skills}
+\tlplain{Leadership}{Staffing and scheduling, budgeting, coaching, Joint Commission readiness}
+\tlplain{Systems}{Epic, Pyxis, Kronos}
+\end{document}

@@ -1,4 +1,4 @@
-import type { Basics, Entry, ResumeData, Section } from '../types'
+import type { Basics, Entry, ResumeData, Section, SkillRow } from '../types'
 import { esc, escUrl, inline, nonEmpty, prettyUrl } from '../tex'
 
 export interface RenderInput {
@@ -10,6 +10,14 @@ export interface TemplateRenderer {
   id: string
   render(input: RenderInput): string
 }
+
+/** \\rflush{date}: sets the date flush right on the current line, or, when the
+ *  line is too full, flush right on a line of its own (never split mid-date). */
+export const RFLUSH =
+  '\\newcommand{\\rflush}[1]{{\\unskip\\nobreak\\hfill\\penalty50\\hskip1em\\hbox{}\\nobreak\\hfill\\mbox{#1}\\parfillskip=0pt\\par}}'
+
+/** Text set in a narrow column that may wrap after . @ / - _ (emails, URLs). */
+export const breakable = (text: string): string => text.split(/(?<=[./@\-_])/).map(esc).join('\\allowbreak{}')
 
 export const font = (input: RenderInput, fallback: string): string => input.fontLine ?? fallback
 
@@ -36,6 +44,32 @@ export function bullets(items: string[], env = 'itemize'): string {
 
 export const linkLabel = (e: Entry): string =>
   esc(nonEmpty(e.urlLabel) ? e.urlLabel : prettyUrl(e.url))
+
+/** `a, b` with blanks left out, so a missing field never leaves a stray separator. */
+export const joined = (sep: string, ...parts: string[]): string => parts.filter(nonEmpty).join(sep)
+
+/** "Label: value", or whichever half is filled in. */
+export function skillText(r: SkillRow, bold = (s: string): string => `\\textbf{${s}}`): string {
+  if (!nonEmpty(r.label)) return inline(r.value)
+  if (!nonEmpty(r.value)) return bold(esc(r.label))
+  return `${bold(`${esc(r.label)}:`)} ${inline(r.value)}`
+}
+
+const blankEntry = (e: Entry): boolean =>
+  ![e.title, e.subtitle, e.date, e.location, e.url].some(nonEmpty) && !e.bullets.some(nonEmpty)
+
+/** Drops blank bullets, rows, list items and entries before any template sees them. */
+export function clean(data: ResumeData): ResumeData {
+  return {
+    basics: { ...data.basics, links: data.basics.links.filter((l) => nonEmpty(l.url)) },
+    sections: data.sections.map((s): Section => {
+      if (s.kind === 'entries') return { ...s, items: s.items.filter((e) => !blankEntry(e)).map((e) => ({ ...e, bullets: e.bullets.filter(nonEmpty) })) }
+      if (s.kind === 'skills') return { ...s, items: s.items.filter((r) => nonEmpty(r.label) || nonEmpty(r.value)) }
+      if (s.kind === 'list') return { ...s, items: s.items.filter((l) => nonEmpty(l.text)) }
+      return s
+    })
+  }
+}
 
 export function visible(sections: Section[]): Section[] {
   return sections.filter((s) => {

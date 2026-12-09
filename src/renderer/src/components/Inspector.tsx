@@ -1,3 +1,4 @@
+import { AskTab, type Edit } from './AskTab'
 import { aiLabel, aiReady } from '../lib/ai'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
@@ -23,7 +24,7 @@ import type { ResumeDoc } from '../../../shared/resume/types'
 import { JobMatch } from './JobMatch'
 import { Ring, Segmented, Spinner } from './ui'
 
-export type ReviewTab = 'score' | 'checks' | 'ats' | 'job'
+export type ReviewTab = 'score' | 'checks' | 'ats' | 'job' | 'ask'
 
 interface Props {
   tab: ReviewTab
@@ -41,6 +42,7 @@ interface Props {
   settings: Settings | null
   onOpenSettings(): void
   docKey?: string
+  onApplyEdit(edit: Edit): boolean
 }
 
 export function Inspector(p: Props) {
@@ -66,7 +68,8 @@ export function Inspector(p: Props) {
               )
             },
             { value: 'ats', label: 'ATS' },
-            { value: 'job', label: 'Job' }
+            { value: 'job', label: 'Job' },
+            { value: 'ask', label: <span className="flex items-center gap-1"><Sparkles size={11} />Ask</span> }
           ]}
         />
         <button className="btn btn-icon ml-auto" onClick={p.onClose} title="Close (⌘R)" aria-label="Close review panel">
@@ -87,6 +90,11 @@ export function Inspector(p: Props) {
         {p.tab === 'ats' && (
           <div className="anim-rise">
             <AtsTab text={p.layout?.text ?? null} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />
+          </div>
+        )}
+        {visited.has('ask') && (
+          <div hidden={p.tab !== 'ask'} className="anim-rise h-full">
+            <AskTab resume={p.plainResume} jd={p.jd} settings={p.settings} docKey={p.docKey} onOpenSettings={p.onOpenSettings} onApply={p.onApplyEdit} />
           </div>
         )}
         {visited.has('job') && (

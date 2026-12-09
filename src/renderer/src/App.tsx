@@ -52,7 +52,8 @@ import {
   Undo2,
   Redo2,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  Sparkles
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
 import type { FileNode, ImportFile, MenuCommand, OpenedFile, Settings, TemplateInfo, Workspace, WorkspaceOp } from '../../shared/ipc'
@@ -877,6 +878,37 @@ export default function App(): React.JSX.Element {
     }
   }
 
+  const applyEdit = (e: { find: string; replace: string }): boolean => {
+    const find = e.find.trim()
+    if (!find) return false
+    if (doc?.mode === 'latex') {
+      if (!tex.includes(find)) return false
+      editor.current?.setText(tex.replace(find, e.replace))
+      return true
+    }
+    if (!resume) return false
+    const next = structuredClone(resume)
+    const plain = (x: string): string => x.replace(/\*\*|\*|__/g, '').trim()
+    let done = false
+    const walk = (o: Record<string, unknown> | unknown[]): void => {
+      for (const k of Object.keys(o)) {
+        if (done) return
+        const v = (o as Record<string, unknown>)[k]
+        if (typeof v === 'string' && k !== 'id') {
+          if (v.includes(find)) {
+            ;(o as Record<string, unknown>)[k] = v.replace(find, e.replace)
+            done = true
+          } else if (plain(v) === plain(find) || (plain(find).length > 12 && plain(v).includes(plain(find)) && plain(v).length - plain(find).length < 4)) {
+            ;(o as Record<string, unknown>)[k] = e.replace
+            done = true
+          }
+        } else if (v && typeof v === 'object') walk(v as Record<string, unknown>)
+      }
+    }
+    walk(next.data as unknown as Record<string, unknown>)
+    if (done) editResume(next)
+    return done
+  }
   const setPage = (patch: Partial<PageSetup>): void => {
     if (!resume) return notify('Page settings apply to resumes made with the form editor.')
     editResume({ ...resume, page: { paper: 'letter', fit: 0, ...resume.page, ...patch } })
@@ -920,6 +952,7 @@ export default function App(): React.JSX.Element {
     { id: 'import', group: 'File', label: 'Import resume (PDF or Word)…', hint: '⇧⌘I', icon: <FileInput size={14} />, keywords: 'upload docx pdf parse', run: () => actions.current.import() },
     { id: 'save', group: 'File', label: 'Save', hint: '⌘S', icon: <Save size={14} />, run: () => actions.current.save() },
     { id: 'duplicate-as', group: 'File', label: 'Duplicate as new version…', icon: <Copy size={14} />, keywords: 'job variant copy tailor', run: () => void duplicateAs() },
+    { id: 'ask', group: 'View', label: 'Ask the resume coach', icon: <Sparkles size={14} />, keywords: 'chat ai assistant question help coach', run: () => setReview('ask') },
     { id: 'sidebar', group: 'View', label: sidebar ? 'Hide files' : 'Show files', hint: '⌃⌘S', icon: <FolderOpen size={14} />, keywords: 'sidebar project tree workspace', run: () => setSidebar((v) => !v) },
     { id: 'workspace', group: 'File', label: ws ? 'Change workspace folder…' : 'Choose workspace folder…', icon: <FolderOpen size={14} />, keywords: 'project folder', run: () => void window.api.chooseWorkspace().then((w) => w && (setWs(w), setSidebar(true))).catch((e) => notify(String(e), true)) },
     { id: 'save-as', group: 'File', label: 'Save as…', hint: '⇧⌘S', icon: <Save size={14} />, run: () => actions.current['save-as']() },
@@ -1200,6 +1233,7 @@ export default function App(): React.JSX.Element {
           settings={settings}
           onOpenSettings={() => setDialog('settings')}
           docKey={doc?.key}
+          onApplyEdit={applyEdit}
         />
         </div>
       )}

@@ -10,3 +10,11 @@ export async function pdfText(bytes: Uint8Array): Promise<string> {
   void task.destroy()
   return out
 }
+
+export async function pdfPageCount(bytes: Uint8Array): Promise<number> {
+  const pdfjs = await import('pdfjs-dist')
+  const task = pdfjs.getDocument({ data: bytes.slice() })
+  const n = (await task.promise).numPages
+  void task.destroy()
+  return n
+}

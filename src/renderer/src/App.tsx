@@ -1,5 +1,6 @@
 import { Sidebar } from './components/Sidebar'
-import { freshFitRun, nextFit } from '../../shared/resume/fit'
+import { pdfPageCount } from './lib/pdfText'
+import { findFit } from '../../shared/resume/fit'
 import { AGENT_ORDER } from './lib/ai'
 import { History } from './lib/history'
 import { ignoreList, spellTargets } from '../../shared/resume/spelling'
@@ -892,36 +893,43 @@ export default function App(): React.JSX.Element {
   }
   // One click keeps tightening, a step per compile, until the resume fits on
   // one page or the tightest step is reached.
-  // "Keep on one page": each compile tightens a step if the resume spills onto
-  // page 2, or tries one step looser if it fits (see shared/resume/fit.ts).
-  const fitRun = useRef(freshFitRun())
+  // "Keep on one page": when the content changes, trial-compile nearby fit
+  // steps in the background and apply the loosest one that fits. The preview
+  // never shows the trials, and the same content always gives the same step,
+  // so it can't bounce between one and two pages.
   const fitAnnounce = useRef(false)
+  const fitRun = useRef(0)
   function fitOnePage(): void {
-    const next = Math.min(3, (resume?.page?.fit ?? 0) + 1) as PageSetup['fit']
-    fitRun.current = freshFitRun()
     fitAnnounce.current = true
-    setPage({ fit: next, onePage: true })
+    setPage({ onePage: true })
   }
-  /** Automatic fit steps change the page without adding undo steps. */
-  const autoPage = (fit: PageSetup['fit']): void => {
-    const r = resumeRef.current
-    if (r) setResume({ ...r, page: { paper: 'letter', ...r.page, fit } })
-  }
+  const fitKey = resume?.page?.onePage && doc?.mode === 'form' ? JSON.stringify([resume.data, resume.template, resume.font, resume.page.paper]) : null
   useEffect(() => {
-    if (!layout || !resume || doc?.mode !== 'form' || !resume.page?.onePage) return
-    const fit = resume.page.fit
-    const a = nextFit(fitRun.current, JSON.stringify(resume.data), fit, layout.pages)
-    if ('set' in a) return autoPage(a.set)
-    if (!fitAnnounce.current) return
-    fitAnnounce.current = false
-    if (a.done === 'too-long') notify(`Still runs onto page ${layout.pages} at the tightest setting. Cut about ${layout.lastPageLines} line${layout.lastPageLines === 1 ? '' : 's'} to fit.`, true)
-    else notify(fit === 0 ? 'Fits on one page with the template’s own spacing.' : `Fits on one page (${FIT_STEPS[fit].toLowerCase()}). It loosens again as you cut text. Turn off with “Reset page fit” in ⌘K.`)
+    if (!fitKey || !doc) return
+    const run = ++fitRun.current
+    const trialId = `${doc.key}-fit`
+    const t = setTimeout(async () => {
+      const r0 = resumeRef.current
+      if (!r0?.page) return
+      const page = r0.page
+      const pagesAt = async (fit: PageSetup['fit']): Promise<number | null> => {
+        if (run !== fitRun.current) return null
+        const res = await window.api.compile(trialId, renderResume({ ...r0, page: { ...page, fit } })).catch(() => null)
+        if (!res || res.status !== 'ok' || run !== fitRun.current) return null
+        return pdfPageCount(res.pdf)
+      }
+      const found = await findFit(page.fit, pagesAt)
+      if (!found || run !== fitRun.current) return
+      const cur = resumeRef.current
+      if (cur?.page?.onePage && cur.page.fit !== found.fit) setResume({ ...cur, page: { ...cur.page, fit: found.fit } })
+      if (!fitAnnounce.current) return
+      fitAnnounce.current = false
+      if (!found.fits) notify('Still runs onto page 2 at the tightest setting. Cut a few lines to fit.', true)
+      else notify(found.fit === 0 ? 'Fits on one page with the template’s own spacing.' : `Fits on one page (${FIT_STEPS[found.fit].toLowerCase()}). It loosens again as you cut text. Turn off with “Reset page fit” in ⌘K.`)
+    }, fitAnnounce.current ? 0 : Math.max(400, (settings?.compileDelayMs ?? 1000) - 200))
+    return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout])
-  useEffect(() => {
-    fitRun.current = freshFitRun()
-    fitAnnounce.current = false
-  }, [doc?.key])
+  }, [fitKey, doc?.key])
 
   const coverLetter = async (): Promise<void> => {
     const data = resume ?? formBackup?.resume

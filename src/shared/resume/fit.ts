@@ -2,41 +2,30 @@ import type { PageSetup } from './types'
 
 type Fit = PageSetup['fit']
 
-/** What the one-page fitter remembers between compiles. */
-export interface FitRun {
-  content: string
-  /** A looser step that was tried for this content and spilled onto page 2. */
-  failedAt: number | null
-  /** The current compile is a trial of one step looser. */
-  probing: boolean
-}
-
-export const freshFitRun = (): FitRun => ({ content: '', failedAt: null, probing: false })
-
-export type FitAction = { set: Fit } | { done: 'fits' | 'too-long' }
-
 /**
- * One decision per compile, for "keep on one page": tighten while it spills,
- * try one step looser while it fits, and step back (without retrying until the
- * content changes) when looser spills. Mutates `run`.
+ * The loosest fit step at which the resume is one page, found with trial
+ * compiles (`pagesAt`) instead of the visible preview, so the preview only ever
+ * shows the answer. Starts from the current step to keep it to one or two
+ * compiles. Returns null if a trial couldn't compile (or was superseded).
  */
-export function nextFit(run: FitRun, content: string, fit: Fit, pages: number): FitAction {
-  if (content !== run.content) {
-    run.content = content
-    run.failedAt = null
-  }
-  if (pages > 1) {
-    if (run.probing) {
-      run.probing = false
-      run.failedAt = fit
-      return { set: Math.min(3, fit + 1) as Fit }
+export async function findFit(current: Fit, pagesAt: (fit: Fit) => Promise<number | null>): Promise<{ fit: Fit; fits: boolean } | null> {
+  let fit = current
+  const here = await pagesAt(fit)
+  if (here === null) return null
+  if (here > 1) {
+    while (fit < 3) {
+      fit = (fit + 1) as Fit
+      const p = await pagesAt(fit)
+      if (p === null) return null
+      if (p <= 1) return { fit, fits: true }
     }
-    return fit < 3 ? { set: (fit + 1) as Fit } : { done: 'too-long' }
+    return { fit: 3, fits: false }
   }
-  run.probing = false
-  if (fit > 0 && run.failedAt !== fit - 1) {
-    run.probing = true
-    return { set: (fit - 1) as Fit }
+  while (fit > 0) {
+    const p = await pagesAt((fit - 1) as Fit)
+    if (p === null) return null
+    if (p > 1) break
+    fit = (fit - 1) as Fit
   }
-  return { done: 'fits' }
+  return { fit, fits: true }
 }

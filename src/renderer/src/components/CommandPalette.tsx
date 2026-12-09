@@ -49,6 +49,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
     <div data-leaving={leaving || undefined} className="anim-backdrop palette-backdrop fixed inset-0 z-50 flex justify-center bg-black/20 pt-[12vh] dark:bg-black/45" onMouseDown={dismiss}>
       <div
         role="dialog"
+        aria-modal="true"
         aria-label="Command palette"
         className="anim-dialog flex max-h-[60vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop"
         onMouseDown={(e) => e.stopPropagation()}

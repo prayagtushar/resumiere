@@ -101,6 +101,7 @@ export function Sidebar(p: Props) {
   }, [p.activePath])
 
   const tree = useMemo(() => filterTree(p.ws?.tree ?? [], query.trim().toLowerCase()), [p.ws, query])
+  const focusPath = [selected, p.activePath].find((x) => x && findNode(tree, x)) ?? tree[0]?.path
   const toggle = (path: string): void =>
     setExpanded((e) => {
       const n = new Set(e)
@@ -122,6 +123,24 @@ export function Sidebar(p: Props) {
           <p className="text-xs leading-relaxed text-fg-muted">Choose a folder and every resume, version and cover letter in it appears here.</p>
           <button className="btn btn-primary" onClick={p.onChoose} data-testid="choose-workspace">
             Choose folder…
+          </button>
+        </div>
+      </Shell>
+    )
+
+  if (p.ws.missing)
+    return (
+      <Shell onHide={p.onHide}>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 text-center" role="status">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-warning-soft text-warning">
+            <FolderOpen size={20} />
+          </span>
+          <div className="text-[13px] font-medium">Can’t find “{p.ws.name}”</div>
+          <p className="text-xs leading-relaxed text-fg-muted [overflow-wrap:anywhere]">
+            It may be on a drive that isn’t connected, or it was moved. It will come back on its own when the folder is there again.
+          </p>
+          <button className="btn" onClick={p.onChoose}>
+            Choose another folder…
           </button>
         </div>
       </Shell>
@@ -185,7 +204,7 @@ export function Sidebar(p: Props) {
         <Nodes
           nodes={tree}
           depth={0}
-          {...{ expanded, toggle, selected, setSelected, renaming, setRenaming, dropTarget, setDropTarget, setMenu, forceOpen: !!query }}
+          {...{ expanded, toggle, selected, setSelected, renaming, setRenaming, dropTarget, setDropTarget, setMenu, forceOpen: !!query, focusPath: focusPath ?? undefined }}
           props={p}
         />
       </div>
@@ -263,6 +282,7 @@ interface NodesProps {
   setDropTarget(p: string | null): void
   setMenu(m: { x: number; y: number; node: FileNode | null } | null): void
   forceOpen: boolean
+  focusPath: string | undefined
   props: Props
 }
 
@@ -276,11 +296,11 @@ function Nodes(n: NodesProps) {
         const isDoc = /\.(resume|tex)$/i.test(node.name)
         const Icon = node.isDir ? (open ? FolderOpen : Folder) : node.name.endsWith('.tex') ? FileCode2 : isDoc ? FileText : FileInput
         return (
-          <li key={node.path} role="treeitem" aria-expanded={node.isDir ? open : undefined} aria-selected={active}>
+          <li key={node.path} role="treeitem" aria-expanded={node.isDir ? open : undefined} aria-selected={active || n.selected === node.path}>
             <div
               data-path={node.path}
               draggable={n.renaming !== node.path}
-              tabIndex={0}
+              tabIndex={n.focusPath === node.path ? 0 : -1}
               title={`${node.name}\nModified ${ago(node.modified)}`}
               className={`group flex h-7 cursor-default items-center gap-1.5 rounded-md pr-2 text-[12.5px] outline-none transition-colors ${
                 active ? 'bg-accent-soft font-medium text-accent' : n.selected === node.path ? 'bg-surface-3' : 'hover:bg-surface-2'
@@ -292,10 +312,42 @@ function Nodes(n: NodesProps) {
                 else p.onOpen(node)
               }}
               onDoubleClick={() => !node.isDir && n.setRenaming(node.path)}
+              onFocus={() => n.setSelected(node.path)}
               onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return
+                const rows = (): HTMLElement[] =>
+                  [...(e.currentTarget.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].filter((el) => !el.closest('[inert]'))
+                const go = (el: HTMLElement | undefined): void => {
+                  if (!el) return
+                  e.preventDefault()
+                  el.focus()
+                  el.scrollIntoView({ block: 'nearest' })
+                }
                 if (e.key === 'F2') n.setRenaming(node.path)
-                else if (e.key === 'Enter') node.isDir ? n.toggle(node.path) : p.onOpen(node)
-                else if (e.key === 'Backspace' && e.metaKey) p.onTrash(node)
+                else if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  if (node.isDir) n.toggle(node.path)
+                  else p.onOpen(node)
+                } else if (e.key === 'Backspace' && e.metaKey) p.onTrash(node)
+                else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  const all = rows()
+                  const i = all.indexOf(e.currentTarget)
+                  go(all[e.key === 'ArrowDown' ? i + 1 : i - 1])
+                } else if (e.key === 'Home') go(rows()[0])
+                else if (e.key === 'End') go(rows().at(-1))
+                else if (e.key === 'ArrowRight' && node.isDir) {
+                  e.preventDefault()
+                  if (!open) n.toggle(node.path)
+                  else go(rows()[rows().indexOf(e.currentTarget) + 1])
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault()
+                  if (node.isDir && open && !n.forceOpen) n.toggle(node.path)
+                  else go(rows().find((el) => el.dataset.path === parentOf(node.path)))
+                } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+                  e.preventDefault()
+                  const r = e.currentTarget.getBoundingClientRect()
+                  n.setMenu({ x: r.left + 24, y: r.bottom, node })
+                }
               }}
               onContextMenu={(e) => {
                 e.preventDefault()
@@ -401,8 +453,19 @@ function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: (M
     const down = (e: MouseEvent): void => {
       if (!ref.current?.contains(e.target as Node)) onClose()
     }
+    const prev = document.activeElement as HTMLElement | null
+    ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true })
     const key = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+        prev?.focus({ preventScroll: true })
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const all = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+        const i = all.indexOf(document.activeElement as HTMLElement)
+        all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
+      } else if (e.key === 'Tab') onClose()
     }
     window.addEventListener('mousedown', down)
     window.addEventListener('keydown', key)
@@ -420,7 +483,7 @@ function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: (M
           <button
             key={i}
             role="menuitem"
-            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${it.danger ? 'text-danger hover:bg-danger-soft' : 'hover:bg-surface-2'}`}
+            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] outline-none transition-colors ${it.danger ? 'text-danger hover:bg-danger-soft focus-visible:bg-danger-soft' : 'hover:bg-surface-2 focus-visible:bg-surface-2'}`}
             onClick={() => {
               onClose()
               it.run()

@@ -44,6 +44,7 @@ pub struct Workspace {
     root: String,
     name: String,
     tree: Vec<Node>,
+    missing: bool,
 }
 
 pub fn valid_name(name: &str) -> bool {
@@ -324,17 +325,24 @@ fn snapshot<R: Runtime>(
         return Ok(None);
     };
     let root = PathBuf::from(root);
+    let name = root
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     if !root.is_dir() {
         granted.clear_roots();
-        return Ok(None);
+        return Ok(Some(Workspace {
+            name,
+            root: root.to_string_lossy().to_string(),
+            tree: Vec::new(),
+            missing: true,
+        }));
     }
     granted.grant_root(&root);
     let w = Ws::new(root.clone());
     Ok(Some(Workspace {
-        name: root
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default(),
+        missing: false,
+        name,
         root: root.to_string_lossy().to_string(),
         tree: w.tree(),
     }))

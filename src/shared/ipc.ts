@@ -51,6 +51,7 @@ export interface Workspace {
   root: string
   name: string
   tree: FileNode[]
+  missing?: boolean
 }
 
 export type WorkspaceOp = 'new-resume' | 'new-tex' | 'new-folder' | 'rename' | 'move' | 'duplicate' | 'trash' | 'reveal' | 'abs'

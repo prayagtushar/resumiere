@@ -59,7 +59,7 @@ import type { FileNode, ImportFile, MenuCommand, OpenedFile, Settings, TemplateI
 import type { FontChoice, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { renderCoverLetter } from '../../shared/resume/coverLetter'
 import { FIT_STEPS, renderResume, renderers } from '../../shared/resume/templates'
-import { parseResume } from '../../shared/resume/parse'
+import { parseResume, resumeLosses } from '../../shared/resume/parse'
 import { SMALL_OVERFLOW_LINES, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
 import { sampleFor } from '../../shared/resume/samples'
 import { mainFontLine, replaceMainFont } from '../../shared/resume/fonts'
@@ -216,6 +216,21 @@ export default function App(): React.JSX.Element {
     } catch {
     }
   }, [review])
+  const lastPanel = useRef<'sidebar' | 'review'>('review')
+  const prevPanels = useRef({ sidebar, review: !!review })
+  useEffect(() => {
+    if (sidebar && !prevPanels.current.sidebar) lastPanel.current = 'sidebar'
+    if (review && !prevPanels.current.review) lastPanel.current = 'review'
+    prevPanels.current = { sidebar, review: !!review }
+    const fit = (): void => {
+      if (window.innerWidth >= 1200 || !sidebar || !review) return
+      if (lastPanel.current === 'sidebar') setReview(null)
+      else setSidebar(false)
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [sidebar, review])
 
   const history = useRef(new History<ResumeDoc>())
   const resumeRef = useRef(resume)
@@ -261,12 +276,18 @@ export default function App(): React.JSX.Element {
 
   const diskRef = useRef<string | null>(null)
   const savedPaths = useRef(new Set<string>())
+  const lossy = useRef(new Map<string, string[]>())
   const loadFile = useCallback(
     (f: OpenedFile) => {
       if (f.path.endsWith('.resume')) {
         const r = parseResume(f.content, Object.keys(renderers))
         if (!r) return notify(`${basename(f.path)} is not a valid resume file.`, true)
         loadForm(r, f.path)
+        const lost = resumeLosses(f.content, Object.keys(renderers))
+        if (lost.length) {
+          lossy.current.set(f.path, lost)
+          notify(`${basename(f.path)} has content this app can't keep: ${lost.join('; ')}. Autosave is off for it. Use Save As to keep the original.`, true)
+        } else lossy.current.delete(f.path)
       } else loadTex(f.content, f.path)
       diskRef.current = f.content
     },
@@ -303,6 +324,11 @@ export default function App(): React.JSX.Element {
     save: async () => {
       if (!doc) return
       if (!doc.path) return actions.current['save-as']()
+      const lost = lossy.current.get(doc.path)
+      if (lost) {
+        if (!(await confirm(`Saving will overwrite ${basename(doc.path)} and drop: ${lost.join('; ')}.\n\nUse Save As to keep the original file.`, 'Overwrite'))) throw new Error('cancelled')
+        lossy.current.delete(doc.path)
+      }
       const content = doc.mode === 'form' ? JSON.stringify(resume, null, 2) : tex
       try {
         await window.api.saveFile(doc.path, content)
@@ -442,7 +468,7 @@ export default function App(): React.JSX.Element {
       await window.api.listRecents().then(setRecents).catch(() => {})
       if (recovering) return
       const last = lastFile(w?.root ?? null)
-      if (last) await window.api.openPath(last).then(loadFile).catch(() => forgetLast(last))
+      if (last && !(w?.missing && last.startsWith(w.root + '/'))) await window.api.openPath(last).then(loadFile).catch(() => forgetLast(last))
     })()
     try {
       if (!localStorage.getItem('rb-welcomed')) {
@@ -455,7 +481,7 @@ export default function App(): React.JSX.Element {
 
   const autosave = settings?.autosave ?? true
   useEffect(() => {
-    if (!autosave || !dirty || !doc?.path) return
+    if (!autosave || !dirty || !doc?.path || lossy.current.has(doc.path)) return
     const t = window.setTimeout(() => void actions.current.save()?.catch?.(() => {}), 1500)
     return () => window.clearTimeout(t)
   }, [autosave, dirty, doc?.path, snapshot, notify])
@@ -533,6 +559,15 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const wsRootRef = useRef<string | null | undefined>(undefined)
+  const wasMissing = useRef(false)
+  useEffect(() => {
+    const back = wasMissing.current && ws && !ws.missing
+    wasMissing.current = !!ws?.missing
+    if (!back || doc?.path || dirty) return
+    const last = lastFile(ws.root, true)
+    if (last) void window.api.openPath(last).then(loadFile).catch(() => {})
+  }, [ws?.missing])
+
   useEffect(() => {
     const root = ws?.root ?? null
     if (wsRootRef.current === undefined || wsRootRef.current === root) return

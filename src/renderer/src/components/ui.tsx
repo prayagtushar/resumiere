@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 
 interface DialogProps {
@@ -28,10 +28,30 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape' && !e.defaultPrevented) close.current()
     }
+    const prev = document.activeElement as HTMLElement | null
     window.addEventListener('keydown', onKey)
     ref.current?.focus()
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      if (prev?.isConnected) prev.focus({ preventScroll: true })
+    }
   }, [])
+  const trap = (e: ReactKeyboardEvent): void => {
+    if (e.key !== 'Tab' || !ref.current) return
+    const items = [...ref.current.querySelectorAll<HTMLElement>('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(
+      (el) => !el.hasAttribute('disabled') && el.offsetParent !== null
+    )
+    if (!items.length) return
+    const first = items[0]
+    const last = items[items.length - 1]
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) {
+      e.preventDefault()
+      last.focus()
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault()
+      first.focus()
+    }
+  }
 
   return (
     <div data-leaving={leaving || undefined} className="anim-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-8 backdrop-blur-[2px] dark:bg-black/50" onMouseDown={requestClose}>
@@ -39,7 +59,9 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
         ref={ref}
         tabIndex={-1}
         role="dialog"
+        aria-modal="true"
         aria-label={typeof title === 'string' ? title : undefined}
+        onKeyDown={trap}
         className={`anim-dialog flex w-full ${width} ${tall ? 'h-full max-h-[780px]' : 'max-h-full'} flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop outline-none`}
         onMouseDown={(e) => e.stopPropagation()}
       >

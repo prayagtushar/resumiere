@@ -11,7 +11,7 @@ interface Props {
 
 export function Welcome({ onTemplate, onImport, onOpen, onClose }: Props) {
   return (
-    <Dialog title="Welcome to Resume Builder" subtitle="Everything runs on your Mac, offline." onClose={onClose} width="max-w-xl">
+    <Dialog title="Welcome to Résumière" subtitle="Everything runs on your Mac, offline." onClose={onClose} width="max-w-xl">
       <div className="space-y-2 px-6 pb-2">
         <Choice icon={<LayoutTemplate size={18} />} title="Start from a template" detail="Six one-page designs, filled with sample content to replace." onClick={onTemplate} primary />
         <Choice icon={<FileInput size={18} />} title="Import my resume" detail="Bring in a PDF or Word file and edit it here." onClick={onImport} />

@@ -107,3 +107,38 @@ export function parseResume(content: string, knownTemplates: readonly string[]):
     }
   }
 }
+
+const TOP_KEYS = new Set(['format', 'version', 'template', 'font', 'page', 'data'])
+const KINDS = new Set(['text', 'entries', 'skills', 'list'])
+
+export function resumeLosses(content: string, knownTemplates: readonly string[]): string[] {
+  let raw: unknown
+  try {
+    raw = JSON.parse(content)
+  } catch {
+    return []
+  }
+  const d = obj(raw)
+  const out: string[] = []
+  if (typeof d.version === 'number' && d.version > 1) out.push('it was made by a newer version of the app')
+  if (typeof d.template === 'string' && !knownTemplates.includes(d.template)) out.push(`the “${d.template.slice(0, 60)}” template is not installed`)
+  const extra = Object.keys(d).filter((k) => !TOP_KEYS.has(k))
+  if (extra.length) out.push(`unknown settings (${extra.slice(0, 3).join(', ')})`)
+  const sections = Array.isArray(obj(d.data).sections) ? (obj(d.data).sections as unknown[]) : []
+  const unknown = sections.filter((s) => !KINDS.has(obj(s).kind as string)).length
+  if (unknown) out.push(`${unknown} section${unknown === 1 ? '' : 's'} of an unknown kind`)
+  let long = false
+  let many = false
+  const walk = (v: unknown, depth: number): void => {
+    if (depth > 8 || (long && many)) return
+    if (typeof v === 'string') long ||= v.length > MAX_TEXT
+    else if (Array.isArray(v)) {
+      many ||= v.length > MAX_ITEMS
+      v.forEach((x) => walk(x, depth + 1))
+    } else if (v && typeof v === 'object') Object.values(v).forEach((x) => walk(x, depth + 1))
+  }
+  walk(d.data, 0)
+  if (long) out.push(`text longer than ${MAX_TEXT.toLocaleString()} characters`)
+  if (many) out.push(`lists longer than ${MAX_ITEMS} items`)
+  return out
+}

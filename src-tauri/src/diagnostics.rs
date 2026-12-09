@@ -34,6 +34,10 @@ fn is_noise_warning(message: &str) -> bool {
         || message.contains("ToUnicode CMap")
         // The macOS fallback font is read by absolute path on purpose.
         || message.starts_with("accessing absolute path")
+        // Raw duplicates of the missing-glyph message, which is reported once, in plain words.
+        || message.starts_with("could not represent character")
+        || message.starts_with("you may need to load the `fontspec` package")
+        || message.starts_with("choose a different font that covers")
 }
 
 fn overfull(message: &str) -> Option<Option<String>> {
@@ -164,6 +168,12 @@ mod tests {
                 message: "Package fontspec Error: The font \"X\" cannot be found.".into()
             }]
         );
+    }
+
+    #[test]
+    fn hides_raw_engine_glyph_warnings() {
+        let d = parse("warning: could not represent character \"🚀\" (0x1f680) in font \"[x.otf]\"\nwarning:   you may need to load the `fontspec` package and use (e.g.) \\setmainfont to\nwarning:   choose a different font that covers the unrepresentable character(s)\nwarning: accessing absolute path `/System/Library/Fonts/Supplemental/Arial Unicode.ttf`; build may not be reproducible in other environments\n");
+        assert!(d.is_empty(), "{d:?}");
     }
 
     #[test]

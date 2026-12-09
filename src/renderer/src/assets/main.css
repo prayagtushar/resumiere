@@ -10,14 +10,16 @@
   --line: #e4e4df;
   --line-strong: #d2d2cc;
   --fg: #1c1c1a;
-  --fg-muted: #6b6b66;
-  --fg-faint: #9b9b95;
-  --accent: #2f6bff;
+  --fg-muted: #62625d;
+  --fg-faint: #767670;
+  --accent: #2a64f0;
   --accent-hover: #2457d6;
   --accent-soft: #e9efff;
   --accent-fg: #ffffff;
-  --success: #138a4b;
+  --success: #117a43;
+  --success-fg: #ffffff;
   --warning: #9a6400;
+  --warning-fg: #ffffff;
   --warning-soft: #fff6e0;
   --danger: #c93a2e;
   --danger-soft: #fdeceb;
@@ -25,7 +27,7 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 4px 16px rgb(0 0 0 / 0.06);
   --shadow-lg: 0 10px 40px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.06);
   --page-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 8px 30px rgb(0 0 0 / 0.1);
-  --ring: 0 0 0 3px rgb(47 107 255 / 0.22);
+  --ring: 0 0 0 2px var(--accent);
   --syn-command: #1f5fd6;
   --syn-bracket: #8a5a00;
   --syn-comment: #8f8f88;
@@ -44,13 +46,15 @@
   --line-strong: #3c3c3c;
   --fg: #ececea;
   --fg-muted: #a3a3a0;
-  --fg-faint: #75756f;
+  --fg-faint: #8f8f8a;
   --accent: #5b8cff;
   --accent-hover: #7aa2ff;
   --accent-soft: #1d2a4a;
-  --accent-fg: #ffffff;
+  --accent-fg: #0f1a33;
   --success: #3fcf85;
+  --success-fg: #062b16;
   --warning: #f0b44c;
+  --warning-fg: #1a1300;
   --warning-soft: #33280f;
   --danger: #ff6b5e;
   --danger-soft: #3a1c19;
@@ -58,7 +62,7 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.3);
   --shadow-lg: 0 10px 40px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.4);
   --page-shadow: 0 2px 6px rgb(0 0 0 / 0.5), 0 12px 40px rgb(0 0 0 / 0.45);
-  --ring: 0 0 0 3px rgb(91 140 255 / 0.35);
+  --ring: 0 0 0 2px var(--accent);
   --syn-command: #7aa8ff;
   --syn-bracket: #e6b45c;
   --syn-comment: #6f6f69;
@@ -83,6 +87,8 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-fg: var(--accent-fg);
   --color-success: var(--success);
+  --color-success-fg: var(--success-fg);
+  --color-warning-fg: var(--warning-fg);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
@@ -462,9 +468,6 @@ svg.lucide {
 .btn-icon svg.lucide {
   transition: transform 180ms var(--ease-out);
 }
-.btn-icon:hover svg.lucide {
-  transform: scale(1.08);
-}
 .btn-icon:active svg.lucide {
   transform: scale(0.94);
 }
@@ -473,15 +476,6 @@ svg.lucide {
   transition-duration: 60ms;
 }
 
-.anim-dialog,
-.anim-menu,
-.anim-toast,
-.anim-panel,
-.anim-panel-left,
-.anim-rise {
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-}
 
 .stagger > * {
   animation: rise 320ms var(--ease-out) both;

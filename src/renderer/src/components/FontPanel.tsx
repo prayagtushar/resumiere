@@ -357,7 +357,7 @@ function Row({ name, detail, active, onUse, onRemove, preview, lazy, busy, actio
       </div>
       {onRemove && (
         <button
-          className="btn btn-icon opacity-0 transition-opacity group-hover:opacity-100 hover:!bg-danger-soft hover:!text-danger"
+          className="btn btn-icon opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:!bg-danger-soft hover:!text-danger"
           title={`Remove ${name}`}
           aria-label={`Remove ${name}`}
           onClick={onRemove}

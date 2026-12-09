@@ -181,7 +181,7 @@ export default function App(): React.JSX.Element {
   const notify = useCallback((msg: string, error = false) => {
     const t = { msg, error }
     setToast(t)
-    window.setTimeout(() => dismissToast(t), error ? 6000 : 3500)
+    if (!error) window.setTimeout(() => dismissToast(t), 3500)
   }, [])
   useEffect(() => {
     try {
@@ -823,7 +823,7 @@ export default function App(): React.JSX.Element {
             </span>
           )}
           {warnCount > 0 && (
-            <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold text-white" data-testid="checks">
+            <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold text-warning-fg" data-testid="checks">
               {warnCount}
             </span>
           )}
@@ -979,7 +979,7 @@ export default function App(): React.JSX.Element {
                   <span className="font-normal opacity-80">· about {overflow.lastPageLines} line{overflow.lastPageLines === 1 ? '' : 's'} over</span>
                 )}
                 {doc?.mode === 'form' && resume && (resume.page?.fit ?? 0) < 3 && (
-                  <button className="pointer-events-auto ml-1 rounded-full bg-warning px-2 py-0.5 text-[11px] font-semibold text-white hover:opacity-90" onClick={fitOnePage} data-testid="fit-page">
+                  <button className="pointer-events-auto ml-1 rounded-full bg-warning px-2 py-0.5 text-[11px] font-semibold text-warning-fg hover:opacity-90" onClick={fitOnePage} data-testid="fit-page">
                     Fit to one page
                   </button>
                 )}
@@ -1064,7 +1064,7 @@ export default function App(): React.JSX.Element {
         >
           {toast.error ? <CircleAlert size={14} className="shrink-0 text-red-400" /> : <Check size={14} className="shrink-0 text-emerald-400" />}
           <span>{toast.msg}</span>
-          <button className="-mr-1 ml-1 rounded p-0.5 text-white/60 hover:text-white" onClick={() => dismissToast(null)} aria-label="Dismiss">
+          <button className="-mr-1 ml-1 flex h-6 w-6 items-center justify-center rounded text-white/60 hover:text-white" onClick={() => dismissToast(null)} aria-label="Dismiss">
             <X size={13} />
           </button>
         </div>

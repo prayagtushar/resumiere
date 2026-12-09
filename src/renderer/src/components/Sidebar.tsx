@@ -149,9 +149,9 @@ export function Sidebar(p: Props) {
       <div className="px-2.5 pb-2">
         <div className="relative">
           <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-fg-faint" />
-          <input className="field h-7 py-0 pl-6 text-[12px]" placeholder="Filter files" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="field h-7 py-0 pl-6 text-[12px]" aria-label="Filter files" placeholder="Filter files" value={query} onChange={(e) => setQuery(e.target.value)} />
           {query && (
-            <button className="absolute right-1.5 top-1/2 -translate-y-1/2 text-fg-faint hover:text-fg" onClick={() => setQuery('')} aria-label="Clear filter">
+            <button className="absolute right-0.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-fg-faint hover:text-fg" onClick={() => setQuery('')} aria-label="Clear filter">
               <X size={12} />
             </button>
           )}

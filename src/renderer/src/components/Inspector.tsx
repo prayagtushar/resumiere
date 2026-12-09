@@ -57,7 +57,7 @@ export function Inspector(p: Props) {
               label: (
                 <span className="flex items-center gap-1">
                   Checks
-                  {warnings > 0 && <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold text-white">{warnings}</span>}
+                  {warnings > 0 && <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold text-warning-fg">{warnings}</span>}
                 </span>
               )
             },
@@ -69,7 +69,7 @@ export function Inspector(p: Props) {
           <X size={15} />
         </button>
       </div>
-      <div key={p.tab} className="anim-rise min-h-0 flex-1 overflow-auto border-t border-line">
+      <div key={p.tab} className="anim-rise min-h-0 flex-1 select-text overflow-auto border-t border-line">
         {p.tab === 'score' && <ScoreTab {...p} />}
         {p.tab === 'checks' && <ChecksTab checks={p.checks} />}
         {p.tab === 'ats' && <AtsTab text={p.layout?.text ?? null} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />}
@@ -477,7 +477,7 @@ function AtsTab({ text, onUseAtsLayout, atsLayout }: { text: string | null; onUs
 function Found({ ok, label, value }: { ok: boolean; label: string; value: string }) {
   return (
     <li className="flex items-center gap-2.5 py-1 text-[13px]">
-      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${ok ? 'bg-success text-white' : 'bg-warning-soft text-warning'}`}>
+      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${ok ? 'bg-success text-success-fg' : 'bg-warning-soft text-warning'}`}>
         {ok ? <Check size={10} strokeWidth={3} /> : <span className="text-[10px] font-bold">!</span>}
       </span>
       <span className="w-36 shrink-0 text-fg-muted">{label}</span>

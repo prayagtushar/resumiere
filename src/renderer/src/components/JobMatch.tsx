@@ -113,7 +113,7 @@ function Group({ title, items, onAddSkill }: { title: string; items: KeywordMatc
           <li key={k.name} data-keyword={k.name} data-found={k.found || !!k.coveredBy} className="group flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-2">
             <span
               className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
-                k.found || k.coveredBy ? 'bg-success text-white' : 'border-[1.5px] border-line-strong'
+                k.found || k.coveredBy ? 'bg-success text-success-fg' : 'border-[1.5px] border-line-strong'
               }`}
             >
               {(k.found || k.coveredBy) && <Check size={10} strokeWidth={3} />}

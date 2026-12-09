@@ -86,6 +86,7 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
               <div className="relative">
                 <select
                   data-field="template"
+                  aria-label="Template"
                   className="field appearance-none pr-8"
                   value={doc.template}
                   onChange={(e) => edit((d) => void (d.template = e.target.value))}
@@ -111,6 +112,7 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
               <div className="relative">
                 <select
                   data-field="paper"
+                  aria-label="Paper"
                   className="field appearance-none pr-8"
                   value={doc.page?.paper ?? 'letter'}
                   onChange={(e) => edit((d) => void (d.page = { fit: 0, ...d.page, paper: e.target.value as 'letter' | 'a4' }))}
@@ -126,6 +128,7 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
               <div className="relative">
                 <select
                   data-field="fit"
+                  aria-label="Fit"
                   className="field appearance-none pr-8"
                   value={doc.page?.fit ?? 0}
                   onChange={(e) => edit((d) => void (d.page = { paper: 'letter', ...d.page, fit: Number(e.target.value) as 0 | 1 | 2 | 3 }))}
@@ -159,8 +162,8 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
             <div className="space-y-2">
               {b.links.map((l, i) => (
                 <Row key={l.id}>
-                  <input className="field w-36" placeholder="Label" value={l.label} onChange={(e) => edit((d) => void (d.data.basics.links[i].label = e.target.value))} />
-                  <input className="field flex-1" placeholder="https://…" value={l.url} onChange={(e) => edit((d) => void (d.data.basics.links[i].url = e.target.value))} />
+                  <input className="field w-36" aria-label={`Link ${i + 1} label`} placeholder="Label" value={l.label} onChange={(e) => edit((d) => void (d.data.basics.links[i].label = e.target.value))} />
+                  <input className="field flex-1" aria-label={`Link ${i + 1} URL`} placeholder="https://…" value={l.url} onChange={(e) => edit((d) => void (d.data.basics.links[i].url = e.target.value))} />
                   <Tools>
                     <IconBtn title="Remove link" onClick={() => edit((d) => void d.data.basics.links.splice(i, 1))}>
                       <X size={14} />
@@ -335,8 +338,8 @@ function SectionCard({ section: s, twoCol, first, last, edit, onMove, onRemove }
             <div className="space-y-2">
               {s.items.map((r, i) => (
                 <Row key={r.id}>
-                  <input className="field w-40" placeholder="Label" value={r.label} onChange={(e) => edit((x) => x.kind === 'skills' && void (x.items[i].label = e.target.value))} />
-                  <input className="field flex-1" placeholder="Value" value={r.value} onChange={(e) => edit((x) => x.kind === 'skills' && void (x.items[i].value = e.target.value))} />
+                  <input className="field w-40" aria-label={`Skill group ${i + 1} label`} placeholder="Label" value={r.label} onChange={(e) => edit((x) => x.kind === 'skills' && void (x.items[i].label = e.target.value))} />
+                  <input className="field flex-1" aria-label={`Skill group ${i + 1} skills`} placeholder="Value" value={r.value} onChange={(e) => edit((x) => x.kind === 'skills' && void (x.items[i].value = e.target.value))} />
                   <Tools>
                     <IconBtn title="Move up" disabled={i === 0} onClick={() => edit((x) => x.kind === 'skills' && move(x.items, i, -1))}>
                       <ArrowUp size={14} />

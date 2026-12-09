@@ -162,7 +162,7 @@ export function PdfPreview({ pdf, docKey, compiling, onLayout }: Props) {
           <div className="progress-bar h-full w-2/5 rounded-full bg-accent" />
         </div>
       )}
-      <div ref={scroller} className="h-full overflow-auto py-6" data-testid="preview">
+      <div ref={scroller} className="h-full overflow-auto py-6 outline-none" data-testid="preview" tabIndex={0} role="region" aria-label="PDF preview">
         <div ref={pages} className={`transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`} />
         {!ready && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] text-fg-faint">

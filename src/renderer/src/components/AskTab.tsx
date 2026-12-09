@@ -281,6 +281,12 @@ export function AskTab(p: Props) {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
+              if (e.key === 'Escape' && busy) {
+                e.preventDefault()
+                e.stopPropagation()
+                stop()
+                return
+              }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 void send(draft)
@@ -302,7 +308,7 @@ export function AskTab(p: Props) {
               New chat
             </button>
           )}
-          <CornerDownLeft size={10} /> to send · ⇧↩ new line · only your resume and job post are
+          <CornerDownLeft size={10} /> to send · ⇧↩ new line · esc stops · only your resume and job post are
           sent
         </div>
       </form>

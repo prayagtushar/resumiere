@@ -16,8 +16,10 @@ interface Props {
 }
 
 function useEdit(doc: ResumeDoc, onChange: (d: ResumeDoc) => void) {
+  const latest = useRef(doc)
+  latest.current = doc
   return (fn: (d: ResumeDoc) => void): void => {
-    const next = structuredClone(doc)
+    const next = structuredClone(latest.current)
     fn(next)
     onChange(next)
   }
@@ -465,6 +467,16 @@ function AiText({ value, rows, target, onChange }: { value: string; rows: number
   const [error, setError] = useState<string | null>(null)
   const [undo, setUndo] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
+  const current = useRef(value)
+  current.current = value
+  const produced = useRef<string | null>(null)
+  useEffect(() => {
+    if (produced.current !== null && value !== produced.current) {
+      produced.current = null
+      setUndo(null)
+    }
+    setError(null)
+  }, [value])
 
   useEffect(() => {
     if (!menu) return
@@ -486,10 +498,19 @@ function AiText({ value, rows, target, onChange }: { value: string; rows: number
     setMenu(false)
     setBusy(true)
     setError(null)
-    const r = await window.api.aiRewrite({ action, text: value, target: action === 'tailor' ? jd.slice(0, 6000) : target })
-    setBusy(false)
+    const before = value
+    let r: Awaited<ReturnType<typeof window.api.aiRewrite>>
+    try {
+      r = await window.api.aiRewrite({ action, text: before, target: action === 'tailor' ? jd.slice(0, 6000) : target })
+    } catch (e) {
+      r = { ok: false, error: String(e) } as typeof r
+    } finally {
+      setBusy(false)
+    }
+    if (current.current !== before) return setError('The text changed while the AI was working, so its suggestion was not applied.')
     if (r.ok) {
-      setUndo(value)
+      setUndo(before)
+      produced.current = r.text
       onChange(r.text)
     } else setError(r.error)
   }
@@ -530,8 +551,9 @@ function AiText({ value, rows, target, onChange }: { value: string; rows: number
             <button
               className="inline-flex items-center gap-1 text-accent hover:underline"
               onClick={() => {
-                onChange(undo)
+                produced.current = null
                 setUndo(null)
+                onChange(undo)
               }}
             >
               <Undo2 size={12} /> Undo AI change

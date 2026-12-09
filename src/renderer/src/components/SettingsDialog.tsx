@@ -9,19 +9,29 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
   const [key, setKey] = useState('')
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [theme, setTheme] = useTheme()
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [models, setModels] = useState<{ id: string; name: string }[]>([])
   useEffect(() => {
     if (settings?.hasApiKey && settings.aiProvider === 'anthropic') window.api.aiModels().then(setModels).catch(() => setModels([]))
   }, [settings?.hasApiKey, settings?.aiProvider])
 
   useEffect(() => {
-    window.api.getSettings().then(setSettings)
+    window.api
+      .getSettings()
+      .then(setSettings)
+      .catch((e) => setLoadError(String(e)))
   }, [])
 
   const save = async (patch: Partial<Settings>): Promise<void> => {
-    const s = await window.api.setSettings(patch)
-    setSettings(s)
-    onSaved(s)
+    try {
+      const s = await window.api.setSettings(patch)
+      setSettings(s)
+      onSaved(s)
+      const rejected = (Object.keys(patch) as (keyof Settings)[]).filter((k) => s[k] !== patch[k])
+      if (rejected.length) setStatus({ ok: false, text: 'That value was not accepted. Ollama must run on this Mac (localhost), and model names can only use letters, numbers, dots, dashes and colons.' })
+    } catch (e) {
+      setStatus({ ok: false, text: String(e) })
+    }
   }
 
   return (
@@ -34,6 +44,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
         </button>
       }
     >
+      {loadError && <p className="px-6 pb-6 text-xs text-danger">Could not load settings: {loadError}</p>}
       {settings && (
         <div className="space-y-6 px-6 pb-6 pt-1">
           <Section title="Appearance">
@@ -81,15 +92,16 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
               <div key="ollama" className="anim-rise grid grid-cols-[1fr_1.4fr] gap-2">
                 <label>
                   <span className="label">Model</span>
-                  <input className="field" defaultValue={settings.ollamaModel} placeholder="gemma3:4b" onBlur={(e) => e.target.value !== settings.ollamaModel && save({ ollamaModel: e.target.value.trim() })} />
+                  <input key={settings.ollamaModel} className="field" defaultValue={settings.ollamaModel} placeholder="gemma3:4b" onBlur={(e) => e.target.value !== settings.ollamaModel && save({ ollamaModel: e.target.value.trim() })} />
                 </label>
                 <label>
                   <span className="label">Server (this Mac only)</span>
-                  <input className="field" defaultValue={settings.ollamaUrl} placeholder="http://127.0.0.1:11434" onBlur={(e) => e.target.value !== settings.ollamaUrl && save({ ollamaUrl: e.target.value.trim() })} />
+                  <input key={settings.ollamaUrl} className="field" defaultValue={settings.ollamaUrl} placeholder="http://127.0.0.1:11434" onBlur={(e) => e.target.value !== settings.ollamaUrl && save({ ollamaUrl: e.target.value.trim() })} />
                 </label>
                 <p className="col-span-2 text-[11.5px] text-fg-faint">
                   Install Ollama, run <code className="text-fg-muted">ollama pull {settings.ollamaModel}</code>, and keep <code className="text-fg-muted">ollama serve</code> running. Larger models give better reviews.
                 </p>
+                {status && !status.ok && <p className="anim-rise col-span-2 text-xs text-danger">{status.text}</p>}
               </div>
             ) : (
               <div key="anthropic" className="anim-rise space-y-3">
@@ -115,7 +127,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
                       setKey('')
                       setStatus({ ok: true, text: 'Key saved.' })
                     } catch (e) {
-                      setStatus({ ok: false, text: (e as Error).message })
+                      setStatus({ ok: false, text: String(e) })
                     }
                   }}
                 >
@@ -125,10 +137,14 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
                   <button
                     className="btn btn-outline h-auto"
                     onClick={async () => {
-                      const s = await window.api.setApiKey('')
-                      setSettings(s)
-                      onSaved(s)
-                      setStatus({ ok: true, text: 'Key removed.' })
+                      try {
+                        const s = await window.api.setApiKey('')
+                        setSettings(s)
+                        onSaved(s)
+                        setStatus({ ok: true, text: 'Key removed.' })
+                      } catch (e) {
+                        setStatus({ ok: false, text: String(e) })
+                      }
                     }}
                   >
                     Remove

@@ -642,7 +642,9 @@ export default function App(): React.JSX.Element {
     document.title = `${doc?.path ? basename(doc.path) : name}${dirty ? ' — Edited' : ''}`
   }, [doc?.path, name, dirty])
 
-  const useFont = (font: FontChoice | null) => {
+  const useFontRef = useRef<(font: FontChoice | null) => void>(() => {})
+  const useFontLatest = useCallback((font: FontChoice | null) => useFontRef.current(font), [])
+  useFontRef.current = (font: FontChoice | null) => {
     if (doc?.mode === 'form' && resume) editResume({ ...resume, font })
     else if (doc?.mode === 'latex') {
       if (!font) return notify('In LaTeX mode, edit the \\setmainfont line to go back to a template font.')
@@ -1156,6 +1158,7 @@ export default function App(): React.JSX.Element {
           atsLayout={resume?.template === ATS_TEMPLATE && !resume.font}
           settings={settings}
           onOpenSettings={() => setDialog('settings')}
+          docKey={doc?.key}
         />
         </div>
       )}
@@ -1172,7 +1175,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {dialog === 'fonts' && (
-        <FontPanel current={doc?.mode === 'form' ? (resume?.font ?? null) : null} onUse={useFont} onClose={() => setDialog(null)} />
+        <FontPanel current={doc?.mode === 'form' ? (resume?.font ?? null) : null} onUse={useFontLatest} onClose={() => setDialog(null)} />
       )}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands} onClose={() => setDialog(null)} />}

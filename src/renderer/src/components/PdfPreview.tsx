@@ -38,6 +38,7 @@ export function PdfPreview({ pdf, docKey, compiling, failed, onLayout }: Props) 
   const [width, setWidth] = useState(0)
   const [zoom, setZoom] = useState(1)
   const [ready, setReady] = useState(false)
+  const [renderError, setRenderError] = useState(false)
   const resetScroll = useRef(false)
 
   useEffect(() => {
@@ -126,12 +127,15 @@ export function PdfPreview({ pdf, docKey, compiling, failed, onLayout }: Props) 
         c.width = 0
         c.height = 0
       }
+      setRenderError(false)
       pages.current!.replaceChildren(...nodes)
       el.scrollTop = top
       setReady(true)
     })()
       .catch((err) => {
-        if (!cancelled) console.error('pdf render failed', err)
+        if (cancelled) return
+        console.error('pdf render failed', err)
+        setRenderError(true)
       })
       .finally(() => void task.destroy())
 
@@ -183,7 +187,9 @@ export function PdfPreview({ pdf, docKey, compiling, failed, onLayout }: Props) 
         <div ref={pages} className={`transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`} />
         {!ready && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] text-fg-faint">
-            {failed && !compiling ? (
+            {renderError ? (
+              <span className="max-w-64 text-center leading-relaxed">The preview couldn't be drawn. Export the PDF to check it, or make another edit to try again.</span>
+            ) : failed && !compiling ? (
               <span className="max-w-64 text-center leading-relaxed">No preview yet. Fix the errors on the left and it will appear here.</span>
             ) : (
               <>

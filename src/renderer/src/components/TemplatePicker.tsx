@@ -9,14 +9,19 @@ interface Props {
 
 export function TemplatePicker({ onPick, onClose }: Props) {
   const [templates, setTemplates] = useState<TemplateInfo[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    window.api.listTemplates().then(setTemplates)
+    window.api
+      .listTemplates()
+      .then(setTemplates)
+      .catch((e) => setError(String(e)))
   }, [])
 
   return (
     <Dialog title="Choose a template" subtitle="Each one starts with sample content you can replace." onClose={onClose} width="max-w-5xl" tall>
-      <div className="grid grid-cols-3 gap-5 px-6 pb-6 pt-1">
+      {error && <p className="px-6 pb-6 text-xs text-danger">Could not load templates: {error}</p>}
+      <div hidden={!!error} className="grid grid-cols-3 gap-5 px-6 pb-6 pt-1">
         {(templates ?? Array.from({ length: 6 }, () => null)).map((t, i) =>
           t ? (
             <button

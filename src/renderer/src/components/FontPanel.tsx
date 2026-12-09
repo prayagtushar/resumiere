@@ -30,7 +30,18 @@ export function FontPanel({ current, onUse, onClose }: Props) {
   const [message, setMessage] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
 
-  const refreshMine = () => window.api.listFonts().then(setMine)
+  const refreshMine = () =>
+    window.api
+      .listFonts()
+      .then((m) => alive.current && setMine(m))
+      .catch(() => {})
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
   const importRef = useRef<(paths?: string[]) => void>(() => undefined)
 
   useEffect(() => {
@@ -43,7 +54,10 @@ export function FontPanel({ current, onUse, onClose }: Props) {
       window.api
         .systemFonts()
         .then(setSystem)
-        .catch((e) => setMessage(`Could not list Mac fonts: ${e.message}`))
+        .catch((e) => {
+          setSystem([])
+          setMessage(`Could not list Mac fonts: ${String(e)}`)
+        })
     if (tab === 'google' && !catalog)
       window.api
         .fontCatalog()
@@ -55,7 +69,12 @@ export function FontPanel({ current, onUse, onClose }: Props) {
   const match = (s: string): boolean => !q || s.toLowerCase().includes(q)
 
   const importFiles = async (paths?: string[]) => {
-    const r = paths ? await window.api.importFontPaths(paths) : await window.api.importFontsDialog()
+    let r: Awaited<ReturnType<typeof window.api.importFontsDialog>>
+    try {
+      r = paths ? await window.api.importFontPaths(paths) : await window.api.importFontsDialog()
+    } catch (e) {
+      return setMessage(`Could not add fonts: ${String(e)}`)
+    }
     if (!r) return
     await refreshMine()
     const names = r.installed.map((f) => f.family).join(', ')
@@ -69,10 +88,11 @@ export function FontPanel({ current, onUse, onClose }: Props) {
     setMessage(null)
     try {
       const f = await window.api.installCatalogFont(font)
+      if (!alive.current) return
       await refreshMine()
       onUse({ family: f.family, source: 'custom', dir: f.dir, files: f.files })
     } catch (e) {
-      setMessage(`Could not download ${font.family}: ${(e as Error).message}`)
+      if (alive.current) setMessage(`Could not download ${font.family}: ${String(e)}`)
     } finally {
       setBusy(null)
     }
@@ -212,7 +232,11 @@ export function FontPanel({ current, onUse, onClose }: Props) {
                     onUse={() => onUse({ family: f.family, source: 'custom', dir: f.dir, files: f.files })}
                     onRemove={async () => {
                       if (!(await confirm(`Remove ${f.family}?\n\nResumes using it will show an error until you pick another font.`, 'Remove'))) return
-                      await window.api.removeFont(f.dir)
+                      try {
+                        await window.api.removeFont(f.dir)
+                      } catch (e) {
+                        setMessage(`Could not remove ${f.family}: ${String(e)}`)
+                      }
                       refreshMine()
                     }}
                   />
@@ -242,6 +266,7 @@ export function FontPanel({ current, onUse, onClose }: Props) {
                       detail={`${f.category} · ${f.weights.length} weights${f.styles.includes('italic') ? ' · italic' : ''}`}
                       active={isCurrent(f.family)}
                       busy={busy === f.id}
+                      disabled={!!busy && !installed}
                       actionLabel={installed ? 'Use' : 'Download & Use'}
                       onUse={() => {
                         const m = mine.find((x) => x.dir === dir)
@@ -301,10 +326,11 @@ interface RowProps {
   preview?: string | Promise<string>
   lazy?: boolean
   busy?: boolean
+  disabled?: boolean
   actionLabel?: string
 }
 
-function Row({ name, detail, active, onUse, onRemove, preview, lazy, busy, actionLabel = 'Use' }: RowProps) {
+function Row({ name, detail, active, onUse, onRemove, preview, lazy, busy, disabled, actionLabel = 'Use' }: RowProps) {
   const [family, setFamily] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -366,7 +392,7 @@ function Row({ name, detail, active, onUse, onRemove, preview, lazy, busy, actio
         </button>
       )}
       <button
-        disabled={busy}
+        disabled={busy || disabled}
         onClick={onUse}
         className={`btn shrink-0 ${active ? 'btn-primary' : 'btn-outline'} disabled:!opacity-70`}
       >

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Check,
   ChevronRight,
@@ -39,10 +39,13 @@ interface Props {
   atsLayout: boolean
   settings: Settings | null
   onOpenSettings(): void
+  docKey?: string
 }
 
 export function Inspector(p: Props) {
   const warnings = p.checks.filter((c) => c.level === 'warning').length
+  const [visited, setVisited] = useState(() => new Set<ReviewTab>([p.tab]))
+  if (!visited.has(p.tab)) setVisited(new Set([...visited, p.tab]))
   return (
     <aside className="anim-panel flex h-full w-[380px] shrink-0 flex-col border-l border-line bg-surface t-colors" aria-label="Review" data-testid="inspector">
       <div className="flex items-center gap-2 px-3 pb-2 pt-3">
@@ -69,11 +72,27 @@ export function Inspector(p: Props) {
           <X size={15} />
         </button>
       </div>
-      <div key={p.tab} className="anim-rise min-h-0 flex-1 select-text overflow-auto border-t border-line">
-        {p.tab === 'score' && <ScoreTab {...p} />}
-        {p.tab === 'checks' && <ChecksTab checks={p.checks} />}
-        {p.tab === 'ats' && <AtsTab text={p.layout?.text ?? null} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />}
-        {p.tab === 'job' && <JobMatch jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} />}
+      <div className="min-h-0 flex-1 select-text overflow-auto border-t border-line">
+        {visited.has('score') && (
+          <div hidden={p.tab !== 'score'} className="anim-rise">
+            <ScoreTab {...p} />
+          </div>
+        )}
+        {p.tab === 'checks' && (
+          <div className="anim-rise">
+            <ChecksTab checks={p.checks} />
+          </div>
+        )}
+        {p.tab === 'ats' && (
+          <div className="anim-rise">
+            <AtsTab text={p.layout?.text ?? null} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />
+          </div>
+        )}
+        {visited.has('job') && (
+          <div hidden={p.tab !== 'job'} className="anim-rise">
+            <JobMatch jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} />
+          </div>
+        )}
       </div>
     </aside>
   )
@@ -202,8 +221,18 @@ function AiReview(p: Props) {
   const [ghBusy, setGhBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [result, setResult] = useState<ReturnType<typeof normalizeScore> | null>(null)
-  useEffect(() => setResult(null), [roleId])
+  const [result, setResult] = useState<(ReturnType<typeof normalizeScore> & { roleId: string }) | null>(null)
+  const runId = useRef(0)
+  useEffect(() => {
+    runId.current++
+    setResult(null)
+    setGh(null)
+    setBusy(false)
+    setError(null)
+    setUser(githubUser(p.plainResume))
+  }, [p.docKey])
+  const ghFresh = gh && gh.login.toLowerCase() === user.trim().toLowerCase() ? gh : null
+  const shownRole = ROLES.find((r) => r.id === result?.roleId) ?? role
 
   const provider = p.settings?.aiProvider === 'ollama' ? `Ollama · ${p.settings.ollamaModel}` : 'Anthropic API'
   const ready = p.settings?.aiProvider === 'ollama' || p.settings?.hasApiKey
@@ -221,18 +250,22 @@ function AiReview(p: Props) {
   }
 
   const run = async (): Promise<void> => {
+    const id = ++runId.current
+    const r0 = role
+    const g = ghFresh
     setBusy(true)
     setError(null)
     try {
-      const ghText = gh
-        ? `Profile ${gh.login}: ${gh.publicRepos} public repos, ${gh.followers} followers, ${gh.ownStars} stars on own repos.\nOwn repositories: ${gh.topRepos.map((r) => `${r.name} (${r.stars}★, ${r.language || 'n/a'}) ${r.description}`).join('; ') || 'none'}.\nMerged pull requests to other people's repositories: ${gh.mergedPrsToOthers}${gh.contributions.length ? ` — ${gh.contributions.map((c) => `${c.repo} (${c.stars}★, ${c.mergedPrs} PRs)`).join('; ')}` : ''}.`
+      const ghText = g
+        ? `Profile ${g.login}: ${g.publicRepos} public repos, ${g.followers} followers, ${g.ownStars} stars on own repos.\nOwn repositories: ${g.topRepos.map((r) => `${r.name} (${r.stars}★, ${r.language || 'n/a'}) ${r.description}`).join('; ') || 'none'}.\nMerged pull requests to other people's repositories: ${g.mergedPrsToOthers}${g.contributions.length ? ` — ${g.contributions.map((c) => `${c.repo} (${c.stars}★, ${c.mergedPrs} PRs)`).join('; ')}` : ''}.`
         : undefined
-      const { system, prompt } = scorePrompt(role, p.plainResume, ghText)
-      setResult(normalizeScore(role, await window.api.aiJson<AiScore>(system, prompt, scoreSchema())))
+      const { system, prompt } = scorePrompt(r0, p.plainResume, ghText)
+      const scored = normalizeScore(r0, await window.api.aiJson<AiScore>(system, prompt, scoreSchema()))
+      if (id === runId.current) setResult({ ...scored, roleId: r0.id })
     } catch (e) {
-      setError(String(e))
+      if (id === runId.current) setError(String(e))
     } finally {
-      setBusy(false)
+      if (id === runId.current) setBusy(false)
     }
   }
 
@@ -247,7 +280,7 @@ function AiReview(p: Props) {
 
       <label className="mt-3 block">
         <span className="label">Rubric</span>
-        <select className="field" value={roleId} onChange={(e) => setRoleId(e.target.value)}>
+        <select className="field" value={roleId} disabled={busy} onChange={(e) => setRoleId(e.target.value)}>
           {ROLES.map((r) => (
             <option key={r.id} value={r.id}>
               {r.name}
@@ -265,12 +298,12 @@ function AiReview(p: Props) {
             <input className="field h-8 py-0 pl-7" placeholder="username" value={user} onChange={(e) => setUser(e.target.value)} />
           </div>
           <button className="btn btn-outline h-8 shrink-0" disabled={!user.trim() || ghBusy} onClick={fetchGithub}>
-            {ghBusy ? <Spinner size={11} /> : gh?.login === user ? <Check size={13} /> : null} {gh?.login === user ? 'Fetched' : 'Fetch'}
+            {ghBusy ? <Spinner size={11} /> : ghFresh ? <Check size={13} /> : null} {ghFresh ? 'Fetched' : 'Fetch'}
           </button>
         </div>
-        {gh && (
+        {ghFresh && (
           <div className="anim-rise mt-1.5 text-[11.5px] text-fg-muted">
-            {gh.publicRepos} repos · {gh.ownStars}★ on own repos · {gh.mergedPrsToOthers} merged PRs to other projects
+            {ghFresh.publicRepos} repos · {ghFresh.ownStars}★ on own repos · {ghFresh.mergedPrsToOthers} merged PRs to other projects
           </div>
         )}
       </div>
@@ -297,13 +330,14 @@ function AiReview(p: Props) {
       {result && (
         <div className="anim-rise mt-4 space-y-3" data-testid="ai-result">
           <div className="flex items-center gap-3">
-            <Ring value={result.total} max={result.max + role.bonusMax} className={tone(result.total / result.max)} size={52} />
+            <Ring value={result.total} max={result.max + shownRole.bonusMax} className={tone(result.total / result.max)} size={52} />
             <div>
               <div className="text-[13px] font-semibold">
                 {result.total} <span className="text-fg-faint">/ {result.max}</span>
                 {result.bonuses.length > 0 && <span className="ml-1 text-[11px] font-normal text-success">incl. bonuses</span>}
               </div>
               <p className="text-xs leading-relaxed text-fg-muted">{result.summary}</p>
+              {shownRole.id !== roleId && <p className="mt-0.5 text-[11px] text-fg-faint">Scored with the {shownRole.name} rubric. Review again to use the new one.</p>}
             </div>
           </div>
           {result.topFixes.length > 0 && (
@@ -317,7 +351,8 @@ function AiReview(p: Props) {
             </div>
           )}
           {result.categories.map((c) => {
-            const meta = role.categories.find((x) => x.key === c.key)!
+            const meta = shownRole.categories.find((x) => x.key === c.key)
+            if (!meta) return null
             return (
               <div key={c.key}>
                 <div className="mb-1 flex text-[12.5px]">

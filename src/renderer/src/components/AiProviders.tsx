@@ -140,7 +140,7 @@ export function AiProviders({ settings, save }: Props) {
             )}
           </div>
           <p className="text-[11px] leading-relaxed text-fg-faint">
-            Runs the agent headless in an empty private folder with its tools turned off, so it only reads the text the app sends and can't touch your files.
+            Runs headless in an empty folder. Claude Code gets no tools; Codex and OpenCode run inside a macOS sandbox that blocks running commands, writing outside their own folders and reading your documents and keys.
           </p>
         </div>
       )}

@@ -30,12 +30,9 @@ export interface TemplateInfo {
 
 export interface Settings {
   compileDelayMs: number
-  aiModel: string
-  hasApiKey: boolean
-  aiProvider: AiProvider
+  /** Empty means "use the first agent found on this Mac". */
+  aiProvider: AiProvider | ''
   agentModel: string
-  ollamaUrl: string
-  ollamaModel: string
   workspace: string | null
   autosave: boolean
 }
@@ -48,8 +45,8 @@ export interface FileNode {
   children: FileNode[]
 }
 
-export type AgentId = 'claude-code' | 'codex' | 'opencode'
-export type AiProvider = 'anthropic' | 'ollama' | AgentId
+export type AgentId = 'claude-code' | 'codex' | 'opencode' | 'antigravity'
+export type AiProvider = AgentId
 
 export interface AgentStatus {
   id: AgentId
@@ -149,12 +146,10 @@ export interface RendererApi {
   onDropPaths(cb: (paths: string[]) => void): () => void
 
   getSettings(): Promise<Settings>
-  setSettings(patch: Partial<Omit<Settings, 'hasApiKey' | 'workspace'>>): Promise<Settings>
-  setApiKey(key: string): Promise<Settings>
+  setSettings(patch: Partial<Omit<Settings, 'workspace'>>): Promise<Settings>
   aiRewrite(req: AiRequest): Promise<AiResult>
   update(install: boolean): Promise<UpdateStatus>
   spellCheck(texts: string[], ignore: string[]): Promise<{ text: number; start: number; len: number; word: string }[]>
-  aiModels(): Promise<{ id: string; name: string }[]>
   aiJson<T>(system: string, prompt: string, schema: Record<string, unknown>, request?: string): Promise<T>
   githubSignals(username: string): Promise<GithubSignals>
   pickImportFile(): Promise<ImportFile | null>

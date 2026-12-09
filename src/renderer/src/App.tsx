@@ -1,4 +1,5 @@
 import { Sidebar } from './components/Sidebar'
+import { AGENT_ORDER } from './lib/ai'
 import { History } from './lib/history'
 import { ignoreList, spellTargets } from '../../shared/resume/spelling'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -500,18 +501,10 @@ export default function App(): React.JSX.Element {
     window.api.listRecents().then(setRecents)
     window.api.getSettings().then(async (st) => {
       setSettings(st)
-      let asked = false
-      try {
-        asked = !!localStorage.getItem('rb-agent-auto')
-      } catch {
-      }
-      if (asked || st.aiProvider !== 'anthropic' || st.hasApiKey) return
-      const found = (await window.api.detectAgents().catch(() => [])).find((a) => a.signedIn && a.id !== 'opencode')
+      if (st.aiProvider) return
+      const agents = await window.api.detectAgents().catch(() => [])
+      const found = AGENT_ORDER.map((id) => agents.find((a) => a.id === id && a.signedIn)).find(Boolean)
       if (!found) return
-      try {
-        localStorage.setItem('rb-agent-auto', '1')
-      } catch {
-      }
       setSettings(await window.api.setSettings({ aiProvider: found.id }))
       notify(`AI help will use ${found.name}, which you're already signed in to. Change it in Settings.`)
     })
@@ -947,7 +940,7 @@ export default function App(): React.JSX.Element {
     { id: 'toggle-mode', group: 'Edit', label: doc?.mode === 'latex' ? 'Switch to form' : 'Switch to LaTeX', hint: '⌘L', icon: <Code2 size={14} />, run: () => actions.current['toggle-mode']() },
     { id: 'fonts', group: 'Edit', label: 'Fonts…', hint: '⌘T', icon: <Type size={14} />, run: () => actions.current.fonts() },
     { id: 'theme', group: 'App', label: `Theme: ${themePref === 'system' ? 'System' : themePref === 'light' ? 'Light' : 'Dark'} (change)`, icon: <Monitor size={14} />, keywords: 'dark light appearance', run: () => setThemePref(themePref === 'system' ? 'light' : themePref === 'light' ? 'dark' : 'system') },
-    { id: 'settings', group: 'App', label: 'Settings…', hint: '⌘,', icon: <Settings2 size={14} />, keywords: 'api key ollama preferences', run: () => actions.current.settings() },
+    { id: 'settings', group: 'App', label: 'Settings…', hint: '⌘,', icon: <Settings2 size={14} />, keywords: 'ai agent claude codex antigravity opencode preferences', run: () => actions.current.settings() },
     ...templates.map((t) => ({
       id: `tpl-${t.id}`,
       group: 'Templates',

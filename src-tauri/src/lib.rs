@@ -154,7 +154,7 @@ pub fn run() {
                 }
             }
         })
-        .menu(|app| menu::build(app))
+        .menu(menu::build)
         .on_menu_event(|app, event| menu::forward(app, event.id().as_ref()))
         .setup(|app| {
             compile::clear_work_dirs(app.handle());
@@ -194,10 +194,8 @@ pub fn run() {
             fonts::system_fonts,
             settings::get_settings,
             settings::set_settings,
-            settings::set_api_key,
             ai::ai_rewrite,
             ai::ai_json,
-            ai::ai_models,
             agents::detect_agents,
             agents::agent_sign_in,
             agents::agent_cancel,

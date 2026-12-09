@@ -47,8 +47,9 @@ right-click it and choose **Open**. Updates install from inside the app (Résumi
 - **Font files of any common kind.** `.ttf`, `.otf`, collections (`.ttc`/`.otc`, split into styles) and
   web fonts (`.woff`, `.woff2`, decompressed). If a font can't print some characters, the app says which.
 - **Optional AI writing help.** The ✦ button next to any text field can improve, shorten, show impact or
-  fix grammar using your own Anthropic API key (stored in the macOS Keychain) or a local Ollama model. With a job post pasted in
-  Job match, it can also **tailor** a bullet to that job without inventing anything. Off unless you add a key.
+  fix grammar using a coding agent you're already signed in to: Claude Code, Codex, Antigravity or OpenCode. No API key.
+  With a job post pasted in Job match, it can also **tailor** a bullet to that job without inventing anything.
+  The **Ask** tab (⌘R) is a coach that knows your resume and can propose edits you apply with one click.
 
 ## Stack
 
@@ -117,7 +118,7 @@ The panel beside the preview updates live while you edit:
   - length
   - skill coverage
 
-  Each category lists what would raise it, and bonus signals (GSoC, founder, portfolio and so on) are picked up automatically. The **deep review** scores against a hiring rubric with evidence. Rubrics: "Software intern" adapted from HackerRank's MIT-licensed [hiring-agent](https://github.com/interviewstreet/hiring-agent), or a general SWE rubric. It can add your public GitHub data and runs on the Anthropic API or a local Ollama model (Settings → AI). See `src/shared/resume/score.ts` and `roles.ts`.
+  Each category lists what would raise it, and bonus signals (GSoC, founder, portfolio and so on) are picked up automatically. The **deep review** scores against a hiring rubric with evidence. Rubrics: "Software intern" adapted from HackerRank's MIT-licensed [hiring-agent](https://github.com/interviewstreet/hiring-agent), or a general SWE rubric. It can add your public GitHub data and runs on your coding agent (Settings → AI). See `src/shared/resume/score.ts` and `roles.ts`.
 - **Checks:** page overflow, empty space, margin overflow, sample details, long bullets, and ATS problems.
 - **ATS:** the PDF's text exactly as a parser reads it, what a parser finds (contact details, headings), and one-click ATS-safe layout.
 - **Job:** paste a job post and get a required / nice-to-have keyword checklist with a match score.
@@ -157,7 +158,7 @@ Layout is measured from the compiled PDF in `PdfPreview.tsx`; the rules live in 
 - **`.resume` files are checked on load** (`src/shared/resume/parse.ts`): wrong types are coerced, unknown section kinds dropped and sizes capped. Font names and folders are stripped of characters that could inject LaTeX or fontspec options, or leave the fonts folder.
 - **Font downloads are HTTPS-only**, capped at 40 MB, and kept only if the file parses as a real font.
 - **Web page lock-down:** a strict CSP (no inline scripts, no `eval`, no frames or objects), a frozen JS prototype, and a minimal set of Tauri permissions.
-- **The API key is stored in the macOS Keychain.** Only the text you choose is sent, and only when you click ✦.
+- **Agents run headless and locked down.** Claude Code gets no tools; Codex, Antigravity and OpenCode run in a macOS sandbox that blocks running commands, writing outside their own folders and reading your documents. Only the text you choose is sent, and only when you ask.
 
 ## Layout
 

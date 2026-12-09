@@ -1,17 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  Bot,
-  Check,
-  Cloud,
-  Cpu,
-  KeyRound,
-  LogIn,
-  RefreshCw,
-  SquareTerminal,
-  Zap
-} from 'lucide-react'
+import { Bot, Check, Cpu, LogIn, Orbit, RefreshCw, SquareTerminal, Zap } from 'lucide-react'
 import type { AgentId, AgentStatus, AiProvider, Settings } from '../../../shared/ipc'
-import { isAgent } from '../lib/ai'
+import { AGENT_ORDER, isAgent } from '../lib/ai'
 import { Spinner } from './ui'
 
 const MODELS: Record<AgentId, { value: string; label: string }[]> = {
@@ -22,6 +12,11 @@ const MODELS: Record<AgentId, { value: string; label: string }[]> = {
     { value: 'opus', label: 'Opus · best' }
   ],
   codex: [{ value: '', label: 'Codex default' }],
+  antigravity: [
+    { value: '', label: 'Hydrogen Medium' },
+    { value: 'Gemini 4 Hydrogen (Low)', label: 'Hydrogen Low · fastest' },
+    { value: 'Gemini 4 Hydrogen (High)', label: 'Hydrogen High · best' }
+  ],
   opencode: [
     { value: '', label: 'OpenCode default' },
     { value: 'opencode/big-pickle', label: 'Big Pickle · free' }
@@ -31,6 +26,7 @@ const MODELS: Record<AgentId, { value: string; label: string }[]> = {
 const ICONS: Record<AgentId, ReactNode> = {
   'claude-code': <SquareTerminal size={16} />,
   codex: <Bot size={16} />,
+  antigravity: <Orbit size={16} />,
   opencode: <Cpu size={16} />
 }
 
@@ -44,7 +40,8 @@ function useAgents(): { agents: AgentStatus[] | null; refresh(): void; scanning:
     setScanning(true)
     window.api
       .detectAgents()
-      .then((a) => {
+      .then((list) => {
+        const a = AGENT_ORDER.map((id) => list.find((x) => x.id === id)).filter((x): x is AgentStatus => !!x)
         cache = a
         setAgents(a)
       })
@@ -129,8 +126,8 @@ export function AiProviders({ settings, save }: Props) {
         </button>
       </div>
 
-      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="AI provider">
-        {(agents ?? [null, null, null]).map((a, i) =>
+      <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="AI provider">
+        {(agents ?? [null, null, null, null]).map((a, i) =>
           a ? (
             <AgentCard
               key={a.id}
@@ -147,24 +144,13 @@ export function AiProviders({ settings, save }: Props) {
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <ChoiceCard
-          active={settings.aiProvider === 'anthropic'}
-          onPick={() => pick('anthropic')}
-          icon={<KeyRound size={15} />}
-          title="Anthropic API"
-          detail={settings.hasApiKey ? 'Key saved' : 'Your own API key'}
-          ok={settings.hasApiKey}
-        />
-        <ChoiceCard
-          active={settings.aiProvider === 'ollama'}
-          onPick={() => pick('ollama')}
-          icon={<Cloud size={15} />}
-          title="Ollama"
-          detail="Local model, private"
-          ok
-        />
-      </div>
+      {agents && !settings.aiProvider && (
+        <p className="anim-rise text-xs text-fg-muted">
+          {agents.some((a) => a.signedIn)
+            ? 'Pick the agent to use. Until you do, the first one signed in is used.'
+            : 'No signed-in agent found. Install one and sign in, then press scan again.'}
+        </p>
+      )}
 
       {isAgent(settings.aiProvider) && (
         <div
@@ -218,9 +204,9 @@ export function AiProviders({ settings, save }: Props) {
             )}
           </div>
           <p className="text-[11px] leading-relaxed text-fg-faint">
-            Runs headless in an empty folder. Claude Code gets no tools; Codex and OpenCode run
-            inside a macOS sandbox that blocks running commands, writing outside their own folders
-            and reading your documents and keys.
+            Runs headless in an empty folder. Claude Code gets no tools; Codex, Antigravity and
+            OpenCode run inside a macOS sandbox that blocks running commands, writing outside their
+            own folders and reading your documents.
           </p>
         </div>
       )}
@@ -255,9 +241,9 @@ function AgentCard({
         {ICONS[agent.id]}
       </span>
       <span className="mt-auto flex w-full items-center gap-1.5 text-[13px] font-semibold">
-        {agent.name}
+        <span className="whitespace-nowrap">{agent.name}</span>
         {agent.version && (
-          <span className="truncate text-[10.5px] font-normal tabular-nums text-fg-faint">
+          <span className="min-w-0 truncate text-[10.5px] font-normal tabular-nums text-fg-faint">
             {agent.version}
           </span>
         )}
@@ -275,42 +261,6 @@ function AgentCard({
           <Check size={10} strokeWidth={3} />
         </span>
       )}
-    </button>
-  )
-}
-
-function ChoiceCard({
-  active,
-  onPick,
-  icon,
-  title,
-  detail,
-  ok
-}: {
-  active: boolean
-  onPick(): void
-  icon: ReactNode
-  title: string
-  detail: string
-  ok?: boolean
-}) {
-  return (
-    <button
-      role="radio"
-      aria-checked={active}
-      onClick={onPick}
-      className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left outline-none transition-[border-color,background-color,transform] duration-150 ease-out active:scale-[0.98] focus-visible:shadow-[0_0_0_2px_var(--accent)] ${
-        active ? 'border-accent bg-accent-soft' : 'border-line bg-surface hover:bg-surface-2'
-      }`}
-    >
-      <span className={active ? 'text-accent' : 'text-fg-muted'}>{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[12.5px] font-medium">{title}</span>
-        <span className={`block truncate text-[11px] ${ok ? 'text-fg-muted' : 'text-fg-faint'}`}>
-          {detail}
-        </span>
-      </span>
-      {active && <Check size={13} className="shrink-0 text-accent" />}
     </button>
   )
 }

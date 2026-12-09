@@ -158,8 +158,8 @@ export function AskTab(p: Props) {
         </span>
         <div className="text-[13px] font-semibold">Ask about your resume</div>
         <p className="text-xs leading-relaxed text-fg-muted">
-          Connect Claude Code, Codex, OpenCode, an API key or Ollama to chat with a coach that knows
-          your resume.
+          Pick Claude Code, Codex, Antigravity or OpenCode to chat with a coach that knows your
+          resume. It uses the plan you're already signed in to.
         </p>
         <button className="btn btn-primary" onClick={p.onOpenSettings}>
           Set up AI

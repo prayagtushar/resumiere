@@ -8,7 +8,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 use tokio::sync::Notify;
 
-pub const IDS: [&str; 3] = ["claude-code", "codex", "opencode"];
+pub const IDS: [&str; 4] = ["claude-code", "codex", "opencode", "antigravity"];
 const OPENCODE_LOCKDOWN: &str = r#"{"permission":{"*":"deny","edit":"deny","bash":"deny","webfetch":"deny","external_directory":"deny"},"tools":{"*":false,"bash":false,"edit":false,"write":false,"read":false,"grep":false,"glob":false,"list":false,"patch":false,"webfetch":false,"websearch":false,"todowrite":false,"todoread":false,"task":false,"skill":false},"mcp":{}}"#;
 const RUN_TIMEOUT: Duration = Duration::from_secs(240);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(12);
@@ -28,14 +28,27 @@ fn binary_name(id: &str) -> &'static str {
     match id {
         "claude-code" => "claude",
         "codex" => "codex",
+        "antigravity" => "agy",
         _ => "opencode",
     }
+}
+
+/// The agent to use for `chosen`, falling back to the first one installed
+/// (an empty or retired setting means "whichever is available").
+pub fn pick(chosen: &str) -> Option<&'static str> {
+    if let Some(id) = IDS.iter().find(|i| **i == chosen) {
+        return Some(id);
+    }
+    ["claude-code", "codex", "antigravity", "opencode"]
+        .into_iter()
+        .find(|id| find(id).is_some())
 }
 
 fn display_name(id: &str) -> &'static str {
     match id {
         "claude-code" => "Claude Code",
         "codex" => "Codex",
+        "antigravity" => "Antigravity",
         _ => "OpenCode",
     }
 }
@@ -116,6 +129,7 @@ fn sandbox_profile(bin: &Path, cwd: &Path) -> String {
         home.join(".local/state/opencode"),
         home.join(".cache"),
         home.join(".config/opencode"),
+        home.join(".gemini"),
         PathBuf::from("/private/var/folders"),
         PathBuf::from("/private/tmp"),
     ];
@@ -144,13 +158,22 @@ fn sandbox_profile(bin: &Path, cwd: &Path) -> String {
         .iter()
         .map(|p| format!("(subpath {})", sb_quote(p)))
         .collect();
+    let agy = bin.file_name().is_some_and(|n| n == "agy");
     let r: Vec<String> = private
         .iter()
+        // Antigravity keeps its sign-in in the (encrypted) login keychain.
+        .filter(|p| !(agy && **p == "Library/Keychains"))
         .map(|p| format!("(subpath {})", sb_quote(&home.join(p))))
         .collect();
     format!(
-        "(version 1)\n(allow default)\n(deny process-exec)\n(allow process-exec (literal {}))\n(deny file-write*)\n(allow file-write* {} (literal \"/dev/null\") (literal \"/dev/tty\"))\n(deny file-read* {})\n",
+        "(version 1)\n(allow default)\n(deny process-exec)\n(allow process-exec (literal {}){})\n(deny file-write*)\n(allow file-write* {} (literal \"/dev/null\") (literal \"/dev/tty\"))\n(deny file-read* {})\n",
         sb_quote(&real),
+        // Antigravity reads its sign-in token through the keychain tool.
+        if agy {
+            " (literal \"/usr/bin/security\")"
+        } else {
+            ""
+        },
         w.join(" "),
         r.join(" ")
     )
@@ -172,7 +195,7 @@ async fn run(
 ) -> Result<Output, String> {
     let sandboxed = bin
         .file_name()
-        .is_some_and(|n| n == "opencode" || n == "codex");
+        .is_some_and(|n| n == "opencode" || n == "codex" || n == "agy");
     let mut cmd = if sandboxed {
         let mut c = Command::new("/usr/bin/sandbox-exec");
         c.arg("-p").arg(sandbox_profile(bin, cwd)).arg(bin);
@@ -280,12 +303,53 @@ async fn probe<R: Runtime>(app: &AppHandle<R>, id: &'static str) -> AgentStatus 
                 };
             }
         }
+        "antigravity" => match antigravity_models(&bin, &cwd).await {
+            Ok(models) if !models.is_empty() => {
+                s.signed_in = true;
+                s.detail = "Google account".into();
+            }
+            _ => s.detail = "Not signed in".into(),
+        },
         _ => {
             s.signed_in = true;
             s.detail = "Free models".into();
         }
     }
     s
+}
+
+/// `agy` has no model-list command that works without a terminal, but it prints
+/// the models it accepts when given one it doesn't know.
+async fn antigravity_models(bin: &Path, cwd: &Path) -> Result<Vec<String>, String> {
+    let o = run(
+        bin,
+        &["--print=x", "--model", "?"],
+        None,
+        cwd,
+        Duration::from_secs(30),
+        None,
+    )
+    .await?;
+    let text = format!("{}\n{}", o.stdout, o.stderr);
+    Ok(text
+        .split_once("Available models:")
+        .map(|(_, rest)| {
+            rest.lines()
+                .skip(1)
+                .map(str::trim)
+                .take_while(|l| !l.is_empty())
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+fn pick_antigravity_model(models: &[String]) -> Option<String> {
+    models
+        .iter()
+        .find(|m| m.ends_with("(Medium)"))
+        .or_else(|| models.first())
+        .cloned()
 }
 
 fn registry() -> &'static std::sync::Mutex<std::collections::HashMap<String, Arc<Notify>>> {
@@ -326,12 +390,13 @@ pub fn agent_cancel(request: String) {
 
 #[tauri::command]
 pub async fn detect_agents<R: Runtime>(app: AppHandle<R>) -> Vec<AgentStatus> {
-    let (a, b, c) = tokio::join!(
+    let (a, b, c, d) = tokio::join!(
         probe(&app, IDS[0]),
         probe(&app, IDS[1]),
-        probe(&app, IDS[2])
+        probe(&app, IDS[2]),
+        probe(&app, IDS[3])
     );
-    vec![a, b, c]
+    vec![a, b, c, d]
 }
 
 #[tauri::command]
@@ -343,6 +408,7 @@ pub fn agent_sign_in(id: String) -> Result<(), String> {
     let sub = match id.as_str() {
         "claude-code" => "auth login",
         "codex" => "login",
+        "antigravity" => "",
         _ => "auth login",
     };
     let line = format!(
@@ -517,6 +583,39 @@ pub async fn ask_in(
             }
             Ok(serde_json::Value::String(text.trim().to_string()))
         }
+        "antigravity" => {
+            static DEFAULT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+            let cached = DEFAULT.lock().unwrap().clone();
+            let model = if !model.is_empty() {
+                model.to_string()
+            } else if let Some(m) = cached {
+                m
+            } else {
+                let models = antigravity_models(&bin, &cwd).await?;
+                let m = pick_antigravity_model(&models).ok_or_else(|| {
+                    "Antigravity isn't signed in. Use Sign in in Settings → AI.".to_string()
+                })?;
+                *DEFAULT.lock().unwrap() = Some(m.clone());
+                m
+            };
+            let shape = schema
+                .map(|s| format!("\n\nReply with only a JSON object, no prose or code fences, matching this JSON Schema:\n{s}"))
+                .unwrap_or_default();
+            let message =
+                format!("{system}\n\n{prompt}{shape}\n\nDo not use any tools. Answer directly.");
+            let print = format!("--print={message}");
+            let args = [print.as_str(), "--sandbox", "--model", model.as_str()];
+            let o = run(&bin, &args, None, &cwd, RUN_TIMEOUT, cancel).await?;
+            let text = o.stdout.trim();
+            if text.is_empty() || text.contains("Available models:") {
+                return Err(failure(id, &o));
+            }
+            if schema.is_some() {
+                return extract_json(text)
+                    .ok_or_else(|| "Antigravity didn't return the expected format.".into());
+            }
+            Ok(serde_json::Value::String(text.to_string()))
+        }
         _ => {
             let shape = schema
                 .map(|s| format!("\n\nReply with only a JSON object, no prose or code fences, matching this JSON Schema:\n{s}"))
@@ -606,6 +705,7 @@ mod tests {
         for (id, model) in [
             ("claude-code", "haiku"),
             ("codex", ""),
+            ("antigravity", ""),
             ("opencode", "opencode/big-pickle"),
         ] {
             if find(id).is_none() {
@@ -637,6 +737,7 @@ mod tests {
         for (id, model) in [
             ("codex", ""),
             ("opencode", "opencode/deepseek-v4.1-flash-free"),
+            ("antigravity", ""),
         ] {
             if find(id).is_none() {
                 continue;

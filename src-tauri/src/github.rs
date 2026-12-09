@@ -99,7 +99,7 @@ pub async fn fetch(base: &str, username: &str) -> Result<GithubSignals, String> 
         })
         .collect();
     let own_stars = own.iter().map(|r| r.stars).sum();
-    own.sort_by(|a, b| b.stars.cmp(&a.stars));
+    own.sort_by_key(|r| std::cmp::Reverse(r.stars));
     own.truncate(8);
 
     let prs = get(
@@ -128,7 +128,7 @@ pub async fn fetch(base: &str, username: &str) -> Result<GithubSignals, String> 
     }
     let mut contributions: Vec<Contribution> = Vec::new();
     let mut ranked: Vec<(String, u64)> = by_repo.into_iter().collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1));
+    ranked.sort_by_key(|r| std::cmp::Reverse(r.1));
     for (repo, n) in ranked.into_iter().take(6) {
         let stars = get(&client, base, &format!("/repos/{repo}"))
             .await
@@ -141,7 +141,7 @@ pub async fn fetch(base: &str, username: &str) -> Result<GithubSignals, String> 
             merged_prs: n,
         });
     }
-    contributions.sort_by(|a, b| b.stars.cmp(&a.stars));
+    contributions.sort_by_key(|r| std::cmp::Reverse(r.stars));
 
     Ok(GithubSignals {
         name: user["name"].as_str().unwrap_or_default().into(),

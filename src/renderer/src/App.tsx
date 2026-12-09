@@ -487,6 +487,26 @@ export default function App(): React.JSX.Element {
   }, [autosave, dirty, doc?.path, snapshot, notify])
 
   useEffect(() => {
+    void window.api.setUnsaved(dirty).catch(() => {})
+  }, [dirty])
+  const quitFlow = useRef(async () => {})
+  quitFlow.current = async () => {
+    if (!dirty || !doc) return window.api.quitNow()
+    if (doc.path && autosave && !lossy.current.has(doc.path)) {
+      try {
+        await actions.current.save()
+        return window.api.quitNow()
+      } catch {
+      }
+    }
+    try {
+      localStorage.setItem('rb-recovery', JSON.stringify({ path: doc.path, mode: doc.mode, content: snapshot, at: Date.now() }))
+    } catch {
+    }
+    if (await confirm(`Quit with unsaved changes?\n\n“${name}” hasn't been saved. Next time you open the app you can restore it.`, 'Quit')) await window.api.quitNow()
+  }
+  useEffect(() => window.api.onQuitRequested(() => void quitFlow.current()), [])
+  useEffect(() => {
     const t = window.setTimeout(() => {
       try {
         if (dirty && doc) localStorage.setItem('rb-recovery', JSON.stringify({ path: doc.path, mode: doc.mode, content: snapshot, at: Date.now() }))

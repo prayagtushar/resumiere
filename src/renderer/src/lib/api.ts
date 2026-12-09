@@ -81,7 +81,10 @@ export const api: RendererApi = {
     invoke<OpenedFile[]>('take_pending_opens').then((files) => files.forEach(cb))
     return subscribe(() => listen<OpenedFile>('open-request', (e) => cb(e.payload)))
   },
-  onMenuCommand: (cb) => subscribe(() => listen<MenuCommand>('menu-command', (e) => cb(e.payload)))
+  onMenuCommand: (cb) => subscribe(() => listen<MenuCommand>('menu-command', (e) => cb(e.payload))),
+  setUnsaved: (unsaved) => invoke('set_unsaved', { unsaved }),
+  quitNow: () => invoke('quit_now'),
+  onQuitRequested: (cb) => subscribe(() => listen('quit-requested', () => cb()))
 }
 
 declare global {

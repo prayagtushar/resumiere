@@ -12,9 +12,11 @@ export function useCompile(docId: string, source: string, delayMs = 1000) {
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([])
   const [status, setStatus] = useState<CompileStatus>({ kind: 'idle' })
   const first = useRef(true)
+  const done = useRef<{ docId: string; source: string; ms: number } | null>(null)
 
   useEffect(() => {
     first.current = true
+    done.current = null
     setPdf(null)
   }, [docId])
 
@@ -22,15 +24,31 @@ export function useCompile(docId: string, source: string, delayMs = 1000) {
     let stale = false
     const delay = first.current ? 0 : delayMs
     first.current = false
+    if (done.current?.docId === docId && done.current.source === source) {
+      const ms = done.current.ms
+      setStatus((s) => (s.kind === 'ok' ? s : { kind: 'ok', ms }))
+      return
+    }
     const t = setTimeout(async () => {
       setStatus({ kind: 'compiling' })
-      const r = await window.api.compile(docId, source)
+      done.current = null
+      let r: Awaited<ReturnType<typeof window.api.compile>>
+      try {
+        r = await window.api.compile(docId, source)
+      } catch (e) {
+        if (stale) return
+        setDiagnostics([{ severity: 'error', file: null, line: null, message: `Couldn't run the compiler: ${String(e)}` }])
+        setStatus({ kind: 'error', ms: 0 })
+        return
+      }
       if (stale || r.status === 'cancelled') return
       setDiagnostics(r.diagnostics)
       if (r.status === 'ok') {
+        done.current = { docId, source, ms: r.durationMs }
         setPdf(r.pdf)
         setStatus({ kind: 'ok', ms: r.durationMs })
       } else {
+        done.current = null
         setStatus({ kind: 'error', ms: r.durationMs })
       }
     }, delay)

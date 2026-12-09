@@ -242,7 +242,7 @@ async fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .mode(0o600)
         .open(&tmp)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("Could not save {}: {e}", path.display()))?;
     let written = async {
         tokio::io::AsyncWriteExt::write_all(&mut f, bytes).await?;
         f.sync_all().await?;
@@ -450,6 +450,43 @@ pub fn handle_open_request<R: Runtime>(app: &AppHandle<R>, path: PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn scratch(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rb-test-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[tokio::test]
+    async fn atomic_write_replaces_content_and_keeps_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = scratch("aw");
+        let f = d.join("cv.resume");
+        std::fs::write(&f, "old").unwrap();
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o640)).unwrap();
+        atomic_write(&f, b"new").await.unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "new");
+        assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o640);
+        assert!(!d.join(".cv.resume.part").exists());
+        atomic_write(&d.join("fresh.tex"), b"x").await.unwrap();
+        assert_eq!(std::fs::metadata(d.join("fresh.tex")).unwrap().permissions().mode() & 0o777, 0o644);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn atomic_write_refuses_links_and_folders() {
+        let d = scratch("awl");
+        let target = d.join("real.resume");
+        std::fs::write(&target, "keep").unwrap();
+        let link = d.join("link.resume");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert!(atomic_write(&link, b"evil").await.unwrap_err().contains("is a link"));
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep");
+        std::fs::create_dir(d.join("dir.pdf")).unwrap();
+        assert!(atomic_write(&d.join("dir.pdf"), b"x").await.is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn only_granted_resume_files_can_be_opened_or_saved() {

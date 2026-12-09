@@ -13,7 +13,22 @@ mod spell;
 mod updates;
 mod workspace;
 
-use tauri::{Manager, RunEvent};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{Emitter, Manager, RunEvent};
+
+#[derive(Default)]
+struct Unsaved(AtomicBool);
+
+#[tauri::command]
+fn set_unsaved(state: tauri::State<'_, Unsaved>, unsaved: bool) {
+    state.0.store(unsaved, Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn quit_now(app: tauri::AppHandle, state: tauri::State<'_, Unsaved>) {
+    state.0.store(false, Ordering::SeqCst);
+    app.exit(0);
+}
 
 async fn smoke(app: tauri::AppHandle) -> i32 {
     let source = std::fs::read_to_string(paths::templates(&app).join("classic/main.tex"))
@@ -123,7 +138,14 @@ pub fn run() {
         .manage(compile::CompileState::default())
         .manage(files::PendingOpens::default())
         .manage(files::Granted::default())
+        .manage(Unsaved::default())
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<Unsaved>().0.load(Ordering::SeqCst) {
+                    api.prevent_close();
+                    let _ = window.emit("quit-requested", ());
+                }
+            }
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
                 let granted = window.state::<files::Granted>();
                 for p in paths {
@@ -182,6 +204,8 @@ pub fn run() {
             workspace::close_workspace,
             workspace::workspace_op,
             workspace::workspace_import,
+            set_unsaved,
+            quit_now,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the app");
@@ -193,6 +217,12 @@ pub fn run() {
                 if let Ok(path) = url.to_file_path() {
                     files::handle_open_request(handle, path);
                 }
+            }
+        }
+        if let RunEvent::ExitRequested { api, code, .. } = &event {
+            if code.is_none() && handle.state::<Unsaved>().0.load(Ordering::SeqCst) {
+                api.prevent_exit();
+                let _ = handle.emit("quit-requested", ());
             }
         }
         let _ = (handle, event);

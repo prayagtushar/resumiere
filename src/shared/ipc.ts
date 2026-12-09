@@ -151,4 +151,7 @@ export interface RendererApi {
 
   onOpenRequest(cb: (file: OpenedFile) => void): () => void
   onMenuCommand(cb: (cmd: MenuCommand) => void): () => void
+  setUnsaved(unsaved: boolean): Promise<void>
+  quitNow(): Promise<void>
+  onQuitRequested(cb: () => void): () => void
 }

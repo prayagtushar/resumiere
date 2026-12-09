@@ -242,11 +242,14 @@ impl Ws {
             }
         }
         let to = from.with_file_name(&name);
-        if to.exists()
-            && !to
-                .to_string_lossy()
-                .eq_ignore_ascii_case(&from.to_string_lossy())
-        {
+        let same = |a: &Path, b: &Path| -> bool {
+            use std::os::unix::fs::MetadataExt;
+            match (std::fs::symlink_metadata(a), std::fs::symlink_metadata(b)) {
+                (Ok(x), Ok(y)) => x.dev() == y.dev() && x.ino() == y.ino(),
+                _ => false,
+            }
+        };
+        if to.exists() && !same(&from, &to) {
             return Err(format!("“{name}” already exists here."));
         }
         std::fs::rename(&from, &to).map_err(|e| e.to_string())?;
@@ -349,11 +352,10 @@ fn snapshot<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn workspace<R: Runtime>(
-    app: AppHandle<R>,
-    granted: State<'_, Granted>,
-) -> Result<Option<Workspace>, String> {
-    snapshot(&app, &granted)
+pub async fn workspace<R: Runtime>(app: AppHandle<R>) -> Result<Option<Workspace>, String> {
+    tauri::async_runtime::spawn_blocking(move || snapshot(&app, &tauri::Manager::state::<Granted>(&app)))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -389,13 +391,26 @@ pub fn close_workspace<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn workspace_op<R: Runtime>(
+pub async fn workspace_op<R: Runtime>(
     app: AppHandle<R>,
     op: String,
     path: String,
     name: Option<String>,
     content: Option<String>,
 ) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || workspace_op_sync(&app, op, path, name, content))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn workspace_op_sync<R: Runtime>(
+    app: &AppHandle<R>,
+    op: String,
+    path: String,
+    name: Option<String>,
+    content: Option<String>,
+) -> Result<Option<String>, String> {
+    let app = app.clone();
     let w = ws(&app)?;
     let name = name.unwrap_or_default();
     match op.as_str() {
@@ -425,11 +440,15 @@ pub fn workspace_op<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn workspace_import<R: Runtime>(
+pub async fn workspace_import<R: Runtime>(
     app: AppHandle<R>,
     path: String,
 ) -> Result<crate::importer::ImportFile, String> {
-    crate::importer::read_import(&ws(&app)?.resolve(&path)?)
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::importer::read_import(&ws(&app)?.resolve(&path)?)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

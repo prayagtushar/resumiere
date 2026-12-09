@@ -428,6 +428,7 @@ function RenameInput({ initial, onDone }: { initial: string; onDone(name: string
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation()
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return
         if (e.key === 'Enter') finish(e.currentTarget.value.trim() || null)
         if (e.key === 'Escape') finish(null)
       }}

@@ -92,6 +92,13 @@ pub fn import_dropped(
     crate::importer::read_import(&p)
 }
 
+fn decode(bytes: Vec<u8>) -> String {
+    match String::from_utf8(bytes) {
+        Ok(s) => s,
+        Err(e) => e.into_bytes().iter().map(|&b| b as char).collect(),
+    }
+}
+
 fn is_doc(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
@@ -165,10 +172,7 @@ pub fn open_path_impl<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<Ope
     }
     let bytes =
         std::fs::read(path).map_err(|e| format!("Could not open {}: {e}", path.display()))?;
-    let content = match String::from_utf8(bytes) {
-        Ok(s) => s,
-        Err(e) => e.into_bytes().iter().map(|&b| b as char).collect(),
-    };
+    let content = decode(bytes);
     app.state::<Granted>().grant(path);
     let path = path.to_string_lossy().to_string();
     add_recent(app, &path);
@@ -294,7 +298,7 @@ pub async fn peek_file(granted: State<'_, Granted>, path: String) -> Result<Stri
         return Err("too large".into());
     }
     let bytes = tokio::fs::read(p).await.map_err(|e| e.to_string())?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    Ok(decode(bytes))
 }
 
 #[tauri::command]

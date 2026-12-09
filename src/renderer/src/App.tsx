@@ -143,7 +143,7 @@ export default function App(): React.JSX.Element {
   const [resume, setResume] = useState<ResumeDoc | null>(null)
   const [tex, setTex] = useState('')
   const [saved, setSaved] = useState('')
-  const [formBackup, setFormBackup] = useState<{ resume: ResumeDoc; path: string | null } | null>(null)
+  const [formBackup, setFormBackup] = useState<{ resume: ResumeDoc; path: string | null; saved: string } | null>(null)
   const [templates, setTemplates] = useState<TemplateInfo[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
   const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | 'welcome' | null>(null)
@@ -204,11 +204,22 @@ export default function App(): React.JSX.Element {
     setToast((cur) => (cur && (t === null || cur === t) ? { ...cur, leaving: true } : cur))
     window.setTimeout(() => setToast((cur) => (cur?.leaving ? null : cur)), 180)
   }
+  const runSafe = (fn: () => unknown): void =>
+    void Promise.resolve()
+      .then(fn)
+      .catch((e) => String(e) !== 'Error: cancelled' && notifyRef.current(String(e), true))
+  const notifyRef = useRef<(m: string, e?: boolean) => void>(() => {})
   const notify = useCallback((msg: string, error = false) => {
     const t = { msg, error }
     setToast(t)
     if (!error) window.setTimeout(() => dismissToast(t), 3500)
   }, [])
+  notifyRef.current = notify
+  useEffect(() => {
+    const on = (e: Event): void => notify((e as CustomEvent<string>).detail, true)
+    window.addEventListener('rb-error', on)
+    return () => window.removeEventListener('rb-error', on)
+  }, [notify])
   useEffect(() => {
     try {
       localStorage.setItem('rb-sidebar', sidebar ? '1' : '0')
@@ -281,6 +292,8 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const diskRef = useRef<string | null>(null)
+  const docKeyRef = useRef<string | undefined>(undefined)
+  docKeyRef.current = doc?.key
   const savedPaths = useRef(new Set<string>())
   const lossy = useRef(new Map<string, string[]>())
   const loadFile = useCallback(
@@ -328,8 +341,9 @@ export default function App(): React.JSX.Element {
       if (!doc) return
       const kind = doc.mode === 'form' ? 'resume' : 'tex'
       const content = doc.mode === 'form' ? JSON.stringify(resume, null, 2) : tex
+      const key = doc.key
       const p = await window.api.saveFileAs(content, kind, name).catch((e) => (notify(String(e), true), null))
-      if (!p) return
+      if (!p || docKeyRef.current !== key) return
       savedPaths.current.add(p)
       diskRef.current = content
       setDoc({ ...doc, path: p })
@@ -350,6 +364,7 @@ export default function App(): React.JSX.Element {
         notify(String(e), true)
         throw e
       }
+      if (docKeyRef.current !== doc.key) return
       savedPaths.current.add(doc.path)
       diskRef.current = content
       setSaved(snapshot)
@@ -428,8 +443,15 @@ export default function App(): React.JSX.Element {
           'Switch to LaTeX'
         )
         if (!ok) return
+        if (dirty && doc.path) {
+          try {
+            await actions.current.save()
+          } catch {
+            return
+          }
+        }
         const generated = renderResume(resume)
-        setFormBackup({ resume, path: doc.path })
+        setFormBackup({ resume, path: doc.path, saved: doc.path ? JSON.stringify(resume) : saved })
         setDoc({ key: crypto.randomUUID(), path: null, mode: 'latex' })
         setResume(null)
         setTex(generated)
@@ -441,12 +463,12 @@ export default function App(): React.JSX.Element {
         setResume(back.resume)
         setTex('')
         setFormBackup(null)
-        setSaved(JSON.stringify(back.resume))
+        setSaved(back.saved)
       }
     }
   })
 
-  useEffect(() => window.api.onMenuCommand((cmd) => void Promise.resolve(actions.current[cmd]?.()).catch(() => {})), [])
+  useEffect(() => window.api.onMenuCommand((cmd) => runSafe(() => actions.current[cmd]?.())), [])
   const openRef = useRef<(f: OpenedFile) => void>(() => undefined)
   openRef.current = async (f) => {
     if (await confirmDiscard()) loadFile(f)
@@ -462,7 +484,7 @@ export default function App(): React.JSX.Element {
         const other = paths.find((p) => /\.(pdf|docx)$/i.test(p))
         try {
           if (path) openRef.current(await window.api.openPath(path))
-          else if (other) importRef.current(await window.api.importDropped(other))
+          else if (other) await importRef.current(await window.api.importDropped(other))
           else if (paths.length) notify('Drop a .resume or .tex file to open it, or a PDF or Word resume to import it.')
         } catch (e) {
           notify(String(e), true)
@@ -700,6 +722,8 @@ export default function App(): React.JSX.Element {
   const errors = diagnostics.filter((d) => d.severity === 'error')
   const notices = diagnostics.filter((d) => d.severity === 'warning' && d.line === null)
   const margin = diagnostics.filter((d) => d.severity === 'warning' && d.message.startsWith('Text runs'))
+  const contentList = useMemo(() => (resume ? contentChecks(resume) : []), [resume])
+  const atsWarnings = useMemo(() => (layout?.text ? analyzeAtsText(layout.text).checks.filter((c) => c.level === 'warning') : []), [layout])
   const checks: ResumeCheck[] = [
     ...layoutChecks(layout),
     ...(margin.length
@@ -714,7 +738,7 @@ export default function App(): React.JSX.Element {
           }
         ]
       : []),
-    ...(doc?.mode === 'form' ? contentChecks(resume) : []),
+    ...(doc?.mode === 'form' ? contentList : []),
     ...(uniqTypos.length
       ? [
           {
@@ -729,7 +753,7 @@ export default function App(): React.JSX.Element {
           }
         ]
       : []),
-    ...(layout?.text ? analyzeAtsText(layout.text).checks.filter((c) => c.level === 'warning') : [])
+    ...atsWarnings
   ]
   const overflow = layout && layout.pages > 1 ? layout : null
   const score = useMemo(() => (resume ? offlineScore(resume, layout).total : null), [resume, layout])
@@ -813,7 +837,6 @@ export default function App(): React.JSX.Element {
       markOwnPdf(absOf(r))
     } catch {
     }
-    await refreshWs()
   }
   const newInWorkspace = async (dir: string): Promise<void> => {
     if (!(await confirmDiscard())) return
@@ -1042,13 +1065,15 @@ export default function App(): React.JSX.Element {
           }}
           onRename={async (n, newName) => {
             const wasOpen = absOf(n.path) === doc?.path || (n.isDir && doc?.path?.startsWith(absOf(n.path) + '/'))
-            const rel = await wsOp('rename', n.path, { name: newName })
+            const rel = await window.api.workspaceOp('rename', n.path, newName).catch((e) => (notify(String(e), true), null))
             if (rel) await followed(n, rel, wasOpen)
+            await refreshWs()
           }}
           onMove={async (n, dir) => {
             const wasOpen = absOf(n.path) === doc?.path || (n.isDir && doc?.path?.startsWith(absOf(n.path) + '/'))
-            const rel = await wsOp('move', n.path, { name: dir })
+            const rel = await window.api.workspaceOp('move', n.path, dir).catch((e) => (notify(String(e), true), null))
             if (rel) await followed(n, rel, wasOpen)
+            await refreshWs()
           }}
           onDuplicate={(n) => void wsOp('duplicate', n.path).then((r) => r && setRenamingPath(r))}
           onTrash={async (n) => {
@@ -1178,7 +1203,7 @@ export default function App(): React.JSX.Element {
         <FontPanel current={doc?.mode === 'form' ? (resume?.font ?? null) : null} onUse={useFontLatest} onClose={() => setDialog(null)} />
       )}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
-      {dialog === 'palette' && <CommandPalette commands={commands} onClose={() => setDialog(null)} />}
+      {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
       {dialog === 'welcome' && (
         <Welcome
           onClose={() => setDialog(null)}
@@ -1195,6 +1220,7 @@ export default function App(): React.JSX.Element {
       )}
       {dialog === 'import' && importing && (
         <ImportDialog
+          key={importing.file.name + importing.text.length}
           file={importing.file}
           text={importing.text}
           settings={settings}
@@ -1258,7 +1284,7 @@ function addSkill(doc: ResumeDoc, k: KeywordMatch): ResumeDoc {
 }
 
 type MenuItem =
-  | { label: string; hint?: string; icon?: React.ReactNode; onSelect(): void }
+  | { label: string; hint?: string; icon?: React.ReactNode; onSelect(): unknown }
   | { separator: true }
   | { heading: string }
 
@@ -1306,7 +1332,9 @@ function Menu({ label, trigger, items, primary, icon }: { label: string; trigger
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-surface-2"
                 onClick={() => {
                   setOpen(false)
-                  it.onSelect()
+                  void Promise.resolve()
+                    .then(() => it.onSelect())
+                    .catch((e) => String(e) !== 'Error: cancelled' && window.dispatchEvent(new CustomEvent('rb-error', { detail: String(e) })))
                 }}
               >
                 {it.icon && <span className="text-fg-muted">{it.icon}</span>}

@@ -143,8 +143,12 @@ pub fn open_path_impl<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<Ope
             size / 1024 / 1024
         ));
     }
-    let content = std::fs::read_to_string(path)
-        .map_err(|e| format!("Could not open {}: {e}", path.display()))?;
+    let bytes =
+        std::fs::read(path).map_err(|e| format!("Could not open {}: {e}", path.display()))?;
+    let content = match String::from_utf8(bytes) {
+        Ok(s) => s,
+        Err(e) => e.into_bytes().iter().map(|&b| b as char).collect(),
+    };
     app.state::<Granted>().grant(path);
     let path = path.to_string_lossy().to_string();
     add_recent(app, &path);
@@ -212,6 +216,62 @@ pub async fn open_path<R: Runtime>(
     open_path_impl(&app, Path::new(&path))
 }
 
+async fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let path = match tokio::fs::symlink_metadata(path).await {
+        Ok(m) if m.file_type().is_symlink() => tokio::fs::canonicalize(path)
+            .await
+            .map_err(|e| e.to_string())?,
+        Ok(m) if !m.is_file() => return Err(format!("{} is not a regular file.", path.display())),
+        _ => path.to_path_buf(),
+    };
+    let name = path
+        .file_name()
+        .ok_or("bad path")?
+        .to_string_lossy()
+        .to_string();
+    let tmp = path.with_file_name(format!(".{name}.part"));
+    let _ = tokio::fs::remove_file(&tmp).await;
+    let mut f = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .await
+        .map_err(|e| e.to_string())?;
+    let written = async {
+        tokio::io::AsyncWriteExt::write_all(&mut f, bytes).await?;
+        f.sync_all().await
+    }
+    .await;
+    drop(f);
+    if let Ok(m) = tokio::fs::metadata(&path).await {
+        let _ = tokio::fs::set_permissions(&tmp, m.permissions()).await;
+    }
+    if let Err(e) = match written {
+        Ok(()) => tokio::fs::rename(&tmp, &path).await,
+        Err(e) => Err(e),
+    } {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(format!("Could not save {}: {e}", path.display()));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn peek_file(granted: State<'_, Granted>, path: String) -> Result<String, String> {
+    let p = Path::new(&path);
+    granted.check(p)?;
+    if tokio::fs::metadata(p)
+        .await
+        .map_err(|e| e.to_string())?
+        .len()
+        > MAX_DOC_BYTES
+    {
+        return Err("too large".into());
+    }
+    let bytes = tokio::fs::read(p).await.map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 #[tauri::command]
 pub async fn save_file<R: Runtime>(
     app: AppHandle<R>,
@@ -220,9 +280,7 @@ pub async fn save_file<R: Runtime>(
     content: String,
 ) -> Result<(), String> {
     granted.check(Path::new(&path))?;
-    tokio::fs::write(&path, content)
-        .await
-        .map_err(|e| e.to_string())?;
+    atomic_write(Path::new(&path), content.as_bytes()).await?;
     add_recent(&app, &path);
     Ok(())
 }
@@ -233,6 +291,7 @@ pub async fn write_pdf_beside(
     state: State<'_, CompileState>,
     doc_id: String,
     path: String,
+    replace: bool,
 ) -> Result<String, String> {
     let src = Path::new(&path);
     granted.check(src)?;
@@ -241,28 +300,14 @@ pub async fn write_pdf_beside(
         return Err("The document is already a PDF.".into());
     }
     let bytes = last_pdf(&state, &doc_id).ok_or("Nothing compiled yet.")?;
-    if tokio::fs::symlink_metadata(&target)
-        .await
-        .is_ok_and(|m| !m.is_file())
-    {
-        return Err(format!("{} is not a regular file.", target.display()));
+    match tokio::fs::symlink_metadata(&target).await {
+        Ok(m) if !m.is_file() => {
+            return Err(format!("{} is not a regular file.", target.display()))
+        }
+        Ok(_) if !replace => return Err("EXISTS".into()),
+        _ => {}
     }
-    let tmp = target.with_extension("pdf.part");
-    let _ = tokio::fs::remove_file(&tmp).await;
-    let mut f = tokio::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp)
-        .await
-        .map_err(|e| e.to_string())?;
-    tokio::io::AsyncWriteExt::write_all(&mut f, &bytes)
-        .await
-        .map_err(|e| e.to_string())?;
-    drop(f);
-    if let Err(e) = tokio::fs::rename(&tmp, &target).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(e.to_string());
-    }
+    atomic_write(&target, &bytes).await?;
     Ok(target.to_string_lossy().to_string())
 }
 
@@ -276,9 +321,7 @@ pub async fn save_file_as<R: Runtime>(
     let Some(path) = save_dialog(&app, &kind, &suggested) else {
         return Ok(None);
     };
-    tokio::fs::write(&path, content)
-        .await
-        .map_err(|e| e.to_string())?;
+    atomic_write(&path, content.as_bytes()).await?;
     let p = path.to_string_lossy().to_string();
     add_recent(&app, &p);
     Ok(Some(p))

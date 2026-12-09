@@ -113,7 +113,8 @@ export interface RendererApi {
   openFile(): Promise<OpenedFile | null>
   openPath(path: string): Promise<OpenedFile>
   saveFile(path: string, content: string): Promise<void>
-  writePdfBeside(docId: string, path: string): Promise<string>
+  writePdfBeside(docId: string, path: string, replace: boolean): Promise<string>
+  peekFile(path: string): Promise<string>
   saveFileAs(content: string, kind: DocKind, suggestedName?: string): Promise<string | null>
   exportFile(kind: ExportKind, payload: ExportPayload, suggestedName: string): Promise<string | null>
   loadTemplate(name: string): Promise<string>

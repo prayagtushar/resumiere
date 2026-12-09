@@ -96,7 +96,7 @@ export function PdfPreview({ pdf, docKey, compiling, onLayout }: Props) {
         }
         if (i > 1) {
           const label = document.createElement('div')
-          label.className = 'anim-rise mx-auto mb-2 w-fit rounded-full bg-warning-soft px-2.5 py-0.5 text-[11px] font-medium text-warning'
+          label.className = 'mx-auto mb-2 w-fit rounded-full bg-warning-soft px-2.5 py-0.5 text-[11px] font-medium text-warning'
           label.textContent = `Page ${i} of ${doc.numPages}`
           label.dataset.overflowLabel = String(i)
           nodes.push(label)

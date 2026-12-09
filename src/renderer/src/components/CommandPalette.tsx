@@ -46,7 +46,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
 
   let lastGroup = ''
   return (
-    <div data-leaving={leaving || undefined} className="anim-backdrop fixed inset-0 z-50 flex justify-center bg-black/20 pt-[12vh] dark:bg-black/45" onMouseDown={dismiss}>
+    <div data-leaving={leaving || undefined} className="anim-backdrop palette-backdrop fixed inset-0 z-50 flex justify-center bg-black/20 pt-[12vh] dark:bg-black/45" onMouseDown={dismiss}>
       <div
         role="dialog"
         aria-label="Command palette"

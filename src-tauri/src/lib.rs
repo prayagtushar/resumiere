@@ -152,6 +152,7 @@ pub fn run() {
             files::open_path,
             files::save_file,
             files::write_pdf_beside,
+            files::peek_file,
             files::save_file_as,
             files::export_file,
             files::load_template,

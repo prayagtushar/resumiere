@@ -101,6 +101,20 @@ function forgetLast(path: string): void {
   writeLast({ global: v.global === path ? undefined : v.global, byRoot })
 }
 
+function ownPdfs(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem('rb-own-pdfs') ?? '[]')
+  } catch {
+    return []
+  }
+}
+function markOwnPdf(p: string): void {
+  try {
+    localStorage.setItem('rb-own-pdfs', JSON.stringify([p, ...ownPdfs().filter((x) => x !== p)].slice(0, 300)))
+  } catch {
+  }
+}
+
 const LatexEditor = lazy(() => import('./components/LatexEditor').then((m) => ({ default: m.LatexEditor })))
 
 type Mode = 'form' | 'latex'
@@ -156,12 +170,18 @@ export default function App(): React.JSX.Element {
   const [layout, setLayout] = useState<PdfLayout | null>(null)
   const jdKey = `rb-jd:${doc?.path ?? 'unsaved'}`
   const [jd, setJdState] = useState('')
+  const jdDoc = useRef<{ key?: string; jd: string }>({ jd: '' })
+  jdDoc.current.jd = jd
   useEffect(() => {
     try {
-      setJdState(localStorage.getItem(jdKey) ?? '')
+      const stored = localStorage.getItem(jdKey) ?? ''
+      const sameDoc = jdDoc.current.key === doc?.key
+      if (sameDoc && !stored && jdDoc.current.jd) localStorage.setItem(jdKey, jdDoc.current.jd)
+      else setJdState(stored)
     } catch {
       setJdState('')
     }
+    jdDoc.current.key = doc?.key
   }, [jdKey])
   const setJd = (v: string): void => {
     setJdState(v)
@@ -240,14 +260,15 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const diskRef = useRef<string | null>(null)
+  const savedPaths = useRef(new Set<string>())
   const loadFile = useCallback(
     (f: OpenedFile) => {
-      diskRef.current = f.content
       if (f.path.endsWith('.resume')) {
         const r = parseResume(f.content, Object.keys(renderers))
-        if (!r) return notify(`${basename(f.path)} is not a valid resume file.`)
+        if (!r) return notify(`${basename(f.path)} is not a valid resume file.`, true)
         loadForm(r, f.path)
       } else loadTex(f.content, f.path)
+      diskRef.current = f.content
     },
     [loadForm, loadTex, notify]
   )
@@ -272,8 +293,9 @@ export default function App(): React.JSX.Element {
       if (!doc) return
       const kind = doc.mode === 'form' ? 'resume' : 'tex'
       const content = doc.mode === 'form' ? JSON.stringify(resume, null, 2) : tex
-      const p = await window.api.saveFileAs(content, kind, name)
+      const p = await window.api.saveFileAs(content, kind, name).catch((e) => (notify(String(e), true), null))
       if (!p) return
+      savedPaths.current.add(p)
       diskRef.current = content
       setDoc({ ...doc, path: p })
       setSaved(snapshot)
@@ -282,7 +304,13 @@ export default function App(): React.JSX.Element {
       if (!doc) return
       if (!doc.path) return actions.current['save-as']()
       const content = doc.mode === 'form' ? JSON.stringify(resume, null, 2) : tex
-      await window.api.saveFile(doc.path, content)
+      try {
+        await window.api.saveFile(doc.path, content)
+      } catch (e) {
+        notify(String(e), true)
+        throw e
+      }
+      savedPaths.current.add(doc.path)
       diskRef.current = content
       setSaved(snapshot)
     },
@@ -291,8 +319,17 @@ export default function App(): React.JSX.Element {
       if (status.kind === 'error' && !(await confirm('The latest changes have errors.\n\nExport the last version that compiled?', 'Export'))) return
       if (doc?.path) {
         if (dirty) await actions.current.save()
-        const p = await window.api.writePdfBeside(doc.key, doc.path).catch((e) => (notify(String(e), true), null))
-        if (p) notify(`Saved ${basename(p)} next to ${basename(doc.path)}`)
+        const target = doc.path.replace(/\.[^./]+$/, '') + '.pdf'
+        let replace = ownPdfs().includes(target)
+        let p = await window.api.writePdfBeside(doc.key, doc.path, replace).catch((e) => String(e))
+        if (p === 'EXISTS' && (await confirm(`${basename(target)} already exists in this folder.\n\nReplace it with this resume?`, 'Replace'))) {
+          replace = true
+          p = await window.api.writePdfBeside(doc.key, doc.path, true).catch((e) => String(e))
+        }
+        if (p === 'EXISTS') return
+        if (p !== target) return notify(p, true)
+        markOwnPdf(target)
+        notify(`Saved ${basename(p)} next to ${basename(doc.path)}`)
         return
       }
       const p = await window.api.exportFile('pdf', { docId: doc!.key }, name)
@@ -368,7 +405,7 @@ export default function App(): React.JSX.Element {
     }
   })
 
-  useEffect(() => window.api.onMenuCommand((cmd) => void actions.current[cmd]?.()), [])
+  useEffect(() => window.api.onMenuCommand((cmd) => void Promise.resolve(actions.current[cmd]?.()).catch(() => {})), [])
   const openRef = useRef<(f: OpenedFile) => void>(() => undefined)
   openRef.current = async (f) => {
     if (await confirmDiscard()) loadFile(f)
@@ -419,7 +456,7 @@ export default function App(): React.JSX.Element {
   const autosave = settings?.autosave ?? true
   useEffect(() => {
     if (!autosave || !dirty || !doc?.path) return
-    const t = window.setTimeout(() => void actions.current.save()?.catch?.((e: unknown) => notify(String(e), true)), 1500)
+    const t = window.setTimeout(() => void actions.current.save()?.catch?.(() => {}), 1500)
     return () => window.clearTimeout(t)
   }, [autosave, dirty, doc?.path, snapshot, notify])
 
@@ -457,6 +494,7 @@ export default function App(): React.JSX.Element {
         setResume(r)
       } else loadTex(rec!.content, rec!.path)
       setSaved('')
+      if (rec!.path) void window.api.peekFile(rec!.path).then((c) => (diskRef.current = c)).catch(() => {})
     })
   }, [loadForm, loadTex])
 
@@ -474,7 +512,7 @@ export default function App(): React.JSX.Element {
       if (!path || diskRef.current === null) return
       let f: OpenedFile
       try {
-        f = await window.api.openPath(path)
+        f = { path, content: await window.api.peekFile(path) }
       } catch {
         if (warned !== path) notify(`${basename(path)} was moved or deleted outside the app. Save to keep your copy.`, true)
         warned = path
@@ -483,9 +521,10 @@ export default function App(): React.JSX.Element {
       warned = null
       if (f.content === diskRef.current || diskState.current.path !== path) return
       if (!dirty) {
+        f = await window.api.openPath(path).catch(() => f)
         loadFile(f)
         notify(`Reloaded ${basename(path)}. It changed outside the app.`)
-      } else if (await confirm(`${basename(path)} changed outside the app.\n\nLoad the new version and discard your edits?`, 'Load new version')) loadFile(f)
+      } else if (await confirm(`${basename(path)} changed outside the app.\n\nLoad the new version and discard your edits?`, 'Load new version')) loadFile(await window.api.openPath(path).catch(() => f))
       else diskRef.current = f.content
     }
     const onFocus = (): void => void check()
@@ -508,8 +547,17 @@ export default function App(): React.JSX.Element {
   }, [ws?.root])
 
   useEffect(() => {
-    if (!doc?.path || dirty || status.kind !== 'ok' || !pdf || !settings?.autosave) return
-    const t = window.setTimeout(() => void window.api.writePdfBeside(doc.key, doc.path!).catch(() => {}), 400)
+    if (!doc?.path || dirty || status.kind !== 'ok' || !pdf || !settings?.autosave || !savedPaths.current.has(doc.path)) return
+    const path = doc.path
+    const target = path.replace(/\.[^./]+$/, '') + '.pdf'
+    const t = window.setTimeout(
+      () =>
+        void window.api
+          .writePdfBeside(doc.key, path, ownPdfs().includes(target))
+          .then(() => markOwnPdf(target))
+          .catch(() => {}),
+      400
+    )
     return () => window.clearTimeout(t)
   }, [pdf, doc?.path, doc?.key, dirty, status.kind, settings?.autosave])
 
@@ -1063,7 +1111,7 @@ export default function App(): React.JSX.Element {
           className="anim-toast fixed bottom-6 left-1/2 z-[60] flex max-w-[560px] -translate-x-1/2 items-center gap-2 rounded-xl border border-white/10 bg-neutral-900/95 px-4 py-2.5 text-[13px] text-white shadow-pop backdrop-blur dark:bg-neutral-800/95"
         >
           {toast.error ? <CircleAlert size={14} className="shrink-0 text-red-400" /> : <Check size={14} className="shrink-0 text-emerald-400" />}
-          <span>{toast.msg}</span>
+          <span className="min-w-0 select-text [overflow-wrap:anywhere]">{toast.msg}</span>
           <button className="-mr-1 ml-1 flex h-6 w-6 items-center justify-center rounded text-white/60 hover:text-white" onClick={() => dismissToast(null)} aria-label="Dismiss">
             <X size={13} />
           </button>

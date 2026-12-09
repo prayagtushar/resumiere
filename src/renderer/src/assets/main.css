@@ -332,7 +332,7 @@ body {
 @keyframes slide-up {
   from {
     opacity: 0;
-    transform: translate(-50%, 12px);
+    transform: translateY(12px);
   }
 }
 @keyframes menu-in {
@@ -465,12 +465,6 @@ svg.lucide {
   flex-shrink: 0;
 }
 
-.btn-icon svg.lucide {
-  transition: transform 180ms var(--ease-out);
-}
-.btn-icon:active svg.lucide {
-  transform: scale(0.94);
-}
 
 .btn:active {
   transition-duration: 60ms;
@@ -535,14 +529,14 @@ svg.lucide {
   pointer-events: none;
 }
 .anim-backdrop[data-leaving] .anim-dialog {
-  animation: pop-out 140ms var(--ease-in-out) forwards;
+  animation: pop-out 140ms var(--ease-out) forwards;
 }
 
 @keyframes toast-out {
-  to { opacity: 0; transform: translate(-50%, 8px) scale(0.98); }
+  to { opacity: 0; transform: translateY(8px) scale(0.98); }
 }
 .anim-toast[data-leaving] {
-  animation: toast-out 180ms var(--ease-in-out) forwards;
+  animation: toast-out 150ms var(--ease-out) forwards;
 }
 
 @keyframes panel-out-right {
@@ -552,11 +546,11 @@ svg.lucide {
   to { opacity: 0; transform: translateX(-12px); }
 }
 .panel-exit-right[data-leaving] > * {
-  animation: panel-out-right 180ms var(--ease-in-out) forwards;
+  animation: panel-out-right 150ms var(--ease-out) forwards;
   pointer-events: none;
 }
 .panel-exit-left[data-leaving] > * {
-  animation: panel-out-left 180ms var(--ease-in-out) forwards;
+  animation: panel-out-left 150ms var(--ease-out) forwards;
   pointer-events: none;
 }
 
@@ -573,7 +567,7 @@ svg.lucide {
 }
 .panel-exit-left[data-leaving],
 .panel-exit-right[data-leaving] {
-  animation: col-close 180ms var(--ease-in-out) forwards;
+  animation: col-close 150ms var(--ease-out) forwards;
 }
 @keyframes col-open {
   from { grid-template-columns: 0fr; }
@@ -590,4 +584,13 @@ svg.lucide {
   .anim-swap {
     animation: none;
   }
+}
+
+.palette-backdrop,
+.palette-backdrop .anim-dialog {
+  animation: fade-in 100ms ease both;
+}
+.palette-backdrop[data-leaving],
+.palette-backdrop[data-leaving] .anim-dialog {
+  animation: fade-out 80ms ease forwards;
 }

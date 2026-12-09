@@ -889,11 +889,29 @@ export default function App(): React.JSX.Element {
     if (!resume) return notify('Page settings apply to resumes made with the form editor.')
     editResume({ ...resume, page: { paper: 'letter', fit: 0, ...resume.page, ...patch } })
   }
+  // One click keeps tightening, a step per compile, until the resume fits on
+  // one page or the tightest step is reached.
+  const autoFit = useRef(false)
   function fitOnePage(): void {
     const next = Math.min(3, (resume?.page?.fit ?? 0) + 1) as PageSetup['fit']
+    autoFit.current = true
     setPage({ fit: next })
-    notify(`${FIT_STEPS[next]}. Undo with “Reset page fit” in ⌘K.`)
   }
+  useEffect(() => {
+    if (!autoFit.current || !layout || !resume) return
+    const fit = resume.page?.fit ?? 0
+    if (layout.pages <= 1) {
+      autoFit.current = false
+      notify(`Fits on one page (${FIT_STEPS[fit].toLowerCase()}). Undo with “Reset page fit” in ⌘K.`)
+    } else if (fit >= 3) {
+      autoFit.current = false
+      notify(`Still runs onto page ${layout.pages} at the tightest setting. Cut about ${layout.lastPageLines} line${layout.lastPageLines === 1 ? '' : 's'} to fit.`, true)
+    } else setPage({ fit: (fit + 1) as PageSetup['fit'] })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout])
+  useEffect(() => {
+    autoFit.current = false
+  }, [doc?.key])
 
   const coverLetter = async (): Promise<void> => {
     const data = resume ?? formBackup?.resume
@@ -919,7 +937,7 @@ export default function App(): React.JSX.Element {
     { id: 'undo-form', group: 'Edit', label: 'Undo form change', hint: '⌘Z', icon: <Undo2 size={14} />, keywords: 'back revert', run: () => void (stepHistory('undo') || notify('Nothing to undo.')) },
     { id: 'redo-form', group: 'Edit', label: 'Redo form change', hint: '⇧⌘Z', icon: <Redo2 size={14} />, run: () => void (stepHistory('redo') || notify('Nothing to redo.')) },
     { id: 'cover-letter', group: 'File', label: 'New cover letter from this resume', icon: <FileText size={14} />, keywords: 'letter application', run: () => void coverLetter() },
-    { id: 'fit', group: 'Page', label: 'Fit to one page (next step)', icon: <Gauge size={14} />, keywords: 'shrink margins overflow squeeze', run: fitOnePage },
+    { id: 'fit', group: 'Page', label: 'Fit to one page', icon: <Gauge size={14} />, keywords: 'shrink margins overflow squeeze', run: fitOnePage },
     { id: 'fit-reset', group: 'Page', label: 'Reset page fit', icon: <Gauge size={14} />, keywords: 'margins default', run: () => setPage({ fit: 0 }) },
     { id: 'paper-a4', group: 'Page', label: 'Paper size: A4', icon: <FileText size={14} />, keywords: 'europe india paper', run: () => setPage({ paper: 'a4' }) },
     { id: 'paper-letter', group: 'Page', label: 'Paper size: US Letter', icon: <FileText size={14} />, keywords: 'paper', run: () => setPage({ paper: 'letter' }) },

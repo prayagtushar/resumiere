@@ -217,12 +217,17 @@ pub async fn open_path<R: Runtime>(
 }
 
 async fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let path = match tokio::fs::symlink_metadata(path).await {
-        Ok(m) if m.file_type().is_symlink() => tokio::fs::canonicalize(path)
-            .await
-            .map_err(|e| e.to_string())?,
+    use std::os::unix::fs::PermissionsExt;
+    let mode = match tokio::fs::symlink_metadata(path).await {
+        Ok(m) if m.file_type().is_symlink() => {
+            return Err(format!(
+                "{} is a link. Save it under a new name instead.",
+                path.display()
+            ))
+        }
         Ok(m) if !m.is_file() => return Err(format!("{} is not a regular file.", path.display())),
-        _ => path.to_path_buf(),
+        Ok(m) => m.permissions().mode() & 0o777,
+        Err(_) => 0o644,
     };
     let name = path
         .file_name()
@@ -234,20 +239,20 @@ async fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut f = tokio::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
+        .mode(0o600)
         .open(&tmp)
         .await
         .map_err(|e| e.to_string())?;
     let written = async {
         tokio::io::AsyncWriteExt::write_all(&mut f, bytes).await?;
-        f.sync_all().await
+        f.sync_all().await?;
+        f.set_permissions(std::fs::Permissions::from_mode(mode))
+            .await
     }
     .await;
     drop(f);
-    if let Ok(m) = tokio::fs::metadata(&path).await {
-        let _ = tokio::fs::set_permissions(&tmp, m.permissions()).await;
-    }
     if let Err(e) = match written {
-        Ok(()) => tokio::fs::rename(&tmp, &path).await,
+        Ok(()) => tokio::fs::rename(&tmp, path).await,
         Err(e) => Err(e),
     } {
         let _ = tokio::fs::remove_file(&tmp).await;

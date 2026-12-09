@@ -19,6 +19,7 @@
     "build:dist": "bun run typecheck && RB_UPDATE_URL=${RB_UPDATE_URL:-https://github.com/prayagtushar/resumiere/releases/latest/download/latest.json} TAURI_SIGNING_PRIVATE_KEY=\"$(cat ~/.tauri/resumiere-updater.key)\" TAURI_SIGNING_PRIVATE_KEY_PASSWORD= tauri build -- --profile dist"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",
     "@codemirror/legacy-modes": "^6.5.5",

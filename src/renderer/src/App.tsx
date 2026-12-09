@@ -1233,6 +1233,7 @@ export default function App(): React.JSX.Element {
           settings={settings}
           onOpenSettings={() => setDialog('settings')}
           docKey={doc?.key}
+          chatKey={doc?.path ?? doc?.key}
           onApplyEdit={applyEdit}
         />
         </div>

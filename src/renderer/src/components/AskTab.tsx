@@ -21,6 +21,7 @@ interface Props {
   jd: string
   settings: Settings | null
   docKey?: string
+  chatKey?: string
   onOpenSettings(): void
   onApply(edit: Edit): boolean
 }
@@ -69,12 +70,33 @@ export function AskTab(p: Props) {
   const end = useRef<HTMLDivElement>(null)
   const ready = aiReady(p.settings)
 
+  const storeKey = `rb-chat:${p.chatKey ?? p.docKey ?? 'none'}`
   useEffect(() => {
+    runId.current++
+    let saved: Msg[] = []
+    try {
+      saved = JSON.parse(localStorage.getItem(storeKey) ?? '[]')
+    } catch {
+    }
+    setMsgs(Array.isArray(saved) ? saved : [])
+    setBusy(false)
+    setError(null)
+  }, [storeKey])
+  useEffect(() => {
+    try {
+      if (msgs.length) localStorage.setItem(storeKey, JSON.stringify(msgs.slice(-30)))
+    } catch {
+    }
+  }, [msgs, storeKey])
+  const clear = (): void => {
     runId.current++
     setMsgs([])
     setBusy(false)
-    setError(null)
-  }, [p.docKey])
+    try {
+      localStorage.removeItem(storeKey)
+    } catch {
+    }
+  }
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
@@ -269,6 +291,11 @@ export function AskTab(p: Props) {
           </button>
         </div>
         <div className="mt-1.5 flex items-center gap-1 text-[10.5px] text-fg-faint">
+          {msgs.length > 0 && (
+            <button type="button" className="mr-1 rounded px-1 text-fg-muted hover:text-fg" onClick={clear}>
+              New chat
+            </button>
+          )}
           <CornerDownLeft size={10} /> to send · ⇧↩ new line · only your resume and job post are
           sent
         </div>

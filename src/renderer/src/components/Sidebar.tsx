@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ChevronRight,
+  ClipboardPaste,
   Copy,
+  CopyPlus,
+  Eye,
+  Link2,
   FileCode2,
   FileInput,
   FilePlus2,
@@ -17,7 +21,7 @@ import {
   X
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import type { FileNode, Workspace } from '../../../shared/ipc'
+import type { FileDrag, FileNode, Workspace } from '../../../shared/ipc'
 
 interface Props {
   ws: Workspace | null
@@ -28,10 +32,13 @@ interface Props {
   onNewResume(dir: string): void
   onNewFolder(dir: string): void
   onRename(node: FileNode, name: string): void
-  onMove(node: FileNode, dir: string): void
-  onDuplicate(node: FileNode): void
-  onTrash(node: FileNode): void
+  onMove(node: FileNode, dir: string): Promise<void>
+  onDuplicate(nodes: FileNode[]): void
+  onTrash(nodes: FileNode[]): void
   onReveal(node: FileNode): void
+  /** Copy files from anywhere on disk (Finder drop, Paste) into `dir`. */
+  onBringIn(dir: string, paths: string[]): void
+  notify(text: string, error?: boolean): void
   onHide(): void
   renaming: string | null
   onRenamingDone(): void
@@ -73,10 +80,18 @@ const ago = (secs: number): string => {
 export function Sidebar(p: Props) {
   const [expanded, setExpanded] = useState(loadExpanded)
   const [query, setQuery] = useState('')
-  const [menu, setMenu] = useState<{ x: number; y: number; node: FileNode | null } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; node: FileNode | null; canPaste: boolean } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selection, setSelection] = useState<Set<string>>(new Set())
+  const [anchor, setAnchor] = useState<string | null>(null)
+  const selected = anchor
+  const setSelected = (path: string | null): void => {
+    setSelection(new Set(path ? [path] : []))
+    setAnchor(path)
+  }
+  const treeRef = useRef<HTMLDivElement>(null)
+  const spring = useRef<{ path: string; timer: number } | null>(null)
 
   useEffect(() => {
     try {
@@ -111,6 +126,126 @@ export function Sidebar(p: Props) {
     })
 
   const dirFor = (node: FileNode | null): string => (!node ? '' : node.isDir ? node.path : parentOf(node.path))
+  const root = p.ws?.root ?? ''
+  const abs = (rel: string): string => (rel ? `${root}/${rel}` : root)
+
+  /** The selected nodes if `node` is one of them, otherwise just `node` (Finder's rule). */
+  const targets = (node: FileNode): FileNode[] => {
+    if (!selection.has(node.path) || selection.size < 2) return [node]
+    const all = [...selection].map((x) => findNode(p.ws?.tree ?? [], x)).filter((x): x is FileNode => !!x)
+    // Drop children whose folder is also selected, so nothing is handled twice.
+    return all.filter((n) => !all.some((o) => o !== n && o.isDir && n.path.startsWith(o.path + '/')))
+  }
+
+  const copy = async (nodes: FileNode[]): Promise<void> => {
+    try {
+      await window.api.workspaceCopy(nodes.map((n) => n.path))
+      p.notify(nodes.length === 1 ? `Copied “${nodes[0].name}”. Paste here or in Finder.` : `Copied ${nodes.length} items. Paste here or in Finder.`)
+    } catch (e) {
+      p.notify(String(e), true)
+    }
+  }
+  const paste = async (dir: string): Promise<void> => {
+    const files = await window.api.pasteboardFiles().catch(() => [])
+    if (!files.length) return p.notify('Nothing to paste. Copy files here or in Finder first.')
+    p.onBringIn(dir, files)
+  }
+
+  // Files dragged over the window, from Finder or from this list (drags out of
+  // the list are native, so they come back here like any other file drag).
+  const dropRef = useRef<(e: FileDrag) => void>(() => undefined)
+  dropRef.current = (e) => {
+    const hit = e.kind === 'leave' ? null : document.elementFromPoint(e.x, e.y)
+    const inList = hit?.closest('[data-testid="file-tree"]')
+    const row = hit?.closest<HTMLElement>('[data-path]')
+    const node = row ? findNode(p.ws?.tree ?? [], row.dataset.path!) : null
+    const target = !inList ? null : node ? dirFor(node) : ''
+    if (e.kind !== 'drop') {
+      setDropTarget(target)
+      if (node?.isDir && !expanded.has(node.path)) {
+        if (spring.current?.path !== node.path) {
+          if (spring.current) clearTimeout(spring.current.timer)
+          const path = node.path
+          spring.current = { path, timer: window.setTimeout(() => setExpanded((x) => new Set([...x, path])), 650) }
+        }
+      } else if (spring.current) {
+        clearTimeout(spring.current.timer)
+        spring.current = null
+      }
+      return
+    }
+    setDropTarget(null)
+    if (target === null || !e.paths.length) return
+    const inside = (x: string): string | null => (root && x.startsWith(root + '/') ? x.slice(root.length + 1) : null)
+    const ours = e.paths.map(inside)
+    if (ours.every((x) => x !== null)) {
+      // Moving within the workspace.
+      void (async () => {
+        for (const rel of ours as string[]) {
+          const n = findNode(p.ws?.tree ?? [], rel)
+          if (!n || parentOf(rel) === target || rel === target) continue
+          if (n.isDir && target.startsWith(rel + '/')) {
+            p.notify(`“${n.name}” can't be moved into itself.`, true)
+            continue
+          }
+          await p.onMove(n, target)
+        }
+      })()
+      if (target) setExpanded((x) => new Set([...x, target]))
+    } else {
+      p.onBringIn(target, e.paths)
+      if (target) setExpanded((x) => new Set([...x, target]))
+    }
+  }
+  useEffect(() => window.api.onFileDrag((e) => dropRef.current(e)), [])
+  useEffect(
+    () => () => {
+      if (spring.current) clearTimeout(spring.current.timer)
+    },
+    []
+  )
+
+  const openMenu = async (x: number, y: number, node: FileNode | null): Promise<void> => {
+    const canPaste = (await window.api.pasteboardFiles().catch(() => [])).length > 0
+    setMenu({ x, y, node, canPaste })
+  }
+
+  const menuItems = (node: FileNode | null, canPaste: boolean): (MenuItemDef | { sep: true })[] => {
+    const many = node ? targets(node) : []
+    const n = many.length
+    const label = (one: string, several: string): string => (n > 1 ? several.replace('#', String(n)) : one)
+    const pasteItem = { label: 'Paste', hint: '⌘V', icon: <ClipboardPaste size={13} />, disabled: !canPaste, run: () => void paste(dirFor(node)) }
+    if (!node)
+      return [
+        { label: 'New resume', icon: <FilePlus2 size={13} />, run: () => p.onNewResume('') },
+        { label: 'New folder', icon: <FolderPlus size={13} />, run: () => p.onNewFolder('') },
+        { sep: true },
+        pasteItem,
+        { label: 'Show in Finder', icon: <SquareArrowOutUpRight size={13} />, run: () => void window.api.workspaceOp('reveal', '') }
+      ]
+    const isImport = !node.isDir && /\.(pdf|docx)$/i.test(node.name)
+    return [
+      ...(n === 1 && !node.isDir
+        ? [
+            { label: isImport ? 'Import…' : 'Open', hint: '⌘O', icon: isImport ? <FileInput size={13} /> : <FileText size={13} />, run: () => p.onOpen(node) },
+            ...(isImport ? [{ label: `Open in ${node.name.toLowerCase().endsWith('.pdf') ? 'Preview' : 'default app'}`, icon: <SquareArrowOutUpRight size={13} />, run: () => void window.api.workspaceOp('open-default', node.path) }] : []),
+            { label: 'Quick Look', hint: 'Space', icon: <Eye size={13} />, run: () => void window.api.workspaceOp('quick-look', node.path) },
+            { sep: true as const }
+          ]
+        : []),
+      { label: 'New resume', icon: <FilePlus2 size={13} />, run: () => p.onNewResume(dirFor(node)) },
+      { label: 'New folder', icon: <FolderPlus size={13} />, run: () => p.onNewFolder(dirFor(node)) },
+      { sep: true },
+      { label: 'Rename', hint: '↩', icon: <Pencil size={13} />, disabled: n > 1, run: () => setRenaming(node.path) },
+      { label: label('Duplicate', 'Duplicate # items'), hint: '⌘D', icon: <CopyPlus size={13} />, run: () => p.onDuplicate(many) },
+      { label: label('Copy', 'Copy # items'), hint: '⌘C', icon: <Copy size={13} />, run: () => void copy(many) },
+      pasteItem,
+      { label: 'Copy path', hint: '⌥⌘C', icon: <Link2 size={13} />, run: () => void navigator.clipboard.writeText(many.map((m) => abs(m.path)).join('\n')).then(() => p.notify('Path copied.')) },
+      { label: 'Show in Finder', icon: <SquareArrowOutUpRight size={13} />, run: () => p.onReveal(node) },
+      { sep: true },
+      { label: label('Move to Trash', 'Move # items to Trash'), hint: '⌘⌫', icon: <Trash2 size={13} />, danger: true, run: () => p.onTrash(many) }
+    ]
+  }
 
   if (!p.ws)
     return (
@@ -177,25 +312,23 @@ export function Sidebar(p: Props) {
         </div>
       </div>
       <div
-        className={`min-h-0 flex-1 overflow-auto px-1.5 pb-3 ${dropTarget === '' ? 'bg-accent-soft/60' : ''}`}
+        ref={treeRef}
+        className={`min-h-0 flex-1 overflow-auto px-1.5 pb-3 transition-colors ${dropTarget === '' ? 'bg-accent-soft/60' : ''}`}
         role="tree"
+        aria-multiselectable
         data-testid="file-tree"
         onContextMenu={(e) => {
           e.preventDefault()
-          setMenu({ x: e.clientX, y: e.clientY, node: null })
+          void openMenu(e.clientX, e.clientY, null)
         }}
-        onDragOver={(e) => {
-          if (e.target === e.currentTarget) {
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) setSelected(null)
+        }}
+        onKeyDown={(e) => {
+          if (e.metaKey && e.key.toLowerCase() === 'v') {
             e.preventDefault()
-            setDropTarget('')
+            void paste(dirFor(selectedNode(p.ws!.tree, anchor)))
           }
-        }}
-        onDragLeave={() => setDropTarget(null)}
-        onDrop={(e) => {
-          const from = e.dataTransfer.getData('text/x-rb-path')
-          setDropTarget(null)
-          const node = findNode(p.ws!.tree, from)
-          if (node && e.target === e.currentTarget) p.onMove(node, '')
         }}
       >
         {tree.length === 0 && (
@@ -204,7 +337,7 @@ export function Sidebar(p: Props) {
         <Nodes
           nodes={tree}
           depth={0}
-          {...{ expanded, toggle, selected, setSelected, renaming, setRenaming, dropTarget, setDropTarget, setMenu, forceOpen: !!query, focusPath: focusPath ?? undefined }}
+          {...{ expanded, toggle, selection, setSelection, anchor, setAnchor, renaming, setRenaming, dropTarget, openMenu, forceOpen: !!query, focusPath: focusPath ?? undefined, targets, copy, paste, dirFor }}
           props={p}
         />
       </div>
@@ -213,26 +346,7 @@ export function Sidebar(p: Props) {
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
-          items={[
-            ...(menu.node && !menu.node.isDir
-              ? [
-                  { label: /\.(pdf|docx)$/i.test(menu.node.name) ? 'Import…' : 'Open', icon: /\.(pdf|docx)$/i.test(menu.node.name) ? <FileInput size={13} /> : <FileText size={13} />, run: () => p.onOpen(menu.node!) },
-                  { sep: true as const }
-                ]
-              : []),
-            { label: 'New resume', icon: <FilePlus2 size={13} />, run: () => p.onNewResume(dirFor(menu.node)) },
-            { label: 'New folder', icon: <FolderPlus size={13} />, run: () => p.onNewFolder(dirFor(menu.node)) },
-            ...(menu.node
-              ? [
-                  { sep: true as const },
-                  { label: 'Rename', hint: 'F2', icon: <Pencil size={13} />, run: () => setRenaming(menu.node!.path) },
-                  ...(!menu.node.isDir ? [{ label: 'Duplicate', icon: <Copy size={13} />, run: () => p.onDuplicate(menu.node!) }] : []),
-                  { label: 'Show in Finder', icon: <SquareArrowOutUpRight size={13} />, run: () => p.onReveal(menu.node!) },
-                  { sep: true as const },
-                  { label: 'Move to Trash', icon: <Trash2 size={13} />, danger: true, run: () => p.onTrash(menu.node!) }
-                ]
-              : [])
-          ]}
+          items={menuItems(menu.node, menu.canPaste)}
         />
       )}
     </Shell>
@@ -274,65 +388,141 @@ interface NodesProps {
   depth: number
   expanded: Set<string>
   toggle(path: string): void
-  selected: string | null
-  setSelected(p: string | null): void
+  selection: Set<string>
+  setSelection(s: Set<string>): void
+  anchor: string | null
+  setAnchor(p: string | null): void
   renaming: string | null
   setRenaming(p: string | null): void
   dropTarget: string | null
-  setDropTarget(p: string | null): void
-  setMenu(m: { x: number; y: number; node: FileNode | null } | null): void
+  openMenu(x: number, y: number, node: FileNode | null): Promise<void>
   forceOpen: boolean
   focusPath: string | undefined
+  targets(node: FileNode): FileNode[]
+  copy(nodes: FileNode[]): Promise<void>
+  paste(dir: string): Promise<void>
+  dirFor(node: FileNode | null): string
   props: Props
 }
 
+/** Pointer travel before a press becomes a drag, like Finder. */
+const DRAG_SLOP = 4
+
 function Nodes(n: NodesProps) {
   const p = n.props
+  const press = useRef<{ x: number; y: number; node: FileNode; started: boolean } | null>(null)
+  const visibleRows = (from: Element): HTMLElement[] =>
+    [...(from.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].filter((el) => !el.closest('[inert]'))
+
   return (
     <ul role={n.depth ? 'group' : undefined}>
       {n.nodes.map((node) => {
         const open = node.isDir && (n.expanded.has(node.path) || n.forceOpen)
         const active = node.path === p.activePath
+        const picked = n.selection.has(node.path)
         const isDoc = /\.(resume|tex)$/i.test(node.name)
         const Icon = node.isDir ? (open ? FolderOpen : Folder) : node.name.endsWith('.tex') ? FileCode2 : isDoc ? FileText : FileInput
+        const select = (only: boolean): void => {
+          n.setSelection(new Set(only ? [node.path] : [...n.selection, node.path]))
+          n.setAnchor(node.path)
+        }
         return (
-          <li key={node.path} role="treeitem" aria-expanded={node.isDir ? open : undefined} aria-selected={active || n.selected === node.path}>
+          <li key={node.path} role="treeitem" aria-expanded={node.isDir ? open : undefined} aria-selected={picked}>
             <div
               data-path={node.path}
-              draggable={n.renaming !== node.path}
               tabIndex={n.focusPath === node.path ? 0 : -1}
               title={`${node.name}\nModified ${ago(node.modified)}`}
-              className={`group flex h-7 cursor-default items-center gap-1.5 rounded-md pr-2 text-[12.5px] outline-none transition-colors ${
-                active ? 'bg-accent-soft font-medium text-accent' : n.selected === node.path ? 'bg-surface-3' : 'hover:bg-surface-2'
+              className={`group flex h-7 cursor-default select-none items-center gap-1.5 rounded-md pr-2 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                active ? 'bg-accent-soft font-medium text-accent' : picked ? 'bg-surface-3' : 'hover:bg-surface-2'
               } ${n.dropTarget === node.path ? 'ring-2 ring-accent ring-inset' : ''} ${!node.isDir && !isDoc ? 'text-fg-muted' : ''}`}
               style={{ paddingLeft: 6 + n.depth * 14 }}
-              onClick={() => {
-                n.setSelected(node.path)
+              onPointerDown={(e) => {
+                if (e.button !== 0 || n.renaming === node.path) return
+                press.current = { x: e.clientX, y: e.clientY, node, started: false }
+              }}
+              onPointerMove={(e) => {
+                const d = press.current
+                if (!d || d.started || !(e.buttons & 1)) return
+                if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_SLOP) return
+                d.started = true
+                // A native drag: Finder, the Desktop, Mail or any app can take
+                // the files, and drops back on this list are moves.
+                const items = n.targets(d.node)
+                if (!n.selection.has(d.node.path)) select(true)
+                void window.api.workspaceDragOut(items.map((x) => x.path)).catch((err) => p.notify(String(err), true))
+              }}
+              onPointerUp={() => {
+                press.current = null
+              }}
+              onClick={(e) => {
+                if (press.current?.started) return
+                press.current = null
+                if (e.metaKey) {
+                  const next = new Set(n.selection)
+                  if (next.has(node.path)) next.delete(node.path)
+                  else next.add(node.path)
+                  n.setSelection(next)
+                  n.setAnchor(node.path)
+                  return
+                }
+                if (e.shiftKey && n.anchor) {
+                  const rows = visibleRows(e.currentTarget).map((el) => el.dataset.path!)
+                  const [i, j] = [rows.indexOf(n.anchor), rows.indexOf(node.path)].sort((x, y) => x - y)
+                  if (i >= 0 && j >= 0) return n.setSelection(new Set(rows.slice(i, j + 1)))
+                }
+                select(true)
                 if (node.isDir) n.toggle(node.path)
                 else p.onOpen(node)
               }}
-              onDoubleClick={() => !node.isDir && n.setRenaming(node.path)}
-              onFocus={() => n.setSelected(node.path)}
+              onFocus={() => !picked && select(true)}
               onKeyDown={(e) => {
                 if (e.target !== e.currentTarget) return
-                const rows = (): HTMLElement[] =>
-                  [...(e.currentTarget.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].filter((el) => !el.closest('[inert]'))
+                const rows = (): HTMLElement[] => visibleRows(e.currentTarget)
                 const go = (el: HTMLElement | undefined): void => {
                   if (!el) return
                   e.preventDefault()
                   el.focus()
                   el.scrollIntoView({ block: 'nearest' })
                 }
-                if (e.key === 'F2') n.setRenaming(node.path)
-                else if (e.key === 'Enter' || e.key === ' ') {
+                const key = e.key.toLowerCase()
+                const cmd = e.metaKey
+                if (e.key === 'F2' || (e.key === 'Enter' && !cmd)) {
+                  e.preventDefault()
+                  n.setRenaming(node.path)
+                } else if ((cmd && (key === 'o' || e.key === 'ArrowDown')) || (e.key === 'Enter' && cmd)) {
                   e.preventDefault()
                   if (node.isDir) n.toggle(node.path)
                   else p.onOpen(node)
-                } else if (e.key === 'Backspace' && e.metaKey) p.onTrash(node)
-                else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                } else if (e.key === ' ') {
+                  e.preventDefault()
+                  if (node.isDir) n.toggle(node.path)
+                  else void window.api.workspaceOp('quick-look', node.path)
+                } else if (cmd && e.key === 'Backspace') {
+                  e.preventDefault()
+                  p.onTrash(n.targets(node))
+                } else if (cmd && e.altKey && key === 'c') {
+                  e.preventDefault()
+                  void navigator.clipboard.writeText(n.targets(node).map((x) => `${p.ws!.root}/${x.path}`).join('\n')).then(() => p.notify('Path copied.'))
+                } else if (cmd && key === 'c') {
+                  e.preventDefault()
+                  void n.copy(n.targets(node))
+                } else if (cmd && key === 'v') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  void n.paste(n.dirFor(node))
+                } else if (cmd && key === 'd') {
+                  e.preventDefault()
+                  p.onDuplicate(n.targets(node))
+                } else if (cmd && key === 'a') {
+                  e.preventDefault()
+                  n.setSelection(new Set(rows().map((el) => el.dataset.path!)))
+                } else if (e.key === 'Escape') {
+                  n.setSelection(new Set([node.path]))
+                } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                   const all = rows()
-                  const i = all.indexOf(e.currentTarget)
-                  go(all[e.key === 'ArrowDown' ? i + 1 : i - 1])
+                  const next = all[all.indexOf(e.currentTarget) + (e.key === 'ArrowDown' ? 1 : -1)]
+                  if (next && e.shiftKey) n.setSelection(new Set([...n.selection, next.dataset.path!]))
+                  go(next)
                 } else if (e.key === 'Home') go(rows()[0])
                 else if (e.key === 'End') go(rows().at(-1))
                 else if (e.key === 'ArrowRight' && node.isDir) {
@@ -346,32 +536,14 @@ function Nodes(n: NodesProps) {
                 } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
                   e.preventDefault()
                   const r = e.currentTarget.getBoundingClientRect()
-                  n.setMenu({ x: r.left + 24, y: r.bottom, node })
+                  void n.openMenu(r.left + 24, r.bottom, node)
                 }
               }}
               onContextMenu={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
-                n.setSelected(node.path)
-                n.setMenu({ x: e.clientX, y: e.clientY, node })
-              }}
-              onDragStart={(e) => {
-                e.dataTransfer.setData('text/x-rb-path', node.path)
-                e.dataTransfer.effectAllowed = 'move'
-              }}
-              onDragOver={(e) => {
-                if (!node.isDir) return
-                e.preventDefault()
-                e.stopPropagation()
-                n.setDropTarget(node.path)
-              }}
-              onDragLeave={() => n.setDropTarget(null)}
-              onDrop={(e) => {
-                e.stopPropagation()
-                n.setDropTarget(null)
-                const from = e.dataTransfer.getData('text/x-rb-path')
-                const moving = from && findNode(p.ws!.tree, from)
-                if (node.isDir && moving && from !== node.path) p.onMove(moving, node.path)
+                if (!picked) select(true)
+                void n.openMenu(e.clientX, e.clientY, node)
               }}
             >
               <ChevronRight
@@ -382,14 +554,25 @@ function Nodes(n: NodesProps) {
               <Icon size={14} strokeWidth={1.75} className={`shrink-0 transition-colors duration-150 ${active ? '' : iconTone(node)}`} />
               {n.renaming === node.path ? (
                 <RenameInput
-                  initial={node.name}
+                  initial={node.isDir || !node.name.endsWith('.resume') ? node.name : node.name.replace(/\.resume$/, '')}
                   onDone={(name) => {
                     n.setRenaming(null)
-                    if (name && name !== node.name) p.onRename(node, name)
+                    const shown = node.isDir || !node.name.endsWith('.resume') ? node.name : node.name.replace(/\.resume$/, '')
+                    if (name && name !== shown) p.onRename(node, name)
                   }}
                 />
               ) : (
-                <span className="truncate">{node.isDir || node.name.endsWith('.resume') ? node.name.replace(/\.resume$/, '') : node.name}</span>
+                <span
+                  className="truncate"
+                  onDoubleClick={(e) => {
+                    // Double-click the name to rename it (files and folders).
+                    e.stopPropagation()
+                    if (node.isDir) n.toggle(node.path)
+                    n.setRenaming(node.path)
+                  }}
+                >
+                  {node.isDir || node.name.endsWith('.resume') ? node.name.replace(/\.resume$/, '') : node.name}
+                </span>
               )}
               {active && p.dirty && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-warning" title="Unsaved changes" />}
             </div>
@@ -442,6 +625,7 @@ interface MenuItemDef {
   icon: ReactNode
   hint?: string
   danger?: boolean
+  disabled?: boolean
   run(): void
 }
 
@@ -455,7 +639,7 @@ function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: (M
       if (!ref.current?.contains(e.target as Node)) onClose()
     }
     const prev = document.activeElement as HTMLElement | null
-    ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true })
+    ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true })
     const key = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -463,7 +647,7 @@ function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: (M
         prev?.focus({ preventScroll: true })
       } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
-        const all = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+        const all = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])]
         const i = all.indexOf(document.activeElement as HTMLElement)
         all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
       } else if (e.key === 'Tab') onClose()
@@ -484,7 +668,8 @@ function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: (M
           <button
             key={i}
             role="menuitem"
-            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] outline-none transition-colors ${it.danger ? 'text-danger hover:bg-danger-soft focus-visible:bg-danger-soft' : 'hover:bg-surface-2 focus-visible:bg-surface-2'}`}
+            disabled={it.disabled}
+            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] outline-none transition-colors disabled:pointer-events-none disabled:opacity-40 ${it.danger ? 'text-danger hover:bg-danger-soft focus-visible:bg-danger-soft' : 'hover:bg-surface-2 focus-visible:bg-surface-2'}`}
             onClick={() => {
               onClose()
               it.run()

@@ -1,6 +1,6 @@
 import { aiReady } from '../lib/ai'
 import { useMemo, useState } from 'react'
-import { Check, FileText, Sparkles, TriangleAlert } from 'lucide-react'
+import { Check, Eraser, FileText, TriangleAlert } from 'lucide-react'
 import type { ImportFile, Settings } from '../../../shared/ipc'
 import { AI_PARSE_SYSTEM, aiParseSchema, fromAiParse, parseResumeText } from '../../../shared/resume/importer'
 import type { ResumeData } from '../../../shared/resume/types'
@@ -123,7 +123,7 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
               </p>
               {aiOk && (
                 <button className="btn btn-outline shrink-0" disabled={busy || cleaned} onClick={aiClean}>
-                  {busy ? <Spinner size={11} /> : cleaned ? <Check size={13} /> : <Sparkles size={13} />} {cleaned ? 'Cleaned' : 'Clean up with AI'}
+                  {busy ? <Spinner size={11} /> : cleaned ? <Check size={13} /> : <Eraser size={13} />} {cleaned ? 'Cleaned' : 'Clean up with AI'}
                 </button>
               )}
             </div>

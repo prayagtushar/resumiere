@@ -54,7 +54,7 @@ import {
   Redo2,
   PanelLeftClose,
   PanelLeftOpen,
-  Sparkles
+  MessageSquareText
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
 import type { FileNode, ImportFile, MenuCommand, OpenedFile, Settings, TemplateInfo, Workspace, WorkspaceOp } from '../../shared/ipc'
@@ -481,8 +481,10 @@ export default function App(): React.JSX.Element {
   dialogRef.current = dialog
   useEffect(
     () =>
-      window.api.onDropPaths(async (paths) => {
+      window.api.onDropPaths(async (paths, x, y) => {
         if (dialogRef.current === 'fonts') return
+        // Drops on the file list are filed into the workspace by the sidebar itself.
+        if (document.elementFromPoint(x, y)?.closest('[data-testid="sidebar"]')) return
         const path = paths.find((p) => /\.(resume|tex)$/i.test(p))
         const other = paths.find((p) => /\.(pdf|docx)$/i.test(p))
         try {
@@ -926,7 +928,7 @@ export default function App(): React.JSX.Element {
     { id: 'import', group: 'File', label: 'Import resume (PDF or Word)…', hint: '⇧⌘I', icon: <FileInput size={14} />, keywords: 'upload docx pdf parse', run: () => actions.current.import() },
     { id: 'save', group: 'File', label: 'Save', hint: '⌘S', icon: <Save size={14} />, run: () => actions.current.save() },
     { id: 'duplicate-as', group: 'File', label: 'Duplicate as new version…', icon: <Copy size={14} />, keywords: 'job variant copy tailor', run: () => void duplicateAs() },
-    { id: 'ask', group: 'View', label: 'Ask the resume coach', icon: <Sparkles size={14} />, keywords: 'chat ai assistant question help coach', run: () => setReview('ask') },
+    { id: 'ask', group: 'View', label: 'Ask the resume coach', icon: <MessageSquareText size={14} />, keywords: 'chat ai assistant question help coach', run: () => setReview('ask') },
     { id: 'sidebar', group: 'View', label: sidebar ? 'Hide files' : 'Show files', hint: '⌃⌘S', icon: <FolderOpen size={14} />, keywords: 'sidebar project tree workspace', run: () => setSidebar((v) => !v) },
     { id: 'workspace', group: 'File', label: ws ? 'Change workspace folder…' : 'Choose workspace folder…', icon: <FolderOpen size={14} />, keywords: 'project folder', run: () => void window.api.chooseWorkspace().then((w) => w && (setWs(w), setSidebar(true))).catch((e) => notify(String(e), true)) },
     { id: 'save-as', group: 'File', label: 'Save as…', hint: '⇧⌘S', icon: <Save size={14} />, run: () => actions.current['save-as']() },
@@ -1098,22 +1100,31 @@ export default function App(): React.JSX.Element {
             if (rel) await followed(n, rel, wasOpen)
             await refreshWs()
           }}
-          onDuplicate={(n) => void wsOp('duplicate', n.path).then((r) => r && setRenamingPath(r))}
-          onTrash={async (n) => {
-            if (!(await confirm(`Move “${n.name}” to the Trash?`, 'Move to Trash'))) return
-            const wasOpen = absOf(n.path) === doc?.path || (n.isDir && doc?.path?.startsWith(absOf(n.path) + '/'))
-            try {
-              await window.api.workspaceOp('trash', n.path)
-            } catch (e) {
-              return notify(String(e), true)
-            } finally {
-              await refreshWs()
-            }
-            if (wasOpen && doc) {
+          onDuplicate={async (nodes) => {
+            let last: string | null = null
+            for (const n of nodes) last = (await wsOp('duplicate', n.path)) ?? last
+            if (nodes.length === 1 && last) setRenamingPath(last)
+          }}
+          onTrash={async (nodes) => {
+            if (!nodes.length) return
+            const what = nodes.length === 1 ? `“${nodes[0].name}”` : `${nodes.length} items`
+            if (!(await confirm(`Move ${what} to the Trash?`, 'Move to Trash'))) return
+            const hits = (n: FileNode): boolean => absOf(n.path) === doc?.path || (n.isDir && !!doc?.path?.startsWith(absOf(n.path) + '/'))
+            const wasOpen = nodes.some(hits)
+            const failed: string[] = []
+            for (const n of nodes) await window.api.workspaceOp('trash', n.path).catch((e) => failed.push(`${n.name}: ${e}`))
+            await refreshWs()
+            if (failed.length) notify(failed.join('\n'), true)
+            if (wasOpen && doc && !failed.length) {
               setDoc({ ...doc, path: null })
               setSaved('')
             }
           }}
+          onBringIn={async (dir, paths) => {
+            const rel = await wsOp('bring-in', dir, { content: JSON.stringify(paths) })
+            if (rel) notify(paths.length === 1 ? `Added “${rel.split('/').pop()}”.` : `Added ${paths.length} items.`)
+          }}
+          notify={notify}
           onReveal={(n) => void wsOp('reveal', n.path)}
           onHide={() => setSidebar(false)}
           renaming={renamingPath}

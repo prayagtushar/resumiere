@@ -73,7 +73,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
 
           <Section title="AI" badge="Optional">
             <p className="text-xs leading-relaxed text-fg-muted">
-              Powers the ✦ writing help, the Ask coach, the deep review and import clean-up, using a coding agent you're already signed in to. Nothing is sent until you use one of those. Everything else works fully offline.
+              Powers the pen-icon rewrite help next to text fields, the Ask coach, the deep review and import clean-up, using a coding agent you're already signed in to. Nothing is sent until you use one of those. Everything else works fully offline.
             </p>
             <AiProviders settings={settings} save={save} />
             {status && <p key={status} className="anim-rise text-xs text-danger">{status}</p>}

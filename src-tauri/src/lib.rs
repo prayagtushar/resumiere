@@ -3,6 +3,7 @@ mod ai;
 mod compile;
 mod diagnostics;
 mod files;
+mod finder;
 mod fontfmt;
 mod fonts;
 mod github;
@@ -178,6 +179,9 @@ pub fn run() {
             files::write_pdf_beside,
             files::peek_file,
             files::import_dropped,
+            finder::workspace_drag_out,
+            finder::workspace_copy,
+            finder::pasteboard_files,
             files::save_file_as,
             files::export_file,
             files::load_template,

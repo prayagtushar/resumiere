@@ -9,7 +9,8 @@ import {
   Info,
   Lightbulb,
   ShieldCheck,
-  Sparkles,
+  MessageSquareText,
+  ClipboardCheck,
   Star,
   TriangleAlert,
   X
@@ -71,7 +72,7 @@ export function Inspector(p: Props) {
             },
             { value: 'ats', label: 'ATS' },
             { value: 'job', label: 'Job' },
-            { value: 'ask', label: <span className="flex items-center gap-1"><Sparkles size={11} />Ask</span> }
+            { value: 'ask', label: <span className="flex items-center gap-1"><MessageSquareText size={11} />Ask</span> }
           ]}
         />
         <button className="btn btn-icon ml-auto" onClick={p.onClose} title="Close (⌘R)" aria-label="Close review panel">
@@ -296,7 +297,7 @@ function AiReview(p: Props) {
   return (
     <div className="rounded-xl border border-line bg-bg/50 p-3.5" data-testid="ai-review">
       <div className="flex items-center gap-2">
-        <Sparkles size={15} className="text-accent" />
+        <ClipboardCheck size={15} className="text-accent" />
         <div className="text-[13px] font-semibold">Deep review</div>
         <span className="ml-auto rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-fg-muted">{provider}</span>
       </div>

@@ -73,9 +73,29 @@ export const api: RendererApi = {
   onDropPaths: (cb) =>
     subscribe(() =>
       getCurrentWebview().onDragDropEvent((e) => {
-        if (e.payload.type === 'drop') cb(e.payload.paths)
+        if (e.payload.type === 'drop') {
+          const r = window.devicePixelRatio || 1
+          cb(e.payload.paths, e.payload.position.x / r, e.payload.position.y / r)
+        }
       })
     ),
+  onFileDrag: (cb) => {
+    let paths: string[] = []
+    return subscribe(() =>
+      getCurrentWebview().onDragDropEvent((e) => {
+        const r = window.devicePixelRatio || 1
+        const p = e.payload
+        if (p.type === 'enter') paths = p.paths
+        if (p.type === 'leave') return cb({ kind: 'leave', paths, x: -1, y: -1 })
+        const at = { x: p.position.x / r, y: p.position.y / r }
+        if (p.type === 'enter' || p.type === 'over') cb({ kind: 'over', paths, ...at })
+        else if (p.type === 'drop') cb({ kind: 'drop', paths: p.paths, ...at })
+      })
+    )
+  },
+  workspaceDragOut: (paths) => invoke('workspace_drag_out', { paths }),
+  workspaceCopy: (paths) => invoke('workspace_copy', { paths }),
+  pasteboardFiles: () => invoke('pasteboard_files'),
   onOpenRequest: (cb) => {
     invoke<OpenedFile[]>('take_pending_opens').then((files) => files.forEach(cb))
     return subscribe(() => listen<OpenedFile>('open-request', (e) => cb(e.payload)))

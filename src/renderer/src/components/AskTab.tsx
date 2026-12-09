@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, Check, CornerDownLeft, Sparkles, X } from 'lucide-react'
+import { ArrowUp, Check, CornerDownLeft, MessageSquareText, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
 import { aiLabel, aiReady } from '../lib/ai'
 import { Spinner } from './ui'
@@ -156,7 +156,7 @@ export function AskTab(p: Props) {
     return (
       <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
         <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-          <Sparkles size={20} />
+          <MessageSquareText size={20} />
         </span>
         <div className="text-[13px] font-semibold">Ask about your resume</div>
         <p className="text-xs leading-relaxed text-fg-muted">
@@ -176,7 +176,7 @@ export function AskTab(p: Props) {
           <div className="anim-rise space-y-3">
             <div className="flex items-center gap-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent">
-                <Sparkles size={14} />
+                <MessageSquareText size={14} />
               </span>
               <div>
                 <div className="text-[13px] font-semibold">Resume coach</div>

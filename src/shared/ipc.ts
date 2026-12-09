@@ -64,7 +64,15 @@ export interface Workspace {
   missing?: boolean
 }
 
-export type WorkspaceOp = 'new-resume' | 'new-tex' | 'new-folder' | 'rename' | 'move' | 'duplicate' | 'trash' | 'reveal' | 'abs'
+export type WorkspaceOp = 'new-resume' | 'new-tex' | 'new-folder' | 'rename' | 'move' | 'duplicate' | 'trash' | 'reveal' | 'abs' | 'bring-in' | 'quick-look' | 'open-default'
+
+/** A file drag from Finder (or from the sidebar itself) over the window. x/y are CSS pixels. */
+export interface FileDrag {
+  kind: 'over' | 'drop' | 'leave'
+  paths: string[]
+  x: number
+  y: number
+}
 
 export interface GithubSignals {
   login: string
@@ -143,7 +151,11 @@ export interface RendererApi {
   removeFont(dir: string): Promise<void>
   fontBytes(dir: string, file: string): Promise<Uint8Array>
   systemFonts(): Promise<string[]>
-  onDropPaths(cb: (paths: string[]) => void): () => void
+  onDropPaths(cb: (paths: string[], x: number, y: number) => void): () => void
+  onFileDrag(cb: (e: FileDrag) => void): () => void
+  workspaceDragOut(paths: string[]): Promise<void>
+  workspaceCopy(paths: string[]): Promise<void>
+  pasteboardFiles(): Promise<string[]>
 
   getSettings(): Promise<Settings>
   setSettings(patch: Partial<Omit<Settings, 'workspace'>>): Promise<Settings>

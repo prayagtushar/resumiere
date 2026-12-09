@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Bot, Check, Cpu, LogIn, Orbit, RefreshCw, SquareTerminal, Zap } from 'lucide-react'
+import { Braces, Check, CodeXml, LogIn, Orbit, RefreshCw, SquareTerminal, Zap } from 'lucide-react'
 import type { AgentId, AgentStatus, AiProvider, Settings } from '../../../shared/ipc'
 import { AGENT_ORDER, isAgent } from '../lib/ai'
 import { Spinner } from './ui'
@@ -25,9 +25,9 @@ const MODELS: Record<AgentId, { value: string; label: string }[]> = {
 
 const ICONS: Record<AgentId, ReactNode> = {
   'claude-code': <SquareTerminal size={16} />,
-  codex: <Bot size={16} />,
+  codex: <Braces size={16} />,
   antigravity: <Orbit size={16} />,
-  opencode: <Cpu size={16} />
+  opencode: <CodeXml size={16} />
 }
 
 let cache: AgentStatus[] | null = null

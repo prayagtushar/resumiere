@@ -46,7 +46,7 @@ right-click it and choose **Open**. Updates install from inside the app (Résumi
 - **Cover letters** that reuse your resume's template, font, colours and contact line.
 - **Font files of any common kind.** `.ttf`, `.otf`, collections (`.ttc`/`.otc`, split into styles) and
   web fonts (`.woff`, `.woff2`, decompressed). If a font can't print some characters, the app says which.
-- **Optional AI writing help.** The ✦ button next to any text field can improve, shorten, show impact or
+- **Optional AI writing help.** The pen button next to any text field can improve, shorten, show impact or
   fix grammar using a coding agent you're already signed in to: Claude Code, Codex, Antigravity or OpenCode. No API key.
   With a job post pasted in Job match, it can also **tailor** a bullet to that job without inventing anything.
   The **Ask** tab (⌘R) is a coach that knows your resume and can propose edits you apply with one click.

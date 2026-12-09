@@ -282,21 +282,70 @@ impl Ws {
 
     pub fn duplicate(&self, rel: &str) -> Result<String, String> {
         let from = self.resolve(rel)?;
-        if !from.is_file() {
-            return Err("Only files can be duplicated.".into());
+        if from == self.root {
+            return Err("The workspace itself can't be duplicated here.".into());
         }
-        let stem = from
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_default();
-        let ext = from.extension().map(|e| e.to_string_lossy().to_string());
-        let to = self.unique(
-            from.parent().unwrap_or(&self.root),
-            &format!("{stem} copy"),
-            ext.as_deref(),
-        );
-        std::fs::copy(&from, &to).map_err(|e| e.to_string())?;
+        let to = self.free_name(from.parent().unwrap_or(&self.root), &from, " copy");
+        copy_tree(&from, &to, &mut Budget::default())?;
         Ok(self.rel(&to))
+    }
+
+    /// A name in `dir` for `src` that doesn't clash: "Name", then "Name 2"…
+    /// (or "Name copy", "Name copy 2"… with a suffix), keeping the extension.
+    fn free_name(&self, dir: &Path, src: &Path, suffix: &str) -> PathBuf {
+        let (stem, ext) = if src.is_dir() {
+            (
+                src.file_name()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+                None,
+            )
+        } else {
+            (
+                src.file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+                src.extension().map(|e| e.to_string_lossy().to_string()),
+            )
+        };
+        self.unique(dir, &format!("{stem}{suffix}"), ext.as_deref())
+    }
+
+    /// Copies files or folders from anywhere on disk (Finder drops, Paste)
+    /// into `dir`. Never overwrites; clashing names get " 2", " 3"…
+    pub fn bring_in(&self, dir: &str, sources: &[String]) -> Result<Vec<String>, String> {
+        let into = self.resolve(dir)?;
+        if !into.is_dir() {
+            return Err("Drop onto a folder.".into());
+        }
+        let mut budget = Budget::default();
+        let mut out = Vec::new();
+        for src in sources {
+            let from = PathBuf::from(src);
+            if !from.is_absolute() || !from.exists() {
+                return Err(format!("“{src}” no longer exists."));
+            }
+            let name = from
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if name.starts_with('.') {
+                continue;
+            }
+            let real = from.canonicalize().map_err(|e| e.to_string())?;
+            if into
+                .canonicalize()
+                .map(|i| i.starts_with(&real))
+                .unwrap_or(false)
+            {
+                return Err(format!("“{name}” can't be copied into itself."));
+            }
+            let same_dir = real.parent() == into.canonicalize().ok().as_deref();
+            let to = self.free_name(&into, &from, if same_dir { " copy" } else { "" });
+            copy_tree(&from, &to, &mut budget)?;
+            out.push(self.rel(&to));
+        }
+        Ok(out)
     }
 
     pub fn trash(&self, rel: &str) -> Result<(), String> {
@@ -306,6 +355,52 @@ impl Ws {
         }
         trash::delete(&p).map_err(|e| format!("Could not move to Trash: {e}"))
     }
+}
+
+/// Limits so a stray drop of a huge folder can't fill the disk or hang the app.
+struct Budget {
+    files: usize,
+    bytes: u64,
+}
+
+impl Default for Budget {
+    fn default() -> Self {
+        Self {
+            files: 2000,
+            bytes: 500 * 1024 * 1024,
+        }
+    }
+}
+
+fn copy_tree(from: &Path, to: &Path, budget: &mut Budget) -> Result<(), String> {
+    let meta = std::fs::symlink_metadata(from).map_err(|e| e.to_string())?;
+    if meta.file_type().is_symlink() {
+        return Ok(());
+    }
+    if meta.is_dir() {
+        std::fs::create_dir(to).map_err(|e| e.to_string())?;
+        for e in std::fs::read_dir(from)
+            .map_err(|e| e.to_string())?
+            .flatten()
+        {
+            copy_tree(&e.path(), &to.join(e.file_name()), budget)?;
+        }
+        return Ok(());
+    }
+    if budget.files == 0 || budget.bytes < meta.len() {
+        return Err(
+            "That's too much to copy into the workspace (over 2,000 files or 500 MB).".into(),
+        );
+    }
+    budget.files -= 1;
+    budget.bytes -= meta.len();
+    std::fs::copy(from, to)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+pub fn current<R: Runtime>(app: &AppHandle<R>) -> Result<Ws, String> {
+    ws(app)
 }
 
 fn ws<R: Runtime>(app: &AppHandle<R>) -> Result<Ws, String> {
@@ -426,6 +521,31 @@ fn workspace_op_sync<R: Runtime>(
         "rename" => w.rename(&path, &name).map(Some),
         "move" => w.move_to(&path, &name).map(Some),
         "duplicate" => w.duplicate(&path).map(Some),
+        // `path` is the destination folder, `content` a JSON list of absolute paths.
+        "bring-in" => {
+            let sources: Vec<String> = serde_json::from_str(&content.unwrap_or_default())
+                .map_err(|_| "Invalid file list.".to_string())?;
+            w.bring_in(&path, &sources).map(|v| v.last().cloned())
+        }
+        "quick-look" => {
+            let p = w.resolve(&path)?;
+            std::process::Command::new("/usr/bin/qlmanage")
+                .arg("-p")
+                .arg(&p)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .map_err(|e| e.to_string())?;
+            Ok(None)
+        }
+        "open-default" => {
+            let p = w.resolve(&path)?;
+            std::process::Command::new("/usr/bin/open")
+                .arg(&p)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+            Ok(None)
+        }
         "trash" => w.trash(&path).map(|_| None),
         "reveal" => {
             let p = w.resolve(&path)?;
@@ -497,6 +617,46 @@ mod tests {
         let tree = w.tree();
         assert!(tree[0].is_dir && tree[0].children.len() == 2, "{tree:?}");
         assert_eq!(tree[1].name, "Stripe 2.resume");
+    }
+
+    #[test]
+    fn duplicates_folders_and_brings_files_in_without_overwriting() {
+        let w = tmp();
+        let f = w.create_folder("", "Apps").unwrap();
+        w.create_file(&f, "One", "resume", "{}").unwrap();
+        assert_eq!(w.duplicate(&f).unwrap(), "Apps copy");
+        assert!(w.root.join("Apps copy/One.resume").is_file());
+        assert_eq!(
+            w.duplicate("Apps/One.resume").unwrap(),
+            "Apps/One copy.resume"
+        );
+
+        let outside = std::env::temp_dir().join(format!("rb-out-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&outside);
+        std::fs::create_dir_all(outside.join("Folder")).unwrap();
+        std::fs::write(outside.join("CV.pdf"), b"%PDF").unwrap();
+        std::fs::write(outside.join("Folder/a.tex"), b"x").unwrap();
+        let src = |n: &str| outside.join(n).to_string_lossy().to_string();
+        assert_eq!(
+            w.bring_in("Apps", &[src("CV.pdf")]).unwrap(),
+            ["Apps/CV.pdf"]
+        );
+        assert_eq!(
+            w.bring_in("Apps", &[src("CV.pdf")]).unwrap(),
+            ["Apps/CV 2.pdf"]
+        );
+        assert_eq!(w.bring_in("", &[src("Folder")]).unwrap(), ["Folder"]);
+        assert!(w.root.join("Folder/a.tex").is_file());
+        // Pasting a workspace file into its own folder makes a copy, like Finder.
+        let own = w.root.join("Apps/One.resume").to_string_lossy().to_string();
+        assert_eq!(
+            w.bring_in("Apps", &[own]).unwrap(),
+            ["Apps/One copy 2.resume"]
+        );
+        // A folder can't be pasted into itself.
+        let apps = w.root.join("Apps").to_string_lossy().to_string();
+        assert!(w.bring_in("Apps", &[apps]).is_err());
+        let _ = std::fs::remove_dir_all(&outside);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { FIT_STEPS } from '../../../shared/resume/templates'
 import { useEffect, useRef, useState, type ReactNode, createContext, useContext } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, PenLine, Plus, Scissors, SpellCheck, Target, Trash2, TrendingUp, Undo2, X } from 'lucide-react'
 import { Spinner } from './ui'
 import type { AiAction } from '../../../shared/ipc'
 import type { Entry, ResumeDoc, Section, SectionKind } from '../../../shared/resume/types'
@@ -453,11 +453,11 @@ function AddBtn({ onClick, children }: { onClick(): void; children: ReactNode })
   )
 }
 
-const AI_ACTIONS: [AiAction, string][] = [
-  ['improve', 'Improve wording'],
-  ['shorten', 'Make shorter'],
-  ['quantify', 'Show impact'],
-  ['fix-grammar', 'Fix grammar']
+const AI_ACTIONS: [AiAction, string, string, ReactNode][] = [
+  ['improve', 'Improve wording', 'Clearer, same length', <PenLine key="i" size={13} />],
+  ['shorten', 'Make shorter', 'Aim for one line', <Scissors key="s" size={13} />],
+  ['quantify', 'Show impact', 'Scope and results, no made-up numbers', <TrendingUp key="q" size={13} />],
+  ['fix-grammar', 'Fix grammar', 'Spelling and punctuation only', <SpellCheck key="g" size={13} />]
 ]
 
 function AiText({ value, rows, target, onChange }: { value: string; rows: number; target?: string; onChange(v: string): void }) {
@@ -526,20 +526,26 @@ function AiText({ value, rows, target, onChange }: { value: string; rows: number
         onChange={(e) => onChange(e.target.value)}
       />
       <button
-        title="AI writing help"
-        aria-label="AI writing help"
+        title="Rewrite with AI"
+        aria-label="Rewrite with AI"
+        aria-haspopup="menu"
+        aria-expanded={menu}
         className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md text-fg-faint transition-all duration-150 hover:bg-accent-soft hover:text-accent ${
           menu || busy ? 'bg-accent-soft text-accent opacity-100' : 'opacity-0 group-hover/ai:opacity-100 group-focus-within/ai:opacity-100'
         }`}
         onClick={() => setMenu(!menu)}
       >
-        {busy ? <Spinner size={11} /> : <Sparkles size={13} />}
+        {busy ? <Spinner size={11} /> : <PenLine size={13} />}
       </button>
       {menu && (
-        <div role="menu" className="anim-menu absolute right-0 top-8 z-20 w-44 rounded-xl border border-line bg-surface p-1 shadow-pop">
-          {[...AI_ACTIONS, ...(jd.trim() ? ([['tailor', 'Tailor to job']] as [AiAction, string][]) : [])].map(([a, label]) => (
-            <button key={a} role="menuitem" className="block w-full rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-surface-2" onClick={() => run(a)}>
-              {label}
+        <div role="menu" className="anim-menu absolute right-0 top-8 z-20 w-60 rounded-xl border border-line bg-surface p-1 shadow-pop">
+          {[...AI_ACTIONS, ...(jd.trim() ? ([['tailor', 'Tailor to job', 'Use the job post’s wording', <Target key="t" size={13} />]] as typeof AI_ACTIONS) : [])].map(([a, label, hint, icon]) => (
+            <button key={a} role="menuitem" className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-surface-2" onClick={() => run(a)}>
+              <span className="mt-0.5 text-fg-muted">{icon}</span>
+              <span className="min-w-0">
+                <span className="block text-[13px]">{label}</span>
+                <span className="block text-[11px] text-fg-faint">{hint}</span>
+              </span>
             </button>
           ))}
         </div>

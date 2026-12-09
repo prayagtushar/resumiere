@@ -23,7 +23,7 @@ export const FIT_STEPS = ['Template default', 'Smaller margins', 'Smaller margin
 export function applyPage(tex: string, page: PageSetup | undefined): string {
   if (!page) return tex
   let out = page.paper === 'a4' ? tex.replace(/\\documentclass\[([^\]]*)letterpaper/, '\\documentclass[$1a4paper') : tex
-  if (page.fit > 0) out = fit(out, page.fit)
+  if (page.fit > 0) out = fit(out, page.fit as 1 | 2 | 3)
   return out
 }
 

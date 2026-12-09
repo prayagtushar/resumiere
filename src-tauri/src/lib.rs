@@ -156,6 +156,7 @@ pub fn run() {
         .menu(|app| menu::build(app))
         .on_menu_event(|app, event| menu::forward(app, event.id().as_ref()))
         .setup(|app| {
+            compile::clear_work_dirs(app.handle());
             if std::env::var("RB_SMOKE").as_deref() == Ok("1") {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {

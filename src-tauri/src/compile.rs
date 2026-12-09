@@ -31,6 +31,7 @@ pub enum Outcome {
 struct Slot {
     cancel: Option<Arc<Notify>>,
     pdf: Option<Vec<u8>>,
+    used: u64,
 
     pdf_source: Option<u64>,
     pdf_diagnostics: Vec<Diagnostic>,
@@ -45,6 +46,23 @@ fn hash(source: &str) -> u64 {
 
 #[derive(Default)]
 pub struct CompileState(Mutex<HashMap<String, Slot>>);
+
+const KEEP_DOCS: usize = 4;
+
+pub fn clear_work_dirs<R: Runtime>(app: &AppHandle<R>) {
+    let data = paths::data(app);
+    let _ = std::fs::rename(
+        data.join("compile"),
+        data.join(format!("compile.old-{}", std::process::id())),
+    );
+    std::thread::spawn(move || {
+        for e in std::fs::read_dir(&data).into_iter().flatten().flatten() {
+            if e.file_name().to_string_lossy().starts_with("compile.old-") {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
+    });
+}
 
 fn err(message: String, started: Instant) -> Outcome {
     Outcome::Error {
@@ -219,7 +237,21 @@ pub async fn compile_doc<R: Runtime>(
     let source_hash = hash(source);
     {
         let mut map = state.0.lock().unwrap();
+        let tick = map.values().map(|s| s.used).max().unwrap_or(0) + 1;
+        if !map.contains_key(doc_id) && map.len() >= KEEP_DOCS {
+            let mut idle: Vec<(u64, String)> = map
+                .iter()
+                .filter(|(_, s)| s.cancel.is_none())
+                .map(|(k, s)| (s.used, k.clone()))
+                .collect();
+            idle.sort();
+            for (_, k) in idle.into_iter().take(map.len() + 1 - KEEP_DOCS) {
+                map.remove(&k);
+                let _ = std::fs::remove_dir_all(paths::data(app).join("compile").join(&k));
+            }
+        }
         let slot = map.entry(doc_id.to_string()).or_default();
+        slot.used = tick;
         if let Some(old) = slot.cancel.take() {
             old.notify_one();
         }

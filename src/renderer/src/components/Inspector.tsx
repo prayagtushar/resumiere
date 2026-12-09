@@ -94,7 +94,7 @@ function Bar({ value, max }: { value: number; max: number }) {
 function Section({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
   return (
     <section className="px-4 py-3.5">
-      <h3 className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-fg-faint">
+      <h3 className="mb-2 flex items-center gap-2 text-[12px] font-semibold text-fg-muted">
         {title}
         {right && <span className="ml-auto normal-case tracking-normal">{right}</span>}
       </h3>
@@ -308,7 +308,7 @@ function AiReview(p: Props) {
           </div>
           {result.topFixes.length > 0 && (
             <div className="rounded-lg bg-accent-soft p-2.5">
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-accent">Top fixes</div>
+              <div className="mb-1 text-[12px] font-semibold text-accent">Top fixes</div>
               <ol className="list-decimal space-y-1 pl-4 text-xs leading-relaxed">
                 {result.topFixes.map((f) => (
                   <li key={f}>{f}</li>

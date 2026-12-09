@@ -151,6 +151,7 @@ pub fn run() {
             files::open_file_dialog,
             files::open_path,
             files::save_file,
+            files::write_pdf_beside,
             files::save_file_as,
             files::export_file,
             files::load_template,

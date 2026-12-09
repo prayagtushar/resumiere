@@ -239,7 +239,7 @@ function Shell({ children, title, actions, onHide }: { children: ReactNode; titl
   return (
     <aside className="anim-panel-left flex h-full w-[248px] shrink-0 flex-col border-r border-line bg-surface/60 t-colors" aria-label="Files" data-testid="sidebar">
       <div className="flex h-10 items-center gap-1 pl-3 pr-1.5">
-        <div className="min-w-0 flex-1">{title ?? <span className="text-[11px] font-semibold uppercase tracking-wide text-fg-faint">Files</span>}</div>
+        <div className="min-w-0 flex-1">{title ?? <span className="text-[12px] font-semibold text-fg-muted">Files</span>}</div>
         {actions}
         <button className="btn btn-icon h-6 w-6" title="Hide files (⌃⌘S)" aria-label="Hide files" onClick={onHide}>
           <PanelLeftClose size={14} />

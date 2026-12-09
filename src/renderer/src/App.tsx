@@ -66,6 +66,41 @@ import { mainFontLine, replaceMainFont } from '../../shared/resume/fonts'
 import { confirm } from './lib/confirm'
 import { pdfText } from './lib/pdfText'
 
+const LAST_KEY = 'rb-last-files'
+type LastFiles = { global?: string; byRoot?: Record<string, string> }
+function readLast(): LastFiles {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_KEY) ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
+function writeLast(v: LastFiles): void {
+  try {
+    localStorage.setItem(LAST_KEY, JSON.stringify(v))
+  } catch {
+  }
+}
+function lastFile(root: string | null, onlyRoot = false): string | null {
+  const v = readLast()
+  const inRoot = root ? v.byRoot?.[root] : undefined
+  if (inRoot || onlyRoot) return inRoot ?? null
+  return v.global ?? null
+}
+function rememberLast(root: string | null, path: string): void {
+  const v = readLast()
+  const byRoot = { ...v.byRoot }
+  if (root && path.startsWith(root + '/')) byRoot[root] = path
+  const roots = Object.keys(byRoot)
+  if (roots.length > 50) delete byRoot[roots[0]]
+  writeLast({ global: path, byRoot })
+}
+function forgetLast(path: string): void {
+  const v = readLast()
+  const byRoot = Object.fromEntries(Object.entries(v.byRoot ?? {}).filter(([, p]) => p !== path))
+  writeLast({ global: v.global === path ? undefined : v.global, byRoot })
+}
+
 const LatexEditor = lazy(() => import('./components/LatexEditor').then((m) => ({ default: m.LatexEditor })))
 
 type Mode = 'form' | 'latex'
@@ -204,8 +239,10 @@ export default function App(): React.JSX.Element {
     setSaved(content)
   }, [])
 
+  const diskRef = useRef<string | null>(null)
   const loadFile = useCallback(
     (f: OpenedFile) => {
+      diskRef.current = f.content
       if (f.path.endsWith('.resume')) {
         const r = parseResume(f.content, Object.keys(renderers))
         if (!r) return notify(`${basename(f.path)} is not a valid resume file.`)
@@ -237,18 +274,27 @@ export default function App(): React.JSX.Element {
       const content = doc.mode === 'form' ? JSON.stringify(resume, null, 2) : tex
       const p = await window.api.saveFileAs(content, kind, name)
       if (!p) return
+      diskRef.current = content
       setDoc({ ...doc, path: p })
       setSaved(snapshot)
     },
     save: async () => {
       if (!doc) return
       if (!doc.path) return actions.current['save-as']()
-      await window.api.saveFile(doc.path, doc.mode === 'form' ? JSON.stringify(resume, null, 2) : tex)
+      const content = doc.mode === 'form' ? JSON.stringify(resume, null, 2) : tex
+      await window.api.saveFile(doc.path, content)
+      diskRef.current = content
       setSaved(snapshot)
     },
     'export-pdf': async () => {
       if (!pdf) return notify('Nothing to export yet. Fix the errors so the resume compiles first.')
       if (status.kind === 'error' && !(await confirm('The latest changes have errors.\n\nExport the last version that compiled?', 'Export'))) return
+      if (doc?.path) {
+        if (dirty) await actions.current.save()
+        const p = await window.api.writePdfBeside(doc.key, doc.path).catch((e) => (notify(String(e), true), null))
+        if (p) notify(`Saved ${basename(p)} next to ${basename(doc.path)}`)
+        return
+      }
       const p = await window.api.exportFile('pdf', { docId: doc!.key }, name)
       if (p) notify(`Exported ${basename(p)}`)
     },
@@ -344,8 +390,23 @@ export default function App(): React.JSX.Element {
     window.api.listTemplates().then(setTemplates)
     window.api.listRecents().then(setRecents)
     window.api.getSettings().then(setSettings)
-    window.api.workspace().then(setWs).catch(() => setWs(null))
     loadForm(newResume('classic'), null)
+    const recovering = (() => {
+      try {
+        return !!localStorage.getItem('rb-recovery')
+      } catch {
+        return false
+      }
+    })()
+    void (async () => {
+      const w = await window.api.workspace().catch(() => null)
+      setWs(w)
+      wsRootRef.current = w?.root ?? null
+      await window.api.listRecents().then(setRecents).catch(() => {})
+      if (recovering) return
+      const last = lastFile(w?.root ?? null)
+      if (last) await window.api.openPath(last).then(loadFile).catch(() => forgetLast(last))
+    })()
     try {
       if (!localStorage.getItem('rb-welcomed')) {
         localStorage.setItem('rb-welcomed', '1')
@@ -401,7 +462,56 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => {
     window.api.listRecents().then(setRecents)
+    if (doc?.path) rememberLast(ws?.root ?? null, doc.path)
   }, [doc?.path])
+
+  const diskState = useRef({ path: doc?.path, dirty, loadFile, notify })
+  diskState.current = { path: doc?.path, dirty, loadFile, notify }
+  useEffect(() => {
+    let warned: string | null = null
+    const check = async (): Promise<void> => {
+      const { path, dirty, loadFile, notify } = diskState.current
+      if (!path || diskRef.current === null) return
+      let f: OpenedFile
+      try {
+        f = await window.api.openPath(path)
+      } catch {
+        if (warned !== path) notify(`${basename(path)} was moved or deleted outside the app. Save to keep your copy.`, true)
+        warned = path
+        return
+      }
+      warned = null
+      if (f.content === diskRef.current || diskState.current.path !== path) return
+      if (!dirty) {
+        loadFile(f)
+        notify(`Reloaded ${basename(path)}. It changed outside the app.`)
+      } else if (await confirm(`${basename(path)} changed outside the app.\n\nLoad the new version and discard your edits?`, 'Load new version')) loadFile(f)
+      else diskRef.current = f.content
+    }
+    const onFocus = (): void => void check()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [])
+
+  const wsRootRef = useRef<string | null | undefined>(undefined)
+  useEffect(() => {
+    const root = ws?.root ?? null
+    if (wsRootRef.current === undefined || wsRootRef.current === root) return
+    wsRootRef.current = root
+    if (!root || (doc?.path && doc.path.startsWith(root + '/'))) return
+    const last = lastFile(root, true)
+    if (!last) return
+    void (async () => {
+      if (!(await confirmDiscard())) return
+      await window.api.openPath(last).then(loadFile).catch(() => forgetLast(last))
+    })()
+  }, [ws?.root])
+
+  useEffect(() => {
+    if (!doc?.path || dirty || status.kind !== 'ok' || !pdf || !settings?.autosave) return
+    const t = window.setTimeout(() => void window.api.writePdfBeside(doc.key, doc.path!).catch(() => {}), 400)
+    return () => window.clearTimeout(t)
+  }, [pdf, doc?.path, doc?.key, dirty, status.kind, settings?.autosave])
 
   useEffect(() => {
     document.title = `${doc?.path ? basename(doc.path) : name}${dirty ? ' — Edited' : ''}`

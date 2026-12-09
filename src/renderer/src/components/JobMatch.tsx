@@ -102,7 +102,7 @@ function Group({ title, items, onAddSkill }: { title: string; items: KeywordMatc
   const have = items.filter((k) => k.found || k.coveredBy).length
   return (
     <section>
-      <h3 className="mb-1.5 flex items-center gap-2 text-[11.5px] font-semibold uppercase tracking-wide text-fg-faint">
+      <h3 className="mb-1.5 flex items-center gap-2 text-[12px] font-semibold text-fg-muted">
         {title}
         <span className="normal-case tracking-normal">
           {have}/{items.length}

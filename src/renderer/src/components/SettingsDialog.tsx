@@ -168,7 +168,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
 function Section({ title, badge, children }: { title: string; badge?: string; children: ReactNode }) {
   return (
     <section className="space-y-3">
-      <h3 className="flex items-center gap-2 text-[11.5px] font-semibold uppercase tracking-wide text-fg-faint">
+      <h3 className="flex items-center gap-2 text-[12px] font-semibold text-fg-muted">
         {title}
         {badge && <span className="rounded-full bg-surface-2 px-1.5 py-px text-[10px] normal-case tracking-normal text-fg-muted">{badge}</span>}
       </h3>

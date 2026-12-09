@@ -228,6 +228,26 @@ pub async fn save_file<R: Runtime>(
 }
 
 #[tauri::command]
+pub async fn write_pdf_beside(
+    granted: State<'_, Granted>,
+    state: State<'_, CompileState>,
+    doc_id: String,
+    path: String,
+) -> Result<String, String> {
+    let src = Path::new(&path);
+    granted.check(src)?;
+    let target = src.with_extension("pdf");
+    if target == src {
+        return Err("The document is already a PDF.".into());
+    }
+    let bytes = last_pdf(&state, &doc_id).ok_or("Nothing compiled yet.")?;
+    let tmp = target.with_extension("pdf.part");
+    tokio::fs::write(&tmp, bytes).await.map_err(|e| e.to_string())?;
+    tokio::fs::rename(&tmp, &target).await.map_err(|e| e.to_string())?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+#[tauri::command]
 pub async fn save_file_as<R: Runtime>(
     app: AppHandle<R>,
     content: String,

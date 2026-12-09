@@ -34,6 +34,7 @@ export const api: RendererApi = {
   openFile: () => invoke('open_file_dialog'),
   openPath: (path) => invoke('open_path', { path }),
   saveFile: (path, content) => invoke('save_file', { path, content }),
+  writePdfBeside: (docId, path) => invoke('write_pdf_beside', { docId, path }),
   saveFileAs: (content, kind, suggested = 'resume') => invoke('save_file_as', { content, kind, suggested }),
   exportFile: (kind, payload, suggested) =>
     invoke('export_file', {

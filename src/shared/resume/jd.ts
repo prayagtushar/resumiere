@@ -82,13 +82,25 @@ export interface JobMatch {
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** Context that turns a tech name into an ordinary phrase: "Go-to-market", "Series C",
+ *  "C-suite", "Phoenix, AZ", "Spring 2026 internship". */
+const NOT: Record<string, [before: string, after: string]> = {
+  Go: ['', '(?![\\s-]+to[\\s-]+market)'],
+  C: ['(?<!Series\\s)(?<!Grade\\s)', '(?!-)'],
+  R: ['', '(?!-)'],
+  Excel: ['', '(?!\\s+(?:in|at|as)\\b)'],
+  Phoenix: ['', '(?!,?\\s+(?:AZ|Arizona)\\b)'],
+  Spring: ['', '(?!\\s+(?:(?:19|20)\\d\\d|semester|term|internship|break|quarter)\\b)']
+}
+
 function pattern(term: string): RegExp {
-  return new RegExp(`(?<![\\w+#.])${escapeRe(term).replace(/\\ /g, '[\\s-]+').replace(/ /g, '[\\s-]+')}(?![\\w+#]|\\.\\w)`, 'gi')
+  const [before, after] = NOT[term] ?? ['', '']
+  return new RegExp(`(?<![\\w+#.&])${before}${escapeRe(term).replace(/\\ /g, '[\\s-]+').replace(/ /g, '[\\s-]+')}(?![\\w+#&]|\\.\\w)${after}`, 'gi')
 }
 
 function compiled(term: string): RegExp {
   const p = pattern(term)
-  return term.length <= 2 || ['Go', 'R', 'C', 'Solid', 'Bun', 'Express', 'Spring', 'Phoenix', 'Gin', 'Remix', 'Astro', 'Unity', 'Segment', 'agents', 'evaluation', 'security', 'monitoring', 'communication', 'documentation', 'caching', 'prototyping'].includes(term)
+  return term.length <= 2 || ['Go', 'R', 'C', 'Swift', 'Spark', 'Excel', 'Shell', 'Node', 'Compose', 'Solid', 'Bun', 'Express', 'Spring', 'Phoenix', 'Gin', 'Remix', 'Astro', 'Unity', 'Segment', 'agents', 'evaluation', 'security', 'monitoring', 'communication', 'documentation', 'caching', 'prototyping'].includes(term)
     ? new RegExp(p.source, 'g')
     : p
 }
@@ -121,16 +133,20 @@ function countSkills(text: string): Map<string, number> {
 const NICE = /nice[\s-]to[\s-]have|preferred|bonus|a plus|plus if|ideally|desirable|good to have|great if|extra credit/i
 const REQUIRED_HEAD = /requirements|qualifications|must[\s-]have|what you('|’)ll need|you have|you bring|about you|skills|experience|responsibilities|what you('|’)ll do/i
 const NICE_HEAD = /nice[\s-]to[\s-]have|preferred|bonus|bonus points|good to have|extra|plus/i
+// Perks and boilerplate say nothing about the skills wanted.
+const SKIP_HEAD = /benefits|perks|what we offer|compensation|salary|about us|who we are|equal opportunity|eeo/i
 
 function tagLines(jd: string): { text: string; nice: boolean }[] {
-  let section: 'req' | 'nice' = 'req'
+  let section: 'req' | 'nice' | 'skip' = 'req'
   return jd.split(/\r?\n/).map((raw) => {
     const line = raw.trim()
-    const isHeading = line.length > 0 && line.length < 60 && !/[.;]$/.test(line) && (line.endsWith(':') || /^#+\s|^[A-Z][^a-z]*$/.test(line) || REQUIRED_HEAD.test(line) || NICE_HEAD.test(line)) && !/^[-•*]/.test(line)
+    const isHeading = line.length > 0 && line.length < 60 && !/[.;]$/.test(line) && (line.endsWith(':') || /^#+\s|^[A-Z][^a-z]*$/.test(line) || REQUIRED_HEAD.test(line) || NICE_HEAD.test(line) || SKIP_HEAD.test(line)) && !/^[-•*]/.test(line)
     if (isHeading) {
-      if (NICE_HEAD.test(line)) section = 'nice'
+      if (SKIP_HEAD.test(line)) section = 'skip'
+      else if (NICE_HEAD.test(line)) section = 'nice'
       else if (REQUIRED_HEAD.test(line)) section = 'req'
     }
+    if (section === 'skip') return { text: '', nice: true }
     return { text: line, nice: section === 'nice' || NICE.test(line) }
   })
 }
@@ -142,7 +158,8 @@ const STOP = new Set(
     'very was we were what when where which while who whom why will with would you your yours work working team teams role company help build building across ' +
     'experience years year strong ability skills knowledge understanding including etc using use new well great good like join looking candidate candidates ' +
     'responsibilities requirements qualifications preferred required plus must nice bonus ideal ideally opportunity benefits salary equal employer apply ' +
-    'within environment based job position people support world business products product customers customer users user time high best part make').split(' ')
+    'within environment based job position people support world business products product customers customer users user time high best part make ' +
+    'health insurance dental vision medical equity remote hybrid onsite office paid leave parental pto 401k holidays perks').split(' ')
 )
 
 function otherTerms(lines: { text: string; nice: boolean }[], known: Set<string>): Keyword[] {

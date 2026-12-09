@@ -17,8 +17,23 @@ export interface Role {
 
 export const ROLES: Role[] = [
   {
+    id: 'general',
+    name: 'Any role (general)',
+    description: 'A field-neutral rubric: results, relevance, growth and clarity. Works for nursing, marketing, design, finance and more.',
+    position: 'position in the candidate’s field',
+    categories: [
+      { key: 'impact', label: 'Impact & results', max: 30, guide: 'Concrete outcomes in the field’s own terms: patients, revenue, cost, time, quality, people led. Believable and tied to the candidate’s own work.' },
+      { key: 'relevance', label: 'Relevant experience', max: 25, guide: 'How directly the roles, skills and credentials match the headline and the kind of job the candidate is after.' },
+      { key: 'growth', label: 'Growth & responsibility', max: 15, guide: 'Promotions, wider scope, leading people or projects, training others.' },
+      { key: 'credentials', label: 'Skills & credentials', max: 15, guide: 'Specific skills, tools, licenses, certifications and education that a hiring manager in this field would look for.' },
+      { key: 'communication', label: 'Clarity of the resume', max: 15, guide: 'Concise, specific bullets with strong verbs; easy to skim; no filler or jargon.' }
+    ],
+    bonusMax: 10,
+    bonusRules: ['Awards or formal recognition: +1 to +3', 'Published work, talks or teaching: +1 to +3', 'Rare or advanced credential for the field: +1 to +3']
+  },
+  {
     id: 'hackerrank-swe-intern',
-    name: 'Software intern (HackerRank rubric)',
+    name: 'Software intern',
     description: 'The categories and bonuses HackerRank’s hiring agent uses for software intern applicants.',
     position: 'Software Intern position',
     categories: [
@@ -97,7 +112,7 @@ export function scoreSchema(): Record<string, unknown> {
 }
 
 export function scorePrompt(role: Role, resume: string, github?: string): { system: string; prompt: string } {
-  const system = `You are an experienced technical recruiter scoring a resume for a ${role.position}. Score strictly and explain with evidence quoted or paraphrased from the resume.
+  const system = `You are an experienced recruiter scoring a resume for a ${role.position}. Score strictly and explain with evidence quoted or paraphrased from the resume.
 
 Fairness: scores must never depend on the candidate's name, gender, demographics, school or university name, grades or GPA, or location. Judge only demonstrated skills and experience.
 

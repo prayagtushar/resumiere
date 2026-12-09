@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   MessageSquareText,
   ClipboardCheck,
-  Star,
   TriangleAlert,
   X
 } from 'lucide-react'
@@ -201,18 +200,6 @@ function ScoreTab(p: Props) {
           })}
         </ul>
       </Section>
-
-      {score.signals.length > 0 && (
-        <Section title="Bonus signals found">
-          <div className="flex flex-wrap gap-1.5">
-            {score.signals.map((s) => (
-              <span key={s.label} className="inline-flex items-center gap-1 rounded-full bg-success/12 px-2.5 py-1 text-xs text-success">
-                <Star size={11} /> {s.label}
-              </span>
-            ))}
-          </div>
-        </Section>
-      )}
 
       <div className="p-4">
         <AiReview {...p} />
@@ -469,7 +456,7 @@ function AtsTab({ text, onUseAtsLayout, atsLayout }: { text: string | null; onUs
         </span>
         <div>
           <div className="text-[13px] font-semibold">{warnings ? `${warnings} parsing problem${warnings === 1 ? '' : 's'}` : 'Parses cleanly'}</div>
-          <div className="text-xs leading-relaxed text-fg-muted">What an applicant tracking system reads from your PDF, the way HackerRank’s hiring agent reads it.</div>
+          <div className="text-xs leading-relaxed text-fg-muted">What an applicant tracking system reads from your PDF, the way automated screening reads it.</div>
         </div>
       </div>
 

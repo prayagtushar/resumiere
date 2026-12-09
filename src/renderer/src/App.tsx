@@ -509,8 +509,8 @@ export default function App(): React.JSX.Element {
       const agents = await window.api.detectAgents().catch(() => [])
       const found = AGENT_ORDER.map((id) => agents.find((a) => a.id === id && a.signedIn)).find(Boolean)
       if (!found) return
+      // Quietly use the agent the user is already signed in to; Settings shows which.
       setSettings(await window.api.setSettings({ aiProvider: found.id }))
-      notify(`AI help will use ${found.name}, which you're already signed in to. Change it in Settings.`)
     })
     loadForm(newResume('classic'), null)
     const recovering = (() => {
@@ -688,7 +688,6 @@ export default function App(): React.JSX.Element {
       const line = mainFontLine(font)!
       editor.current?.setText(replaceMainFont(tex, line))
     }
-    notify(font ? `Using ${font.family}` : 'Using the template font')
   }
 
   const [learned, setLearned] = useState<string[]>(() => {
@@ -925,7 +924,7 @@ export default function App(): React.JSX.Element {
       if (!fitAnnounce.current) return
       fitAnnounce.current = false
       if (!found.fits) notify('Still runs onto page 2 at the tightest setting. Cut a few lines to fit.', true)
-      else notify(found.fit === 0 ? 'Fits on one page with the template’s own spacing.' : `Fits on one page (${FIT_STEPS[found.fit].toLowerCase()}). It loosens again as you cut text. Turn off with “Reset page fit” in ⌘K.`)
+      else notify(found.fit === 0 ? 'Fits on one page.' : `Fits on one page: ${FIT_STEPS[found.fit].toLowerCase()}.`)
     }, fitAnnounce.current ? 0 : Math.max(400, (settings?.compileDelayMs ?? 1000) - 200))
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1157,8 +1156,7 @@ export default function App(): React.JSX.Element {
             }
           }}
           onBringIn={async (dir, paths) => {
-            const rel = await wsOp('bring-in', dir, { content: JSON.stringify(paths) })
-            if (rel) notify(paths.length === 1 ? `Added “${rel.split('/').pop()}”.` : `Added ${paths.length} items.`)
+            await wsOp('bring-in', dir, { content: JSON.stringify(paths) })
           }}
           notify={notify}
           onReveal={(n) => void wsOp('reveal', n.path)}

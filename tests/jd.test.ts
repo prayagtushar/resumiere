@@ -66,3 +66,22 @@ describe('job description matching', () => {
     expect(t).not.toContain('usepackage')
   })
 })
+
+describe('job post false positives', () => {
+  it('ignores ordinary phrases that look like tech names, and the benefits section', () => {
+    const jd = [
+      'About the role',
+      'Own our go-to-market analytics and report to the C-suite after our Series C raise.',
+      'Based in Phoenix, AZ. Spring 2026 internship available. Excel in a fast-paced team.',
+      'Requirements',
+      '- 3+ years with React and TypeScript',
+      '- R&D experience is welcome',
+      'Benefits',
+      '- Health insurance, dental and equity',
+      '- Health insurance for dependants and equity refreshers'
+    ].join('\n')
+    const names = extractKeywords(jd).map((k) => k.name.toLowerCase())
+    for (const bad of ['go', 'c', 'r', 'phoenix', 'spring', 'excel', 'health insurance', 'equity']) expect(names, bad).not.toContain(bad)
+    expect(names).toEqual(expect.arrayContaining(['react', 'typescript']))
+  })
+})

@@ -24,3 +24,11 @@ describe('ATS text checks', () => {
     expect(ids(t)).toEqual([])
   })
 })
+
+describe('ATS junk detection', () => {
+  it('does not flag accents, symbols or other scripts in normal text', async () => {
+    const { analyzeAtsText } = await import('../src/shared/resume/ats')
+    const body = 'Experience\nCut latency to 50 μs, 3 × faster. Stage à Paris, Ελληνικά and Русский text.\nEducation\nSkills\n' + 'word '.repeat(40)
+    expect(analyzeAtsText(body).checks.map((c) => c.id)).not.toContain('ats-junk')
+  })
+})

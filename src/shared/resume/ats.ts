@@ -10,7 +10,10 @@ const HEADINGS: Record<string, RegExp> = {
   Skills: /^(technical |core |key )?skills( (and|&) (tools|technologies|interests))?$|^technologies$|^tech stack$/i
 }
 
-const JUNK = /[\uE000-\uF8FF\uFFFD\u0000-\u0008]|(?<=^|\s)[\u00C0-\u00FF\u0180-\u024F\u0370-\u04FF](?=\s|[A-Z0-9+(])/gm
+// Private-use (icon fonts), replacement and control characters.
+// Icon fonts also come through as a lone letter just before an email, phone or
+// link (“Ɵ lina@…”). A lone letter before an ordinary word (“à Paris”) is fine.
+const JUNK = /[\uE000-\uF8FF\uFFFD\u0000-\u0008]|(?<=^|\s)[\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0180-\u024F\u0370-\u04FF](?=\s+(?:[+(\d]|\S+@|\S+\.\w{2,}\/))/gm
 
 export interface AtsReport {
   checks: Check[]
@@ -75,7 +78,7 @@ export function analyzeAtsText(text: string): AtsReport {
       id: 'ats-ligatures',
       level: 'info',
       title: 'Ligatures in the text layer',
-      detail: 'Letter pairs like “fi” are stored as one character, so “profile” may not match a search for “profile”.'
+      detail: 'Letter pairs like “fi” are stored as a single “ﬁ” character, so a search for “profile” may miss “proﬁle” in your PDF.'
     })
 
   return { checks, headings, email, phone }

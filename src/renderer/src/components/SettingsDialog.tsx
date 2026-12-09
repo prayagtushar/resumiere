@@ -71,6 +71,20 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
             </Row>
           </Section>
 
+          <Section title="Saving">
+            <Row label="Save automatically" hint="Saves a resume a moment after each edit, and keeps an up-to-date PDF next to it.">
+              <Segmented<string>
+                label="Autosave"
+                value={settings.autosave ? 'on' : 'off'}
+                onChange={(v) => save({ autosave: v === 'on' })}
+                options={[
+                  { value: 'on', label: 'On' },
+                  { value: 'off', label: 'Off' }
+                ]}
+              />
+            </Row>
+          </Section>
+
           <Section title="AI" badge="Optional">
             <p className="text-xs leading-relaxed text-fg-muted">
               Powers the pen-icon rewrite help next to text fields, the Ask coach, the deep review and import clean-up, using a coding agent you're already signed in to. Nothing is sent until you use one of those. Everything else works fully offline.

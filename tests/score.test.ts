@@ -27,17 +27,25 @@ describe('offline score', () => {
     expect(s.total).toBeLessThan(offlineScore(doc(), full).total - 25)
   })
 
-  it('spots HackerRank bonus signals', () => {
-    const d = doc()
-    d.data.sections.push({ id: 'x', kind: 'list', title: 'Awards', items: [{ id: 'y', text: 'Google Summer of Code 2024 contributor' }] })
-    d.data.basics.links.push({ id: 'z', label: 'LinkedIn', url: 'https://linkedin.com/in/jane' })
-    const labels = offlineScore(d, full).signals.map((x) => x.label)
-    expect(labels).toEqual(expect.arrayContaining(['Google Summer of Code', 'LinkedIn profile']))
+  it('does not penalise non-technical resumes for missing GitHub or tech names', () => {
+    const nurse: ResumeDoc = { ...doc(structuredClone(samples.timeline)), template: 'timeline' }
+    const s = offlineScore(nurse, full)
+    const cat = (k: string) => s.categories.find((c) => c.key === k)!
+    expect(cat('skills').score).toBe(15)
+    expect(cat('evidence').tips.join(' ')).not.toContain('GitHub')
+    expect(s.total).toBeGreaterThanOrEqual(70)
+  })
+
+  it('treats a full second page as a choice and a small spill as a fix', () => {
+    const spill = offlineScore(doc(), { pages: 2, lastPageLines: 4, lastPageFill: 0.05 })
+    const two = offlineScore(doc(), { pages: 2, lastPageLines: 50, lastPageFill: 0.9 })
+    const len = (x: typeof spill) => x.categories.find((c) => c.key === 'length')!.score
+    expect(len(two)).toBeGreaterThan(len(spill))
   })
 })
 
 describe('AI rubric', () => {
-  const role = ROLES[0]
+  const role = ROLES.find((r) => r.id === 'hackerrank-swe-intern')!
 
   it('builds a strict schema and a prompt with fairness rules and every category', () => {
     const schema = scoreSchema() as { additionalProperties: boolean; required: string[] }

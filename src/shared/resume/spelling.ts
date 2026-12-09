@@ -29,7 +29,12 @@ export function ignoreList(doc: ResumeDoc, extra: string[] = []): string[] {
   for (const n of [b.name, b.location, ...b.links.map((l) => l.label)]) for (const w of words(n)) out.add(w)
   for (const s of doc.data.sections)
     if (s.kind === 'entries')
-      for (const e of s.items) for (const n of [e.subtitle, e.location, e.urlLabel]) for (const w of words(n)) out.add(w)
+      for (const e of s.items) {
+        // A linked entry is a project or product: its name is a proper noun.
+        for (const n of [e.subtitle, e.location, e.urlLabel, e.url ? e.title : '']) for (const w of words(n)) out.add(w)
+      }
+  // CamelCase and mixed letter-digit words (QueueLens, GPT4o, iOS) are names, not typos.
+  for (const t of spellTargets(doc)) for (const w of words(t.text)) if (/\p{Ll}\p{Lu}|\p{L}\d|\d\p{L}/u.test(w)) out.add(w)
   return [...out]
 }
 
@@ -49,7 +54,7 @@ export function spellTargets(doc: ResumeDoc): SpellTarget[] {
     add(s.title, s.title)
     if (s.kind === 'text') add(s.title, s.body)
     if (s.kind === 'entries') for (const e of s.items) for (const t of [e.title, ...e.bullets]) add(`${s.title}: ${e.title || e.subtitle}`, t)
-    if (s.kind === 'skills') for (const r of s.items) add(s.title, `${r.label} ${r.value}`)
+    // Skills are mostly product and tool names; checking them is all false alarms.
     if (s.kind === 'list') for (const l of s.items) add(s.title, l.text)
   }
   return out

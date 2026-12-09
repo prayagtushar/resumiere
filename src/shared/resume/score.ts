@@ -1,5 +1,5 @@
 import { SKILLS } from './jd'
-import type { PdfLayout } from './checks'
+import { SMALL_OVERFLOW_LINES, UNDERFILL, type PdfLayout } from './checks'
 import type { ResumeDoc } from './types'
 
 export interface ScoreCategory {
@@ -10,15 +10,9 @@ export interface ScoreCategory {
   tips: string[]
 }
 
-export interface Signal {
-  label: string
-  points: number
-}
-
 export interface OfflineScore {
   total: number
   categories: ScoreCategory[]
-  signals: Signal[]
 }
 
 const VERBS = new Set(
@@ -30,7 +24,11 @@ const VERBS = new Set(
     'monitored negotiated optimized orchestrated organized overhauled owned partnered piloted planned presented prioritized produced profiled programmed ' +
     'prototyped published raised rebuilt recruited redesigned reduced refactored released removed rendered replaced researched resolved restructured ' +
     'revamped rewrote ran saved scaled secured set shipped simplified slashed solved spearheaded standardized started streamlined strengthened ' +
-    'supported taught tested trained transformed tripled troubleshot tuned unified upgraded validated wrote'
+    'supported taught tested trained transformed tripled troubleshot tuned unified upgraded validated wrote ' +
+    'won authored earned ranked received selected cofounded promoted provided served chaired prepared held ' +
+    'optimised analysed organised prioritised standardised modernised ' +
+    // Present tense is normal for a current role.
+    'lead manage own run build design develop mentor coordinate maintain oversee chair teach'
   ).split(' ')
 )
 
@@ -46,9 +44,20 @@ function allBullets(doc: ResumeDoc): string[] {
   return out
 }
 
+/** Everything a reader sees, minus URLs (so github.com/x does not count as knowing GitHub). */
 function text(doc: ResumeDoc): string {
-  return JSON.stringify(doc.data)
+  const b = doc.data.basics
+  const parts = [b.headline]
+  for (const s of doc.data.sections) {
+    if (s.kind === 'text') parts.push(s.body)
+    else if (s.kind === 'entries') for (const e of s.items) parts.push(e.title, e.subtitle, ...e.bullets)
+    else if (s.kind === 'skills') for (const r of s.items) parts.push(r.label, r.value)
+    else for (const l of s.items) parts.push(l.text)
+  }
+  return parts.join('\n').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '')
 }
+
+const WORK_SECTION = /experience|employment|work|project|leadership|volunteer/i
 
 export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineScore {
   const bullets = allBullets(doc)
@@ -76,7 +85,11 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const strong = bullets.filter((x) => VERBS.has(firstWord(x))).length
   const weak = bullets.filter((x) => WEAK.test(x.replace(/^[*\s]+/, ''))).length
   const long = bullets.filter((x) => x.length > 240).length
-  const short = bullets.filter((x) => x.length < 35).length
+  // Short lines are normal under Education or Awards; only flag them where results belong.
+  const short = doc.data.sections
+    .filter((s) => s.kind === 'entries' && WORK_SECTION.test(s.title))
+    .flatMap((s) => (s.kind === 'entries' ? s.items.flatMap((e) => e.bullets) : []))
+    .filter((x) => x.trim() && x.length < 35).length
   cats.push({
     key: 'clarity',
     label: 'Clear, strong bullets',
@@ -95,16 +108,17 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const hasGithub = /github\.com\//i.test(links)
   const hasLinkedin = /linkedin\.com\/in\//i.test(links)
   const hasSite = b.links.some((l) => l.url && !/github\.com|linkedin\.com|gitlab\.com|leetcode|codeforces|codechef|hackerrank/i.test(l.url))
+  const technical = /\b(engineer|developer|programmer|data scientist|devops|sre)\b/i.test(`${b.headline} ${all}`)
   cats.push({
     key: 'evidence',
     label: 'Links & evidence',
     max: 15,
-    score: clamp((projects.length ? 7 * pct(linked, projects.length) : 4) + (hasGithub ? 4 : 0) + (hasLinkedin ? 2 : 0) + (hasSite ? 2 : 0), 15),
+    // Any professional profile counts; GitHub is only expected for technical roles.
+    score: clamp((projects.length ? 7 * pct(linked, projects.length) : 5) + (hasLinkedin || hasGithub || hasSite ? 6 : 0) + (technical ? (hasGithub ? 2 : 0) : 2), 15),
     tips: [
-      ...(projects.length && linked < projects.length ? [`${projects.length - linked} project${projects.length - linked === 1 ? ' has' : 's have'} no link. Reviewers (and HackerRank's rubric) score unlinked projects 30–50% lower.`] : []),
-      ...(!hasGithub ? ['Add your GitHub profile.'] : []),
-      ...(!hasLinkedin ? ['Add your LinkedIn profile.'] : []),
-      ...(!hasSite ? ['A personal site or portfolio earns a bonus in many rubrics.'] : [])
+      ...(projects.length && linked < projects.length ? [`${projects.length - linked} project${projects.length - linked === 1 ? ' has' : 's have'} no link. A link to the code or a demo lets reviewers check the work.`] : []),
+      ...(!hasLinkedin && !hasGithub && !hasSite ? ['Add a LinkedIn profile or portfolio link.'] : []),
+      ...(technical && !hasGithub ? ['For technical roles, a GitHub link shows real code.'] : [])
     ]
   })
 
@@ -128,7 +142,8 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     ]
   })
 
-  const fit = !layout ? 10 : layout.pages > 1 ? Math.max(0, 15 - layout.lastPageLines) : layout.lastPageFill >= 0.8 ? 15 : layout.lastPageFill >= 0.65 ? 11 : 6
+  const spill = !!layout && layout.pages === 2 && layout.lastPageLines <= SMALL_OVERFLOW_LINES
+  const fit = !layout ? 10 : layout.pages > 1 ? (spill ? 8 : 12) : layout.lastPageFill >= 0.75 ? 15 : layout.lastPageFill >= UNDERFILL ? 12 : 7
   cats.push({
     key: 'length',
     label: 'Length & fit',
@@ -136,9 +151,11 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     score: clamp(fit, 15),
     tips: !layout
       ? []
-      : layout.pages > 1
-        ? [`Runs onto page ${layout.pages}. Most early-career resumes should be one page.`]
-        : layout.lastPageFill < 0.8
+      : spill
+        ? [`About ${layout.lastPageLines} lines spill onto page 2. Trim a little or use Fit to one page.`]
+        : layout.pages > 1
+          ? ['Two pages suit a long career; early-career resumes usually fit on one.']
+          : layout.lastPageFill < UNDERFILL
           ? [`The page is about ${Math.round(layout.lastPageFill * 100)}% full; there is room for another project or result.`]
           : []
   })
@@ -148,19 +165,10 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     key: 'skills',
     label: 'Skill coverage',
     max: 15,
-    score: clamp((found / 14) * 15, 15),
-    tips: found < 14 ? [`${found} recognizable technologies found. Name the specific tools you used inside your bullets, not only in Skills.`] : []
+    // Only technical roles are measured by named tools; others are not penalised.
+    score: technical ? clamp((found / 10) * 15, 15) : 15,
+    tips: found < 10 && technical ? [`${found} recognizable technologies found. Name the specific tools you used inside your bullets, not only in Skills.`] : []
   })
 
-  const signals: Signal[] = []
-  const t = all.toLowerCase()
-  if (/google summer of code|\bgsoc\b/.test(t)) signals.push({ label: 'Google Summer of Code', points: 5 })
-  if (/girl ?script summer of code/.test(t)) signals.push({ label: 'GirlScript Summer of Code', points: 3 })
-  if (/\b(co-?)?founder\b/.test(t)) signals.push({ label: 'Founder / co-founder', points: 3 })
-  if (/hackerrank orchestrate/.test(t)) signals.push({ label: 'HackerRank Orchestrate', points: 1 })
-  if (hasSite) signals.push({ label: 'Portfolio website', points: 2 })
-  if (hasLinkedin) signals.push({ label: 'LinkedIn profile', points: 1 })
-  if (/\bblog\b|medium\.com|dev\.to|substack/.test(t)) signals.push({ label: 'Technical blog', points: 1 })
-
-  return { total: cats.reduce((s, c) => s + c.score, 0), categories: cats, signals }
+  return { total: cats.reduce((s, c) => s + c.score, 0), categories: cats }
 }

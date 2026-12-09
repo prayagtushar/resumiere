@@ -23,7 +23,8 @@ interface Props {
 
 export function JobMatch({ jd, onJdChange, resume, onAddSkill }: Props) {
   const deferredJd = useDeferredValue(jd)
-  const m = useMemo(() => (deferredJd.trim() ? matchJob(deferredJd, resume) : null), [deferredJd, resume])
+  const deferredResume = useDeferredValue(resume)
+  const m = useMemo(() => (deferredJd.trim() ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
   const [copied, setCopied] = useState(false)
 
   const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy) ?? []
@@ -77,9 +78,13 @@ export function JobMatch({ jd, onJdChange, resume, onAddSkill }: Props) {
                   <button
                     className="btn btn-outline shrink-0"
                     onClick={() => {
-                      void navigator.clipboard.writeText(missing.map((k) => `- ${k.name}`).join('\n'))
-                      setCopied(true)
-                      setTimeout(() => setCopied(false), 1500)
+                      navigator.clipboard
+                        .writeText(missing.map((k) => `- ${k.name}`).join('\n'))
+                        .then(() => {
+                          setCopied(true)
+                          setTimeout(() => setCopied(false), 1500)
+                        })
+                        .catch(() => {})
                     }}
                   >
                     {copied ? <Check size={13} /> : <ClipboardCopy size={13} />} {copied ? 'Copied' : 'Copy'}

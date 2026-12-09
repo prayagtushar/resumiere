@@ -228,6 +228,7 @@ export function AskTab(p: Props) {
               onClick={() => {
                 runId.current++
                 setBusy(false)
+                void window.api.agentCancel().catch(() => {})
               }}
             >
               Stop

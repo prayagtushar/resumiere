@@ -85,6 +85,7 @@ export const api: RendererApi = {
   onMenuCommand: (cb) => subscribe(() => listen<MenuCommand>('menu-command', (e) => cb(e.payload))),
   detectAgents: () => invoke('detect_agents'),
   agentSignIn: (id) => invoke('agent_sign_in', { id }),
+  agentCancel: () => invoke('agent_cancel'),
   setUnsaved: (unsaved) => invoke('set_unsaved', { unsaved }),
   quitNow: () => invoke('quit_now'),
   onQuitRequested: (cb) => subscribe(() => listen('quit-requested', () => cb()))

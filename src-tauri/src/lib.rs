@@ -200,6 +200,7 @@ pub fn run() {
             ai::ai_models,
             agents::detect_agents,
             agents::agent_sign_in,
+            agents::agent_cancel,
             spell::spell_check,
             updates::update,
             github::github_signals,

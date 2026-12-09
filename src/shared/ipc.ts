@@ -170,6 +170,7 @@ export interface RendererApi {
   onMenuCommand(cb: (cmd: MenuCommand) => void): () => void
   detectAgents(): Promise<AgentStatus[]>
   agentSignIn(id: AgentId): Promise<void>
+  agentCancel(): Promise<void>
   setUnsaved(unsaved: boolean): Promise<void>
   quitNow(): Promise<void>
   onQuitRequested(cb: () => void): () => void

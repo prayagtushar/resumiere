@@ -204,10 +204,14 @@ async fn run(
             let _ = pipe.shutdown().await;
         });
     }
-    let out = tokio::time::timeout(limit, child.wait_with_output())
-        .await
-        .map_err(|_| "The agent took too long to answer.".to_string())?
-        .map_err(|e| e.to_string())?;
+    let stop = cancel_signal();
+    let cancelled = stop.notified();
+    let out = tokio::select! {
+        r = tokio::time::timeout(limit, child.wait_with_output()) => r
+            .map_err(|_| "The agent took too long to answer.".to_string())?
+            .map_err(|e| e.to_string())?,
+        _ = cancelled => return Err("Stopped.".into()),
+    };
     Ok(Output {
         ok: out.status.success(),
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -279,6 +283,16 @@ async fn probe<R: Runtime>(app: &AppHandle<R>, id: &'static str) -> AgentStatus 
         }
     }
     s
+}
+
+fn cancel_signal() -> &'static tokio::sync::Notify {
+    static N: OnceLock<tokio::sync::Notify> = OnceLock::new();
+    N.get_or_init(tokio::sync::Notify::new)
+}
+
+#[tauri::command]
+pub fn agent_cancel() {
+    cancel_signal().notify_waiters();
 }
 
 #[tauri::command]

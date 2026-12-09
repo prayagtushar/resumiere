@@ -1,6 +1,6 @@
 import type { AgentId, Settings } from '../../../shared/ipc'
 
-export const AGENT_NAMES: Record<AgentId, string> = { 'claude-code': 'Claude Code', codex: 'Codex', opencode: 'OpenCode' }
+const AGENT_NAMES: Record<AgentId, string> = { 'claude-code': 'Claude Code', codex: 'Codex', opencode: 'OpenCode' }
 
 export const isAgent = (p: string | undefined): p is AgentId => p === 'claude-code' || p === 'codex' || p === 'opencode'
 

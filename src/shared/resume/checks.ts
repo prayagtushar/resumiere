@@ -17,7 +17,7 @@ export interface PdfLayout {
   text?: string
 }
 
-export const LONG_BULLET = 240
+const LONG_BULLET = 240
 
 export const SMALL_OVERFLOW_LINES = 12
 

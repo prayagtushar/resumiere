@@ -37,7 +37,7 @@ const ICONS: Record<AgentId, ReactNode> = {
 let cache: AgentStatus[] | null = null
 let forceScan = false
 
-export function useAgents(): { agents: AgentStatus[] | null; refresh(): void; scanning: boolean } {
+function useAgents(): { agents: AgentStatus[] | null; refresh(): void; scanning: boolean } {
   const [agents, setAgents] = useState(cache)
   const [scanning, setScanning] = useState(false)
   const refresh = useCallback(() => {

@@ -31,7 +31,7 @@ function apply(): void {
   listeners.forEach((l) => l())
 }
 
-export function setThemePref(p: ThemePref): void {
+function setThemePref(p: ThemePref): void {
   pref = p
   try {
     localStorage.setItem(KEY, p)

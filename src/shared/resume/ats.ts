@@ -1,10 +1,10 @@
 import type { Check } from './checks'
 
-export const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
-export const PHONE = /(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)?\d{3,4}[\s.-]?\d{3,4}/
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
+const PHONE = /(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)?\d{3,4}[\s.-]?\d{3,4}/
 const ODD_DASH = /[\u2010\u2011\u2012\u2212]/
 
-export const HEADINGS: Record<string, RegExp> = {
+const HEADINGS: Record<string, RegExp> = {
   Experience: /^(work |professional |relevant )?(experience|employment( history)?|work history|career history)$/i,
   Education: /^education( (and|&) (training|certifications?))?$/i,
   Skills: /^(technical |core |key )?skills( (and|&) (tools|technologies|interests))?$|^technologies$|^tech stack$/i

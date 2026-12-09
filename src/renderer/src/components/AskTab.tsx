@@ -22,6 +22,7 @@ interface Props {
   settings: Settings | null
   docKey?: string
   chatKey?: string
+  latex?: boolean
   onOpenSettings(): void
   onApply(edit: Edit): boolean
 }
@@ -71,8 +72,11 @@ export function AskTab(p: Props) {
   const ready = aiReady(p.settings)
 
   const storeKey = `rb-chat:${p.chatKey ?? p.docKey ?? 'none'}`
+  const loadedKey = useRef<string | null>(null)
+  const request = useRef<string | null>(null)
   useEffect(() => {
     runId.current++
+    loadedKey.current = storeKey
     let saved: Msg[] = []
     try {
       saved = JSON.parse(localStorage.getItem(storeKey) ?? '[]')
@@ -84,14 +88,20 @@ export function AskTab(p: Props) {
   }, [storeKey])
   useEffect(() => {
     try {
-      if (msgs.length) localStorage.setItem(storeKey, JSON.stringify(msgs.slice(-30)))
+      if (loadedKey.current === storeKey && msgs.length) localStorage.setItem(storeKey, JSON.stringify(msgs.slice(-30)))
     } catch {
     }
   }, [msgs, storeKey])
-  const clear = (): void => {
+  const stop = (): void => {
     runId.current++
-    setMsgs([])
     setBusy(false)
+    if (request.current) void window.api.agentCancel(request.current).catch(() => {})
+    request.current = null
+  }
+  const clear = (): void => {
+    stop()
+    setMsgs([])
+    setError(null)
     try {
       localStorage.removeItem(storeKey)
     } catch {
@@ -115,7 +125,7 @@ export function AskTab(p: Props) {
       .slice(-8)
       .map((m) => `${m.role === 'user' ? 'User' : 'Coach'}: ${m.text}`)
       .join('\n\n')
-    const prompt = `RESUME (plain text):\n<<<\n${p.resume.slice(0, 30000)}\n>>>\n\n${p.jd.trim() ? `JOB POST:\n<<<\n${p.jd.slice(0, 12000)}\n>>>\n\n` : ''}CONVERSATION:\n${convo}\n\nAnswer the user's last message.`
+    const prompt = `${p.latex ? 'RESUME (LaTeX source; copy "find" exactly from this source, including LaTeX commands)' : 'RESUME (plain text)'}:\n<<<\n${p.resume.slice(0, 30000)}\n>>>\n\n${p.jd.trim() ? `JOB POST:\n<<<\n${p.jd.slice(0, 12000)}\n>>>\n\n` : ''}CONVERSATION:\n${convo}\n\nAnswer the user's last message.`
     try {
       const r = await window.api.aiJson<{ reply: string; edits?: Edit[] }>(SYSTEM, prompt, SCHEMA)
       if (id !== runId.current) return
@@ -247,11 +257,7 @@ export function AskTab(p: Props) {
             <Spinner size={11} /> Thinking…
             <button
               className="ml-auto rounded-md px-2 py-0.5 text-[11.5px] text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
-              onClick={() => {
-                runId.current++
-                setBusy(false)
-                void window.api.agentCancel().catch(() => {})
-              }}
+              onClick={stop}
             >
               Stop
             </button>

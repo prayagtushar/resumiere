@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Bot,
   Check,
@@ -74,12 +74,15 @@ interface Props {
 export function AiProviders({ settings, save }: Props) {
   const { agents, refresh, scanning } = useAgents()
   const [test, setTest] = useState<{ busy: boolean; text?: string; ok?: boolean }>({ busy: false })
+  const testRun = useRef(0)
   const pick = (p: AiProvider): void => {
+    testRun.current++
     setTest({ busy: false })
     if (p !== settings.aiProvider) void save({ aiProvider: p })
   }
 
   const runTest = async (): Promise<void> => {
+    const run = ++testRun.current
     setTest({ busy: true })
     const t0 = performance.now()
     try {
@@ -93,13 +96,14 @@ export function AiProviders({ settings, save }: Props) {
         }
       )
       const s = ((performance.now() - t0) / 1000).toFixed(1)
+      if (run !== testRun.current) return
       setTest({
         busy: false,
         ok: true,
         text: `Connected. Answered “${String(r.reply).slice(0, 40)}” in ${s}s.`
       })
     } catch (e) {
-      setTest({ busy: false, ok: false, text: String(e) })
+      if (run === testRun.current) setTest({ busy: false, ok: false, text: String(e) })
     }
   }
 

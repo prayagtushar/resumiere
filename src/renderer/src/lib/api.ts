@@ -63,7 +63,7 @@ export const api: RendererApi = {
   update: (install) => invoke('update', { install }),
   spellCheck: (texts, ignore) => invoke('spell_check', { texts, ignore }),
   aiModels: () => invoke('ai_models'),
-  aiJson: (system, prompt, schema) => invoke('ai_json', { system, prompt, schema }),
+  aiJson: (system, prompt, schema, request) => invoke('ai_json', { system, prompt, schema, request: request ?? null }),
   githubSignals: (username) => invoke('github_signals', { username }),
   pickImportFile: () => invoke('pick_import_file'),
   workspace: () => invoke('workspace'),
@@ -85,7 +85,7 @@ export const api: RendererApi = {
   onMenuCommand: (cb) => subscribe(() => listen<MenuCommand>('menu-command', (e) => cb(e.payload))),
   detectAgents: () => invoke('detect_agents'),
   agentSignIn: (id) => invoke('agent_sign_in', { id }),
-  agentCancel: () => invoke('agent_cancel'),
+  agentCancel: (request) => invoke('agent_cancel', { request }),
   setUnsaved: (unsaved) => invoke('set_unsaved', { unsaved }),
   quitNow: () => invoke('quit_now'),
   onQuitRequested: (cb) => subscribe(() => listen('quit-requested', () => cb()))

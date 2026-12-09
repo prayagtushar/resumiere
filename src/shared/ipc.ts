@@ -155,7 +155,7 @@ export interface RendererApi {
   update(install: boolean): Promise<UpdateStatus>
   spellCheck(texts: string[], ignore: string[]): Promise<{ text: number; start: number; len: number; word: string }[]>
   aiModels(): Promise<{ id: string; name: string }[]>
-  aiJson<T>(system: string, prompt: string, schema: Record<string, unknown>): Promise<T>
+  aiJson<T>(system: string, prompt: string, schema: Record<string, unknown>, request?: string): Promise<T>
   githubSignals(username: string): Promise<GithubSignals>
   pickImportFile(): Promise<ImportFile | null>
 
@@ -170,7 +170,7 @@ export interface RendererApi {
   onMenuCommand(cb: (cmd: MenuCommand) => void): () => void
   detectAgents(): Promise<AgentStatus[]>
   agentSignIn(id: AgentId): Promise<void>
-  agentCancel(): Promise<void>
+  agentCancel(request: string): Promise<void>
   setUnsaved(unsaved: boolean): Promise<void>
   quitNow(): Promise<void>
   onQuitRequested(cb: () => void): () => void

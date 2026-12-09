@@ -62,6 +62,7 @@ pub async fn ai_rewrite<R: Runtime>(app: AppHandle<R>, req: AiRequest) -> AiResu
                 SYSTEM,
                 &prompt,
                 Some(&schema),
+                None,
             )
             .await
         };
@@ -230,7 +231,9 @@ pub async fn ai_json<R: Runtime>(
     system: String,
     prompt: String,
     schema: serde_json::Value,
+    request: Option<String>,
 ) -> Result<serde_json::Value, String> {
+    let ticket = crate::agents::Ticket::new(request);
     if prompt.len() > 200_000 {
         return Err("The text is too long to send.".into());
     }
@@ -243,6 +246,7 @@ pub async fn ai_json<R: Runtime>(
             &system,
             &prompt,
             Some(&schema),
+            Some(ticket.notify()),
         )
         .await;
     }

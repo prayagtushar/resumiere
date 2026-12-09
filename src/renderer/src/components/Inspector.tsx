@@ -43,6 +43,7 @@ interface Props {
   onOpenSettings(): void
   docKey?: string
   chatKey?: string
+  askSource?: string
   onApplyEdit(edit: Edit): boolean
 }
 
@@ -95,7 +96,7 @@ export function Inspector(p: Props) {
         )}
         {visited.has('ask') && (
           <div hidden={p.tab !== 'ask'} className="anim-rise h-full">
-            <AskTab resume={p.plainResume} jd={p.jd} settings={p.settings} docKey={p.docKey} chatKey={p.chatKey} onOpenSettings={p.onOpenSettings} onApply={p.onApplyEdit} />
+            <AskTab resume={p.askSource ?? p.plainResume} latex={p.askSource !== undefined} jd={p.jd} settings={p.settings} docKey={p.docKey} chatKey={p.chatKey} onOpenSettings={p.onOpenSettings} onApply={p.onApplyEdit} />
           </div>
         )}
         {visited.has('job') && (

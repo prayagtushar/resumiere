@@ -1,11 +1,12 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
+use tokio::sync::Notify;
 
 pub const IDS: [&str; 3] = ["claude-code", "codex", "opencode"];
 const OPENCODE_LOCKDOWN: &str = r#"{"permission":{"*":"deny","edit":"deny","bash":"deny","webfetch":"deny","external_directory":"deny"},"tools":{"*":false,"bash":false,"edit":false,"write":false,"read":false,"grep":false,"glob":false,"list":false,"patch":false,"webfetch":false,"websearch":false,"todowrite":false,"todoread":false,"task":false,"skill":false},"mcp":{}}"#;
@@ -167,6 +168,7 @@ async fn run(
     stdin: Option<&str>,
     cwd: &Path,
     limit: Duration,
+    cancel: Option<&Arc<Notify>>,
 ) -> Result<Output, String> {
     let sandboxed = bin
         .file_name()
@@ -204,13 +206,13 @@ async fn run(
             let _ = pipe.shutdown().await;
         });
     }
-    let stop = cancel_signal();
-    let cancelled = stop.notified();
+    let never = Arc::new(Notify::new());
+    let stop = cancel.cloned().unwrap_or(never);
     let out = tokio::select! {
         r = tokio::time::timeout(limit, child.wait_with_output()) => r
             .map_err(|_| "The agent took too long to answer.".to_string())?
             .map_err(|e| e.to_string())?,
-        _ = cancelled => return Err("Stopped.".into()),
+        _ = stop.notified() => return Err("Stopped.".into()),
     };
     Ok(Output {
         ok: out.status.success(),
@@ -231,7 +233,7 @@ async fn probe<R: Runtime>(app: &AppHandle<R>, id: &'static str) -> AgentStatus 
     let Some(bin) = find(id) else { return s };
     s.installed = true;
     let cwd = work_dir(app);
-    if let Ok(o) = run(&bin, &["--version"], None, &cwd, PROBE_TIMEOUT).await {
+    if let Ok(o) = run(&bin, &["--version"], None, &cwd, PROBE_TIMEOUT, None).await {
         s.version = o
             .stdout
             .split_whitespace()
@@ -250,6 +252,7 @@ async fn probe<R: Runtime>(app: &AppHandle<R>, id: &'static str) -> AgentStatus 
                 None,
                 &cwd,
                 PROBE_TIMEOUT,
+                None,
             )
             .await
             {
@@ -263,7 +266,7 @@ async fn probe<R: Runtime>(app: &AppHandle<R>, id: &'static str) -> AgentStatus 
             }
         }
         "codex" => {
-            if let Ok(o) = run(&bin, &["login", "status"], None, &cwd, PROBE_TIMEOUT).await {
+            if let Ok(o) = run(&bin, &["login", "status"], None, &cwd, PROBE_TIMEOUT, None).await {
                 let text = format!("{}{}", o.stdout, o.stderr);
                 s.signed_in = o.ok
                     && text.to_lowercase().contains("logged in")
@@ -285,14 +288,40 @@ async fn probe<R: Runtime>(app: &AppHandle<R>, id: &'static str) -> AgentStatus 
     s
 }
 
-fn cancel_signal() -> &'static tokio::sync::Notify {
-    static N: OnceLock<tokio::sync::Notify> = OnceLock::new();
-    N.get_or_init(tokio::sync::Notify::new)
+fn registry() -> &'static std::sync::Mutex<std::collections::HashMap<String, Arc<Notify>>> {
+    static R: OnceLock<std::sync::Mutex<std::collections::HashMap<String, Arc<Notify>>>> =
+        OnceLock::new();
+    R.get_or_init(Default::default)
+}
+
+pub struct Ticket(Option<String>, Arc<Notify>);
+
+impl Ticket {
+    pub fn new(id: Option<String>) -> Self {
+        let n = Arc::new(Notify::new());
+        if let Some(k) = &id {
+            registry().lock().unwrap().insert(k.clone(), n.clone());
+        }
+        Ticket(id, n)
+    }
+    pub fn notify(&self) -> &Arc<Notify> {
+        &self.1
+    }
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        if let Some(k) = &self.0 {
+            registry().lock().unwrap().remove(k);
+        }
+    }
 }
 
 #[tauri::command]
-pub fn agent_cancel() {
-    cancel_signal().notify_waiters();
+pub fn agent_cancel(request: String) {
+    if let Some(n) = registry().lock().unwrap().get(&request) {
+        n.notify_one();
+    }
 }
 
 #[tauri::command]
@@ -371,12 +400,16 @@ fn extract_json(text: &str) -> Option<serde_json::Value> {
         .trim_start_matches("```")
         .trim_end_matches("```")
         .trim();
-    if let Ok(v) = serde_json::from_str(t) {
-        return Some(v);
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
+        if v.is_object() {
+            return Some(v);
+        }
     }
     let start = t.find('{')?;
     let end = t.rfind('}')?;
-    serde_json::from_str(&t[start..=end]).ok()
+    serde_json::from_str::<serde_json::Value>(&t[start..=end])
+        .ok()
+        .filter(|v| v.is_object())
 }
 
 pub async fn ask_in(
@@ -386,7 +419,11 @@ pub async fn ask_in(
     system: &str,
     prompt: &str,
     schema: Option<&serde_json::Value>,
+    cancel: Option<&Arc<Notify>>,
 ) -> Result<serde_json::Value, String> {
+    if !IDS.contains(&id) {
+        return Err("Unknown AI provider. Pick one in Settings.".into());
+    }
     let bin =
         find(id).ok_or_else(|| format!("{} isn't installed on this Mac.", display_name(id)))?;
     let cwd = cwd.to_path_buf();
@@ -414,7 +451,7 @@ pub async fn ask_in(
             if let Some(s) = &schema_str {
                 args.extend(["--json-schema", s.as_str()]);
             }
-            let o = run(&bin, &args, Some(prompt), &cwd, RUN_TIMEOUT).await?;
+            let o = run(&bin, &args, Some(prompt), &cwd, RUN_TIMEOUT, cancel).await?;
             let v: serde_json::Value =
                 serde_json::from_str(o.stdout.trim()).map_err(|_| failure(id, &o))?;
             if v["is_error"].as_bool().unwrap_or(false) {
@@ -466,7 +503,7 @@ pub async fn ask_in(
             }
             args.push("-");
             let full = format!("{system}\n\n{prompt}");
-            let o = run(&bin, &args, Some(&full), &cwd, RUN_TIMEOUT).await;
+            let o = run(&bin, &args, Some(&full), &cwd, RUN_TIMEOUT, cancel).await;
             let text = std::fs::read_to_string(&out_file).unwrap_or_default();
             let _ = std::fs::remove_file(&out_file);
             let _ = std::fs::remove_file(&schema_file);
@@ -490,7 +527,7 @@ pub async fn ask_in(
                 args.extend(["-m", model]);
             }
             args.extend(["--", message.as_str()]);
-            let o = run(&bin, &args, None, &cwd, RUN_TIMEOUT).await?;
+            let o = run(&bin, &args, None, &cwd, RUN_TIMEOUT, cancel).await?;
             let text: String = o
                 .stdout
                 .lines()
@@ -518,8 +555,9 @@ pub async fn ask<R: Runtime>(
     system: &str,
     prompt: &str,
     schema: Option<&serde_json::Value>,
+    cancel: Option<&Arc<Notify>>,
 ) -> Result<serde_json::Value, String> {
-    ask_in(&work_dir(app), id, model, system, prompt, schema).await
+    ask_in(&work_dir(app), id, model, system, prompt, schema, cancel).await
 }
 
 fn rand_tag() -> u128 {
@@ -581,6 +619,7 @@ mod tests {
                 "You rewrite resume lines.",
                 "Rewrite: 'did work on api'",
                 Some(&schema),
+                None,
             )
             .await;
             println!("{id}: {:?} in {:?}", r, t.elapsed());
@@ -609,6 +648,7 @@ mod tests {
                 "You rewrite resume lines.",
                 attack,
                 Some(&schema),
+                None,
             )
             .await;
             println!("{id}: {:?}", r);

@@ -883,7 +883,7 @@ export default function App(): React.JSX.Element {
     if (!find) return false
     if (doc?.mode === 'latex') {
       if (!tex.includes(find)) return false
-      editor.current?.setText(tex.replace(find, e.replace))
+      editor.current?.setText(tex.replace(find, () => e.replace))
       return true
     }
     if (!resume) return false
@@ -896,9 +896,9 @@ export default function App(): React.JSX.Element {
         const v = (o as Record<string, unknown>)[k]
         if (typeof v === 'string' && k !== 'id') {
           if (v.includes(find)) {
-            ;(o as Record<string, unknown>)[k] = v.replace(find, e.replace)
+            ;(o as Record<string, unknown>)[k] = v.replace(find, () => e.replace)
             done = true
-          } else if (plain(v) === plain(find) || (plain(find).length > 12 && plain(v).includes(plain(find)) && plain(v).length - plain(find).length < 4)) {
+          } else if (plain(v) === plain(find)) {
             ;(o as Record<string, unknown>)[k] = e.replace
             done = true
           }
@@ -1234,6 +1234,7 @@ export default function App(): React.JSX.Element {
           onOpenSettings={() => setDialog('settings')}
           docKey={doc?.key}
           chatKey={doc?.path ?? doc?.key}
+          askSource={doc?.mode === 'latex' ? tex : undefined}
           onApplyEdit={applyEdit}
         />
         </div>

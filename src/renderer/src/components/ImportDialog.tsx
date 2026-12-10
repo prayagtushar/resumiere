@@ -2,7 +2,7 @@ import { aiReady } from '../lib/ai'
 import { useMemo, useState } from 'react'
 import { Check, Eraser, FileText, TriangleAlert } from 'lucide-react'
 import type { ImportFile, Settings } from '../../../shared/ipc'
-import { AI_PARSE_SYSTEM, aiParseSchema, fromAiParse, parseResumeText } from '../../../shared/resume/importer'
+import { AI_PARSE_SYSTEM, aiParseSchema, fromAiParse, importDrift, parseResumeText } from '../../../shared/resume/importer'
 import type { ResumeData } from '../../../shared/resume/types'
 import { Dialog, Spinner } from './ui'
 
@@ -22,6 +22,7 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [cleaned, setCleaned] = useState(false)
+  const drift = useMemo(() => (cleaned ? importDrift(text, data) : null), [cleaned, text, data])
   const aiOk = aiReady(settings)
 
   const entries = data.sections.reduce((n, s) => n + (s.kind === 'entries' ? s.items.length : 0), 0)
@@ -117,11 +118,24 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
             <div className="flex items-center gap-3 rounded-xl bg-bg/60 p-3">
               <FileText size={16} className="shrink-0 text-fg-faint" />
               <p className="flex-1 text-xs leading-relaxed text-fg-muted">
-                {cleaned
-                  ? 'Cleaned up by AI. Wording was kept as written; check it before you send it anywhere.'
-                  : 'Read offline from the text in your file. If sections or dates landed in the wrong place, AI can sort them without changing your wording.'}
+                {drift && !drift.ok
+                  ? `AI changed the wording. ${drift.missing.length ? `Left out: ${drift.missing.slice(0, 6).join(', ')}. ` : ''}${drift.added.length ? `Not in your file: ${drift.added.slice(0, 6).join(', ')}.` : ''}`
+                  : cleaned
+                    ? 'Cleaned up by AI. Every word matches your file; check the layout before you send it anywhere.'
+                    : 'Read offline from the text in your file. If sections or dates landed in the wrong place, AI can sort them without changing your wording.'}
               </p>
-              {aiOk && (
+              {drift && !drift.ok && (
+                <button
+                  className="btn btn-outline shrink-0"
+                  onClick={() => {
+                    setData(ruleBased)
+                    setCleaned(false)
+                  }}
+                >
+                  Use offline version
+                </button>
+              )}
+              {aiOk && !(drift && !drift.ok) && (
                 <button className="btn btn-outline shrink-0" disabled={busy || cleaned} onClick={aiClean}>
                   {busy ? <Spinner size={11} /> : cleaned ? <Check size={13} /> : <Eraser size={13} />} {cleaned ? 'Cleaned' : 'Clean up with AI'}
                 </button>

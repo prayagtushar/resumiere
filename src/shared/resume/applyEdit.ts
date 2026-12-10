@@ -39,3 +39,11 @@ export function applyResumeEdit(resume: ResumeDoc, find: string, replace: string
   h.o[h.k] = h.whole ? replace : (h.o[h.k] as string).replace(f, () => replace)
   return { result: 'applied', resume: next }
 }
+
+/** Figures in an AI rewrite that were not in the original (“40%”, “$2M”, “3x”).
+ *  The prompts forbid inventing numbers; this catches it when a model does anyway. */
+export function newNumbers(before: string, after: string): string[] {
+  const nums = (t: string): string[] => t.match(/[$€£]?\d[\d,.]*\s?(?:%|[kKmMbB]\b|x\b|×)?/g)?.map((n) => n.replace(/[,.]$/, '').trim()) ?? []
+  const had = new Set(nums(before).map((n) => n.replace(/[^\d.]/g, '')))
+  return [...new Set(nums(after).filter((n) => !had.has(n.replace(/[^\d.]/g, ''))))]
+}

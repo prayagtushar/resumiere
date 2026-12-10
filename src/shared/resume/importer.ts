@@ -255,3 +255,35 @@ export function fromAiParse(p: AiParsed): ResumeData {
     })
   }
 }
+
+const tokens = (s: string): string[] => (s.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}][\p{L}\p{N}'’+#.-]*[\p{L}\p{N}+#]|[\p{L}\p{N}]/gu) ?? []).filter((w) => w.length > 2)
+
+// Headings and link labels may be renamed (Profile → Summary); only content must survive.
+const LABELS = new Set(
+  'profile summary about contact selected technical professional relevant key core experience employment work history education skills projects certifications awards honors publications languages interests links portfolio website github linkedin https http www'.split(' ')
+)
+
+function contentText(d: ResumeData): string {
+  const b = d.basics
+  const parts = [b.name, b.headline, b.email, b.phone, b.location, ...b.links.map((l) => l.url)]
+  for (const s of d.sections) {
+    if (s.kind === 'text') parts.push(s.body)
+    if (s.kind === 'entries') for (const e of s.items) parts.push(e.title, e.subtitle, e.date, e.location, e.url, ...e.bullets)
+    if (s.kind === 'skills') for (const r of s.items) parts.push(r.label, r.value)
+    if (s.kind === 'list') for (const l of s.items) parts.push(l.text)
+  }
+  return parts.join('\n')
+}
+
+/** Words the AI cleanup dropped from the source, or added that were never in it.
+ *  The prompt asks for exact copying; this checks it did. */
+export function importDrift(source: string, data: ResumeData): { missing: string[]; added: string[]; ok: boolean } {
+  const words = (t: string): Set<string> => new Set(tokens(t).filter((w) => !LABELS.has(w)))
+  const inSource = words(source)
+  const inOut = words(contentText(data))
+  const missing = [...inSource].filter((w) => !inOut.has(w))
+  const added = [...inOut].filter((w) => !inSource.has(w))
+  // A few strays are normal (a word split across lines, a heading the AI named).
+  const limit = Math.max(3, inSource.size * 0.03)
+  return { missing, added, ok: missing.length <= limit && added.length <= limit }
+}

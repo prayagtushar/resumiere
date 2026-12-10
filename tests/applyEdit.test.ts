@@ -35,3 +35,13 @@ describe('applying coach edits', () => {
     expect(r.text).toBe('Raised \\$1M and $$x$$')
   })
 })
+
+describe('numbers an AI rewrite added', () => {
+  it('flags figures that were not in the original, ignoring reformatting', async () => {
+    const { newNumbers } = await import('../src/shared/resume/applyEdit')
+    expect(newNumbers('Cut build time from 12 to 3 minutes for 40 engineers.', 'Cut build time 75% (12 → 3 minutes) for 40 engineers.')).toEqual(['75%'])
+    expect(newNumbers('Saved $1,200,000 a year.', 'Saved $1200000 annually.')).toEqual([])
+    expect(newNumbers('Led the migration.', 'Led the migration of 3x more services, saving $2M.')).toEqual(['3x', '$2M'])
+    expect(newNumbers('Shipped 4 releases.', 'Shipped four releases.')).toEqual([])
+  })
+})

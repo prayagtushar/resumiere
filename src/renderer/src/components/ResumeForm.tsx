@@ -5,6 +5,7 @@ import { Spinner } from './ui'
 import type { AiAction } from '../../../shared/ipc'
 import type { Entry, ResumeDoc, Section, SectionKind } from '../../../shared/resume/types'
 import { newId } from '../../../shared/resume/types'
+import { newNumbers } from '../../../shared/resume/applyEdit'
 import { confirm } from '../lib/confirm'
 
 interface Props {
@@ -498,6 +499,7 @@ function AiText({ value, rows, target, onChange }: { value: string; rows: number
   const [menu, setMenu] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [added, setAdded] = useState<string[]>([])
   const [undo, setUndo] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const current = useRef(value)
@@ -507,6 +509,7 @@ function AiText({ value, rows, target, onChange }: { value: string; rows: number
     if (produced.current !== null && value !== produced.current) {
       produced.current = null
       setUndo(null)
+      setAdded([])
     }
     setError(null)
   }, [value])
@@ -543,6 +546,7 @@ function AiText({ value, rows, target, onChange }: { value: string; rows: number
     if (current.current !== before) return setError('The text changed while the AI was working, so its suggestion was not applied.')
     if (r.ok) {
       setUndo(before)
+      setAdded(newNumbers(before, r.text))
       produced.current = r.text
       onChange(r.text)
     } else setError(r.error)
@@ -592,11 +596,15 @@ function AiText({ value, rows, target, onChange }: { value: string; rows: number
               onClick={() => {
                 produced.current = null
                 setUndo(null)
+                setAdded([])
                 onChange(undo)
               }}
             >
               <Undo2 size={12} /> Undo AI change
             </button>
+          )}
+          {undo !== null && !error && added.length > 0 && (
+            <span className="text-warning">Check {added.join(', ')}: not in your original.</span>
           )}
         </div>
       )}

@@ -6,7 +6,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { runTectonic } from './helpers/tectonic'
 import { renderResume } from '../src/shared/resume/templates'
 import { samples } from '../src/shared/resume/samples'
-import { parseResumeText } from '../src/shared/resume/importer'
+import { importDrift, parseResumeText } from '../src/shared/resume/importer'
 import { analyzeAtsText } from '../src/shared/resume/ats'
 import type { ResumeDoc } from '../src/shared/resume/types'
 
@@ -37,6 +37,9 @@ describe('importing a PDF resume', () => {
       // The PDF reads cleanly for applicant tracking systems: no warnings on a good resume.
       expect(analyzeAtsText(text).checks.map((c) => `${c.level}: ${c.title}`)).toEqual([])
       const parsed = parseResumeText(text)
+      // A faithful parse passes the drift check that guards AI cleanup.
+      const drift = importDrift(text, parsed)
+      expect(drift.ok, JSON.stringify(drift).slice(0, 300)).toBe(true)
       expect(parsed.basics.name.toLowerCase()).toBe(data.basics.name.toLowerCase())
       expect(parsed.basics.email).toBe(data.basics.email)
       // Every section comes back (Sidebar reads its side column first, so order may differ).

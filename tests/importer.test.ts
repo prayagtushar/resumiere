@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseResumeText } from '../src/shared/resume/importer'
+import { importDrift, parseResumeText } from '../src/shared/resume/importer'
 
 const titles = (text: string): string[] => parseResumeText(text).sections.map((s) => s.title)
 
@@ -55,5 +55,21 @@ describe('importing resume text', () => {
       'Invited Talks',
       'Service'
     ])
+  })
+})
+
+describe('AI import drift check', () => {
+  const source = `Ada Reyes\nada@mail.test · +1 555 0100\nEXPERIENCE\nICU Staff Nurse, St Mary Hospital, 2019 – Present\n• Precepted 9 new graduate nurses through orientation.\n• Led the pressure-injury audit that cut stage 2 injuries by 40%.\n• Cared for critically ill patients on a 24-bed unit.\nEDUCATION\nBSc Nursing, University of Leeds, 2019`
+  const faithful = parseResumeText(source)
+  it('passes a faithful parse', () => expect(importDrift(source, faithful).ok).toBe(true))
+  it('catches a dropped bullet and invented results', () => {
+    const dropped = structuredClone(faithful)
+    for (const s of dropped.sections) if (s.kind === 'entries') for (const e of s.items) e.bullets = e.bullets.slice(0, 1)
+    const d = importDrift(source, dropped)
+    expect(d.ok).toBe(false)
+    expect(d.missing).toEqual(expect.arrayContaining(['pressure-injury', 'critically']))
+    const invented = structuredClone(faithful)
+    for (const s of invented.sections) if (s.kind === 'entries') for (const e of s.items) e.bullets = e.bullets.map((b) => `${b} Spearheaded hospital-wide transformation delivering exceptional outcomes.`)
+    expect(importDrift(source, invented).added).toEqual(expect.arrayContaining(['spearheaded', 'exceptional']))
   })
 })

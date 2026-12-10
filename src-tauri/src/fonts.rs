@@ -518,6 +518,23 @@ pub async fn font_bytes<R: Runtime>(
         .map_err(|e| e.to_string())
 }
 
+/// Fonts that draw symbols, not text: a resume set in them is unreadable.
+const SYMBOL_FONTS: &[&str] = &[
+    "Webdings",
+    "Wingdings",
+    "Wingdings 2",
+    "Wingdings 3",
+    "Symbol",
+    "Zapf Dingbats",
+    "Bodoni Ornaments",
+    "Apple Color Emoji",
+    "Apple Braille",
+    "Apple Symbols",
+    "LastResort",
+    "Noto Sans Symbols",
+    "Noto Sans Symbols 2",
+];
+
 #[tauri::command]
 pub async fn system_fonts() -> Result<Vec<String>, String> {
     tokio::task::spawn_blocking(|| {
@@ -526,7 +543,9 @@ pub async fn system_fonts() -> Result<Vec<String>, String> {
             .all_families()
             .map_err(|e| e.to_string())?
             .into_iter()
-            .filter(|f| !f.starts_with('.') && seen.insert(f.clone()))
+            .filter(|f| {
+                !f.starts_with('.') && !SYMBOL_FONTS.contains(&f.as_str()) && seen.insert(f.clone())
+            })
             .collect();
         list.sort_by_key(|f| f.to_lowercase());
         Ok(list)
@@ -545,6 +564,14 @@ mod tests {
         assert!(list.len() > 50, "only {} families", list.len());
         assert!(list.iter().any(|f| f == "Georgia"));
         assert!(!list.iter().any(|f| f.starts_with('.')));
+        for symbols in [
+            "Webdings",
+            "Wingdings",
+            "Zapf Dingbats",
+            "Apple Color Emoji",
+        ] {
+            assert!(!list.iter().any(|f| f == symbols), "{symbols}");
+        }
     }
 
     #[test]

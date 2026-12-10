@@ -17,9 +17,29 @@ postmortems on-call dashboarding stakeholder stakeholders cross-functional perfo
 refactoring containerized containerization serverless multitenant multi-tenant idempotent idempotency
 observability linting linter codebase codebases dataset datasets workflow workflows deduplication geospatial
 SaaS PaaS IaaS B2B B2C GTM PMF MVP A/B QA SDET iOS macOS watchOS Android WebSocket WebSockets WebRTC WASM
-WebAssembly JSON YAML XML CSV TOML Markdown LaTeX GPU GPUs CUDA TPU FPGA ASIC Linux Ubuntu Debian NixOS`
+WebAssembly JSON YAML XML CSV TOML Markdown LaTeX GPU GPUs CUDA TPU FPGA ASIC Linux Ubuntu Debian NixOS
+lakehouse lakehouses contentful precepted precepting preceptor preceptored`
 
 const words = (s: string): string[] => s.split(/[^\p{L}\p{N}'’-]+/u).filter((w) => w.length > 1)
+
+const ABBR = new Set(['dr', 'prof', 'mr', 'mrs', 'ms', 'st', 'jr', 'sr', 'al', 'vs', 'eg', 'ie', 'etc', 'inc', 'ltd', 'co', 'no', 'vol', 'pp'])
+
+function properNouns(text: string): string[] {
+  const out: string[] = []
+  const re = /[\p{L}\p{N}'’-]+/gu
+  let prev = ''
+  let prevEnd = 0
+  for (const m of text.matchAll(re)) {
+    const w = m[0]
+    const gap = text.slice(prevEnd, m.index)
+    // After an initial (“A.”) or an abbreviation (“Prof.”) the sentence carries on.
+    const sentenceStart = !prev || (/[.!?]/.test(gap) && prev.length > 1 && !ABBR.has(prev.toLowerCase())) || /[:;•\n]/.test(gap)
+    if (!sentenceStart && /^\p{Lu}\p{Ll}+$/u.test(w)) out.push(w)
+    prev = w
+    prevEnd = m.index! + w.length
+  }
+  return out
+}
 
 export function ignoreList(doc: ResumeDoc, extra: string[] = []): string[] {
   const out = new Set<string>(extra)
@@ -35,6 +55,9 @@ export function ignoreList(doc: ResumeDoc, extra: string[] = []): string[] {
       }
   // CamelCase and mixed letter-digit words (QueueLens, GPT4o, iOS) are names, not typos.
   for (const t of spellTargets(doc)) for (const w of words(t.text)) if (/\p{Ll}\p{Lu}|\p{L}\d|\d\p{L}/u.test(w)) out.add(w)
+  // A capitalised word mid-sentence is a name (Okafor, Bluepeak, Leeds); the first word
+  // of a sentence is still checked, where a typo like “Managment” would sit.
+  for (const t of spellTargets(doc)) for (const w of properNouns(t.text)) out.add(w)
   return [...out]
 }
 

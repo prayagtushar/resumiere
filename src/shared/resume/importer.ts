@@ -5,11 +5,13 @@ type Kind = 'summary' | 'experience' | 'education' | 'projects' | 'skills' | 'li
 
 const HEADINGS: [RegExp, Kind, string][] = [
   [/^(professional |career )?(summary|profile|objective|about( me)?)$/i, 'summary', 'Summary'],
+  [/^research interests$/i, 'summary', 'Research Interests'],
+  [/^(academic |faculty |research )?appointments$|^teaching( experience)?$|^research experience$/i, 'experience', ''],
   [/^(work |professional |relevant )?(experience|employment( history)?|work history|career history|internships?)$/i, 'experience', 'Experience'],
   [/^education( (and|&) .*)?$|^academics?$/i, 'education', 'Education'],
   [/^(personal |selected |side |academic |key )?projects?$|^open[ -]source( contributions)?$/i, 'projects', 'Projects'],
   [/^(technical |core |key )?skills( (and|&) .*)?$|^technologies$|^tech(nical)? stack$|^tools$/i, 'skills', 'Skills'],
-  [/^(certifications?|licenses?|awards?( (and|&) honou?rs)?|honou?rs|achievements|publications|talks|languages|interests|activities|volunteer(ing)?( experience)?|leadership|extracurriculars?|courses|coursework)$/i, 'list', '']
+  [/^(certifications?|licenses?|awards?( (and|&) honou?rs)?|honou?rs|achievements|publications|talks|languages|interests|activities|volunteer(ing)?( experience)?|leadership|extracurriculars?|courses|coursework|(invited )?talks|speaking( (and|&) .*)?|presentations|grants( (and|&) awards)?|(selected )?publications|service|patents|memberships|affiliations|references)$/i, 'list', '']
 ]
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
@@ -94,8 +96,17 @@ function entries(lines: string[]): Entry[] {
       body.push(raw)
       continue
     }
-    if (body.length && (/^[a-z(]/.test(raw) || !/[.!?)]$/.test(body[body.length - 1].trim()))) {
+    // A wrapped bullet continues on the next line. After a finished sentence, a line
+    // starting in lower case still continues it, unless it reads as an entry header
+    // (a lowercase project name with a link, date or " · " separator).
+    const looksLikeHeader = raw.match(URL) || DATE.test(raw) || /\s[·∙•|]\s/.test(raw)
+    if (body.length && (!/[.!?)]$/.test(body[body.length - 1].trim()) || (/^[a-z(]/.test(raw) && !looksLikeHeader))) {
       body[body.length - 1] += ` ${raw}`
+      continue
+    }
+    // A lone bullet is often set as a plain sentence under the entry's header.
+    if (!body.length && header.length && raw.length > 60 && /[.!]$/.test(raw)) {
+      body.push(raw)
       continue
     }
     if (!body.length && header.length && DATE.test(header.join(' ')) && DATE.test(raw)) flush()
@@ -112,8 +123,19 @@ function entries(lines: string[]): Entry[] {
   return out.filter((e) => e.title || e.bullets.length)
 }
 
+/** Layouts with headings in a left column (Minimal) put "SKILLS Languages Python"
+ *  on one line. Split a known heading in capitals off the start of such a line. */
+function splitHeading(line: string): string[] {
+  const words = line.split(' ')
+  for (let n = Math.min(4, words.length - 1); n >= 1; n--) {
+    const head = words.slice(0, n).join(' ')
+    if (/^[A-Z][A-Z &/+-]+$/.test(head) && headingKind(head, false)) return [head, words.slice(n).join(' ')]
+  }
+  return [line]
+}
+
 export function parseResumeText(input: string): ResumeData {
-  const lines = input.split(/\r?\n/).map((l) => l.replace(/\f/g, '').trim()).filter(Boolean)
+  const lines = input.split(/\r?\n/).map((l) => l.replace(/\f/g, '').trim()).filter(Boolean).flatMap((l, i) => (i ? splitHeading(l) : [l]))
   const firstHeading = lines.findIndex((l, i) => i > 0 && headingKind(l, false))
   const top = lines.slice(0, firstHeading < 0 ? Math.min(lines.length, 6) : firstHeading)
   const topText = top.join(' | ')
@@ -149,13 +171,29 @@ export function parseResumeText(input: string): ResumeData {
           const [label, ...v] = l.replace(BULLET, '').split(':')
           return v.length ? { id: newId(), label: clean(label), value: clean(v.join(':')) } : { id: newId(), label: '', value: clean(label) }
         })
+          // Labels set in their own column come out on a line of their own:
+          // "Languages" then "Python, SQL". Pair them back up.
+          .flatMap((row, i, rows) => {
+            const next = rows[i + 1]
+            const isLabel = (r: typeof row): boolean => !r.label && r.value.split(' ').length <= 3 && !r.value.includes(',')
+            if (isLabel(row) && next && !next.label && !isLabel(next)) {
+              next.label = row.value
+              return []
+            }
+            return [row]
+          })
       })
     else if (kind === 'list') sections.push({ id: newId(), kind: 'list', title, items: ls.map((l) => ({ id: newId(), text: clean(l.replace(BULLET, '')) })) })
     else sections.push({ id: newId(), kind: 'entries', title, items: entries(ls) })
   }
+  // Headings keep one style through a resume. Once they are in capitals, a
+  // Title Case "Languages" is a skill label, not a new section.
+  let capsHeadings: boolean | null = null
+  const caps = (l: string): boolean => l === l.toUpperCase() && /[A-Z]/.test(l)
   for (const l of lines.slice(top.length)) {
-    const h = headingKind(l)
+    const h = capsHeadings && !caps(l) ? null : headingKind(l)
     if (h) {
+      capsHeadings ??= caps(l)
       push()
       current = { kind: h[0], title: h[1], lines: [] }
     } else current?.lines.push(l)

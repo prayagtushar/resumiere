@@ -14,13 +14,15 @@ ${fontLine}
 \\setlength{\\parindent}{0pt}
 \\setlength{\\parskip}{0pt}
 \\setlength{\\emergencystretch}{1.5em}
-\\setlist[itemize]{leftmargin=1em,label={\\color{accent}\\rule[1.6pt]{3.2pt}{3.2pt}},labelsep=.5em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt}
+\\setlist[itemize]{leftmargin=1em,label={\\color{accent}\\iffontchar\\font"25AA \\raisebox{.8pt}{▪}\\else\\rule[1.6pt]{3.2pt}{3.2pt}\\fi},labelsep=.5em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt}
 ${RFLUSH}
 \\newcommand{\\sect}[1]{\\par\\addvspace{11pt}\\rneed{4\\baselineskip}{\\color{accent}\\rule[-1.5pt]{3.5pt}{11pt}}\\hspace{7pt}{\\bfseries\\fontsize{11}{13}\\selectfont\\MakeUppercase{#1}}\\par\\nobreak\\vspace{5pt}}
 \\newcommand{\\entry}[2]{{\\bfseries #1}\\rflush{\\color{accent}\\small\\bfseries #2}}
 \\newcommand{\\org}[2]{{\\color{muted}#1}\\rflush{\\color{muted}\\small #2}}
 \\newcommand{\\gap}{\\par\\vspace{7pt}\\rneed{3\\baselineskip}}
-\\newcommand{\\badge}[1]{{\\setlength\\fboxsep{0pt}\\colorbox{accent}{\\parbox[c][0.62in][c]{0.62in}{\\centering\\color{white}\\bfseries\\fontsize{19}{19}\\selectfont #1}}}}
+% The initials are decoration; ActualText tells PDF readers that honour it to
+% skip them when copying or extracting text.
+\\newcommand{\\badge}[1]{{\\setlength\\fboxsep{0pt}\\colorbox{accent}{\\parbox[c][0.62in][c]{0.62in}{\\centering\\color{white}\\bfseries\\fontsize{19}{19}\\selectfont\\special{pdf:literal direct /Span <</ActualText ()>> BDC}#1\\special{pdf:literal direct EMC}}}}}
 `
 
 /** First letters of the first and last words of a name: "Jordan A. Blake" -> "JB". */
@@ -45,7 +47,9 @@ export const bold: TemplateRenderer = {
       PREAMBLE(font(input, '\\setmainfont{texgyreadventor}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]')),
       '\n\\begin{document}\n\\fontsize{9.6}{12.6}\\selectfont\\raggedright\n',
       mark
-        ? `\\badge{${esc(mark)}}\\hspace{12pt}\\parbox[c]{\\dimexpr\\linewidth-0.62in-12pt}{\\raggedright\n${head}}\\par\n`
+        ? // The name block is set first and the badge drawn back to its left, so text
+          // extraction (importers, applicant tracking systems) reads the name first.
+          `\\hspace*{\\dimexpr0.62in+12pt}\\parbox[c]{\\dimexpr\\linewidth-0.62in-12pt}{\\raggedright\n${head}}\\llap{\\badge{${esc(mark)}}\\hspace{\\dimexpr\\linewidth-0.62in}}\\par\n`
         : head,
       '\\vspace{2pt}\n',
       // A completely blank resume still needs one box to make a page.

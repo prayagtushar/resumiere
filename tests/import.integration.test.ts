@@ -26,7 +26,7 @@ const bulletCount = (d: ResumeDoc['data']): number =>
   d.sections.reduce((n, s) => n + (s.kind === 'entries' ? s.items.reduce((m, e) => m + e.bullets.filter(Boolean).length, 0) : 0), 0)
 
 describe('importing a PDF resume', () => {
-  for (const id of ['classic', 'compact', 'executive', 'modern']) {
+  for (const id of Object.keys(samples)) {
     it(`recovers the ${id} sample`, async () => {
       const data = samples[id]
       const doc: ResumeDoc = { format: 'resume-builder', version: 1, template: id, font: null, data }
@@ -35,12 +35,11 @@ describe('importing a PDF resume', () => {
       const parsed = parseResumeText(await pdfText((r as { pdf: Uint8Array }).pdf))
       expect(parsed.basics.name.toLowerCase()).toBe(data.basics.name.toLowerCase())
       expect(parsed.basics.email).toBe(data.basics.email)
-      const titles = parsed.sections.map((s) => s.title.toLowerCase())
-      expect(titles.some((t) => t.includes('experience'))).toBe(true)
-      expect(titles.some((t) => t.includes('education'))).toBe(true)
-      const exp = parsed.sections.find((s) => /experience/i.test(s.title))!
-      const origExp = data.sections.find((s) => /experience/i.test(s.title))!
-      expect(exp.kind === 'entries' && origExp.kind === 'entries' && exp.items.length).toBe(origExp.kind === 'entries' ? origExp.items.length : -1)
+      // Every section comes back (Sidebar reads its side column first, so order may differ).
+      expect(parsed.sections.length).toBe(data.sections.length)
+      const exp = parsed.sections.find((s) => s.kind === 'entries' && /experience|appointments/i.test(s.title))
+      const origExp = data.sections.find((s) => /experience|appointments/i.test(s.title))
+      if (exp?.kind === 'entries' && origExp?.kind === 'entries') expect(exp.items.length).toBe(origExp.items.length)
       expect(bulletCount(parsed)).toBeGreaterThanOrEqual(Math.floor(bulletCount(data) * 0.8))
     }, 30000)
   }

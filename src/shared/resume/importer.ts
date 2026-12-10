@@ -100,7 +100,8 @@ function entries(lines: string[]): Entry[] {
     // starting in lower case still continues it, unless it reads as an entry header
     // (a lowercase project name with a link, date or " · " separator).
     const looksLikeHeader = raw.match(URL) || DATE.test(raw) || /\s[·∙•|]\s/.test(raw)
-    if (body.length && (!/[.!?)]$/.test(body[body.length - 1].trim()) || (/^[a-z(]/.test(raw) && !looksLikeHeader))) {
+    // Word text never wraps; a tab there separates an entry's title from its date.
+    if (body.length && !raw.includes('\t') && (!/[.!?)]$/.test(body[body.length - 1].trim()) || (/^[a-z(]/.test(raw) && !looksLikeHeader))) {
       body[body.length - 1] += ` ${raw}`
       continue
     }
@@ -126,6 +127,7 @@ function entries(lines: string[]): Entry[] {
 /** Layouts with headings in a left column (Minimal) put "SKILLS Languages Python"
  *  on one line. Split a known heading in capitals off the start of such a line. */
 function splitHeading(line: string): string[] {
+  if (headingKind(line, false)) return [line]
   const words = line.split(' ')
   for (let n = Math.min(4, words.length - 1); n >= 1; n--) {
     const head = words.slice(0, n).join(' ')

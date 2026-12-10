@@ -42,6 +42,12 @@ describe('importing resume text', () => {
     expect(p.kind === 'entries' && p.items.map((e) => [e.title, e.bullets.length])).toEqual([['Schema Diff', 1]])
   })
 
+  it('keeps a whole capitals heading together and starts a Word entry at a tab-dated line', () => {
+    const r = parseResumeText('Ana Ruiz\nana@example.com\nEDUCATION\nPh.D., Physics\t2019 – 2024\n• Dissertation: Measuring things. Advisor: Prof. B\nB.S., Physics\t2015 – 2019\nGRANTS & AWARDS\nFellowship')
+    expect(r.sections.map((s) => s.title)).toEqual(['Education', 'Grants & Awards'])
+    expect(r.sections[0].kind === 'entries' && r.sections[0].items.length).toBe(2)
+  })
+
   it('recognises academic headings', () => {
     expect(titles('Dr. Ana Ruiz\nana@uni.edu\nResearch Interests\nNLP.\nAppointments\nPostdoc 2020 – 2023\nInvited Talks\nTalk one\nService\nReviewer')).toEqual([
       'Research Interests',

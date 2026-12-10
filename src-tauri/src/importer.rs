@@ -43,6 +43,14 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
     let mut out = String::new();
     for p in PARA.find_iter(&xml) {
         let mut line = String::new();
+        // Word keeps bullets as list formatting, not text. Mark list paragraphs so
+        // the parser can tell bullets from entry titles.
+        let props = p.as_str().split("</w:pPr>").next().unwrap_or("");
+        if p.as_str().contains("</w:pPr>")
+            && (props.contains("<w:numPr>") || props.contains("w:val=\"ListBullet") || props.contains("w:val=\"ListParagraph"))
+        {
+            line.push_str("• ");
+        }
         for r in RUN.captures_iter(p.as_str()) {
             match r.get(1) {
                 Some(t) => line.push_str(&unescape(t.as_str())),
@@ -120,6 +128,14 @@ mod tests {
             r#"<w:p><w:r><w:t>Jane </w:t></w:r><w:r><w:t xml:space="preserve">Doe</w:t></w:r></w:p><w:p><w:r><w:t>R&amp;D &lt;lead&gt;</w:t><w:tab/><w:t>2020</w:t></w:r></w:p>"#,
         );
         assert_eq!(docx_text(&b).unwrap(), "Jane Doe\nR&D <lead>\t2020\n");
+    }
+
+    #[test]
+    fn marks_list_paragraphs_as_bullets() {
+        let b = docx(
+            r#"<w:p><w:r><w:t>Engineer</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Shipped it</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Skills</w:t></w:r></w:p>"#,
+        );
+        assert_eq!(docx_text(&b).unwrap(), "Engineer\n• Shipped it\nSkills\n");
     }
 
     #[test]

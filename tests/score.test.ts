@@ -8,6 +8,26 @@ const doc = (data = structuredClone(samples.classic)): ResumeDoc => ({ format: '
 const full = { pages: 1, lastPageLines: 50, lastPageFill: 0.93 }
 
 describe('offline score', () => {
+  it('every bundled sample scores 90+ apart from its placeholder location', () => {
+    for (const [k, data] of Object.entries(samples)) expect(offlineScore(doc(structuredClone(data)), full).total, k).toBeGreaterThanOrEqual(90)
+  })
+
+  it('accepts any action verb, past or present, and academic appointments', () => {
+    const d = doc()
+    const exp = d.data.sections.find((s) => s.kind === 'entries' && /experience/i.test(s.title))!
+    if (exp.kind === 'entries') exp.items[0].bullets = ['Precepted 9 new graduate nurses through orientation.', 'Care for 3 ICU patients per shift.', 'Run the unit audit for 24 beds.']
+    expect(offlineScore(d, full).categories.find((c) => c.key === 'clarity')!.tips.join(' ')).not.toContain('action verb')
+    const a = offlineScore(doc(structuredClone(samples.academic)), full)
+    expect(a.categories.find((c) => c.key === 'impact')!.score).toBe(25)
+    expect(a.categories.flatMap((c) => c.tips).join(' ')).not.toMatch(/Experience|Skills|bullet/)
+  })
+
+  it('still flags adjectives that look like verbs', () => {
+    const d = doc()
+    for (const s of d.data.sections) if (s.kind === 'entries') for (const e of s.items) e.bullets = e.bullets.map(() => 'Experienced in 5 languages')
+    expect(offlineScore(d, full).categories.find((c) => c.key === 'clarity')!.score).toBe(0)
+  })
+
   it('scores the polished sample highly, out of 100', () => {
     const s = offlineScore(doc(), full)
     expect(s.categories.reduce((n, c) => n + c.max, 0)).toBe(100)

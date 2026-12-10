@@ -84,4 +84,14 @@ describe('job post false positives', () => {
     for (const bad of ['go', 'c', 'r', 'phoenix', 'spring', 'excel', 'health insurance', 'equity']) expect(names, bad).not.toContain(bad)
     expect(names).toEqual(expect.arrayContaining(['react', 'typescript']))
   })
+
+  it('keeps licences and units from short non-tech postings, matched case-sensitively', () => {
+    const jd = 'Requirements: NMC registration, ACLS, ICU experience. Remote in the US, EST hours. Send your CV ASAP.'
+    const names = extractKeywords(jd).map((k) => k.name)
+    expect(names).toEqual(expect.arrayContaining(['NMC', 'ACLS', 'ICU']))
+    for (const bad of ['US', 'EST', 'CV', 'ASAP']) expect(names).not.toContain(bad)
+    const m = matchJob('Must have QTS and SEND experience.', 'Please send me the timetable. QTS awarded 2016.')
+    expect(m.keywords.find((k) => k.name === 'QTS')!.found).toBe(true)
+    expect(m.keywords.find((k) => k.name === 'SEND')!.found).toBe(false)
+  })
 })

@@ -32,15 +32,28 @@ const VERBS = new Set(
   ).split(' ')
 )
 
+// Any past-tense opener counts (Precepted, Assessed, Audited), except adjectives
+// that only look like one. Present-tense forms of the verbs above count for a current role.
+const NOT_ACTION = new Set('experienced skilled talented motivated dedicated detailed seasoned certified qualified licensed interested passionate'.split(' '))
+const PRESENT = new Set([...VERBS].flatMap((v) => (v.endsWith('ied') ? [v.slice(0, -3) + 'y'] : v.endsWith('ed') ? [v.slice(0, -1), v.slice(0, -2), v.slice(0, -3)] : [])))
+for (const v of 'care treat assess educate advise counsel supervise schedule audit instruct deliver drive grow write win cut set hold sell serve handle'.split(' ')) PRESENT.add(v)
+const isAction = (w: string): boolean => VERBS.has(w) || PRESENT.has(w) || (w.length > 4 && w.endsWith('ed') && !NOT_ACTION.has(w))
+
 const WEAK = /^(responsible for|worked on|helped|assisted|involved in|participated in|tasked with|duties included)\b/i
 const NUMBER = /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|dozens?|hundreds?|thousands?|millions?|billions?)\b/i
 
 const clamp = (n: number, max: number): number => Math.max(0, Math.min(max, Math.round(n)))
 const pct = (a: number, b: number): number => (b ? a / b : 0)
 
+const WORK_SECTION = /experience|employment|work|project|leadership|volunteer|appointments|positions/i
+
+const NOT_RESULTS = /education|certif|award|honou?r|publication|course|degree/i
+
+/** Bullets where results belong; a dissertation note under Education is not one. */
 function allBullets(doc: ResumeDoc): string[] {
   const out: string[] = []
-  for (const s of doc.data.sections) if (s.kind === 'entries') for (const e of s.items) out.push(...e.bullets.filter((b) => b.trim()))
+  for (const s of doc.data.sections)
+    if (s.kind === 'entries' && !NOT_RESULTS.test(s.title)) for (const e of s.items) out.push(...e.bullets.filter((b) => b.trim()))
   return out
 }
 
@@ -57,10 +70,12 @@ function text(doc: ResumeDoc): string {
   return parts.join('\n').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '')
 }
 
-const WORK_SECTION = /experience|employment|work|project|leadership|volunteer/i
 
 export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineScore {
   const bullets = allBullets(doc)
+  // Academic CVs list appointments without bullets; that is the convention, not a gap.
+  const academic = doc.data.sections.some((s) => /publications/i.test(s.title))
+  const noBullets = !bullets.length && academic
   const b = doc.data.basics
   const links = [...b.links.map((l) => l.url), ...doc.data.sections.flatMap((s) => (s.kind === 'entries' ? s.items.map((e) => e.url) : []))].join(' ')
   const all = text(doc)
@@ -72,9 +87,9 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     key: 'impact',
     label: 'Measurable impact',
     max: 25,
-    score: clamp(bullets.length ? qShare * 25 / 0.6 : 0, 25),
+    score: noBullets ? 25 : clamp(bullets.length ? qShare * 25 / 0.6 : 0, 25),
     tips: [
-      ...(bullets.length === 0 ? ['Add bullet points under each job or project.'] : []),
+      ...(bullets.length === 0 && !noBullets ? ['Add bullet points under each job or project.'] : []),
       ...(qShare < 0.6 && bullets.length
         ? [`${quantified} of ${bullets.length} bullets have a number. Aim for 60%+: users, %, time saved, money, scale.`]
         : [])
@@ -82,7 +97,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   })
 
   const firstWord = (x: string): string => x.replace(/^[*\s]+/, '').split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g, '') ?? ''
-  const strong = bullets.filter((x) => VERBS.has(firstWord(x))).length
+  const strong = bullets.filter((x) => isAction(firstWord(x))).length
   const weak = bullets.filter((x) => WEAK.test(x.replace(/^[*\s]+/, ''))).length
   const long = bullets.filter((x) => x.length > 240).length
   // Short lines are normal under Education or Awards; only flag them where results belong.
@@ -94,10 +109,10 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     key: 'clarity',
     label: 'Clear, strong bullets',
     max: 15,
-    score: clamp(bullets.length ? 15 * pct(strong, bullets.length) / 0.8 - weak * 2 - long - short : 0, 15),
+    score: noBullets ? 15 : clamp(bullets.length ? 15 * pct(strong, bullets.length) / 0.8 - weak * 2 - long - short : 0, 15),
     tips: [
       ...(weak ? [`${weak} bullet${weak === 1 ? '' : 's'} start with “responsible for”, “worked on” or “helped”. Lead with what you did: Built, Cut, Led…`] : []),
-      ...(pct(strong, bullets.length) < 0.8 && bullets.length ? ['Start each bullet with a strong past-tense verb.'] : []),
+      ...(pct(strong, bullets.length) < 0.8 && bullets.length ? ['Start each bullet with an action verb: Led, Built, Cut (or Lead, Build for your current role).'] : []),
       ...(long ? [`${long} bullet${long === 1 ? ' is' : 's are'} over 240 characters; split or trim.`] : []),
       ...(short ? [`${short} bullet${short === 1 ? ' is' : 's are'} very short; add what changed because of it.`] : [])
     ]
@@ -124,9 +139,10 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
 
   const has = (re: RegExp): boolean => doc.data.sections.some((s) => re.test(s.title))
   const missingSections = [
-    ['Experience', /experience|employment|work/i],
+    ['Experience', /experience|employment|work|appointments|positions|career/i],
     ['Education', /education/i],
-    ['Skills', /skill|technolog/i]
+    // Academic CVs list publications and research in place of a skills block.
+    ...(has(/publications|research/i) ? [] : [['Skills', /skill|technolog|competenc|expertise/i]])
   ].filter(([, re]) => !has(re as RegExp)).map(([n]) => n as string)
   const contact = [b.name.trim(), b.email.trim(), b.phone.trim(), b.location.trim()].filter(Boolean).length
   cats.push({

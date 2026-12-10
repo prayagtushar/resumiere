@@ -66,6 +66,8 @@ export interface Keyword {
   required: boolean
   mentions: number
   alternatives?: string[]
+  /** Acronyms such as ICU or QTS match case-sensitively, so “SEND” is not “send”. */
+  exact?: boolean
 }
 
 export interface KeywordMatch extends Keyword {
@@ -162,6 +164,11 @@ const STOP = new Set(
     'health insurance dental vision medical equity remote hybrid onsite office paid leave parental pto 401k holidays perks').split(' ')
 )
 
+// Capitals that are places, time, or shouting rather than a requirement.
+const NOT_ACRONYM = new Set(
+  'US USA UK EU UAE NYC SF LA DC EST PST CET GMT UTC AM PM OK ASAP FAQ EEO EOE HR CEO CTO CFO COO VP FTE PTO TBD NA OR AND THE FOR WE YOU CV'.split(' ')
+)
+
 function otherTerms(lines: { text: string; nice: boolean }[], known: Set<string>): Keyword[] {
   const counts = new Map<string, { n: number; nice: boolean; display: string }>()
   const add = (k: string, display: string, nice: boolean): void => {
@@ -182,12 +189,25 @@ function otherTerms(lines: { text: string; nice: boolean }[], known: Set<string>
     }
   }
   const out: Keyword[] = []
+  // Acronyms (ICU, ACLS, QTS, CPA) name licences, units and qualifications. Short
+  // postings say them once, so one mention is enough.
+  const acronyms = new Map<string, { n: number; nice: boolean }>()
+  for (const { text, nice } of lines)
+    for (const a of text.match(/(?<![\w-])[A-Z][A-Z0-9]{1,5}(?![\w-])/g) ?? []) {
+      if (!/[A-Z].*[A-Z]/.test(a) || STOP.has(a.toLowerCase()) || NOT_ACRONYM.has(a) || known.has(a.toLowerCase())) continue
+      const c = acronyms.get(a)
+      if (c) {
+        c.n++
+        c.nice &&= nice
+      } else acronyms.set(a, { n: 1, nice })
+    }
+  for (const [a, v] of acronyms) out.push({ name: a, kind: 'term', required: !v.nice, mentions: v.n, exact: true })
   for (const [k, v] of counts) {
     if (v.n < 2 || known.has(k)) continue
     if (!k.includes(' ') && [...counts].some(([p, pv]) => p.includes(' ') && p.split(' ').includes(k) && pv.n >= v.n && pv.n >= 2)) continue
     out.push({ name: v.display.toLowerCase() === v.display ? v.display : k, kind: 'term', required: !v.nice, mentions: v.n })
   }
-  return out.sort((a, b) => b.mentions - a.mentions).slice(0, 12)
+  return out.sort((a, b) => Number(!!b.exact) - Number(!!a.exact) || b.mentions - a.mentions).slice(0, 12)
 }
 
 export function extractKeywords(jd: string): Keyword[] {
@@ -246,7 +266,7 @@ export function texText(tex: string): string {
 export function matchJob(jd: string, resume: string): JobMatch {
   const inResume = countSkills(resume)
   const keywords = extractKeywords(jd).map((k): KeywordMatch => {
-    const hits = k.kind === 'term' ? count(resume, [pattern(k.name)]) : (inResume.get(k.name) ?? 0)
+    const hits = k.exact ? count(resume, [new RegExp(pattern(k.name).source, 'g')]) : k.kind === 'term' ? count(resume, [pattern(k.name)]) : (inResume.get(k.name) ?? 0)
     return { ...k, found: hits > 0, hits }
   })
   for (const k of keywords)

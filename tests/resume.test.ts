@@ -22,6 +22,12 @@ describe('escaping user text for LaTeX', () => {
     expect(esc('Zoë – Müller')).toBe('Zoë – Müller')
     expect(esc('日本 ok')).toBe('\\rbfb{"65E5}{日本} ok')
     expect(esc('Ωa')).toBe('\\rbfb{"3A9}{Ω}a')
+    // Emoji go to the bundled emoji font whole: skin tones, ZWJ joins, flags, keycaps.
+    expect(esc('Hi 👩🏽‍💻 🇯🇵1️⃣!')).toBe('Hi \\rbemoji{👩🏽‍💻} \\rbemoji{🇯🇵1️⃣}!')
+    expect(esc('❤️ vs ❤ ✓')).toBe('\\rbemoji{❤️} vs \\rbfb{"2764}{❤} \\rbfb{"2713}{✓}')
+    expect(esc('100% 🚀 & #1')).toBe('100\\% \\rbemoji{🚀} \\& \\#1')
+    // A NUL in pasted text can't be mistaken for the internal placeholder.
+    expect(esc('a\u00000\u0000b')).toBe('a0b')
   })
 
   it('prettifies urls', () => {

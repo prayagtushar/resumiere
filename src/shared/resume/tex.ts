@@ -26,11 +26,21 @@ function escPlain(text: string): string {
  *  has the glyph and otherwise switches to Arial Unicode (part of macOS). */
 const FALLBACK_RUN = /[\u0370-\u052F\u2190-\u21FF\u2300-\u23FF\u25A0-\u27BF\u2B00-\u2BFF\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]+/g
 
+/** One emoji as people type it: a pictograph shown as emoji by default, or one
+ *  asked for with U+FE0F, a flag or a keycap, plus skin tones and ZWJ joins (👩‍💻). */
+const EMOJI = /(?:\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)[\u{1F3FB}-\u{1F3FF}\uFE0F\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?[\u{1F3FB}-\u{1F3FF}]?)*)+/gu
+
 export function esc(text: string): string {
   const wrap = (t: string): string => `\\rbfb{"${t.codePointAt(0)!.toString(16).toUpperCase()}}{${t}}`
+  // Emoji go to the bundled emoji font first, so the symbol fallback below never
+  // splits a sequence. Placeholders keep them out of that pass.
+  const emoji: string[] = []
+  const plain = escPlain(text.replace(/\u0000/g, '')).replace(EMOJI, (e) => `\u0000${emoji.push(e) - 1}\u0000`)
   // A font has all of a CJK run or none of it; Greek and Cyrillic coverage is often
   // partial (Heros has Ε but not ά), so those are checked letter by letter.
-  return escPlain(text).replace(FALLBACK_RUN, (run) => (/^[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/.test(run) ? wrap(run) : [...run].map(wrap).join('')))
+  return plain
+    .replace(FALLBACK_RUN, (run) => (/^[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/.test(run) ? wrap(run) : [...run].map(wrap).join('')))
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => `\\rbemoji{${emoji[Number(i)]}}`)
 }
 
 /** Preamble for \\rbfb, added only to documents that use it. Arial Unicode ships
@@ -38,6 +48,12 @@ export function esc(text: string): string {
 export const FALLBACK_PREAMBLE = `\\IfFileExists{/System/Library/Fonts/Supplemental/Arial Unicode.ttf}{\\newfontfamily\\rbfbfont{Arial Unicode.ttf}[Path=/System/Library/Fonts/Supplemental/,Scale=MatchLowercase,BoldFont={Arial Unicode.ttf},BoldFeatures={FakeBold=2.5}]}{\\let\\rbfbfont\\relax}
 % Expandable on purpose, so \\MakeUppercase still reaches the letters inside.
 \\newcommand\\rbfb[2]{\\iffontchar\\font#1\\relax#2\\else{\\rbfbfont#2}\\fi}
+`
+
+/** Preamble for \\rbemoji: Noto Emoji (black and white; PDF fonts can't do colour
+ *  emoji), linked into the work folder by the compiler. Without it, emoji are dropped. */
+export const EMOJI_PREAMBLE = `\\IfFileExists{NotoEmoji.ttf}{\\newfontfamily\\rbemojifont{NotoEmoji.ttf}[Scale=MatchUppercase]}{\\let\\rbemojifont\\relax}
+\\newcommand\\rbemoji[1]{{\\rbemojifont#1}}
 `
 
 export function escUrl(url: string): string {

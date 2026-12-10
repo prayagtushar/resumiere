@@ -1,6 +1,6 @@
 import type { PageSetup, ResumeDoc } from '../types'
 import { mainFontLine } from '../fonts'
-import { FALLBACK_PREAMBLE } from '../tex'
+import { FALLBACK_PREAMBLE, EMOJI_PREAMBLE } from '../tex'
 import { clean, type TemplateRenderer } from './common'
 import { classic } from './classic'
 import { executive } from './executive'
@@ -23,8 +23,11 @@ export const SIDE_COLUMN: Record<string, 'left' | 'right'> = { 'two-column': 'ri
 
 /** Adds the fallback-font macro to a document that uses it (and only then). */
 export function withFallback(tex: string): string {
-  if (!tex.includes('\\rbfb{') || tex.includes('\\newcommand\\rbfb')) return tex
-  return tex.replace('\\begin{document}', `${FALLBACK_PREAMBLE}\\begin{document}`)
+  const add = [
+    tex.includes('\\rbfb{') && !tex.includes('\\newcommand\\rbfb') ? FALLBACK_PREAMBLE : '',
+    tex.includes('\\rbemoji{') && !tex.includes('\\newcommand\\rbemoji') ? EMOJI_PREAMBLE : ''
+  ].join('')
+  return add ? tex.replace('\\begin{document}', `${add}\\begin{document}`) : tex
 }
 
 export function renderResume(doc: ResumeDoc): string {

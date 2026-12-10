@@ -34,12 +34,9 @@ async function check(template: string, name: string, data: ResumeData): Promise<
   }
   const log = r.diagnostics.map((d) => d.message).join('\n')
   for (const m of log.matchAll(/Overfull \\hbox \(([\d.]+)pt too wide\)/g)) if (Number(m[1]) > 6) add(`overflows its column by ${m[1]}pt`)
-  // Emoji has no glyph in any text font; everything else must render.
-  // Every script must render (via the macOS fallback font when the template font
-  // lacks it). Only emoji cannot: the PDF engine has no font for them, and the app
-  // explains that to the user.
-  for (const m of log.matchAll(/Missing character: There is no .*?\(U\+([0-9A-F]+)\)/g))
-    if (parseInt(m[1], 16) < 0x1f000) add(`missing glyph U+${m[1]}`)
+  // Every script and emoji must render: through the macOS fallback font or the
+  // bundled emoji font when the template font lacks the glyph.
+  for (const m of log.matchAll(/Missing character: There is no .*?\(U\+([0-9A-F]+)\)/g)) add(`missing glyph U+${m[1]}`)
   for (const d of r.diagnostics) if (d.severity === 'error') add(`error: ${d.message}`)
   return problems
 }
@@ -74,7 +71,7 @@ async function strandedHeadings(pdf: Uint8Array, sections: string[], entries: st
   const norm = (t: string): string => t.trim().toUpperCase()
   const heads = new Set(sections.map(norm))
   const titles = new Set([...heads, ...entries.map(norm)])
-  const pages = []
+  const pages: { str: string; x: number; y: number }[][] = []
   for (let p = 1; p <= doc.numPages; p++)
     pages.push(
       ((await (await doc.getPage(p)).getTextContent()).items as { str: string; transform: number[] }[])

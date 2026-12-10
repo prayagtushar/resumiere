@@ -99,7 +99,7 @@ export const cases: Record<string, ResumeData> = {
   'unicode text': {
     basics: { ...blank, name: 'Łukasz Żółć – José Núñez', headline: 'Ingénieur · Développeur — “quoted” ‘single’ … ½ € £ ¥ ©', location: 'Kraków' },
     sections: [
-      { id: id(), kind: 'text', title: 'Über mich · Обо мне', body: 'Ελληνικά ά, Русский, naïve café, ﬁ ligature, non‑breaking hyphen, → arrow, ✓ check, ★ star, • bullet, 日本語 ひらがな, 中文简体, 한국어, **粗体**, 🚀 emoji.' }
+      { id: id(), kind: 'text', title: 'Über mich · Обо мне 🌍', body: 'Ελληνικά ά, Русский, naïve café, ﬁ ligature, non‑breaking hyphen, → arrow, ✓ check, ★ star, • bullet, 日本語 ひらがな, 中文简体, 한국어, **粗体 🚀**, emoji 🚀 👍🏽 👩‍💻 🇯🇵 ❤️ ❤ ✅ 1️⃣ 🏳️‍🌈 🧑🏿‍🚀.' }
     ]
   },
   'many links': {

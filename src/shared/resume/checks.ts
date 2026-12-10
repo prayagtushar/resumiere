@@ -70,9 +70,9 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
       title: 'Sample details are still in place',
       detail: 'Replace the example.com email and links (including project links) with your own.'
     })
-  // Same rule as the compile diagnostics: pictographs from U+1F000 have no PDF font
-  // (symbols such as ✓ ★ → do print, through the fallback font).
-  const emoji = /[\u{1F000}-\u{1FAFF}]/u
+  // Emoji print through the bundled Noto Emoji, in black and white. Symbols such as
+  // ✓ ★ → are ordinary text and are not flagged.
+  const emoji = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F/u
   const withEmoji: string[] = []
   if ([b.name, b.headline, b.email, b.phone, b.location, ...b.links.flatMap((l) => [l.label, l.url])].some((t) => emoji.test(t ?? '')))
     withEmoji.push('Personal details')
@@ -80,9 +80,9 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
   if (withEmoji.length)
     out.push({
       id: 'emoji',
-      level: 'warning',
-      title: 'Emoji won’t appear in the PDF',
-      detail: `In ${withEmoji.slice(0, 3).join(', ')}. The PDF has no font for them and many applicant tracking systems drop them; use words instead.`
+      level: 'info',
+      title: 'Emoji print in black and white',
+      detail: `In ${withEmoji.slice(0, 3).join(', ')}. Many applicant tracking systems drop them, so don’t let one carry meaning on its own.`
     })
   const long: string[] = []
   for (const s of doc.data.sections) {

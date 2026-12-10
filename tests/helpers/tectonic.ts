@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseDiagnostics } from './diagnostics'
 import type { CompileResult } from '../../src/shared/ipc'
@@ -19,6 +19,8 @@ export async function runTectonic(paths: TectonicPaths, opts: RunOptions): Promi
   const started = performance.now()
   await mkdir(opts.workDir, { recursive: true })
   await writeFile(join(opts.workDir, 'main.tex'), opts.source, 'utf8')
+  // As compile.rs does: the emoji font is linked in from beside the TeX cache.
+  await symlink(join(paths.cacheDir, 'fonts/NotoEmoji.ttf'), join(opts.workDir, 'NotoEmoji.ttf')).catch(() => undefined)
 
   return new Promise((resolve) => {
     const child = spawn(

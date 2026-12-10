@@ -52,7 +52,8 @@ fn overfull(message: &str) -> Option<Option<String>> {
     )))
 }
 
-/// "🚀 (U+1F680)": pictographs from the emoji planes, which no PDF font here can draw.
+/// "🚀 (U+1F680)": pictographs from the emoji planes. Only the bundled Noto Emoji
+/// has them; resumes made in the form use it, hand-written LaTeX may not.
 fn is_emoji(ch: &str) -> bool {
     ch.rsplit_once("(U+")
         .and_then(|(_, hex)| u32::from_str_radix(hex.trim_end_matches(')'), 16).ok())
@@ -107,7 +108,7 @@ pub fn parse(stderr: &str) -> Vec<Diagnostic> {
             line: None,
             message: if missing.iter().all(|c| is_emoji(c)) {
                 format!(
-                    "Emoji can't be printed in the PDF, so {} {} left out. Many applicant tracking systems drop them too; use words instead.",
+                    "The font has no emoji, so {} {} left out of the PDF. To print them in black and white, wrap them in {{\\fontspec{{NotoEmoji.ttf}} …}}.",
                     missing.join(", "),
                     if missing.len() == 1 { "is" } else { "are" }
                 )
@@ -179,7 +180,7 @@ mod tests {
     #[test]
     fn explains_emoji_separately() {
         let d = parse("Missing character: There is no 🚀 (U+1F680) in font [x.otf]/OT:script=latn;!\n");
-        assert!(d[0].message.starts_with("Emoji can't be printed"), "{}", d[0].message);
+        assert!(d[0].message.starts_with("The font has no emoji"), "{}", d[0].message);
     }
 
     #[test]

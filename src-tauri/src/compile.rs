@@ -136,6 +136,7 @@ pub async fn run(
     if let Err(e) = tokio::fs::write(work_dir.join("main.tex"), source).await {
         return (err(e.to_string(), started), None);
     }
+    link_emoji_font(work_dir, cache);
     let mut child = match engine(tectonic, cache, work_dir)
         .args([
             "--only-cached",
@@ -209,6 +210,21 @@ pub async fn run(
         ),
         Err(e) => (err(e.to_string(), started), None),
     }
+}
+
+/// Emoji font (Noto Emoji, OFL) shipped beside the TeX cache, which the sandbox
+/// may read. Linked into the work folder so documents load it by file name.
+pub const EMOJI_FONT: &str = "NotoEmoji.ttf";
+
+fn link_emoji_font(work_dir: &Path, cache: &Path) {
+    let target = cache.join("fonts").join(EMOJI_FONT);
+    let link = work_dir.join(EMOJI_FONT);
+    if !target.exists() || std::fs::read_link(&link).map(|p| p == target).unwrap_or(false) {
+        return;
+    }
+    let _ = std::fs::remove_file(&link);
+    #[cfg(unix)]
+    let _ = std::os::unix::fs::symlink(&target, &link);
 }
 
 fn link_fonts(work_dir: &Path, fonts: &Path) {
@@ -369,6 +385,17 @@ mod tests {
     async fn compiles_offline_to_pdf() {
         let (o, pdf) = compile(&template("classic"), Arc::new(Notify::new())).await;
         assert!(matches!(o, Outcome::Ok { .. }), "{o:?}");
+        assert!(pdf.unwrap().starts_with(b"%PDF-"));
+    }
+
+    #[tokio::test]
+    async fn prints_emoji_with_the_bundled_font_inside_the_sandbox() {
+        let src = "\\documentclass{article}\\usepackage{fontspec}\\newfontfamily\\e{NotoEmoji.ttf}\\begin{document}{\\e 🚀 👩‍💻 🇯🇵}\\end{document}";
+        let (o, pdf) = compile(src, Arc::new(Notify::new())).await;
+        match o {
+            Outcome::Ok { diagnostics, .. } => assert!(diagnostics.is_empty(), "{diagnostics:?}"),
+            other => panic!("expected ok, got {other:?}"),
+        }
         assert!(pdf.unwrap().starts_with(b"%PDF-"));
     }
 

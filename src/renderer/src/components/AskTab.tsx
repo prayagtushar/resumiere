@@ -35,10 +35,17 @@ Rules:
 - When a concrete change to the resume would help, include it in "edits". Each edit's "find" must be an exact, contiguous substring copied from the resume text (one bullet, line or phrase), and "replace" is the new text for it. Keep the same markdown style (**bold**). At most 5 edits. Leave "edits" empty when no change is needed.
 - "why" is one short sentence explaining the edit.`
 
+// Job-post questions only make sense once a post is pasted in Job match.
 const SUGGESTIONS = [
   'What are the three weakest bullets, and how do I fix them?',
   'Tighten my summary for the job I pasted',
   'Which skills is the job post asking for that I should show more clearly?',
+  'What will an interviewer most likely ask me about?'
+]
+const NO_JOB_SUGGESTIONS = [
+  'What are the three weakest bullets, and how do I fix them?',
+  'Tighten my summary',
+  'Which results are missing a number?',
   'What will an interviewer most likely ask me about?'
 ]
 
@@ -186,7 +193,7 @@ export function AskTab(p: Props) {
               </div>
             </div>
             <div className="space-y-1.5">
-              {SUGGESTIONS.map((s) => (
+              {(p.jd.trim() ? SUGGESTIONS : NO_JOB_SUGGESTIONS).map((s) => (
                 <button
                   key={s}
                   className="block w-full rounded-lg border border-line bg-surface px-3 py-2 text-left text-[12px] text-fg-muted transition-[background-color,color,transform] duration-150 ease-out hover:bg-surface-2 hover:text-fg active:scale-[0.98]"

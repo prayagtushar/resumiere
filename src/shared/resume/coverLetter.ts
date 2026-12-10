@@ -18,8 +18,9 @@ export function renderCoverLetter(doc: ResumeDoc, input: LetterInput = {}): stri
   const preamble = cut >= 0 ? tex.slice(0, cut).replace(/^\\AddToHook\{shipout\/background\}.*$/gm, '') : '\\documentclass[11pt,letterpaper]{article}\n'
   const accent = [...preamble.matchAll(/\\definecolor\{(\w+)\}/g)].map((m) => m[1]).find((c) => !NEUTRAL.test(c))
   const b = doc.data.basics
-  const role = input.role?.trim() || 'the role'
-  const company = input.company?.trim() || 'your team'
+  // Gaps stay visible in brackets so an unfinished letter is never sent by mistake.
+  const role = input.role?.trim() || '[Role]'
+  const company = input.company?.trim() || '[Company]'
   const date = (input.date ?? new Date()).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
   const name = esc(b.name || 'Your Name')
   const nameLine = accent ? `{\\color{${accent}}${name}}` : name
@@ -36,9 +37,9 @@ ${esc(date)}
 
 ${input.to?.trim() ? `Dear ${esc(input.to.trim())},` : 'Dear Hiring Manager,'}
 
-I am writing to apply for ${esc(role)} at ${esc(company)}.
+I am writing to apply for the ${esc(role)} position at ${esc(company)}.
 
-In my recent work I ...
+[Two or three sentences: one result from your resume that matters to ${esc(company)}, and why you want this role.]
 
 I would welcome the chance to discuss how I can help ${esc(company)}. Thank you for your time and consideration.
 

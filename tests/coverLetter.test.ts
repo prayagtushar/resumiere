@@ -13,6 +13,12 @@ describe('cover letter', () => {
     expect(tex.match(/\\begin\{document\}/g)).toHaveLength(1)
     expect(tex.trim().endsWith('\\end{document}')).toBe(true)
   })
+  it('leaves visible gaps when no role or company is given', () => {
+    const tex = renderCoverLetter(doc('classic'))
+    expect(tex).toContain('the [Role] position at [Company].')
+    expect(tex).not.toMatch(/your team|the role at/)
+  })
+
   it('colours the name with the template accent', () => {
     expect(renderCoverLetter(doc('modern'))).toContain('{\\color{accent}Ada Q. Example}')
   })

@@ -51,6 +51,48 @@ async fn smoke(app: tauri::AppHandle) -> i32 {
     }
 }
 
+/// The installed app's own resources and commands, as a user's session uses them:
+/// every bundled template compiles, emoji and CJK print inside the sandbox, and a
+/// resume saves, reopens, writes its PDF beside itself and exports.
+async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
+    let state = app.state::<compile::CompileState>();
+    let mut compiled = 0;
+    for entry in std::fs::read_dir(paths::templates(app)).map_err(|e| e.to_string())? {
+        let dir = entry.map_err(|e| e.to_string())?.path();
+        let Ok(src) = std::fs::read_to_string(dir.join("main.tex")) else { continue };
+        let id = format!("smoke-{}", dir.file_name().unwrap_or_default().to_string_lossy());
+        match compile::compile_doc(app, &state, &id, &src).await? {
+            compile::Outcome::Ok { .. } => compiled += 1,
+            other => return Err(format!("{}: {other:?}", dir.display())),
+        }
+    }
+    let glyphs = "\\documentclass{article}\\usepackage{fontspec}\\IfFileExists{NotoEmoji.ttf}{\\newfontfamily\\e{NotoEmoji.ttf}}{\\let\\e\\relax}\\newfontfamily\\u{Arial Unicode.ttf}[Path=/System/Library/Fonts/Supplemental/]\\begin{document}{\\e 🚀 👩‍💻 🇯🇵} {\\u 日本語 한국어}\\end{document}";
+    match compile::compile_doc(app, &state, "smoke-glyphs", glyphs).await? {
+        compile::Outcome::Ok { diagnostics, .. } if diagnostics.is_empty() => {}
+        other => return Err(format!("emoji/CJK: {other:?}")),
+    }
+    let dir = std::env::temp_dir().join(format!("rb-smoke-e2e-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join("Résumé – test.resume");
+    let content = "{\"format\":\"resume-builder\",\"version\":1,\"note\":\"🚀 日本\"}";
+    let granted = app.state::<files::Granted>();
+    granted.grant(&path);
+    let p = path.to_string_lossy().to_string();
+    files::save_file(app.clone(), granted.clone(), p.clone(), content.into()).await?;
+    let opened = files::open_path_impl(app, &path)?;
+    if opened.content != content {
+        return Err("reopened file differs".into());
+    }
+    let pdf = files::write_pdf_beside(granted, state.clone(), "smoke-glyphs".into(), p, false).await?;
+    let pdf_ok = std::fs::read(&pdf).map(|b| b.starts_with(b"%PDF-")).unwrap_or(false);
+    let export = files::export_bytes(&state, "pdf", Some("smoke-classic"), None, None)?;
+    let _ = std::fs::remove_dir_all(&dir);
+    if !pdf_ok || !export.starts_with(b"%PDF-") {
+        return Err("PDF beside the file or export is not a PDF".into());
+    }
+    Ok(format!("{compiled} templates, emoji/CJK, save, reopen, PDF beside, export"))
+}
+
 async fn smoke_extras(app: tauri::AppHandle) -> i32 {
     let typos = spell::spell_check(
         app.clone(),
@@ -88,9 +130,12 @@ async fn smoke_extras(app: tauri::AppHandle) -> i32 {
             Err(e) => println!("[smoke] update error: {e}"),
         }
     }
+    let e2e = smoke_end_to_end(&app).await;
+    println!("[smoke] end to end: {e2e:?}");
     let ok = words == ["migratoin"]
         && steps.is_ok()
-        && tree == ["Applications", "Applications/Backend.resume"];
+        && tree == ["Applications", "Applications/Backend.resume"]
+        && e2e.is_ok();
     println!("[smoke] extras {}", if ok { "ok" } else { "FAILED" });
     if ok {
         0

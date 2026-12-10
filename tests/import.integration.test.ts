@@ -7,6 +7,7 @@ import { runTectonic } from './helpers/tectonic'
 import { renderResume } from '../src/shared/resume/templates'
 import { samples } from '../src/shared/resume/samples'
 import { parseResumeText } from '../src/shared/resume/importer'
+import { analyzeAtsText } from '../src/shared/resume/ats'
 import type { ResumeDoc } from '../src/shared/resume/types'
 
 const root = resolve(__dirname, '..')
@@ -32,7 +33,10 @@ describe('importing a PDF resume', () => {
       const doc: ResumeDoc = { format: 'resume-builder', version: 1, template: id, font: null, data }
       const r = await runTectonic(paths, { source: renderResume(doc), workDir: mkdtempSync(join(tmpdir(), `rb-import-${id}-`)) })
       expect(r.status).toBe('ok')
-      const parsed = parseResumeText(await pdfText((r as { pdf: Uint8Array }).pdf))
+      const text = await pdfText((r as { pdf: Uint8Array }).pdf)
+      // The PDF reads cleanly for applicant tracking systems: no warnings on a good resume.
+      expect(analyzeAtsText(text).checks.map((c) => `${c.level}: ${c.title}`)).toEqual([])
+      const parsed = parseResumeText(text)
       expect(parsed.basics.name.toLowerCase()).toBe(data.basics.name.toLowerCase())
       expect(parsed.basics.email).toBe(data.basics.email)
       // Every section comes back (Sidebar reads its side column first, so order may differ).

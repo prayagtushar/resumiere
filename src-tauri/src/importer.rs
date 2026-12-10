@@ -47,7 +47,9 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
         // the parser can tell bullets from entry titles.
         let props = p.as_str().split("</w:pPr>").next().unwrap_or("");
         if p.as_str().contains("</w:pPr>")
-            && (props.contains("<w:numPr>") || props.contains("w:val=\"ListBullet") || props.contains("w:val=\"ListParagraph"))
+            && (props.contains("<w:numPr>")
+                || props.contains("w:val=\"ListBullet")
+                || props.contains("w:val=\"ListParagraph"))
         {
             line.push_str("• ");
         }

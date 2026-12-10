@@ -10,6 +10,7 @@ mod github;
 mod importer;
 mod menu;
 mod paths;
+mod pdf_text;
 mod settings;
 mod spell;
 mod updates;
@@ -59,8 +60,13 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
     let mut compiled = 0;
     for entry in std::fs::read_dir(paths::templates(app)).map_err(|e| e.to_string())? {
         let dir = entry.map_err(|e| e.to_string())?.path();
-        let Ok(src) = std::fs::read_to_string(dir.join("main.tex")) else { continue };
-        let id = format!("smoke-{}", dir.file_name().unwrap_or_default().to_string_lossy());
+        let Ok(src) = std::fs::read_to_string(dir.join("main.tex")) else {
+            continue;
+        };
+        let id = format!(
+            "smoke-{}",
+            dir.file_name().unwrap_or_default().to_string_lossy()
+        );
         match compile::compile_doc(app, &state, &id, &src).await? {
             compile::Outcome::Ok { .. } => compiled += 1,
             other => return Err(format!("{}: {other:?}", dir.display())),
@@ -83,14 +89,19 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
     if opened.content != content {
         return Err("reopened file differs".into());
     }
-    let pdf = files::write_pdf_beside(granted, state.clone(), "smoke-glyphs".into(), p, false).await?;
-    let pdf_ok = std::fs::read(&pdf).map(|b| b.starts_with(b"%PDF-")).unwrap_or(false);
+    let pdf =
+        files::write_pdf_beside(granted, state.clone(), "smoke-glyphs".into(), p, false).await?;
+    let pdf_ok = std::fs::read(&pdf)
+        .map(|b| b.starts_with(b"%PDF-"))
+        .unwrap_or(false);
     let export = files::export_bytes(&state, "pdf", Some("smoke-glyphs"), None, None)?;
     let _ = std::fs::remove_dir_all(&dir);
     if !pdf_ok || !export.starts_with(b"%PDF-") {
         return Err("PDF beside the file or export is not a PDF".into());
     }
-    Ok(format!("{compiled} templates, emoji/CJK, save, reopen, PDF beside, export"))
+    Ok(format!(
+        "{compiled} templates, emoji/CJK, save, reopen, PDF beside, export"
+    ))
 }
 
 async fn smoke_extras(app: tauri::AppHandle) -> i32 {

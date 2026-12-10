@@ -19,6 +19,14 @@ describe('ATS text checks', () => {
     expect(ids('Scanned')).toEqual(['ats-no-text'])
   })
 
+  it('reads margin labels and academic CV headings, but not headings buried mid-line', () => {
+    const margin = `Jane Doe\njane@example.com\nEXPERIENCE Senior Engineer 2022 – Present\n${body}\nEDUCATION B.S. Mathematics 2017\nSKILLS AWS Lambda, Go`
+    expect(analyzeAtsText(margin).headings).toEqual(['Experience', 'Education', 'Skills'])
+    const cv = `Dr. Elena Park\nelena@example.edu\nAppointments\n${body}\nEducation\nSelected Publications\nPark E. (2024)`
+    expect(ids(cv)).toEqual([])
+    expect(analyzeAtsText(`Jane\njane@example.com\nI gained EXPERIENCE at Acme\n${body}`).headings).toEqual([])
+  })
+
   it('does not flag real names in other scripts', () => {
     const t = `Ελένη Παπαδοπούλου\neleni@example.com +30 210 555 0100\nExperience\n${body}\nEducation\nSkills`
     expect(ids(t)).toEqual([])

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseDiagnostics } from './diagnostics'
+import { plainHyphens } from './plainHyphens'
 import type { CompileResult } from '../../src/shared/ipc'
 
 export interface TectonicPaths {
@@ -52,7 +53,7 @@ export async function runTectonic(paths: TectonicPaths, opts: RunOptions): Promi
       if (code !== 0) return resolve({ status: 'error', durationMs, diagnostics })
       try {
         const pdf = await readFile(join(opts.workDir, 'main.pdf'))
-        resolve({ status: 'ok', durationMs, diagnostics, pdf: new Uint8Array(pdf) })
+        resolve({ status: 'ok', durationMs, diagnostics, pdf: plainHyphens(new Uint8Array(pdf)) })
       } catch (err) {
         resolve({
           status: 'error',

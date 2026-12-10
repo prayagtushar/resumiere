@@ -5,7 +5,7 @@ const PHONE = /(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)?\d{3,4}[\s.-]?\d{3
 const ODD_DASH = /[\u2010\u2011\u2012\u2212]/
 
 const HEADINGS: Record<string, RegExp> = {
-  Experience: /^(work |professional |relevant )?(experience|employment( history)?|work history|career history)$/i,
+  Experience: /^(work |professional |relevant |research |teaching |clinical )?(experience|employment( history)?|work history|career history)$|^(academic )?appointments$/i,
   Education: /^education( (and|&) (training|certifications?))?$/i,
   Skills: /^(technical |core |key )?skills( (and|&) (tools|technologies|interests))?$|^technologies$|^tech stack$/i
 }
@@ -54,8 +54,18 @@ export function analyzeAtsText(text: string): AtsReport {
     })
 
   const headings: string[] = []
-  for (const l of lines) for (const [name, re] of Object.entries(HEADINGS)) if (re.test(l) && !headings.includes(name)) headings.push(name)
-  const missing = Object.keys(HEADINGS).filter((h) => !headings.includes(h))
+  // A margin label (“EXPERIENCE  Senior Engineer …”) shares a line with the first entry.
+  const labels = (l: string): string[] => {
+    const caps = l.split(' ').slice(0, 4)
+    const n = caps.findIndex((w) => !/^[A-Z&/]{2,}$|^&$/.test(w))
+    return caps.slice(0, n < 0 ? caps.length : n).map((_, i, a) => a.slice(0, i + 1).join(' '))
+  }
+  for (const l of lines)
+    for (const [name, re] of Object.entries(HEADINGS))
+      if ((re.test(l) || labels(l).some((x) => re.test(x))) && !headings.includes(name)) headings.push(name)
+  // Academic CVs list publications and research in place of a skills block.
+  const academic = lines.some((l) => /^(selected )?publications$/i.test(l) || /^(SELECTED )?PUBLICATIONS\b/.test(l))
+  const missing = Object.keys(HEADINGS).filter((h) => !headings.includes(h) && !(academic && h === 'Skills'))
   if (missing.length)
     checks.push({
       id: 'ats-headings',

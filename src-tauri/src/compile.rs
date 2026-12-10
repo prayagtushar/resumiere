@@ -197,7 +197,7 @@ pub async fn run(
                     duration_ms,
                     diagnostics,
                 },
-                Some(pdf),
+                Some(crate::pdf_text::plain_hyphens(pdf)),
             ),
             Err(e) => (err(e.to_string(), started), None),
         },
@@ -219,7 +219,11 @@ pub const EMOJI_FONT: &str = "NotoEmoji.ttf";
 fn link_emoji_font(work_dir: &Path, cache: &Path) {
     let target = cache.join("fonts").join(EMOJI_FONT);
     let link = work_dir.join(EMOJI_FONT);
-    if !target.exists() || std::fs::read_link(&link).map(|p| p == target).unwrap_or(false) {
+    if !target.exists()
+        || std::fs::read_link(&link)
+            .map(|p| p == target)
+            .unwrap_or(false)
+    {
         return;
     }
     let _ = std::fs::remove_file(&link);
@@ -397,6 +401,24 @@ mod tests {
             other => panic!("expected ok, got {other:?}"),
         }
         assert!(pdf.unwrap().starts_with(b"%PDF-"));
+    }
+
+    #[tokio::test]
+    async fn hyphens_read_back_as_plain_hyphens() {
+        for font in ["Lato-Regular.ttf", "SourceSansPro-Regular.otf"] {
+            let src = format!("\\documentclass{{article}}\\usepackage{{fontspec}}\\setmainfont{{{font}}}\\begin{{document}}+1 (555) 019-6630 on-call\\end{{document}}");
+            let (o, pdf) = compile(&src, Arc::new(Notify::new())).await;
+            assert!(matches!(o, Outcome::Ok { .. }), "{font}: {o:?}");
+            let pdf = pdf.unwrap();
+            let tail = String::from_utf8_lossy(&pdf[pdf.len().saturating_sub(4000)..]).into_owned();
+            // The appended text map says "-", and the update ends in an xref stream.
+            assert!(
+                tail.contains("<002D>")
+                    && tail.contains("/Type /XRef")
+                    && tail.ends_with("%%EOF\n"),
+                "{font}"
+            );
+        }
     }
 
     #[tokio::test]

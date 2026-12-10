@@ -179,8 +179,13 @@ mod tests {
 
     #[test]
     fn explains_emoji_separately() {
-        let d = parse("Missing character: There is no 🚀 (U+1F680) in font [x.otf]/OT:script=latn;!\n");
-        assert!(d[0].message.starts_with("The font has no emoji"), "{}", d[0].message);
+        let d =
+            parse("Missing character: There is no 🚀 (U+1F680) in font [x.otf]/OT:script=latn;!\n");
+        assert!(
+            d[0].message.starts_with("The font has no emoji"),
+            "{}",
+            d[0].message
+        );
     }
 
     #[test]

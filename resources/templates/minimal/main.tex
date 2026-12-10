@@ -6,6 +6,7 @@
 \usepackage[hidelinks]{hyperref}
 \usepackage{xcolor}
 \usepackage{tabularx}
+\usepackage{graphicx}
 \definecolor{slate}{HTML}{3B5B7A}
 \definecolor{muted}{HTML}{6B7280}
 
@@ -21,6 +22,11 @@
 % A label can wrap to several lines in its 1in column. Each section keeps going
 % at least as far down as its label, so a long label never runs into the next one.
 \newsavebox\labelbox
+% One label word: a word wider than the column (CERTIFICATIONS in a wide font)
+% can't wrap, so it is scaled down to fit instead of running into the text.
+% Robust, so the heading's \MakeUppercase can't expand it before the word is measured.
+\newsavebox\lwbox
+\NewDocumentCommand{\lw}{m}{\leavevmode\sbox\lwbox{\MakeUppercase{#1}}\ifdim\wd\lwbox>\linewidth\resizebox{\dimexpr\linewidth-1pt}{!}{\usebox\lwbox}\else\usebox\lwbox\fi}
 \newlength\labelh
 \newlength\secstart
 \newcount\secpage
@@ -40,10 +46,10 @@
 \end{minipage}
 \vspace{4pt}
 
-\sect{Profile}
+\sect{\lw{Profile}}
 Data engineer who builds pipelines people trust. Seven years turning messy event streams into clean, documented tables for analysts, finance and machine learning teams.
 
-\sect{Experience}
+\sect{\lw{Experience}}
 \role{Senior Data Engineer}{2022 – Present}
 \org{Bluepeak Logistics}{Denver, CO}
 \begin{itemize}
@@ -69,7 +75,7 @@ Data engineer who builds pipelines people trust. Seven years turning messy event
   \item Trained 25 store managers to use self-serve dashboards in Looker.
 \end{itemize}
 
-\sect{Projects}
+\sect{\lw{Projects}}
 \role{Lakehouse cost explorer}{}
 \org{TypeScript, DuckDB}{}
 \begin{itemize}
@@ -81,21 +87,21 @@ Data engineer who builds pipelines people trust. Seven years turning messy event
   \item Open-source CLI that profiles Parquet files and flags schema drift; 900 GitHub stars.
 \end{itemize}
 
-\sect{Education}
+\sect{\lw{Education}}
 \role{B.S. Applied Mathematics}{2017}
 \org{Front Range State University}{Fort Collins, CO}
 
-\sect{Skills}
+\sect{\lw{Skills}}
 \begin{tabularx}{\linewidth}[t]{@{}lX@{}}
   \textbf{Languages} & Python, SQL, Rust, Scala \\
   \textbf{Data} & Flink, Spark, Kafka, dbt, Airflow, Iceberg, Snowflake \\
   \textbf{Cloud} & AWS (S3, EMR, Glue), Terraform, Docker \\
 \end{tabularx}
 
-\sect{Certifications}
+\sect{\lw{Certifications}}
 Snowflake SnowPro Core (2023) \enspace\textbullet\enspace AWS Certified Data Engineer – Associate (2024)
 
-\sect{Speaking}
+\sect{\lw{Speaking}}
 “Contracts before dashboards”, Rocky Mountain Data Meetup (2024) \enspace\textbullet\enspace “Streaming without tears”, Data Council community track (2023)
 \closesect
 \end{document}

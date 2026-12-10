@@ -8,6 +8,7 @@ import { renderCoverLetter } from '../src/shared/resume/coverLetter'
 import { samples } from '../src/shared/resume/samples'
 import type { ResumeData } from '../src/shared/resume/types'
 import { cases } from './helpers/edgeCases'
+import { BUNDLED_FONTS } from '../src/shared/resume/fonts'
 
 const root = resolve(__dirname, '..')
 const paths: TectonicPaths = {
@@ -106,5 +107,27 @@ describe('no section heading or entry title is stranded at the foot of a page', 
       )
       expect(problems.flat()).toEqual([])
     }, 180_000)
+  }
+})
+
+describe('every bundled font works in every template', () => {
+  for (const template of Object.keys(renderers)) {
+    it(template, async () => {
+      const data = structuredClone(samples[template])
+      data.basics.location = 'São Paulo · Zürich · Ångström – “50%” €'
+      const problems = await Promise.all(
+        BUNDLED_FONTS.map(async (f) => {
+          const source = renderResume({ format: 'resume-builder', version: 1, template, font: { family: f.family, source: 'bundled', files: f.files }, page: { paper: 'a4', fit: 0 }, data })
+          const r = await runTectonic(paths, { source, workDir: mkdtempSync(join(tmpdir(), `font-${template}-`)) })
+          if (r.status !== 'ok') return [`${f.family}: does not compile`]
+          const log = r.diagnostics.map((d) => d.message).join('\n')
+          return [
+            ...[...log.matchAll(/Missing character: There is no .*?\(U\+([0-9A-F]+)\)/g)].map((m) => `${f.family}: missing U+${m[1]}`),
+            ...[...log.matchAll(/Overfull \\hbox \(([\d.]+)pt too wide\)/g)].filter((m) => Number(m[1]) > 6).map((m) => `${f.family}: overflows by ${m[1]}pt`)
+          ]
+        })
+      )
+      expect(problems.flat()).toEqual([])
+    }, 300_000)
   }
 })

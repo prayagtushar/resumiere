@@ -9,6 +9,7 @@ const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper
 \\usepackage[hidelinks]{hyperref}
 \\usepackage{xcolor}
 \\usepackage{tabularx}
+\\usepackage{graphicx}
 \\definecolor{slate}{HTML}{3B5B7A}
 \\definecolor{muted}{HTML}{6B7280}
 
@@ -24,6 +25,11 @@ ${fontLine}
 % A label can wrap to several lines in its 1in column. Each section keeps going
 % at least as far down as its label, so a long label never runs into the next one.
 \\newsavebox\\labelbox
+% One label word: a word wider than the column (CERTIFICATIONS in a wide font)
+% can't wrap, so it is scaled down to fit instead of running into the text.
+% Robust, so the heading's \\MakeUppercase can't expand it before the word is measured.
+\\newsavebox\\lwbox
+\\NewDocumentCommand{\\lw}{m}{\\leavevmode\\sbox\\lwbox{\\MakeUppercase{#1}}\\ifdim\\wd\\lwbox>\\linewidth\\resizebox{\\dimexpr\\linewidth-1pt}{!}{\\usebox\\lwbox}\\else\\usebox\\lwbox\\fi}
 \\newlength\\labelh
 \\newlength\\secstart
 \\newcount\\secpage
@@ -35,6 +41,9 @@ ${RFLUSH}
 \\newcommand{\\role}[2]{\\textbf{#1}\\rflush{\\color{muted}#2}}
 \\newcommand{\\org}[2]{{\\color{muted}#1}\\rflush{\\color{muted}#2}}
 `
+
+const label = (title: string): string =>
+  title.trim().split(/\s+/).map((w) => `\\lw{${esc(w)}}`).join(' ')
 
 export const minimal: TemplateRenderer = {
   id: 'minimal',
@@ -48,7 +57,7 @@ export const minimal: TemplateRenderer = {
       `{\\small\\color{muted}${contacts(basics, { pretty: true }).join(' \\enspace\\textbullet\\enspace ')}}\n\\end{minipage}\n\\vspace{4pt}\n`
     ]
     for (const s of visible(sections)) {
-      out.push(nonEmpty(s.title) ? `\n\\sect{${esc(s.title)}}\n` : '\n\\closesect\\vspace{6pt}\n')
+      out.push(nonEmpty(s.title) ? `\n\\sect{${label(s.title)}}\n` : '\n\\closesect\\vspace{6pt}\n')
       if (s.kind === 'text') out.push(`${inline(s.body)}\n`)
       else if (s.kind === 'entries')
         s.items.forEach((e, i) => {

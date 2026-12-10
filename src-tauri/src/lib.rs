@@ -66,7 +66,7 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
             other => return Err(format!("{}: {other:?}", dir.display())),
         }
     }
-    let glyphs = "\\documentclass{article}\\usepackage{fontspec}\\IfFileExists{NotoEmoji.ttf}{\\newfontfamily\\e{NotoEmoji.ttf}}{\\let\\e\\relax}\\newfontfamily\\u{Arial Unicode.ttf}[Path=/System/Library/Fonts/Supplemental/]\\begin{document}{\\e 🚀 👩‍💻 🇯🇵} {\\u 日本語 한국어}\\end{document}";
+    let glyphs = "\\documentclass{article}\\usepackage{fontspec}\\IfFileExists{NotoEmoji.ttf}{\\newfontfamily\\e{NotoEmoji.ttf}}{\\let\\e\\relax}\\newfontfamily\\cjk{Arial Unicode.ttf}[Path=/System/Library/Fonts/Supplemental/]\\begin{document}{\\e 🚀 👩‍💻 🇯🇵} {\\cjk 日本語 한국어}\\end{document}";
     match compile::compile_doc(app, &state, "smoke-glyphs", glyphs).await? {
         compile::Outcome::Ok { diagnostics, .. } if diagnostics.is_empty() => {}
         other => return Err(format!("emoji/CJK: {other:?}")),

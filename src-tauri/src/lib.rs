@@ -85,7 +85,7 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
     }
     let pdf = files::write_pdf_beside(granted, state.clone(), "smoke-glyphs".into(), p, false).await?;
     let pdf_ok = std::fs::read(&pdf).map(|b| b.starts_with(b"%PDF-")).unwrap_or(false);
-    let export = files::export_bytes(&state, "pdf", Some("smoke-classic"), None, None)?;
+    let export = files::export_bytes(&state, "pdf", Some("smoke-glyphs"), None, None)?;
     let _ = std::fs::remove_dir_all(&dir);
     if !pdf_ok || !export.starts_with(b"%PDF-") {
         return Err("PDF beside the file or export is not a PDF".into());

@@ -9,11 +9,11 @@ export function plainHyphens(pdf: Uint8Array): Uint8Array {
     const dict = m[3]
     if (!dict.includes('/FlateDecode') || dict.includes('/DecodeParms')) continue
     const len = dict.match(/\/Length (\d+)(\s+\d+\s+R)?/)
-    if (!len || len[2]) continue
+    if (!len || len[2] || Number(len[1]) > 256 * 1024) continue
     const start = m.index! + m[0].length
     let cmap: string
     try {
-      cmap = inflateSync(Buffer.from(s.slice(start, start + Number(len[1])), 'latin1')).toString('latin1')
+      cmap = inflateSync(Buffer.from(s.slice(start, start + Number(len[1])), 'latin1'), { maxOutputLength: 256 * 1024 }).toString('latin1')
     } catch {
       continue
     }

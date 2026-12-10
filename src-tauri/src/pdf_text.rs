@@ -11,6 +11,8 @@ use regex::bytes::Regex;
 use std::io::Read;
 use std::sync::LazyLock;
 
+const MAX_CMAP: usize = 256 * 1024;
+
 static STREAM: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)(\d+) (\d+) obj\s*<<(.{0,400}?)>>\s*stream\r?\n").unwrap());
 static LENGTH: LazyLock<Regex> =
@@ -87,12 +89,20 @@ pub fn plain_hyphens(pdf: Vec<u8>) -> Vec<u8> {
             continue;
         };
         let start = c.get(0).unwrap().end();
-        let Some(data) = pdf.get(start..start + len) else {
+        let Some(data) = start.checked_add(len).and_then(|end| pdf.get(start..end)) else {
             continue;
         };
-        let mut cmap = Vec::new();
-        if ZlibDecoder::new(data).read_to_end(&mut cmap).is_err() {
+        // Text maps are a few KB; fonts and images are skipped without inflating them.
+        if len > MAX_CMAP {
             continue;
+        }
+        let mut cmap = Vec::new();
+        match ZlibDecoder::new(data)
+            .take(MAX_CMAP as u64 + 1)
+            .read_to_end(&mut cmap)
+        {
+            Ok(n) if n <= MAX_CMAP => {}
+            _ => continue,
         }
         if let Some(new) = fix_cmap(&cmap) {
             let (Ok(num), Ok(generation)) = (

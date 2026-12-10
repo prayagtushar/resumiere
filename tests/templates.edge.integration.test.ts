@@ -67,26 +67,35 @@ describe('cover letters compile in every template', () => {
   }
 })
 
-/** Section headings left alone at the foot of a page, with their content on the next. */
-async function strandedHeadings(pdf: Uint8Array, titles: string[]): Promise<string[]> {
+/** Section headings or entry titles left alone at the foot of a page, with their content on the next. */
+async function strandedHeadings(pdf: Uint8Array, sections: string[], entries: string[]): Promise<string[]> {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const doc = await getDocument({ data: pdf }).promise
-  const wanted = new Set(titles.map((t) => t.trim().toUpperCase()))
+  const norm = (t: string): string => t.trim().toUpperCase()
+  const heads = new Set(sections.map(norm))
+  const titles = new Set([...heads, ...entries.map(norm)])
+  const pages = []
+  for (let p = 1; p <= doc.numPages; p++)
+    pages.push(
+      ((await (await doc.getPage(p)).getTextContent()).items as { str: string; transform: number[] }[])
+        .filter((i) => i.str.trim())
+        .map((i) => ({ str: i.str.trim(), x: i.transform[4], y: i.transform[5] }))
+    )
   const out: string[] = []
-  for (let p = 1; p < doc.numPages; p++) {
-    const items = ((await (await doc.getPage(p)).getTextContent()).items as { str: string; transform: number[] }[])
-      .filter((i) => i.str.trim())
-      .map((i) => ({ str: i.str.trim(), x: i.transform[4], y: i.transform[5] }))
-    for (const h of items.filter((i) => wanted.has(i.str.toUpperCase()))) {
-      // Anything set below the heading, in the same column, counts as its content.
-      const below = items.some((i) => i !== h && i.y < h.y - 2 && Math.abs(i.x - h.x) < 150)
-      if (!below) out.push(`"${h.str}" ends page ${p}`)
+  pages.slice(0, -1).forEach((items, p) => {
+    for (const h of items.filter((i) => titles.has(norm(i.str)))) {
+      const column = (i: { x: number }): boolean => Math.abs(i.x - h.x) < 150
+      // Anything set below it, in the same column, counts as its content.
+      if (items.some((i) => i !== h && i.y < h.y - 2 && column(i))) continue
+      // A complete one-line entry may end a page; a stranded one continues on the next.
+      const next = pages[p + 1].filter(column).sort((a, b) => b.y - a.y || a.x - b.x)[0]
+      if (heads.has(norm(h.str)) || (next && !titles.has(norm(next.str)))) out.push(`"${h.str}" ends page ${p + 1}`)
     }
-  }
+  })
   return out
 }
 
-describe('no heading is stranded at the foot of a page', () => {
+describe('no section heading or entry title is stranded at the foot of a page', () => {
   for (const template of Object.keys(renderers)) {
     it(template, async () => {
       const problems = await Promise.all(
@@ -94,7 +103,8 @@ describe('no heading is stranded at the foot of a page', () => {
           const source = renderResume({ format: 'resume-builder', version: 1, template, font: null, page: { paper: 'letter', fit: 0 }, data })
           const r = await runTectonic(paths, { source, workDir: mkdtempSync(join(tmpdir(), `strand-${template}-`)) })
           if (r.status !== 'ok') return [`${name}: does not compile`]
-          return (await strandedHeadings(r.pdf, data.sections.map((s) => s.title))).map((m) => `${name}: ${m}`)
+          const entries = data.sections.flatMap((s) => (s.kind === 'entries' ? s.items.map((e) => e.title) : []))
+          return (await strandedHeadings(r.pdf, data.sections.map((s) => s.title), entries)).map((m) => `${name}: ${m}`)
         })
       )
       expect(problems.flat()).toEqual([])

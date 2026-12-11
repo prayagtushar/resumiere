@@ -131,6 +131,68 @@ pub async fn ai_json<R: Runtime>(
 mod tests {
     use super::*;
 
+    /// Runs the app's own prompts (cases written by a script from the renderer's
+    /// prompt builders) against each installed agent and saves the replies for
+    /// grading: `RB_LIVE_CASES=cases.json RB_LIVE_OUT=out.json cargo test live_app_prompts -- --ignored`.
+    #[tokio::test]
+    #[ignore]
+    async fn live_app_prompts() {
+        let Ok(cases) = std::env::var("RB_LIVE_CASES") else {
+            return;
+        };
+        let cases: Vec<serde_json::Value> =
+            serde_json::from_str(&std::fs::read_to_string(cases).unwrap()).unwrap();
+        let only = std::env::var("RB_LIVE_AGENTS").unwrap_or_default();
+        let dir = std::env::temp_dir().join("rb-agent-live");
+        let _ = std::fs::create_dir_all(&dir);
+        let schema =
+            json!({"type":"object","properties":{"text":{"type":"string"}},"required":["text"]});
+        let mut out = Vec::new();
+        for id in ["claude-code", "codex", "antigravity", "opencode"] {
+            if agents::find(id).is_none() || (!only.is_empty() && !only.split(',').any(|o| o == id))
+            {
+                continue;
+            }
+            for c in &cases {
+                let t = std::time::Instant::now();
+                let r = if c["kind"] == "rewrite" {
+                    let req = AiRequest {
+                        action: c["action"].as_str().unwrap().into(),
+                        text: c["text"].as_str().unwrap().into(),
+                        target: c["target"].as_str().map(String::from),
+                    };
+                    agents::ask_in(
+                        &dir,
+                        id,
+                        "",
+                        SYSTEM,
+                        &rewrite_prompt(&req),
+                        Some(&schema),
+                        None,
+                    )
+                    .await
+                    .map(|v| json!({ "text": v["text"].as_str().map(clean) }))
+                } else {
+                    agents::ask_in(
+                        &dir,
+                        id,
+                        "",
+                        c["system"].as_str().unwrap(),
+                        c["prompt"].as_str().unwrap(),
+                        Some(&c["schema"]),
+                        None,
+                    )
+                    .await
+                };
+                println!("{id} {} {:?}", c["id"], t.elapsed());
+                out.push(json!({ "agent": id, "case": c["id"], "secs": t.elapsed().as_secs_f64(), "ok": r.as_ref().ok(), "error": r.as_ref().err() }));
+                if let Ok(path) = std::env::var("RB_LIVE_OUT") {
+                    std::fs::write(&path, serde_json::to_string_pretty(&out).unwrap()).unwrap();
+                }
+            }
+        }
+    }
+
     fn req(action: &str, text: &str, target: Option<&str>) -> AiRequest {
         AiRequest {
             action: action.into(),

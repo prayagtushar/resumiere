@@ -3,6 +3,7 @@ import { ArrowUp, Check, CornerDownLeft, MessageSquareText, X } from 'lucide-rea
 import type { Settings } from '../../../shared/ipc'
 import { aiLabel, aiReady } from '../lib/ai'
 import { Spinner } from './ui'
+import { newNumbers } from '../../../shared/resume/applyEdit'
 
 export interface Edit {
   find: string
@@ -27,13 +28,22 @@ interface Props {
   onApply(edit: Edit): 'applied' | 'missing' | 'ambiguous'
 }
 
-const SYSTEM = `You are the resume coach inside Résumière, a resume editor. You only help with this person's resume, cover letters, job applications and interview prep tied to this resume. If asked anything else (general coding, trivia, other tasks), reply briefly that you only help with their resume and suggest a resume question instead, with no edits.
+export const COACH_SYSTEM = `You are the resume coach inside Résumière, a resume editor. You only help with this person's resume, cover letters, job applications and interview prep tied to this resume. If asked anything else (general coding, trivia, other tasks), reply briefly that you only help with their resume and suggest a resume question instead, with no edits.
 
 Rules:
 - Ground every answer in the resume text provided. Never invent employers, dates, metrics, skills or results. If a number would help but isn't in the resume, ask for it instead of making one up.
 - Be direct and specific. Short paragraphs or short bullet lists. No preamble.
 - When a concrete change to the resume would help, include it in "edits". Each edit's "find" must be an exact, contiguous substring copied from the resume text (one bullet, line or phrase), and "replace" is the new text for it. Keep the same markdown style (**bold**). At most 5 edits. Leave "edits" empty when no change is needed.
 - "why" is one short sentence explaining the edit.`
+
+/** What the coach is sent: the resume, the job post if any, and the last 8 turns. */
+export function coachPrompt(resume: string, jd: string, latex: boolean, history: { role: 'user' | 'assistant'; text: string }[]): string {
+  const convo = history
+    .slice(-8)
+    .map((m) => `${m.role === 'user' ? 'User' : 'Coach'}: ${m.text}`)
+    .join('\n\n')
+  return `${latex ? 'RESUME (LaTeX source; copy "find" exactly from this source, including LaTeX commands)' : 'RESUME (plain text)'}:\n<<<\n${resume.slice(0, 30000)}\n>>>\n\n${jd.trim() ? `JOB POST:\n<<<\n${jd.slice(0, 12000)}\n>>>\n\n` : ''}CONVERSATION:\n${convo}\n\nAnswer the user's last message.`
+}
 
 // Job-post questions only make sense once a post is pasted in Job match.
 const SUGGESTIONS = [
@@ -49,7 +59,7 @@ const NO_JOB_SUGGESTIONS = [
   'What will an interviewer most likely ask me about?'
 ]
 
-const SCHEMA = {
+export const COACH_SCHEMA = {
   type: 'object',
   properties: {
     reply: { type: 'string' },
@@ -128,15 +138,11 @@ export function AskTab(p: Props) {
     setDraft('')
     setBusy(true)
     setError(null)
-    const convo = history
-      .slice(-8)
-      .map((m) => `${m.role === 'user' ? 'User' : 'Coach'}: ${m.text}`)
-      .join('\n\n')
-    const prompt = `${p.latex ? 'RESUME (LaTeX source; copy "find" exactly from this source, including LaTeX commands)' : 'RESUME (plain text)'}:\n<<<\n${p.resume.slice(0, 30000)}\n>>>\n\n${p.jd.trim() ? `JOB POST:\n<<<\n${p.jd.slice(0, 12000)}\n>>>\n\n` : ''}CONVERSATION:\n${convo}\n\nAnswer the user's last message.`
+    const prompt = coachPrompt(p.resume, p.jd, !!p.latex, history)
     try {
       const rid = crypto.randomUUID()
       request.current = rid
-      const r = await window.api.aiJson<{ reply: string; edits?: Edit[] }>(SYSTEM, prompt, SCHEMA, rid)
+      const r = await window.api.aiJson<{ reply: string; edits?: Edit[] }>(COACH_SYSTEM, prompt, COACH_SCHEMA, rid)
       if (id !== runId.current) return
       const edits = (r.edits ?? [])
         .filter((e) => e.find?.trim() && typeof e.replace === 'string' && e.find !== e.replace)
@@ -228,6 +234,10 @@ export function AskTab(p: Props) {
                   </div>
                   <div className="mt-1 [overflow-wrap:anywhere]">{bold(e.replace)}</div>
                   {e.why && <div className="mt-1.5 text-[11px] text-fg-muted">{e.why}</div>}
+                  {/* Coaches turn "by half" into "50%" or move a figure between bullets: worth a second look. */}
+                  {!e.state && newNumbers(p.resume, e.replace).length > 0 && (
+                    <div className="mt-1.5 text-[11px] text-warning">Check {newNumbers(p.resume, e.replace).join(', ')}: not in your resume.</div>
+                  )}
                   <div className="mt-2 flex items-center gap-1.5">
                     {!e.state && (
                       <>

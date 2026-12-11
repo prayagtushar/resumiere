@@ -11,7 +11,10 @@ import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
 import type { Diagnostic } from '../../../shared/ipc'
 
 export interface EditorHandle {
-  goToLine(line: number): void
+  /** Moves the cursor to a line, centred; `select` highlights the whole line. */
+  goToLine(line: number, select?: boolean): void
+  /** The line the cursor is on, 1-based. */
+  cursorLine(): number | null
   setText(text: string): void
 }
 
@@ -111,12 +114,21 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
   useEffect(() => {
     if (!handleRef) return
     handleRef.current = {
-      goToLine(line) {
+      goToLine(line, select) {
         const v = view.current
         if (!v || line < 1 || line > v.state.doc.lines) return
-        const pos = v.state.doc.line(line).from
-        v.dispatch({ selection: { anchor: pos }, scrollIntoView: true })
+        const l = v.state.doc.line(line)
+        // Leading spaces are not part of what the line says.
+        const from = l.from + (select ? l.text.length - l.text.trimStart().length : 0)
+        v.dispatch({
+          selection: select ? { anchor: from, head: l.to } : { anchor: l.from },
+          effects: EditorView.scrollIntoView(l.from, { y: 'center' })
+        })
         v.focus()
+      },
+      cursorLine() {
+        const v = view.current
+        return v ? v.state.doc.lineAt(v.state.selection.main.head).number : null
       },
       setText(text) {
         const v = view.current

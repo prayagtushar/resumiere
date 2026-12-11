@@ -43,6 +43,13 @@ async fn smoke(app: tauri::AppHandle) -> i32 {
                 .map(|p| p.len())
                 .unwrap_or(0);
             println!("[smoke] ok in {duration_ms:.0} ms ({bytes} bytes)");
+            // Double-click in the PDF needs the SyncTeX map stored beside it.
+            let sync = compile::read_synctex(state.clone(), "smoke".into()).unwrap_or_default();
+            if !sync.starts_with("SyncTeX Version:1") {
+                println!("[smoke] failed: no SyncTeX map beside the PDF");
+                return 1;
+            }
+            println!("[smoke] synctex: {} lines", sync.lines().count());
             smoke_extras(app).await
         }
         other => {
@@ -232,6 +239,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             compile::compile,
             compile::read_pdf,
+            compile::read_synctex,
             files::open_file_dialog,
             files::open_path,
             files::save_file,

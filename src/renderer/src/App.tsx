@@ -6,7 +6,8 @@ import { History } from './lib/history'
 import { ignoreList, spellTargets } from '../../shared/resume/spelling'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EditorHandle } from './components/LatexEditor'
-import { PdfPreview } from './components/PdfPreview'
+import { PdfPreview, type PdfClick, type PreviewHandle } from './components/PdfPreview'
+import { formTextAt, formTextFor, lineOfText, linesAt, parseSynctex, placeLine, textLine } from '../../shared/resume/synctex'
 import { SplitPane } from './components/SplitPane'
 import { TemplatePicker } from './components/TemplatePicker'
 import { ResumeForm } from './components/ResumeForm'
@@ -56,7 +57,8 @@ import {
   Redo2,
   PanelLeftClose,
   PanelLeftOpen,
-  MessageSquareText
+  MessageSquareText,
+  ScanSearch
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
 import type { FileNode, ImportFile, MenuCommand, OpenedFile, Settings, TemplateInfo, Workspace, WorkspaceOp } from '../../shared/ipc'
@@ -173,11 +175,12 @@ export default function App(): React.JSX.Element {
   const [renamingPath, setRenamingPath] = useState<string | null>(null)
   const [themePref, setThemePref] = useTheme()
   const editor = useRef<EditorHandle | null>(null)
+  const preview = useRef<PreviewHandle | null>(null)
 
   const source = useMemo(() => (doc?.mode === 'form' && resume ? renderResume(resume) : tex), [doc?.mode, resume, tex])
   const snapshot = doc?.mode === 'form' ? JSON.stringify(resume) : tex
   const dirty = !!doc && snapshot !== saved
-  const { pdf, diagnostics, status } = useCompile(doc?.key ?? 'none', source, settings?.compileDelayMs ?? 1000)
+  const { pdf, pdfSource, diagnostics, status } = useCompile(doc?.key ?? 'none', source, settings?.compileDelayMs ?? 1000)
   const [layout, setLayout] = useState<PdfLayout | null>(null)
   const jdKey = `rb-jd:${doc?.path ?? 'unsaved'}`
   const [jd, setJdState] = useState('')
@@ -334,6 +337,24 @@ export default function App(): React.JSX.Element {
   }
   const importRef = useRef(beginImport)
   importRef.current = beginImport
+  /** Double-click in the PDF: jump to the LaTeX line or form field that printed it. */
+  const locate = async (click: PdfClick): Promise<void> => {
+    if (!doc || !pdfSource) return
+    const key = doc.key
+    const map = await window.api.synctex(key).then((t) => (t ? parseSynctex(t) : null)).catch(() => null)
+    if (docKeyRef.current !== key) return
+    const lines = pdfSource.split('\n')
+    const candidates = map ? linesAt(map, click.page, click.x, click.y) : []
+    if (doc.mode === 'latex') {
+      const line = textLine(lines, candidates, click.clicked)
+      if (line) editor.current?.goToLine(line, true)
+    } else if (resume) {
+      const field = formTextAt(resume.data, lines, candidates, click.clicked)
+      if (field) window.dispatchEvent(new CustomEvent('rb-reveal-field', { detail: field }))
+      else notify('That part of the page comes from the template, not a form field.')
+    }
+  }
+
   const actions = useRef({} as Record<MenuCommand, () => Promise<void> | void>)
   Object.assign(actions.current, {
     new: () => setDialog('templates'),
@@ -416,6 +437,27 @@ export default function App(): React.JSX.Element {
     'zoom-in': () => void window.dispatchEvent(new CustomEvent('rb-zoom', { detail: 1 })),
     'zoom-out': () => void window.dispatchEvent(new CustomEvent('rb-zoom', { detail: -1 })),
     'zoom-reset': () => void window.dispatchEvent(new CustomEvent('rb-zoom', { detail: 0 })),
+    'show-in-pdf': async () => {
+      if (!doc || !pdf || !pdfSource) return notify('Nothing to show yet. The preview appears once the resume compiles.')
+      const lines = pdfSource.split('\n')
+      let line: number | null = null
+      if (doc.mode === 'latex') line = editor.current?.cursorLine() ?? null
+      else {
+        const el = document.activeElement
+        const text = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value.trim() : ''
+        if (!text || !resume) return notify('Click into a field first, then choose Show in PDF.')
+        // The same words can sit in two fields (a headline that is also the current title):
+        // the focused field's place among them picks the printed copy.
+        const same = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input.field, textarea.field')].filter((f) => f.value.trim() === text)
+        const copies = lines.map((l, i) => (formTextFor(resume.data, l, text) === (el as HTMLInputElement).value ? i + 1 : 0)).filter(Boolean)
+        line = copies[Math.max(0, same.indexOf(el as HTMLInputElement))] ?? copies[0] ?? lineOfText(lines, text)
+      }
+      if (!line) return notify('That text isn’t printed in the PDF.')
+      const map = await window.api.synctex(doc.key).then((t) => (t ? parseSynctex(t) : null)).catch(() => null)
+      const found = placeLine(map, preview.current?.runs() ?? [], lines, line)
+      if (!found) return notify('Couldn’t find that line in the PDF. Lines that only set layout print nothing.')
+      preview.current?.show(found)
+    },
     'check-updates': async () => {
       try {
         const s = await window.api.update(false)
@@ -974,6 +1016,7 @@ export default function App(): React.JSX.Element {
     { id: 'review-checks', group: 'Review', label: 'Show checks', icon: <ListChecks size={14} />, keywords: 'warnings overflow page', run: () => setReview('checks') },
     { id: 'review-ats', group: 'Review', label: 'ATS parser view', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking parse', run: () => setReview('ats') },
     { id: 'review-job', group: 'Review', label: 'Match a job description', hint: '⌘J', icon: <Target size={14} />, keywords: 'jd keywords', run: () => setReview('job') },
+    { id: 'show-in-pdf', group: 'View', label: 'Show in PDF', hint: '⇧⌘J', icon: <ScanSearch size={14} />, keywords: 'synctex jump find locate preview line field forward search', run: () => actions.current['show-in-pdf']() },
     { id: 'toggle-mode', group: 'Edit', label: doc?.mode === 'latex' ? 'Switch to form' : 'Switch to LaTeX', hint: '⌘L', icon: <Code2 size={14} />, run: () => actions.current['toggle-mode']() },
     { id: 'fonts', group: 'Edit', label: 'Fonts…', hint: '⌘T', icon: <Type size={14} />, run: () => actions.current.fonts() },
     { id: 'theme', group: 'App', label: `Theme: ${themePref === 'system' ? 'System' : themePref === 'light' ? 'Light' : 'Dark'} (change)`, icon: <Monitor size={14} />, keywords: 'dark light appearance', run: () => setThemePref(themePref === 'system' ? 'light' : themePref === 'light' ? 'dark' : 'system') },
@@ -1211,7 +1254,7 @@ export default function App(): React.JSX.Element {
         }
         right={
           <div className="relative h-full">
-            <PdfPreview pdf={pdf} docKey={doc?.key} compiling={status.kind === 'compiling'} failed={status.kind === 'error'} onLayout={setLayout} />
+            <PdfPreview pdf={pdf} docKey={doc?.key} compiling={status.kind === 'compiling'} failed={status.kind === 'error'} onLayout={setLayout} onLocate={(c) => void locate(c)} handleRef={preview} />
             {overflow && (
               <div
                 key={overflow.pages}

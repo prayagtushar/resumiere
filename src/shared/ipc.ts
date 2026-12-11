@@ -116,6 +116,7 @@ export type MenuCommand =
   | 'settings'
   | 'toggle-mode'
   | 'job-match'
+  | 'show-in-pdf'
   | 'import'
   | 'palette'
   | 'review'
@@ -132,6 +133,8 @@ export interface ExportPayload {
 
 export interface RendererApi {
   compile(docId: string, source: string): Promise<CompileResult>
+  /** SyncTeX map of the last PDF compiled for this document, uncompressed. */
+  synctex(docId: string): Promise<string | null>
   openFile(): Promise<OpenedFile | null>
   openPath(path: string): Promise<OpenedFile>
   saveFile(path: string, content: string): Promise<void>

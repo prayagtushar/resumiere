@@ -14,6 +14,7 @@ export interface RunOptions {
   source: string
   workDir: string
   signal?: AbortSignal
+  synctex?: boolean
 }
 
 export async function runTectonic(paths: TectonicPaths, opts: RunOptions): Promise<CompileResult> {
@@ -26,7 +27,7 @@ export async function runTectonic(paths: TectonicPaths, opts: RunOptions): Promi
   return new Promise((resolve) => {
     const child = spawn(
       paths.binary,
-      ['--only-cached', '--chatter', 'minimal', '--outdir', opts.workDir, 'main.tex'],
+      ['--only-cached', ...(opts.synctex ? ['--synctex'] : []), '--chatter', 'minimal', '--outdir', opts.workDir, 'main.tex'],
       {
         cwd: opts.workDir,
         env: { ...process.env, TECTONIC_CACHE_DIR: paths.cacheDir },

@@ -9,6 +9,8 @@ export type CompileStatus =
 
 export function useCompile(docId: string, source: string, delayMs = 1000) {
   const [pdf, setPdf] = useState<Uint8Array | null>(null)
+  /** The source `pdf` was compiled from, for mapping clicks in it back to lines. */
+  const [pdfSource, setPdfSource] = useState('')
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([])
   const [status, setStatus] = useState<CompileStatus>({ kind: 'idle' })
   const first = useRef(true)
@@ -18,6 +20,7 @@ export function useCompile(docId: string, source: string, delayMs = 1000) {
     first.current = true
     done.current = null
     setPdf(null)
+    setPdfSource('')
   }, [docId])
 
   useEffect(() => {
@@ -46,6 +49,7 @@ export function useCompile(docId: string, source: string, delayMs = 1000) {
       if (r.status === 'ok') {
         done.current = { docId, source, ms: r.durationMs }
         setPdf(r.pdf)
+        setPdfSource(source)
         setStatus({ kind: 'ok', ms: r.durationMs })
       } else {
         done.current = null
@@ -58,5 +62,5 @@ export function useCompile(docId: string, source: string, delayMs = 1000) {
     }
   }, [docId, source, delayMs])
 
-  return { pdf, diagnostics, status }
+  return { pdf, pdfSource, diagnostics, status }
 }

@@ -425,6 +425,30 @@ body {
   transition: opacity 180ms ease;
 }
 
+/* Where a source line or form field was printed, after Show in PDF. */
+.sync-mark {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: sync-mark 1800ms ease forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sync-mark {
+    animation: none;
+  }
+}
+@keyframes sync-mark {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

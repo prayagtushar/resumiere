@@ -73,6 +73,25 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
   }
   const side = SIDE_COLUMN[doc.template]
 
+  // Double-clicking text in the PDF reveals the field it came from.
+  useEffect(() => {
+    const reveal = (e: Event): void => {
+      const { text, nth } = (e as CustomEvent<{ text: string; nth: number }>).detail
+      const fields = [...(scroller.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input.field, textarea.field') ?? [])]
+      const same = fields.filter((f) => f.value === text)
+      const el = same[Math.min(nth, same.length - 1)] ?? fields.find((f) => f.value.trim() && f.value.includes(text))
+      if (!el) return
+      el.focus({ preventScroll: true })
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
+      el.classList.remove('flash')
+      void el.offsetWidth
+      el.classList.add('flash')
+    }
+    window.addEventListener('rb-reveal-field', reveal)
+    return () => window.removeEventListener('rb-reveal-field', reveal)
+  }, [])
+
   return (
     <JobContext.Provider value={jd}>
     <div className="h-full overflow-auto bg-bg select-text t-colors" ref={scroller}>

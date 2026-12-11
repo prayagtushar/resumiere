@@ -31,6 +31,7 @@ export const api: RendererApi = {
     const pdf = new Uint8Array(await invoke<ArrayBuffer>('read_pdf', { docId }))
     return { ...r, pdf }
   },
+  synctex: (docId) => invoke<string | null>('read_synctex', { docId }),
   openFile: () => invoke('open_file_dialog'),
   openPath: (path) => invoke('open_path', { path }),
   saveFile: (path, content) => invoke('save_file', { path, content }),

@@ -31,6 +31,8 @@ pub enum Outcome {
 struct Slot {
     cancel: Option<Arc<Notify>>,
     pdf: Option<Vec<u8>>,
+    /// SyncTeX map for `pdf`, kept beside it so the two always match.
+    synctex: Option<String>,
     used: u64,
 
     pdf_source: Option<u64>,
@@ -141,6 +143,7 @@ pub async fn run(
         .args([
             "--only-cached",
             "--keep-intermediates",
+            "--synctex",
             "--untrusted",
             "--chatter",
             "minimal",
@@ -296,6 +299,7 @@ pub async fn compile_doc<R: Runtime>(
         cancel.clone(),
     )
     .await;
+    let synctex = pdf.as_ref().and_then(|_| read_synctex_file(&work_dir));
 
     let mut map = state.0.lock().unwrap();
     if let Some(slot) = map.get_mut(doc_id) {
@@ -308,6 +312,7 @@ pub async fn compile_doc<R: Runtime>(
             slot.cancel = None;
             if pdf.is_some() {
                 slot.pdf = pdf;
+                slot.synctex = synctex;
                 slot.pdf_source = Some(source_hash);
                 if let Outcome::Ok { diagnostics, .. } = &outcome {
                     slot.pdf_diagnostics = diagnostics.clone();
@@ -335,6 +340,26 @@ pub fn read_pdf(state: State<'_, CompileState>, doc_id: String) -> Result<Respon
         .and_then(|s| s.pdf.clone())
         .map(Response::new)
         .ok_or_else(|| "no PDF yet".into())
+}
+
+/// A resume's map is a few hundred kilobytes; anything far larger is not ours.
+const MAX_SYNCTEX: u64 = 16 * 1024 * 1024;
+
+fn read_synctex_file(work_dir: &Path) -> Option<String> {
+    use std::io::Read;
+    let file = std::fs::File::open(work_dir.join("main.synctex.gz")).ok()?;
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(file)
+        .take(MAX_SYNCTEX)
+        .read_to_string(&mut text)
+        .ok()?;
+    Some(text)
+}
+
+#[tauri::command]
+pub fn read_synctex(state: State<'_, CompileState>, doc_id: String) -> Option<String> {
+    let map = state.0.lock().unwrap();
+    map.get(&doc_id).and_then(|s| s.synctex.clone())
 }
 
 #[cfg(test)]
@@ -419,6 +444,25 @@ mod tests {
                 "{font}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn writes_a_synctex_map_for_the_source() {
+        let cancel = Arc::new(Notify::new());
+        let work = std::env::temp_dir()
+            .join(format!("rb-test-{}", std::process::id()))
+            .join(format!("{:p}", &cancel));
+        let (o, _) = run(
+            &root().join("src-tauri/binaries/tectonic-aarch64-apple-darwin"),
+            &root().join("resources/tex-cache"),
+            &work,
+            &template("classic"),
+            cancel,
+        )
+        .await;
+        assert!(matches!(o, Outcome::Ok { .. }), "{o:?}");
+        let map = read_synctex_file(&work).expect("synctex written");
+        assert!(map.starts_with("SyncTeX Version:1") && map.contains("{1"));
     }
 
     #[tokio::test]

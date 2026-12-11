@@ -4,11 +4,30 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { Minus, Plus, Scan } from 'lucide-react'
 import { Spinner } from './ui'
 import type { PdfLayout } from '../../../shared/resume/checks'
+import type { SyncSpot, TextRun } from '../../../shared/resume/synctex'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
+/** A double-click in the PDF: page (1-based), point in PDF points from the
+ *  page's top-left corner, and the text printed there. */
+export interface PdfClick {
+  page: number
+  x: number
+  y: number
+  clicked: string
+}
+
+export interface PreviewHandle {
+  /** Text runs of every page, for finding where a line was printed. */
+  runs(): TextRun[][]
+  /** Scrolls to a spot and flashes a highlight over it. */
+  show(spot: Omit<SyncSpot, 'exact'>): void
+}
+
 interface Props {
   pdf: Uint8Array | null
+  onLocate?(click: PdfClick): void
+  handleRef?: React.MutableRefObject<PreviewHandle | null>
   docKey?: string
   compiling?: boolean
   failed?: boolean
@@ -17,22 +36,29 @@ interface Props {
 
 type Run = { str: string; transform: number[]; height: number }
 
-async function measure(page: pdfjs.PDFPageProxy): Promise<{ lines: number; top: number; bottom: number; height: number; text: string }> {
+type Measured = { lines: number; top: number; bottom: number; height: number; text: string; runs: TextRun[] }
+
+async function measure(page: pdfjs.PDFPageProxy): Promise<Measured> {
   const height = page.getViewport({ scale: 1 }).height
-  const all = (await page.getTextContent()).items as (Run & { hasEOL?: boolean })[]
+  const all = (await page.getTextContent()).items as (Run & { hasEOL?: boolean; width: number })[]
+  const runs = all
+    .filter((i) => 'str' in i && i.str.trim() !== '')
+    .map((i) => ({ str: i.str, x: i.transform[4], y: height - i.transform[5] - i.height, w: i.width, h: i.height }))
   const text = all.map((i) => (i.str ?? '') + (i.hasEOL ? '\n' : '')).join('')
   const items = all.filter((i) => 'str' in i && i.str.trim() !== '') as Run[]
   const baselines = new Set(items.map((i) => Math.round(i.transform[5] / 3)))
   const top = Math.max(0, ...items.map((i) => i.transform[5] + i.height))
   const bottom = items.length ? Math.min(...items.map((i) => i.transform[5])) : height
-  return { lines: baselines.size, top, bottom, height, text }
+  return { lines: baselines.size, top, bottom, height, text, runs }
 }
 
 const ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
 
-export function PdfPreview({ pdf, docKey, compiling, failed, onLayout }: Props) {
+export function PdfPreview({ pdf, docKey, compiling, failed, onLayout, onLocate, handleRef }: Props) {
   const onLayoutRef = useRef(onLayout)
   onLayoutRef.current = onLayout
+  /** Per rendered page: its canvas, size in points and text runs. */
+  const shown = useRef<{ canvas: HTMLCanvasElement; w: number; h: number; runs: TextRun[] }[]>([])
   const scroller = useRef<HTMLDivElement>(null)
   const pages = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -79,15 +105,16 @@ export function PdfPreview({ pdf, docKey, compiling, failed, onLayout }: Props) 
       const dpr = window.devicePixelRatio || 1
       const fit = Math.min(width - 48, 1100)
       const nodes: HTMLElement[] = []
-      let first: Awaited<ReturnType<typeof measure>> | null = null
-      let last: Awaited<ReturnType<typeof measure>> | null = null
+      let first: Measured | null = null
+      let last: Measured | null = null
       const texts: string[] = []
+      const info: typeof shown.current = []
       for (let i = 1; i <= doc.numPages; i++) {
         const page = await doc.getPage(i)
-        const m = i === 1 || i === doc.numPages ? await measure(page) : null
+        const m = await measure(page)
         if (i === 1) first = m
         if (i === doc.numPages) last = m
-        texts.push(m ? m.text : (await measure(page)).text)
+        texts.push(m.text)
         const scale = (fit * zoom) / page.getViewport({ scale: 1 }).width
         const vp = page.getViewport({ scale: scale * dpr })
         const canvas = document.createElement('canvas')
@@ -97,6 +124,8 @@ export function PdfPreview({ pdf, docKey, compiling, failed, onLayout }: Props) 
         canvas.style.height = `${vp.height / dpr}px`
         canvas.className = 'pdf-page mx-auto mb-6 rounded-[2px] bg-white shadow-page'
         await page.render({ canvas, viewport: vp }).promise
+        const size = page.getViewport({ scale: 1 })
+        info.push({ canvas, w: size.width, h: size.height, runs: m.runs })
         page.cleanup()
         if (cancelled) {
           for (const n of nodes) if (n instanceof HTMLCanvasElement) n.width = n.height = 0
@@ -129,6 +158,7 @@ export function PdfPreview({ pdf, docKey, compiling, failed, onLayout }: Props) 
       }
       setRenderError(false)
       pages.current!.replaceChildren(...nodes)
+      shown.current = info
       el.scrollTop = top
       setReady(true)
     })()
@@ -149,6 +179,51 @@ export function PdfPreview({ pdf, docKey, compiling, failed, onLayout }: Props) 
     const next = ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i < 0 ? ZOOMS.length - 1 : i) + dir))]
     setZoom(next)
   }
+
+  const onLocateRef = useRef(onLocate)
+  onLocateRef.current = onLocate
+
+  const onDoubleClick = (e: React.MouseEvent): void => {
+    const target = shown.current.findIndex((p) => p.canvas === e.target)
+    if (target < 0 || !onLocateRef.current) return
+    const p = shown.current[target]
+    const rect = p.canvas.getBoundingClientRect()
+    const x = ((e.clientX - rect.left) / rect.width) * p.w
+    const y = ((e.clientY - rect.top) / rect.height) * p.h
+    // The text under the pointer, or the nearest run on that line.
+    const row = p.runs.filter((r) => y >= r.y - 2 && y <= r.y + r.h + 2)
+    const hit = row.find((r) => x >= r.x - 1 && x <= r.x + r.w + 1) ?? row.sort((a, b) => Math.abs(a.x + a.w / 2 - x) - Math.abs(b.x + b.w / 2 - x))[0]
+    onLocateRef.current({ page: target + 1, x, y, clicked: hit?.str ?? '' })
+  }
+
+  useEffect(() => {
+    if (!handleRef) return
+    handleRef.current = {
+      runs: () => shown.current.map((p) => p.runs),
+      show(spot) {
+        const p = shown.current[spot.page - 1]
+        const el = scroller.current
+        if (!p || !el || !pages.current) return
+        const scale = p.canvas.clientWidth / p.w
+        const pad = 2
+        const mark = document.createElement('div')
+        mark.className = 'sync-mark'
+        mark.setAttribute('aria-hidden', 'true')
+        Object.assign(mark.style, {
+          left: `${p.canvas.offsetLeft + (spot.x - pad) * scale}px`,
+          top: `${p.canvas.offsetTop + (spot.y - pad) * scale}px`,
+          width: `${(spot.w + pad * 2) * scale}px`,
+          height: `${(spot.h + pad * 2) * scale}px`
+        })
+        pages.current.querySelectorAll('.sync-mark').forEach((m) => m.remove())
+        pages.current.appendChild(mark)
+        window.setTimeout(() => mark.remove(), 1800)
+        const top = el.scrollTop + p.canvas.getBoundingClientRect().top - el.getBoundingClientRect().top + spot.y * scale - el.clientHeight / 3
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        el.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' })
+      }
+    }
+  }, [handleRef])
 
   const stepRef = useRef(step)
   stepRef.current = step
@@ -184,7 +259,11 @@ export function PdfPreview({ pdf, docKey, compiling, failed, onLayout }: Props) 
         </div>
       )}
       <div ref={scroller} className="h-full overflow-auto py-6 outline-none" data-testid="preview" tabIndex={0} role="region" aria-label="PDF preview">
-        <div ref={pages} className={`transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`} />
+        <div
+          ref={pages}
+          onDoubleClick={onDoubleClick}
+          className={`relative transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`}
+        />
         {!ready && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] text-fg-faint">
             {renderError ? (

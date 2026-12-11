@@ -89,6 +89,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("zoom-in", "Zoom In", Some("CmdOrCtrl+="))?,
             &item("zoom-out", "Zoom Out", Some("CmdOrCtrl+-"))?,
             &item("zoom-reset", "Fit to Width", Some("CmdOrCtrl+0"))?,
+            &item("show-in-pdf", "Show in PDF", Some("CmdOrCtrl+Shift+J"))?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::fullscreen(app, None)?,
         ],

@@ -1,14 +1,15 @@
 import { useEffect, useRef } from 'react'
-import { EditorState } from '@codemirror/state'
-import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from '@codemirror/view'
+import { EditorState, StateEffect, StateField, type Range } from '@codemirror/state'
+import { Decoration, EditorView, hoverTooltip, keymap, lineNumbers, highlightActiveLine, drawSelection, type DecorationSet } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
-import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
 import { HighlightStyle, StreamLanguage, bracketMatching, syntaxHighlighting } from '@codemirror/language'
 import { tags as t } from '@lezer/highlight'
 import { stex } from '@codemirror/legacy-modes/mode/stex'
 import { lintGutter, setDiagnostics, type Diagnostic as CmDiagnostic } from '@codemirror/lint'
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
 import type { Diagnostic } from '../../../shared/ipc'
+import { texCompletions } from '../lib/texComplete'
 
 export interface EditorHandle {
   /** Moves the cursor to a line, centred; `select` highlights the whole line. */
@@ -18,8 +19,28 @@ export interface EditorHandle {
   setText(text: string): void
 }
 
+/** Words the macOS dictionary doesn't know, at offsets in `text` (the source they
+ *  were found in; results for older text are dropped). */
+export interface Typos {
+  text: string
+  ranges: { from: number; to: number; word: string }[]
+}
+
+const setTypos = StateEffect.define<Range<Decoration>[]>()
+const typoField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    for (const e of tr.effects) if (e.is(setTypos)) return Decoration.set(e.value, true)
+    // A typo being edited is no longer worth flagging until the next check.
+    return deco.map(tr.changes).update({ filter: (from, to) => !tr.changes.touchesRange(from, to) })
+  },
+  provide: (f) => EditorView.decorations.from(f)
+})
+
 interface Props {
   docKey: string
+  typos?: Typos | null
+  onIgnoreWord?(word: string): void
   initialValue: string
   diagnostics: Diagnostic[]
   onChange(value: string): void
@@ -48,7 +69,13 @@ const theme = EditorView.theme({
   '.cm-button': { backgroundImage: 'none', backgroundColor: 'var(--surface)', border: '1px solid var(--line)', borderRadius: '6px', color: 'var(--fg)' },
   '.cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--warning) 25%, transparent)' },
   '.cm-lint-marker': { width: '0.9em', height: '0.9em' },
-  '.cm-diagnostic-error': { borderLeftColor: 'var(--danger)' }
+  '.cm-diagnostic-error': { borderLeftColor: 'var(--danger)' },
+  '.cm-typo': { textDecoration: 'underline wavy color-mix(in srgb, var(--danger) 70%, transparent)', textDecorationSkipInk: 'none', textUnderlineOffset: '3px' },
+  '.cm-typo-tip': { padding: '6px 8px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '8px' },
+  '.cm-typo-tip button': { color: 'var(--accent)', cursor: 'pointer' },
+  '.cm-tooltip-autocomplete > ul > li': { fontFamily: 'var(--font-mono)', fontSize: '12.5px', padding: '2px 8px' },
+  '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--accent-soft)', color: 'var(--fg)' },
+  '.cm-completionDetail, .cm-completionInfo': { color: 'var(--fg-faint)', fontStyle: 'normal' }
 })
 
 const highlight = HighlightStyle.define([
@@ -69,11 +96,13 @@ function toCm(state: EditorState, diags: Diagnostic[]): CmDiagnostic[] {
     })
 }
 
-export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handleRef }: Props) {
+export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handleRef, typos, onIgnoreWord }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
+  const onIgnoreRef = useRef(onIgnoreWord)
+  onIgnoreRef.current = onIgnoreWord
 
   useEffect(() => {
     const v = new EditorView({
@@ -93,7 +122,32 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
           StreamLanguage.define(stex),
           syntaxHighlighting(highlight),
           EditorView.lineWrapping,
-          keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+          autocompletion({ override: [texCompletions], icons: false, activateOnTypingDelay: 80 }),
+          typoField,
+          hoverTooltip((v, pos) => {
+            let hit: { from: number; to: number } | null = null
+            v.state.field(typoField).between(pos, pos, (from, to) => void (hit = { from, to }))
+            if (!hit) return null
+            const { from, to } = hit as { from: number; to: number }
+            const word = v.state.sliceDoc(from, to)
+            return {
+              pos: from,
+              end: to,
+              above: true,
+              create() {
+                const dom = document.createElement('div')
+                dom.className = 'cm-typo-tip'
+                const msg = document.createElement('span')
+                msg.textContent = `“${word}” isn’t in the macOS dictionary.`
+                const ignore = document.createElement('button')
+                ignore.textContent = 'Ignore'
+                ignore.onclick = () => onIgnoreRef.current?.(word)
+                dom.append(msg, ignore)
+                return { dom }
+              }
+            }
+          }),
+          keymap.of([...closeBracketsKeymap, ...completionKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
           theme,
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current(u.state.doc.toString())
@@ -110,6 +164,14 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
     const v = view.current
     if (v) v.dispatch(setDiagnostics(v.state, toCm(v.state, diagnostics)))
   }, [diagnostics])
+
+  useEffect(() => {
+    const v = view.current
+    if (!v) return
+    // Only results for the text on screen: the source may have moved on meanwhile.
+    const ranges = typos && typos.text === v.state.doc.toString() ? typos.ranges : []
+    v.dispatch({ effects: setTypos.of(ranges.map((t) => Decoration.mark({ class: 'cm-typo', attributes: { 'aria-invalid': 'spelling' } }).range(t.from, t.to))) })
+  }, [typos])
 
   useEffect(() => {
     if (!handleRef) return

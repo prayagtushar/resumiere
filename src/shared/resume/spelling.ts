@@ -18,7 +18,8 @@ refactoring containerized containerization serverless multitenant multi-tenant i
 observability linting linter codebase codebases dataset datasets workflow workflows deduplication geospatial
 SaaS PaaS IaaS B2B B2C GTM PMF MVP A/B QA SDET iOS macOS watchOS Android WebSocket WebSockets WebRTC WASM
 WebAssembly JSON YAML XML CSV TOML Markdown LaTeX GPU GPUs CUDA TPU FPGA ASIC Linux Ubuntu Debian NixOS
-lakehouse lakehouses contentful precepted precepting preceptor preceptored`
+lakehouse lakehouses contentful precepted precepting preceptor preceptored
+stockout stockouts multistate autograder autograders on-prem`
 
 const words = (s: string): string[] => s.split(/[^\p{L}\p{N}'’-]+/u).filter((w) => w.length > 1)
 
@@ -81,4 +82,107 @@ export function spellTargets(doc: ResumeDoc): SpellTarget[] {
     if (s.kind === 'list') for (const l of s.items) add(s.title, l.text)
   }
   return out
+}
+
+/** A run of prose in a LaTeX source, at its offset in the source. */
+export interface TexProse {
+  from: number
+  text: string
+}
+
+/** Commands whose arguments set layout, files, links or colours rather than print words. */
+const NO_PROSE = new Set(
+  `begin end usepackage RequirePackage documentclass label ref eqref pageref cite citep citet url href includegraphics input include
+  fontsize vspace hspace vskip hskip setlength addtolength setcounter color textcolor colorbox fcolorbox definecolor pagecolor
+  newcommand renewcommand providecommand newenvironment renewenvironment newfontfamily setmainfont setsansfont setmonofont fontspec
+  geometry hypersetup titleformat titlespacing setlist newlength settowidth raisebox makebox parbox rule selectfont rbfb rbemoji
+  rbicon newsavebox sbox usebox columnratio setcolumnwidth DeclareMathOperator def let pgfmathsetmacro tikz node draw
+  AddToHook AddToHookNext AtBeginShipout AtBeginDocument put`.split(/\s+/)
+)
+
+/** The prose of a LaTeX document, for the spell check: the body only, without
+ *  comments, maths, URLs, command names or arguments that don't print. Offsets
+ *  are kept by blanking, so a typo found in a run maps straight back to the source. */
+export function texProse(source: string): TexProse[] {
+  const start = source.indexOf('\\begin{document}')
+  const body = start >= 0 ? start + '\\begin{document}'.length : 0
+  const chars = source.split('')
+  const blank = (from: number, to: number): void => {
+    for (let i = from; i < to && i < chars.length; i++) if (chars[i] !== '\n') chars[i] = ' '
+  }
+  blank(0, body)
+  const end = source.indexOf('\\end{document}')
+  if (end >= 0) blank(end, source.length)
+  const text = (): string => chars.join('')
+  // Comments, maths and URLs.
+  for (const m of source.matchAll(/(?<!\\)%.*$/gm)) blank(m.index!, m.index! + m[0].length)
+  for (const m of text().matchAll(/\$\$[\s\S]*?\$\$|(?<!\\)\$[^$\n]*(?<!\\)\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)/g)) blank(m.index!, m.index! + m[0].length)
+  for (const m of text().matchAll(/https?:\/\/[^\s{}]+|\b[\w.+-]+@[\w-]+\.[\w.]+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|dev|ai|app|co|me|edu|gov|uk|in|de|fr|ca|au|xyz|tech)\b[^\s{}]*/g)) blank(m.index!, m.index! + m[0].length)
+  // Commands: the name always goes; arguments of layout commands go with it. For
+  // \href and \textcolor only the first argument (the target, the colour) goes.
+  const src = text()
+  for (const m of src.matchAll(/\\([a-zA-Z@]+)\*?/g)) {
+    const name = m[1]
+    let i = m.index! + m[0].length
+    blank(m.index!, i)
+    if (!NO_PROSE.has(name)) continue
+    const firstOnly = name === 'href' || name === 'textcolor' || name === 'colorbox'
+    for (let n = 0; ; n++) {
+      while (src[i] === ' ') i++
+      const open = src[i]
+      if (open !== '{' && open !== '[') break
+      if (firstOnly && n > 0 && open === '{') break
+      const close = open === '{' ? '}' : ']'
+      let depth = 0
+      let j = i
+      for (; j < src.length; j++) {
+        if (src[j] === '\\') {
+          j++
+          continue
+        }
+        if (src[j] === open) depth++
+        else if (src[j] === close && --depth === 0) break
+      }
+      // An argument left open (mid-edit) blanks nothing rather than the rest of the file.
+      if (j >= src.length) break
+      blank(i, j + 1)
+      i = j + 1
+      if (firstOnly && open === '{') {
+        // A link whose text is the address itself (example.com/jane) is not prose.
+        const label = /^\s*\{((?:[^{}]|\{\})*)\}/.exec(src.slice(i))
+        if (name === 'href' && label && /^[^\s]+$/.test(label[1].replace(/\\allowbreak\{\}/g, '')) && /[./@]/.test(label[1])) blank(i, i + label[0].length)
+        break
+      }
+    }
+  }
+  // Escaped characters and leftover option lists like \\[4pt].
+  const out = text().replace(/\\./g, '  ').replace(/\[[\d.\s]*(pt|em|ex|mm|cm|in|bp)\]/g, (s) => ' '.repeat(s.length))
+  const runs: TexProse[] = []
+  let pos = 0
+  for (const line of out.split('\n')) {
+    for (const m of line.matchAll(/[^\s{}&~]+(?:[\s~]+[^\s{}&~]+)*/g)) if (/\p{L}{2,}/u.test(m[0])) runs.push({ from: pos + m.index!, text: m[0] })
+    pos += line.length + 1
+  }
+  return runs
+}
+
+/** Words the LaTeX spell check leaves alone: tech terms, names (capitalised words
+ *  mid-sentence, and every capitalised word in a short run such as a heading or
+ *  the name line), mixed-case product names and words the person chose to ignore. */
+export function texIgnoreList(prose: TexProse[], extra: string[] = []): string[] {
+  const out = new Set<string>(extra)
+  for (const w of words(TECH)) out.add(w)
+  for (const s of SKILLS) for (const n of [s.name, ...(s.aliases ?? [])]) for (const w of words(n)) out.add(w)
+  for (const p of prose) {
+    const ws = words(p.text)
+    for (const w of ws) if (/\p{Ll}\p{Lu}|\p{L}\d|\d\p{L}|^\p{Lu}{2,}$/u.test(w)) out.add(w)
+    if (ws.length <= 5) for (const w of ws) if (/^\p{Lu}/u.test(w)) out.add(w)
+    // Runs of capitalised words are names (Northshore Medical AI Seminar).
+    ws.forEach((w, i) => {
+      const cap = (x: string | undefined): boolean => !!x && /^\p{Lu}/u.test(x)
+      if (cap(w) && (cap(ws[i - 1]) || cap(ws[i + 1]))) out.add(w)
+    })
+    for (const w of properNouns(p.text)) out.add(w)
+  }
+  return [...out]
 }

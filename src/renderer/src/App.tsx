@@ -3,9 +3,9 @@ import { pdfPageCount } from './lib/pdfText'
 import { findFit } from '../../shared/resume/fit'
 import { AGENT_ORDER } from './lib/ai'
 import { History } from './lib/history'
-import { ignoreList, spellTargets } from '../../shared/resume/spelling'
+import { ignoreList, spellTargets, texIgnoreList, texProse } from '../../shared/resume/spelling'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { EditorHandle } from './components/LatexEditor'
+import type { EditorHandle, Typos } from './components/LatexEditor'
 import { PdfPreview, type PdfClick, type PreviewHandle } from './components/PdfPreview'
 import { formTextAt, formTextFor, lineOfText, linesAt, parseSynctex, placeLine, textLine } from '../../shared/resume/synctex'
 import { SplitPane } from './components/SplitPane'
@@ -759,6 +759,21 @@ export default function App(): React.JSX.Element {
     } catch {
     }
   }
+  // LaTeX mode: the same macOS spell check, on the prose between the commands.
+  const [texTypos, setTexTypos] = useState<Typos | null>(null)
+  useEffect(() => {
+    if (doc?.mode !== 'latex') return setTexTypos(null)
+    const text = tex
+    const t = window.setTimeout(() => {
+      const prose = texProse(text)
+      window.api
+        .spellCheck(prose.map((p) => p.text), texIgnoreList(prose, learned))
+        .then((found) => setTexTypos({ text, ranges: found.map((m) => ({ from: prose[m.text].from + m.start, to: prose[m.text].from + m.start + m.len, word: m.word })) }))
+        .catch(() => setTexTypos(null))
+    }, 1200)
+    return () => window.clearTimeout(t)
+  }, [tex, doc?.mode, learned])
+
   const [liveSpell, setLiveSpell] = useState(() => {
     try {
       return localStorage.getItem('rb-native-spell') === '1'
@@ -1218,7 +1233,7 @@ export default function App(): React.JSX.Element {
               )}
               {doc?.mode === 'latex' && (
                 <Suspense fallback={<div className="flex h-full items-center justify-center gap-2 text-fg-faint"><Spinner /> Loading editor…</div>}>
-                  <LatexEditor docKey={doc.key} initialValue={tex} diagnostics={diagnostics} onChange={setTex} handleRef={editor} />
+                  <LatexEditor docKey={doc.key} initialValue={tex} diagnostics={diagnostics} onChange={setTex} handleRef={editor} typos={texTypos} onIgnoreWord={ignoreWord} />
                 </Suspense>
               )}
             </div>

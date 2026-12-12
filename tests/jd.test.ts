@@ -118,6 +118,16 @@ Requirements:
     expect(extractKeywords(post).find((k) => k.name === 'communication')?.required).toBe(false)
   })
 
+  it('counts a spelled-out credential as the acronym', () => {
+    const r = matchJob('Requirements:\n- Current RN license; BSN required', 'Registered Nurse. Bachelor of Science in Nursing, 2013.')
+    expect(r.keywords.filter((k) => k.exact).map((k) => [k.name, k.found])).toEqual([['RN', true], ['BSN', true]])
+  })
+
+  it('drops the overlapping half of a three-word title', () => {
+    const k = extractKeywords('Supply Chain Analyst\nJoin us as a Supply Chain Analyst.').map((x) => x.name.toLowerCase())
+    expect(k).not.toContain('chain analyst')
+  })
+
   it('finds a term in its singular or plural form', () => {
     const r = matchJob(post, 'Built payment retries in Go on Kafka.')
     expect(r.keywords.find((k) => k.name.toLowerCase() === 'payments')?.found).toBe(true)

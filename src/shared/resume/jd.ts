@@ -174,6 +174,16 @@ const SENIORITY = new Set('senior junior lead staff principal mid entry level he
 // Traits every posting asks for; writing "excellent communication" into a resume adds nothing.
 const SOFT = new Set(['communication'])
 
+/** Credentials a resume often spells out: "RN" is met by "Registered Nurse". */
+const SPELLED: Record<string, string> = {
+  RN: 'registered nurse', LPN: 'licensed practical nurse', NP: 'nurse practitioner', BSN: 'bachelor of science in nursing',
+  MSN: 'master of science in nursing', DNP: 'doctor of nursing practice', BLS: 'basic life support', ACLS: 'advanced cardiovascular life support',
+  PALS: 'pediatric advanced life support', CEN: 'certified emergency nurse', CNA: 'certified nursing assistant',
+  CPA: 'certified public accountant', CFA: 'chartered financial analyst', PMP: 'project management professional', MBA: 'master of business administration',
+  CSCP: 'certified supply chain professional', SHRM: 'society for human resource management', PE: 'professional engineer',
+  EMT: 'emergency medical technician', LCSW: 'licensed clinical social worker', PHR: 'professional in human resources'
+}
+
 /** A term and its singular or plural: "payments" finds "payment". */
 function termPattern(term: string): RegExp {
   const words = term.split(/\s+/).map((w) => {
@@ -251,7 +261,13 @@ export function extractKeywords(jd: string): Keyword[] {
     if (names.length < 2) return
     for (const k of found) if (names.includes(k.name)) k.alternatives = [...new Set([...(k.alternatives ?? []), ...names.filter((n) => n !== k.name)])]
   })
-  const terms = otherTerms(lines, known).filter((t) => !found.some((f) => f.name.toLowerCase().includes(t.name.toLowerCase())))
+  const raw = otherTerms(lines, known).filter((t) => !found.some((f) => f.name.toLowerCase().includes(t.name.toLowerCase())))
+  // "Supply Chain Analyst" gives "supply chain" and "chain analyst"; the second is a fragment.
+  const names = [...found, ...raw].map((k) => k.name.toLowerCase())
+  const terms = raw.filter((t) => {
+    const [first, second] = t.name.toLowerCase().split(' ')
+    return !second || !names.some((n) => n !== t.name.toLowerCase() && n.endsWith(` ${first}`))
+  })
   return [...found, ...terms].sort((a, b) => Number(b.required) - Number(a.required) || b.mentions - a.mentions)
 }
 
@@ -281,7 +297,9 @@ export function texText(tex: string): string {
 export function matchJob(jd: string, resume: string): JobMatch {
   const inResume = countSkills(resume)
   const keywords = extractKeywords(jd).map((k): KeywordMatch => {
-    const hits = k.exact ? count(resume, [new RegExp(pattern(k.name).source.replace(/ /g, '[\\s-]'), 'g')]) : k.kind === 'term' ? count(resume, [termPattern(k.name)]) : (inResume.get(k.name) ?? 0)
+    const spelled = k.exact ? k.name.split(/[ -]/).map((a) => SPELLED[a]).filter(Boolean) : []
+    const hits = k.exact
+      ? count(resume, [new RegExp(pattern(k.name).source.replace(/ /g, '[\\s-]'), 'g'), ...spelled.map((t) => pattern(t))]) : k.kind === 'term' ? count(resume, [termPattern(k.name)]) : (inResume.get(k.name) ?? 0)
     return { ...k, found: hits > 0, hits }
   })
   for (const k of keywords)

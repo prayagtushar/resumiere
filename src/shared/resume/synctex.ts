@@ -204,6 +204,8 @@ function bestField(data: ResumeData, texLine: string, clicked: string): { text: 
   const line = new Set(texWords(texLine))
   if (!line.size) return null
   const want = words(clicked)
+  const flat = (t: string): string => t.toLowerCase().normalize('NFKC').replace(/\s+/g, ' ').trim()
+  const phrase = flat(clicked)
   let best: { text: string; score: number } | null = null
   for (const text of formTexts(data)) {
     const own = words(text)
@@ -219,7 +221,11 @@ function bestField(data: ResumeData, texLine: string, clicked: string): { text: 
       const hit = want.filter((w) => set.has(w)).length / want.length
       // A field made only of the clicked words (a name) beats a longer one holding them.
       score += hit * 100 + (own.every((w) => want.includes(w)) ? 30 : 0)
+      // The clicked words in this order: a name, not an email that shares its words.
+      if (want.length > 1 && flat(text).includes(phrase)) score += 20
     }
+    // Printed whole on this line, against a long field that only shares many words.
+    if (cover === 1) score += 25
     if (!best || score > best.score) best = { text, score }
   }
   return best
@@ -281,6 +287,21 @@ export function formTextAt(data: ResumeData, lines: string[], candidates: number
   let nth = 0
   for (let l = 1; l < hit.line; l++) if (bestField(data, lines[l - 1], hit.text)?.text === hit.text) nth++
   return { text: hit.text, nth }
+}
+
+/** The words at the pointer in a PDF text run: a run can hold several fields
+ *  (Academic sets title, place and link as one), so a long one is cut to the
+ *  word under the pointer and the three after it. `at` is 0..1 across the run. */
+export function pointerWords(run: string, at: number): string {
+  const tokens = [...run.matchAll(/\S+/g)]
+  if (tokens.length <= 4) return run
+  const target = Math.max(0, Math.min(1, at)) * run.length
+  // The word under the pointer, or the next one when it rests on a space.
+  const i = tokens.findIndex((t) => t.index! + t[0].length > target)
+  return tokens
+    .slice(i < 0 ? tokens.length - 1 : i, (i < 0 ? tokens.length - 1 : i) + 4)
+    .map((t) => t[0])
+    .join(' ')
 }
 
 /** Words a LaTeX line prints, for finding it in the PDF's own text. */

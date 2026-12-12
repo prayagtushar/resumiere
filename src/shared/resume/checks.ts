@@ -74,7 +74,7 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
   // ✓ ★ → are ordinary text and are not flagged.
   const emoji = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F/u
   const withEmoji: string[] = []
-  if ([b.name, b.headline, b.email, b.phone, b.location, ...b.links.flatMap((l) => [l.label, l.url])].some((t) => emoji.test(t ?? '')))
+  if ([b.name, b.headline, b.email, b.phone, b.location, ...b.links.map((l) => l.url)].some((t) => emoji.test(t ?? '')))
     withEmoji.push('Personal details')
   for (const s of doc.data.sections) if (emoji.test(JSON.stringify(s))) withEmoji.push(s.title || 'Untitled section')
   if (withEmoji.length)

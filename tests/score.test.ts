@@ -8,6 +8,15 @@ const doc = (data = structuredClone(samples.classic)): ResumeDoc => ({ format: '
 const full = { pages: 1, lastPageLines: 50, lastPageFill: 0.93 }
 
 describe('offline score', () => {
+  it('asks for action verbs in roles only, and quotes a bullet that lacks one', () => {
+    const tips = (d: ResumeDoc): string[] => offlineScore(d, full).categories.flatMap((c) => c.tips)
+    for (const k of ['engineer', 'two-column']) expect(tips(doc(structuredClone(samples[k]))).join(' '), k).not.toMatch(/action verb/)
+    const d = doc()
+    const exp = d.data.sections.find((s) => s.kind === 'entries')!
+    if (exp.kind === 'entries') exp.items[0].bullets = ['Responsible for the billing service', 'Team player across squads', 'Built the ledger', 'Cut costs 20%']
+    expect(tips(d).join(' ')).toMatch(/don’t open with an action verb, such as “(Responsible|Team)/)
+  })
+
   it('every bundled sample scores 90+ apart from its placeholder location', () => {
     for (const [k, data] of Object.entries(samples)) expect(offlineScore(doc(structuredClone(data)), full).total, k).toBeGreaterThanOrEqual(90)
   })

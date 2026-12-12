@@ -97,7 +97,13 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   })
 
   const firstWord = (x: string): string => x.replace(/^[*\s]+/, '').split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g, '') ?? ''
-  const strong = bullets.filter((x) => isAction(firstWord(x))).length
+  // A project is often introduced by what it is ("Raft implementation in Go"); the
+  // action-verb rule is for roles.
+  const roleBullets = doc.data.sections
+    .filter((s) => s.kind === 'entries' && !NOT_RESULTS.test(s.title) && !/project|portfolio|publication|talk/i.test(s.title))
+    .flatMap((s) => (s.kind === 'entries' ? s.items.flatMap((e) => e.bullets.filter((b) => b.trim())) : []))
+  const noVerb = roleBullets.filter((x) => !isAction(firstWord(x)))
+  const strong = bullets.length - noVerb.length
   const weak = bullets.filter((x) => WEAK.test(x.replace(/^[*\s]+/, ''))).length
   const long = bullets.filter((x) => x.length > 240).length
   // Short lines are normal under Education or Awards; only flag them where results belong.
@@ -112,7 +118,9 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     score: noBullets ? 15 : clamp(bullets.length ? 15 * pct(strong, bullets.length) / 0.8 - weak * 2 - long - short : 0, 15),
     tips: [
       ...(weak ? [`${weak} bullet${weak === 1 ? '' : 's'} start with “responsible for”, “worked on” or “helped”. Lead with what you did: Built, Cut, Led…`] : []),
-      ...(pct(strong, bullets.length) < 0.8 && bullets.length ? ['Start each bullet with an action verb: Led, Built, Cut (or Lead, Build for your current role).'] : []),
+      ...(roleBullets.length && pct(noVerb.length, roleBullets.length) > 0.2
+        ? [`${noVerb.length} of ${roleBullets.length} bullets in your roles don’t open with an action verb, such as “${noVerb[0].replace(/^[*\s]+/, '').split(/\s+/).slice(0, 4).join(' ')}…”. Lead with Led, Built, Cut (or Lead, Build for your current role).`]
+        : []),
       ...(long ? [`${long} bullet${long === 1 ? ' is' : 's are'} over 240 characters; split or trim.`] : []),
       ...(short ? [`${short} bullet${short === 1 ? ' is' : 's are'} very short; add what changed because of it.`] : [])
     ]

@@ -4,7 +4,7 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { Minus, Plus, Scan } from 'lucide-react'
 import { Spinner } from './ui'
 import type { PdfLayout } from '../../../shared/resume/checks'
-import type { SyncSpot, TextRun } from '../../../shared/resume/synctex'
+import { pointerWords, type SyncSpot, type TextRun } from '../../../shared/resume/synctex'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -193,7 +193,7 @@ export function PdfPreview({ pdf, docKey, compiling, failed, onLayout, onLocate,
     // The text under the pointer, or the nearest run on that line.
     const row = p.runs.filter((r) => y >= r.y - 2 && y <= r.y + r.h + 2)
     const hit = row.find((r) => x >= r.x - 1 && x <= r.x + r.w + 1) ?? row.sort((a, b) => Math.abs(a.x + a.w / 2 - x) - Math.abs(b.x + b.w / 2 - x))[0]
-    onLocateRef.current({ page: target + 1, x, y, clicked: hit?.str ?? '' })
+    onLocateRef.current({ page: target + 1, x, y, clicked: hit ? pointerWords(hit.str, hit.w ? (x - hit.x) / hit.w : 0) : '' })
   }
 
   useEffect(() => {

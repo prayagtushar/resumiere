@@ -99,6 +99,9 @@ function openEnvironment(before: string): string | null {
 }
 
 export function texCompletions(ctx: CompletionContext): CompletionResult | null {
+  // Inside a % comment a backslash is just text.
+  const line = ctx.state.doc.lineAt(ctx.pos)
+  if (/(?<!\\)%/.test(line.text.slice(0, ctx.pos - line.from))) return null
   const env = ctx.matchBefore(/\\(begin|end)\{[a-zA-Z*]*/)
   if (env) {
     const from = env.from + env.text.indexOf('{') + 1

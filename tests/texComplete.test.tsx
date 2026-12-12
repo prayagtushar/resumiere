@@ -18,6 +18,12 @@ describe('LaTeX suggestions', () => {
     expect(at('Jane Doe\\\\')).toBeNull()
   })
 
+  it('stay quiet inside a % comment, but not after an escaped \\%', () => {
+    expect(at('% see \\tex')).toBeNull()
+    expect(at('\\begin{document} % note \\begin{ite')).toBeNull()
+    expect(labels('50\\% of \\textb')).toContain('textbf')
+  })
+
   it("offer the document's own commands with their argument count", () => {
     const doc = '\\newcommand{\\role}[2]{#1 #2}\n\\newcommand\\rflush[1]{#1}\n\\def\\gap{x}\n\\begin{document}\n\\r'
     const r = at(doc)!

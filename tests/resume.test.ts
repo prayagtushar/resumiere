@@ -141,6 +141,19 @@ describe('loading .resume files safely', () => {
 import { contentChecks, layoutChecks } from '../src/shared/resume/checks'
 
 describe('resume checks', () => {
+  it('flags placeholders left in, and gives a cover letter letter advice, not resume advice', () => {
+    const letter = 'Jane Doe\nDear Hiring Manager,\nI am writing to apply for the [Role] position at Acme.\n[Two or three sentences: one result from your resume that matters to Acme, and why you want this role.]\nSincerely,\nJane Doe'
+    const c = layoutChecks({ pages: 1, lastPageLines: 12, lastPageFill: 0.35, text: letter })
+    expect(c.map((x) => x.id)).toEqual(['placeholder'])
+    expect(c[0].title).toBe('2 placeholders are still in the text')
+    expect(c[0].detail).toContain('[Role]')
+    const done = letter.replace('[Role]', 'Engineer').replace(/\[Two[^\]]*\]/, 'I cut costs 20%.')
+    expect(layoutChecks({ pages: 1, lastPageLines: 12, lastPageFill: 0.35, text: done })).toEqual([])
+    expect(layoutChecks({ pages: 2, lastPageLines: 3, lastPageFill: 0.1, text: done })[0].title).toBe('The letter runs onto a second page')
+    // Ordinary brackets in a resume are not placeholders.
+    expect(layoutChecks({ pages: 1, lastPageLines: 60, lastPageFill: 0.93, text: 'Cut costs [see appendix] by 20% [2023]' })).toEqual([])
+  })
+
   it('warns when the PDF runs onto a second page, with how much spilled', () => {
     const [c] = layoutChecks({ pages: 2, lastPageLines: 3, lastPageFill: 0.08 })
     expect(c.id).toBe('overflow')

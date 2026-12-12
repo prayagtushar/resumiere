@@ -30,7 +30,7 @@ export function renderCoverLetter(doc: ResumeDoc, input: LetterInput = {}): stri
 \\setlength{\\parskip}{0.8em}
 
 {\\LARGE\\bfseries ${nameLine}}\\\\[2pt]
-${b.headline ? `{\\large ${esc(b.headline)}}\\\\[2pt]\n` : ''}{\\small ${contacts(b).join('\\enspace·\\enspace{} ')}}
+${b.headline ? `{\\large ${esc(b.headline)}}\\\\[2pt]\n` : ''}{\\small ${contacts(b, { pretty: true }).join('\\enspace·\\enspace{} ')}}
 
 \\vspace{1.2em}
 ${esc(date)}

@@ -4,6 +4,7 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { Minus, Plus, Scan } from 'lucide-react'
 import { Spinner } from './ui'
 import type { PdfLayout } from '../../../shared/resume/checks'
+import { pdfItemsText } from '../../../shared/resume/importer'
 import { pointerWords, type SyncSpot, type TextRun } from '../../../shared/resume/synctex'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
@@ -44,7 +45,8 @@ async function measure(page: pdfjs.PDFPageProxy): Promise<Measured> {
   const runs = all
     .filter((i) => 'str' in i && i.str.trim() !== '')
     .map((i) => ({ str: i.str, x: i.transform[4], y: height - i.transform[5] - i.height, w: i.width, h: i.height }))
-  const text = all.map((i) => (i.str ?? '') + (i.hasEOL ? '\n' : '')).join('')
+  // As import and parsers read it: a tab where a line jumps across the page.
+  const text = pdfItemsText(all)
   const items = all.filter((i) => 'str' in i && i.str.trim() !== '') as Run[]
   const baselines = new Set(items.map((i) => Math.round(i.transform[5] / 3)))
   const top = Math.max(0, ...items.map((i) => i.transform[5] + i.height))

@@ -24,9 +24,27 @@ export const SMALL_OVERFLOW_LINES = 12
 /** Below this share of the page filled, suggest adding content (Checks and Score agree). */
 export const UNDERFILL = 0.6
 
+/** A cover letter: page fill and resume layout advice do not apply. */
+const isLetter = (text = ''): boolean => /^\s*Dear\b/m.test(text) && /\b(Sincerely|Kind regards|Best regards|Regards|Yours (truly|faithfully))\b/.test(text)
+
+/** Bracketed gaps a letter or template leaves for the writer to fill. */
+const PLACEHOLDER = /\[(?:Role|Company|Your Name|Two or three sentences[^\]]*|[A-Z][a-z]+(?: [a-z]+){0,3} here)\]/g
+
 export function layoutChecks(layout: PdfLayout | null): Check[] {
   if (!layout) return []
   const out: Check[] = []
+  const gaps = [...new Set(layout.text?.match(PLACEHOLDER) ?? [])]
+  if (gaps.length)
+    out.push({
+      id: 'placeholder',
+      level: 'warning',
+      title: gaps.length === 1 ? 'A placeholder is still in the text' : `${gaps.length} placeholders are still in the text`,
+      detail: `Replace ${gaps.slice(0, 2).map((g) => (g.length > 40 ? `${g.slice(0, 38)}…]` : g)).join(' and ')} before you send it.`
+    })
+  if (isLetter(layout.text)) {
+    if (layout.pages > 1) out.push({ id: 'overflow', level: 'warning', title: 'The letter runs onto a second page', detail: 'Cover letters are read in one glance; keep it to one page.' })
+    return out
+  }
   if (layout.pages > 1) {
     const over = layout.pages - 1
     const lines = layout.lastPageLines

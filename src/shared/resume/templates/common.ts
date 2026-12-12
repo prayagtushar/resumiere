@@ -21,7 +21,7 @@ export const RNEED =
  *  line is too full, flush right on a line of its own (never split mid-date).
  *  Templates that include it also get \\rneed. */
 export const RFLUSH =
-  '\\newcommand{\\rflush}[1]{{\\unskip\\nobreak\\hfill\\penalty50\\hskip1em\\hbox{}\\nobreak\\hfill\\mbox{#1}\\parfillskip=0pt\\par}}\n' + RNEED
+  '\\newcommand{\\rflush}[1]{{\\leavevmode\\unskip\\nobreak\\hfill\\penalty50\\hskip1em\\hbox{}\\nobreak\\hfill\\mbox{#1}\\parfillskip=0pt\\par}}\n' + RNEED
 
 /** Text set in a narrow column that may wrap after . @ / - _ (emails, URLs). */
 export const breakable = (text: string): string => text.split(/(?<=[./@\-_])/).map(esc).join('\\allowbreak{}')
@@ -51,6 +51,13 @@ export function bullets(items: string[], env = 'itemize'): string {
 
 export const linkLabel = (e: Entry): string =>
   esc(nonEmpty(e.urlLabel) ? e.urlLabel : prettyUrl(e.url))
+
+/** Where an entry happened and its link, both kept: a link never pushes the location out. */
+export const place = (e: Entry, sep = ' \\textbullet{} ', link = (h: string): string => h): string =>
+  joined(sep, esc(e.location), nonEmpty(e.url) ? link(href(e.url, linkLabel(e))) : '')
+
+/** A link-only entry (a project) can use the one-line layout; one with a date or place cannot. */
+export const linkOnly = (e: Entry): boolean => nonEmpty(e.url) && !nonEmpty(e.date) && !nonEmpty(e.location)
 
 /** `a, b` with blanks left out, so a missing field never leaves a stray separator. */
 export const joined = (sep: string, ...parts: string[]): string => parts.filter(nonEmpty).join(sep)

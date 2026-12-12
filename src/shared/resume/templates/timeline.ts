@@ -47,7 +47,7 @@ export const timeline: TemplateRenderer = {
           const first = nonEmpty(e.title) ? `\\textbf{${esc(e.title)}}` : ''
           if (nonEmpty(e.url)) body.push(`${first}\\rflush{\\small ${href(e.url, linkLabel(e))}}`)
           else if (first) body.push(`${first}\\par`)
-          const second = joined(', ', nonEmpty(e.subtitle) ? `\\textit{${esc(e.subtitle)}}` : '', nonEmpty(e.url) ? '' : esc(e.location))
+          const second = joined(', ', nonEmpty(e.subtitle) ? `\\textit{${esc(e.subtitle)}}` : '', esc(e.location))
           if (second) body.push(`${second}\\par`)
           body.push(bullets(e.bullets))
           out.push(`\\tl{${esc(e.date)}}{${body.join('\n')}}\n`)

@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { bullets, contacts, esc, font, inline, joined, nonEmpty, skillText, visible } from './common'
+import { bullets, contacts, esc, font, href, inline, joined, linkLabel, nonEmpty, skillText, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.5in,bottom=0.45in,left=0.7in,right=0.7in]{geometry}
@@ -34,7 +34,7 @@ export const academic: TemplateRenderer = {
       if (s.kind === 'text') out.push(`${inline(s.body)}\\par\n`)
       else if (s.kind === 'entries')
         for (const e of s.items) {
-          const head = joined(', ', nonEmpty(e.title) ? `\\textbf{${esc(e.title)}}` : '', esc(e.subtitle))
+          const head = joined(' \\textbullet{} ', joined(', ', nonEmpty(e.title) ? `\\textbf{${esc(e.title)}}` : '', esc(e.subtitle), esc(e.location)), nonEmpty(e.url) ? href(e.url, linkLabel(e)) : '')
           const parts = head ? [head] : []
           for (const b of e.bullets.filter(nonEmpty)) parts.push(inline(b))
           out.push(`\\dated{${esc(e.date)}}{${parts.join('\\\\ ')}}\n`)

@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { RFLUSH, bullets, contacts, esc, font, href, inline, linkLabel, nonEmpty, visible } from './common'
+import { RFLUSH, bullets, contacts, esc, font, href, inline, linkLabel, linkOnly, nonEmpty, place, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.5in,bottom=0.45in,left=1.55in,right=0.55in]{geometry}
@@ -62,11 +62,11 @@ export const minimal: TemplateRenderer = {
       else if (s.kind === 'entries')
         s.items.forEach((e, i) => {
           if (i) out.push('\\vspace{5pt}\n')
-          if (nonEmpty(e.url))
+          if (linkOnly(e))
             out.push(`\\textbf{${esc(e.title)}}${nonEmpty(e.subtitle) ? ` {\\color{muted}· ${esc(e.subtitle)}}` : ''}\\rflush{\\small ${href(e.url, linkLabel(e))}}\n`)
           else {
             out.push(`\\role{${esc(e.title)}}{${esc(e.date)}}\n`)
-            if (nonEmpty(e.subtitle) || nonEmpty(e.location)) out.push(`\\org{${esc(e.subtitle)}}{${esc(e.location)}}\n`)
+            if (nonEmpty(e.subtitle) || nonEmpty(place(e))) out.push(`\\org{${esc(e.subtitle)}}{${place(e)}}\n`)
           }
           out.push(bullets(e.bullets))
         })

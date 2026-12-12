@@ -447,6 +447,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn greek_reads_back_as_greek() {
+        let src = "\\documentclass{article}\\usepackage{fontspec}\\setmainfont{SourceSansPro-Regular.otf}\\begin{document}αβγδ ικλ υφχψω Δ\\end{document}";
+        let (o, pdf) = compile(src, Arc::new(Notify::new())).await;
+        assert!(matches!(o, Outcome::Ok { .. }), "{o:?}");
+        let pdf = pdf.unwrap();
+        if let Ok(path) = std::env::var("RB_GREEK_PDF") {
+            std::fs::write(path, &pdf).unwrap();
+        }
+        let tail = String::from_utf8_lossy(&pdf[pdf.len().saturating_sub(6000)..]).into_owned();
+        for code in [
+            "03B1", "03B2", "03B3", "03B9", "03C5", "03C6", "03C7", "0394",
+        ] {
+            assert!(tail.contains(&format!("<{code}>")), "{code}");
+        }
+    }
+
+    #[tokio::test]
     async fn writes_a_synctex_map_for_the_source() {
         let cancel = Arc::new(Notify::new());
         let work = std::env::temp_dir()

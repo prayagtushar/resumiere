@@ -3,6 +3,10 @@
 //! has a special hyphen: "555‑0142", "on‑call", which phone parsers and keyword
 //! searches miss. This rewrites those text maps to a plain "-".
 //!
+//! Source Sans also shares its Greek glyphs with IPA letters, so "αβγιυφχ" would
+//! copy as "ɑꞵɣɩʊɸꭓ" and "Δ" as the increment sign. A resume never means the IPA
+//! letters, so those read back as Greek.
+//!
 //! The fix is a standard incremental update: corrected copies of the affected text
 //! maps and a small xref section are appended; the original bytes stay as they are.
 
@@ -21,43 +25,69 @@ static BFCHAR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)beginbfchar(.*?)endbfchar").unwrap());
 static BFRANGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)beginbfrange(.*?)endbfrange").unwrap());
-static CHAR_HY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(<[0-9A-Fa-f]+>\s*)<20(?:10|11)>").unwrap());
-static RANGE_HY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"<([0-9A-Fa-f]+)>(\s*)<([0-9A-Fa-f]+)>(\s*)<20(?:10|11)>").unwrap()
-});
+/// Text-map targets that are never what a resume means, and what they should read as.
+const FIXES: [(&str, &str); 10] = [
+    ("2010", "002D"),
+    ("2011", "002D"),
+    ("0251", "03B1"),
+    ("A7B5", "03B2"),
+    ("0263", "03B3"),
+    ("0269", "03B9"),
+    ("028A", "03C5"),
+    ("0278", "03C6"),
+    ("AB53", "03C7"),
+    ("2206", "0394"),
+];
+static HEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<([0-9A-Fa-f]+)>").unwrap());
+
+fn fixed(code: &[u8]) -> &'static [u8] {
+    FIXES
+        .iter()
+        .find(|(from, _)| from.as_bytes().eq_ignore_ascii_case(code))
+        .map(|(_, to)| to.as_bytes())
+        .unwrap_or(b"FFFD")
+}
 static STARTXREF: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"startxref\s+(\d+)\s*%%EOF\s*$").unwrap());
+
+/// Rewrites the destination of each entry, one entry per line as PDF writers emit
+/// them. Only the destination slot changes: a glyph code that happens to equal a
+/// target is left alone.
+fn fix_entries(body: &[u8], codes_before_target: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(body.len());
+    for line in body.split_inclusive(|&b| b == b'\n') {
+        let hex: Vec<_> = HEX.captures_iter(line).collect();
+        let target = (hex.len() == codes_before_target + 1 && !line.contains(&b'['))
+            .then(|| &hex[codes_before_target])
+            // A range starting at a target would shift its neighbours; only single-code ranges change.
+            .filter(|_| codes_before_target < 2 || hex[0][1].eq_ignore_ascii_case(&hex[1][1]))
+            .filter(|h| {
+                FIXES
+                    .iter()
+                    .any(|(from, _)| from.as_bytes().eq_ignore_ascii_case(&h[1]))
+            });
+        match target {
+            Some(h) => {
+                let m = h.get(1).unwrap();
+                out.extend_from_slice(&line[..m.start()]);
+                out.extend_from_slice(fixed(m.as_bytes()));
+                out.extend_from_slice(&line[m.end()..]);
+            }
+            None => out.extend_from_slice(line),
+        }
+    }
+    out
+}
 
 fn fix_cmap(cmap: &[u8]) -> Option<Vec<u8>> {
     if !cmap.windows(9).any(|w| w == b"begincmap") {
         return None;
     }
     let out = BFCHAR.replace_all(cmap, |c: &regex::bytes::Captures| {
-        let body = CHAR_HY.replace_all(&c[1], &b"${1}<002D>"[..]);
-        [&b"beginbfchar"[..], &body, b"endbfchar"].concat()
+        [&b"beginbfchar"[..], &fix_entries(&c[1], 1), b"endbfchar"].concat()
     });
-    // A range starting at U+2010 would shift its neighbours; only single-code ranges change.
     let out = BFRANGE.replace_all(&out, |c: &regex::bytes::Captures| {
-        let body = RANGE_HY.replace_all(&c[1], |r: &regex::bytes::Captures| {
-            if r[1].eq_ignore_ascii_case(&r[3]) {
-                [
-                    &b"<"[..],
-                    &r[1],
-                    b">",
-                    &r[2],
-                    b"<",
-                    &r[3],
-                    b">",
-                    &r[4],
-                    b"<002D>",
-                ]
-                .concat()
-            } else {
-                r[0].to_vec()
-            }
-        });
-        [&b"beginbfrange"[..], &body, b"endbfrange"].concat()
+        [&b"beginbfrange"[..], &fix_entries(&c[1], 2), b"endbfrange"].concat()
     });
     (out.as_ref() != cmap).then(|| out.into_owned())
 }
@@ -214,6 +244,20 @@ mod tests {
         assert!(out.contains("<0020> <0020> <002D>"));
         assert!(out.contains("<0030> <0032> <2010>"));
         assert!(fix_cmap(b"begincmap <0010> <0041> endcmap").is_none());
+        let greek = b"begincmap\n2 beginbfchar\n<0101> <0269>\n<0102> <ab53>\nendbfchar\n1 beginbfrange\n<0103> <0103> <2206>\nendbfrange\nendcmap";
+        let out = String::from_utf8(fix_cmap(greek).unwrap()).unwrap();
+        assert!(
+            out.contains("<0101> <03B9>")
+                && out.contains("<0102> <03C7>")
+                && out.contains("<0103> <0103> <0394>")
+        );
+        // A glyph code equal to a target is a source, not text: it stays.
+        let src = b"begincmap\n2 beginbfchar\n<0269> <0041>\n<0270> <2010>\nendbfchar\nendcmap";
+        let out = String::from_utf8(fix_cmap(src).unwrap()).unwrap();
+        assert!(
+            out.contains("<0269> <0041>") && out.contains("<0270> <002D>"),
+            "{out}"
+        );
     }
 
     #[test]

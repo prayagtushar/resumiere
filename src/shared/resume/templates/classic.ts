@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { RFLUSH, bullets, contacts, esc, font, href, inline, linkLabel, nonEmpty, visible } from './common'
+import { RFLUSH, bullets, contacts, esc, font, href, inline, linkLabel, linkOnly, nonEmpty, place, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[11pt,letterpaper]{article}
 \\usepackage[margin=0.6in]{geometry}
@@ -42,15 +42,15 @@ export const classic: TemplateRenderer = {
       if (s.kind === 'text') out.push(`${inline(s.body)}\n`)
       else if (s.kind === 'entries')
         s.items.forEach((e, i) => {
-          if (i) out.push(nonEmpty(e.url) ? '\\vspace{2pt}\n' : '\\vspace{4pt}\n')
-          if (nonEmpty(e.url))
+          if (i) out.push(linkOnly(e) ? '\\vspace{2pt}\n' : '\\vspace{4pt}\n')
+          if (linkOnly(e))
             out.push(
               `\\textbf{${esc(e.title)}}${nonEmpty(e.subtitle) ? ` \\textbar{} \\textit{${esc(e.subtitle)}}` : ''}\\rflush{${href(e.url, linkLabel(e))}}\n`
             )
           else
           {
             out.push(`\\role{${esc(e.title)}}{${esc(e.date)}}\n`)
-            if (nonEmpty(e.subtitle) || nonEmpty(e.location)) out.push(`\\org{${esc(e.subtitle)}}{${esc(e.location)}}\n`)
+            if (nonEmpty(e.subtitle) || nonEmpty(place(e))) out.push(`\\org{${esc(e.subtitle)}}{${place(e)}}\n`)
           }
           out.push(bullets(e.bullets))
         })

@@ -12,6 +12,7 @@ import {
 } from 'docx'
 import type { Entry, ResumeData } from '../../../shared/resume/types'
 import { prettyUrl } from '../../../shared/resume/tex'
+import { clean, visible } from '../../../shared/resume/templates/common'
 
 const FONT = 'Calibri'
 
@@ -43,15 +44,22 @@ const heading = (title: string): Paragraph =>
     children: [new TextRun({ text: title.toUpperCase(), bold: true, size: 24, font: FONT })]
   })
 
-const split = (left: ParagraphChild[], right: string, opts: { italics?: boolean } = {}): Paragraph =>
+const link = (url: string, text: string, size?: number): ParagraphChild =>
+  new ExternalHyperlink({ link: url, children: [new TextRun({ text, style: 'Hyperlink', font: FONT, size })] })
+
+const split = (left: ParagraphChild[], right: string | ParagraphChild[], opts: { italics?: boolean } = {}): Paragraph =>
   new Paragraph({
     tabStops: [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }],
-    children: [...left, new TextRun({ text: right ? `\t${right}` : '', font: FONT, italics: opts.italics })]
+    children:
+      typeof right === 'string'
+        ? [...left, new TextRun({ text: right ? `\t${right}` : '', font: FONT, italics: opts.italics })]
+        : [...left, new TextRun({ text: '\t', font: FONT }), ...right]
   })
 
 function entry(e: Entry): Paragraph[] {
   const out: Paragraph[] = []
-  const right = e.url ? prettyUrl(e.urlLabel || e.url) : e.date
+  // The link keeps its address: a label alone would leave nothing to follow on paper.
+  const right = e.url.trim() ? [link(e.url, e.urlLabel.trim() || prettyUrl(e.url))] : e.date
   out.push(split([new TextRun({ text: e.title, bold: true, font: FONT })], right))
   const sub = [e.subtitle, e.url ? e.date : ''].filter(Boolean).join(' · ')
   if (sub || e.location) out.push(split(runs(sub, { italics: true }), e.location, { italics: true }))
@@ -61,11 +69,17 @@ function entry(e: Entry): Paragraph[] {
   return out
 }
 
-export async function resumeToDocx(data: ResumeData): Promise<Uint8Array> {
+export async function resumeToDocx(raw: ResumeData): Promise<Uint8Array> {
+  // The same blanks the PDF leaves out: empty entries, bullets, rows and sections.
+  const data = clean(raw)
   const { basics } = data
-  const contact = [basics.email, basics.phone, basics.location, ...basics.links.map((l) => prettyUrl(l.url))]
-    .filter(Boolean)
-    .join('  |  ')
+  const contact: ParagraphChild[] = [
+    basics.email.trim() ? link(`mailto:${basics.email.trim()}`, basics.email.trim(), 18) : null,
+    ...[basics.phone, basics.location].filter((t) => t.trim()).map((t) => new TextRun({ text: t, size: 18, font: FONT })),
+    ...basics.links.filter((l) => l.url.trim()).map((l) => link(l.url, prettyUrl(l.url), 18))
+  ]
+    .filter((c): c is ParagraphChild => c !== null)
+    .flatMap((c, i) => (i ? [new TextRun({ text: '  |  ', size: 18, font: FONT }), c] : [c]))
   const children: Paragraph[] = [
     new Paragraph({
       alignment: AlignmentType.CENTER,
@@ -74,16 +88,20 @@ export async function resumeToDocx(data: ResumeData): Promise<Uint8Array> {
   ]
   if (basics.headline)
     children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: basics.headline, size: 24, font: FONT })] }))
-  children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: contact, size: 18, font: FONT })] }))
+  children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: contact }))
 
-  for (const s of data.sections) {
-    if (s.kind === 'text' ? !s.body.trim() : s.items.length === 0) continue
-    children.push(heading(s.title))
+  for (const s of visible(data.sections)) {
+    if (s.title.trim()) children.push(heading(s.title))
     if (s.kind === 'text') children.push(new Paragraph({ children: runs(s.body) }))
     else if (s.kind === 'entries') s.items.forEach((e) => children.push(...entry(e)))
     else if (s.kind === 'skills')
-      s.items.forEach((r) => children.push(new Paragraph({ children: [new TextRun({ text: `${r.label}: `, bold: true, font: FONT }), ...runs(r.value)] })))
-    else s.items.forEach((l) => children.push(new Paragraph({ bullet: { level: 0 }, children: runs(l.text) })))
+      s.items
+        .filter((r) => r.label.trim() || r.value.trim())
+        .forEach((r) => {
+          const label = r.label.trim() ? [new TextRun({ text: r.value.trim() ? `${r.label}: ` : r.label, bold: true, font: FONT })] : []
+          children.push(new Paragraph({ children: [...label, ...runs(r.value)] }))
+        })
+    else s.items.filter((l) => l.text.trim()).forEach((l) => children.push(new Paragraph({ bullet: { level: 0 }, children: runs(l.text) })))
   }
 
   const doc = new Document({

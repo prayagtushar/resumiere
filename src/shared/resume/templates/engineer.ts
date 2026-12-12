@@ -48,6 +48,7 @@ export const engineer: TemplateRenderer = {
             // Projects: name | stack on the left, link and date on the right.
             const left = joined(' \\textbar{} ', nonEmpty(e.title) ? `\\textbf{${esc(e.title)}}` : '', nonEmpty(e.subtitle) ? `\\textit{\\small ${esc(e.subtitle)}}` : '')
             out.push(`${left}\\rflush{${joined(' \\textbar{} ', `{\\small ${href(e.url, linkLabel(e))}}`, esc(e.date))}}\n`)
+            if (nonEmpty(e.location)) out.push(`\\sub{}{${esc(e.location)}}\n`)
           } else {
             out.push(`\\head{${esc(e.title)}}{${esc(e.date)}}\n`)
             if (nonEmpty(e.subtitle) || nonEmpty(e.location)) out.push(`\\sub{${esc(e.subtitle)}}{${esc(e.location)}}\n`)

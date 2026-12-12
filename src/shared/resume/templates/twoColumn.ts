@@ -1,7 +1,8 @@
-import type { Link } from '../types'
+import type { Entry, Link } from '../types'
 import type { TemplateRenderer } from './common'
 import { RNEED, bullets, esc, font, href, inline, linkLabel, nonEmpty, skillText, visible } from './common'
 import type { Section } from '../types'
+import { prettyUrl } from '../tex'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.42in,bottom=0.38in,left=0.48in,right=0.48in]{geometry}
@@ -40,7 +41,7 @@ ${RNEED}
 \\newcommand{\\sect}[1]{\\par\\addvspace{12pt}\\rneed{4\\baselineskip}{\\color{navy}\\heavy\\fontsize{13.5}{15}\\selectfont\\MakeUppercase{#1}}\\par\\nobreak\\vspace{1.5pt}\\nobreak{\\color{navy}\\hrule height 1.5pt}\\nobreak\\vspace{4pt}}
 \\newcommand{\\job}[1]{{\\fontsize{11.2}{13.2}\\selectfont #1}\\par\\nobreak\\vspace{.5pt}}
 \\newcommand{\\org}[1]{{\\color{navy}\\bfseries #1}\\par\\nobreak\\vspace{1pt}}
-\\newcommand{\\meta}[2]{{\\small\\color{muted}\\icCalendar\\enspace #1\\hfill\\icPin\\enspace #2}\\par\\nobreak\\vspace{1pt}}
+\\newcommand{\\meta}[1]{{\\small\\color{muted}#1}\\par\\nobreak\\vspace{1pt}}
 \\newcommand{\\lnk}[2]{\\href{#1}{\\color{link}#2}}
 \\newsavebox{\\chipbox}
 \\newcommand{\\chip}[1]{\\setlength{\\fboxsep}{1.8pt}\\sbox{\\chipbox}{\\color{ink}\\footnotesize #1}%
@@ -50,6 +51,13 @@ ${RNEED}
 \\newcommand{\\entrygap}{\\par\\vspace{9pt}\\rneed{3\\baselineskip}}
 \\newcommand{\\stack}[1]{{\\small\\color{muted}\\itshape #1}\\par\\nobreak\\vspace{1pt}}
 `
+
+/** Date and place, each with its icon only when it is filled in. */
+function meta(e: Entry): string {
+  const date = nonEmpty(e.date) ? `\\icCalendar\\enspace ${esc(e.date)}` : ''
+  const where = nonEmpty(e.location) ? `\\icPin\\enspace ${esc(e.location)}` : ''
+  return date || where ? `\\meta{${date}${where ? `\\hfill${where}` : ''}}\n` : ''
+}
 
 function linkIcon(l: Link): string {
   const s = `${l.label} ${l.url}`.toLowerCase()
@@ -67,10 +75,11 @@ function renderSection(s: Section): string {
       if (nonEmpty(e.url)) {
         out.push(`\\job{\\textbf{${esc(e.title)}}\\hfill\\lnk{${e.url.replace(/[\\{}%#]/g, (c) => '\\' + c)}}{\\small${/github/i.test(e.url) ? '\\icGithub' : '\\icLink'}\\ ${linkLabel(e)}}}\n`)
         if (nonEmpty(e.subtitle)) out.push(`\\stack{${esc(e.subtitle)}}\n`)
+        out.push(meta(e))
       } else {
         if (nonEmpty(e.title)) out.push(`\\job{${esc(e.title)}}\n`)
         if (nonEmpty(e.subtitle)) out.push(`\\org{${esc(e.subtitle)}}\n`)
-        if (nonEmpty(e.date) || nonEmpty(e.location)) out.push(`\\meta{${esc(e.date)}}{${esc(e.location)}}\n`)
+        out.push(meta(e))
       }
       out.push(bullets(e.bullets))
     })
@@ -91,7 +100,7 @@ export const twoColumn: TemplateRenderer = {
     if (nonEmpty(basics.phone)) contactParts.push(`{\\color{navy}\\icPhone}\\,${esc(basics.phone)}`)
     if (nonEmpty(basics.location)) contactParts.push(`{\\color{navy}\\icPin}\\,${esc(basics.location)}`)
     for (const l of basics.links)
-      if (nonEmpty(l.url)) contactParts.push(`{\\color{navy}${linkIcon(l)}}\\,${href(l.url, esc(l.label || l.url))}`)
+      if (nonEmpty(l.url)) contactParts.push(`{\\color{navy}${linkIcon(l)}}\\,${href(l.url, esc(prettyUrl(l.url)))}`)
 
     return [
       PREAMBLE(font(input, '\\setmainfont{Lato-Regular.ttf}[BoldFont=Lato-Bold.ttf,ItalicFont=Lato-Italic.ttf,BoldItalicFont=Lato-BoldItalic.ttf]')),

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { resumeToDocx } from '../src/renderer/src/lib/docx'
 import { samples } from '../src/shared/resume/samples'
 import { parseResumeText } from '../src/shared/resume/importer'
+import { cases } from './helpers/edgeCases'
 
 function docxText(bytes: Uint8Array): { xml: string; text: string } {
   const file = join(mkdtempSync(join(tmpdir(), 'docx-')), 'r.docx')
@@ -41,6 +42,18 @@ describe('Word export', () => {
     const { xml } = docxText(await resumeToDocx(data))
     expect(xml).toMatch(/<w:b\/>[\s\S]*?forty/)
     expect(xml).toContain('<w:hyperlink')
+  })
+
+  it('keeps every field of a linked entry and leaves blanks out', async () => {
+    const { text, xml } = docxText(await resumeToDocx(cases['every field filled']))
+    for (const t of ['Porto', '2019 – 2024', 'northwind site', 'Braga', '2016 – 2019', 'contoso.example.com', 'Online', '2023', '2021']) expect(text).toContain(t)
+    // Links and the email can be clicked in Word.
+    expect(xml.match(/<w:hyperlink/g)?.length).toBeGreaterThanOrEqual(6)
+    const sparse = docxText(await resumeToDocx(cases['sparse and blank fields'])).text
+    expect(sparse).not.toMatch(/^: /m)
+    expect(sparse).toContain('No label')
+    expect(sparse).not.toContain('ONLY BLANK ITEMS')
+    expect(sparse).not.toContain('EMPTY ENTRIES')
   })
 })
 

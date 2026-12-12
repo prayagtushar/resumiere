@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { RFLUSH, bullets, contacts, esc, font, href, inline, joined, linkLabel, nonEmpty, visible } from './common'
+import { RFLUSH, bullets, contacts, esc, font, href, inline, joined, linkLabel, linkOnly, nonEmpty, place, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[9pt,letterpaper]{extarticle}
 \\usepackage[top=0.35in,bottom=0.3in,left=0.45in,right=0.45in]{geometry}
@@ -36,7 +36,7 @@ export const compact: TemplateRenderer = {
       if (s.kind === 'text') out.push(`${inline(s.body)}\\par\n`)
       else if (s.kind === 'entries')
         s.items.forEach((e, i) => {
-          if (nonEmpty(e.url)) {
+          if (linkOnly(e)) {
             if (i) out.push('\\gap\n')
             const sub = nonEmpty(e.subtitle) ? ` \\textbar\\ \\textit{${esc(e.subtitle)}}` : ''
             out.push(`\\textbf{${esc(e.title)}}${sub}\\rflush{\\color{muted}${href(e.url, linkLabel(e))}}\n`)
@@ -44,7 +44,7 @@ export const compact: TemplateRenderer = {
           } else {
             if (i && e.bullets.some(nonEmpty)) out.push('\\gap\n')
             const left = joined(', ', nonEmpty(e.title) ? `\\textbf{${esc(e.title)}}` : '', nonEmpty(e.subtitle) ? `\\textit{${esc(e.subtitle)}}` : '')
-            out.push(`\\entry{${left}}{${joined(' \\textbar\\ ', esc(e.date), esc(e.location))}}\n`)
+            out.push(`\\entry{${left}}{${joined(' \\textbar\\ ', esc(e.date), place(e, ' \\textbar\\ '))}}\n`)
             out.push(bullets(e.bullets))
           }
         })

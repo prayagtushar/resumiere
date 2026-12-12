@@ -99,7 +99,7 @@ export const cases: Record<string, ResumeData> = {
   'unicode text': {
     basics: { ...blank, name: 'Łukasz Żółć – José Núñez', headline: 'Ingénieur · Développeur — “quoted” ‘single’ … ½ € £ ¥ ©', location: 'Kraków' },
     sections: [
-      { id: id(), kind: 'text', title: 'Über mich · Обо мне 🌍', body: 'Ελληνικά ά, Русский, naïve café, ﬁ ligature, non‑breaking hyphen, → arrow, ✓ check, ★ star, • bullet, 日本語 ひらがな, 中文简体, 한국어, **粗体 🚀**, emoji 🚀 👍🏽 👩‍💻 🇯🇵 ❤️ ❤ ✅ 1️⃣ 🏳️‍🌈 🧑🏿‍🚀.' }
+      { id: id(), kind: 'text', title: 'Über mich · Обо мне 🌍', body: 'Ελληνικά ά, αβγδεζ ηθικλμ νξοπρσ τυφχψω ΑΒΓΔΕΖ ΗΘΙΚΛΜ ΝΞΟΠΡΣ ΤΥΦΧΨΩ, абвгде ёжзийк лмнопр стуфхц чшщъыь эюя АБВГДЕ ЁЖЗИЙК ЛМНОПР СТУФХЦ ЧШЩЪЫЬ ЭЮЯ, Русский, naïve café, ﬁ ligature, non‑breaking hyphen, → arrow, ✓ check, ★ star, • bullet, 日本語 ひらがな, 中文简体, 한국어, **粗体 🚀**, emoji 🚀 👍🏽 👩‍💻 🇯🇵 ❤️ ❤ ✅ 1️⃣ 🏳️‍🌈 🧑🏿‍🚀.' }
     ]
   },
   'many links': {
@@ -126,6 +126,21 @@ export const cases: Record<string, ResumeData> = {
     sections: ['Volunteer Experience', 'Professional Certifications and Licenses', 'Selected Publications, Talks and Conference Presentations'].map(
       (title): Section => ({ id: id(), kind: 'list', title, items: [{ id: id(), text: 'One line.' }] })
     )
+  },
+  'every field filled': {
+    basics: { name: 'Full Fields', headline: 'Engineer', email: 'full@example.com', phone: '555 0101', location: 'Lisbon', links: [{ id: id(), label: 'Portfolio', url: 'https://fullfields.example.com' }] },
+    sections: [
+      {
+        id: id(),
+        kind: 'entries',
+        title: 'Experience',
+        items: [
+          entry({ title: 'Staff Engineer', subtitle: 'Northwind', date: '2019 – 2024', location: 'Porto', url: 'https://northwind.example.com', urlLabel: 'northwind site', bullets: ['Led the platform team.'] }),
+          entry({ title: 'Engineer', subtitle: 'Contoso', date: '2016 – 2019', location: 'Braga', url: 'https://contoso.example.com', bullets: ['Built the billing service.'] })
+        ]
+      },
+      { id: id(), kind: 'entries', title: 'Projects', items: [entry({ title: 'Lumen', subtitle: 'Rust CLI', date: '2023', location: 'Online', url: 'https://github.com/full/lumen', bullets: ['Fast log search.'] }), entry({ url: 'https://example.com/untitled', date: '2021', bullets: ['A project with only a link and a year.'] })] }
+    ]
   },
   'many short sections': {
     basics: { ...blank, name: 'Many Sections' },

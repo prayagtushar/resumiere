@@ -1,5 +1,6 @@
 import type { TemplateRenderer } from './common'
-import { RFLUSH, bullets, contacts, esc, font, href, inline, linkLabel, nonEmpty, skillText, visible } from './common'
+import type { Entry } from '../types'
+import { RFLUSH, bullets, contacts, esc, font, href, inline, linkLabel, linkOnly, nonEmpty, place, skillText, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.4in,bottom=0.35in,left=0.6in,right=0.6in]{geometry}
@@ -42,23 +43,31 @@ export const executive: TemplateRenderer = {
       out.push(nonEmpty(s.title) ? `\n\\sect{${esc(s.title)}}\n` : '\n\\par\\vspace{6pt}\n')
       if (s.kind === 'text') out.push(`${inline(s.body)}\\par\n`)
       else if (s.kind === 'entries') {
-        let prevOrg: string | null = null
+        let prev: Entry | null = null
         s.items.forEach((e, i) => {
-          if (nonEmpty(e.url)) {
+          if (linkOnly(e)) {
             if (i) out.push('\\entrygap\n')
             const sub = nonEmpty(e.subtitle) ? ` {\\normalfont\\itshape\\textbar\\ ${esc(e.subtitle)}}` : ''
             out.push(`\\entry{${esc(e.title)}${sub}}{${href(e.url, linkLabel(e))}}\n`)
-            prevOrg = null
-          } else if (nonEmpty(e.subtitle) && e.subtitle === prevOrg) {
+            prev = null
+          } else if (prev && nonEmpty(e.subtitle) && e.subtitle === prev.subtitle && !nonEmpty(e.url) && [prev.location, ''].includes(e.location.trim())) {
+            // Another role at the same company and place sits under the one heading.
             out.push('\\rolegap\n')
             out.push(`\\role{${esc(e.title)}}{${esc(e.date)}}\n`)
           } else {
             if (i) out.push('\\entrygap\n')
-            if (nonEmpty(e.subtitle)) {
-              out.push(`\\entry{${esc(e.subtitle)}}{${esc(e.location)}}\n`)
+            if (nonEmpty(e.url)) {
+              // A linked entry (a project) leads with its own name, then the link.
+              const sub = nonEmpty(e.subtitle) ? ` {\\normalfont\\itshape\\textbar\\ ${esc(e.subtitle)}}` : ''
+              out.push(`\\entry{${esc(e.title)}${sub}}{${esc(e.date)}}\n\\role{}{${place(e)}}\n`)
+            } else if (nonEmpty(e.subtitle)) {
+              out.push(`\\entry{${esc(e.subtitle)}}{${place(e)}}\n`)
               out.push(`\\role{${esc(e.title)}}{${esc(e.date)}}\n`)
-            } else out.push(`\\entry{${esc(e.title)}}{${esc(e.date)}}\n`)
-            prevOrg = e.subtitle
+            } else {
+              out.push(`\\entry{${esc(e.title)}}{${esc(e.date)}}\n`)
+              if (nonEmpty(place(e))) out.push(`\\role{}{${place(e)}}\n`)
+            }
+            prev = e
           }
           out.push(bullets(e.bullets))
         })

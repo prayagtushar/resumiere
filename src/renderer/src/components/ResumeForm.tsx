@@ -217,8 +217,7 @@ export function ResumeForm({ doc, templates, onChange, onOpenFonts, jd = '' }: P
             <div className="space-y-2">
               {b.links.map((l, i) => (
                 <Row key={l.id}>
-                  <input className="field w-36" aria-label={`Link ${i + 1} label`} placeholder="Label" value={l.label} onChange={(e) => edit((d) => void (d.data.basics.links[i].label = e.target.value))} />
-                  <input className="field flex-1" aria-label={`Link ${i + 1} URL`} placeholder="https://…" value={l.url} onChange={(e) => edit((d) => void (d.data.basics.links[i].url = e.target.value))} />
+                  <input className="field flex-1" aria-label={`Link ${i + 1}`} placeholder="https://github.com/you" value={l.url} onChange={(e) => edit((d) => void (d.data.basics.links[i].url = e.target.value))} />
                   <Tools>
                     <IconBtn title="Remove link" onClick={() => edit((d) => void d.data.basics.links.splice(i, 1))}>
                       <X size={14} />

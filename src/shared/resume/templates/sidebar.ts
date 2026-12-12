@@ -1,6 +1,6 @@
 import type { Section } from '../types'
 import type { TemplateRenderer } from './common'
-import { RFLUSH, breakable, bullets, esc, font, href, inline, linkLabel, nonEmpty, skillText, visible } from './common'
+import { RFLUSH, breakable, bullets, esc, font, href, inline, nonEmpty, place, skillText, visible } from './common'
 import { prettyUrl } from '../tex'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
@@ -58,7 +58,7 @@ function main(s: Section): string {
     s.items.forEach((e, i) => {
       if (i) out.push('\\gap\n')
       out.push(`\\entry{${esc(e.title)}}{${esc(e.date)}}\n`)
-      const right = nonEmpty(e.url) ? href(e.url, linkLabel(e)) : esc(e.location)
+      const right = place(e)
       if (nonEmpty(e.subtitle) || nonEmpty(right)) out.push(`\\org{${esc(e.subtitle)}}{${right}}\n`)
       out.push(bullets(e.bullets))
     })

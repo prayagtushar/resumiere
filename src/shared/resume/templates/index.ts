@@ -30,9 +30,13 @@ export function withFallback(tex: string): string {
   return add ? tex.replace('\\begin{document}', `${add}\\begin{document}`) : tex
 }
 
+/** Lets a line that cannot hyphenate (fallback-font scripts, long names) loosen instead of sticking out. */
+const stretchy = (tex: string): string =>
+  tex.includes('\\emergencystretch') ? tex : tex.replace('\\begin{document}', '\\setlength{\\emergencystretch}{2em}\n\\begin{document}')
+
 export function renderResume(doc: ResumeDoc): string {
   const r = renderers[doc.template] ?? classic
-  return applyPage(withFallback(r.render({ data: clean(doc.data), fontLine: mainFontLine(doc.font) })), doc.page)
+  return applyPage(withFallback(stretchy(r.render({ data: clean(doc.data), fontLine: mainFontLine(doc.font) }))), doc.page)
 }
 
 export const FIT_STEPS = ['Template default', 'Smaller margins', 'Smaller margins, tighter lines', 'Smaller margins, tighter lines, smaller text'] as const

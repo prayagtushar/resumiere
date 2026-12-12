@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { RFLUSH, bullets, contacts, esc, font, href, inline, linkLabel, nonEmpty, skillText, visible } from './common'
+import { RFLUSH, bullets, contacts, esc, font, inline, nonEmpty, place, skillText, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0in,bottom=0.4in,left=0.55in,right=0.55in]{geometry}
@@ -47,7 +47,7 @@ export const modern: TemplateRenderer = {
       else if (s.kind === 'entries')
         s.items.forEach((e, i) => {
           if (i) out.push('\\gap\n')
-          const right = nonEmpty(e.url) ? href(e.url, linkLabel(e)) : esc(e.location)
+          const right = place(e)
           out.push(`\\entry{${esc(e.title)}}{${esc(e.date)}}\n`)
           if (nonEmpty(e.subtitle) || nonEmpty(right)) out.push(`\\org{${esc(e.subtitle)}}{${right}}\n`)
           out.push(bullets(e.bullets))

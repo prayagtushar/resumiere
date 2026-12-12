@@ -1,6 +1,6 @@
 {
   "name": "resumiere",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Offline resume builder with LaTeX and visual editing",
   "author": "prayagtushar",
   "scripts": {

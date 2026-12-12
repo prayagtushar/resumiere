@@ -234,7 +234,7 @@ export function AskTab(p: Props) {
                   </div>
                   <div className="mt-1 [overflow-wrap:anywhere]">{bold(e.replace)}</div>
                   {e.why && <div className="mt-1.5 text-[11px] text-fg-muted">{e.why}</div>}
-                  {/* Coaches turn "by half" into "50%" or move a figure between bullets: worth a second look. */}
+                  {/* Coaches turn "by half" into "50%": a figure found nowhere in the resume is worth a second look. */}
                   {!e.state && newNumbers(p.resume, e.replace).length > 0 && (
                     <div className="mt-1.5 text-[11px] text-warning">Check {newNumbers(p.resume, e.replace).join(', ')}: not in your resume.</div>
                   )}

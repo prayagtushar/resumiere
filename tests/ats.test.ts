@@ -17,6 +17,14 @@ describe('ATS text checks', () => {
     const t = `LINA HADDAD\nƟ lina@example.com\nЛ +1 (555) 019‐6630\nWhere I've worked\n${body}`
     expect(ids(t)).toEqual(['ats-phone', 'ats-headings', 'ats-junk'])
     expect(ids('Scanned')).toEqual(['ats-no-text'])
+    expect(analyzeAtsText('Jane Doe').checks[0].level).toBe('info')
+  })
+
+  it('names an email that wrapped across two lines, and stays quiet when there is none', () => {
+    const wrapped = analyzeAtsText(`Jane Doe\nmaximiliana.alexandrina@\nuniversity-hospital.example.org\nExperience\n${body}\nEducation\nSkills`)
+    expect(wrapped.checks.map((c) => c.title)).toEqual(['Your email is split across two lines'])
+    expect(wrapped.checks[0].detail).toContain('maximiliana.alexandrina@university-hospital.example.org')
+    expect(ids(`Jane Doe\nExperience\n${body}\nEducation\nSkills`)).toEqual(['ats-email'])
   })
 
   it('reads margin labels and academic CV headings, but not headings buried mid-line', () => {

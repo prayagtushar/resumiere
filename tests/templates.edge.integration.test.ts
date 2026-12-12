@@ -9,6 +9,8 @@ import { samples } from '../src/shared/resume/samples'
 import type { ResumeData } from '../src/shared/resume/types'
 import { cases } from './helpers/edgeCases'
 import { BUNDLED_FONTS } from '../src/shared/resume/fonts'
+import { analyzeAtsText } from '../src/shared/resume/ats'
+import { pdfItemsText } from '../src/shared/resume/importer'
 
 const root = resolve(__dirname, '..')
 const paths: TectonicPaths = {
@@ -39,6 +41,14 @@ async function check(template: string, name: string, data: ResumeData): Promise<
   // bundled emoji font when the template font lacks the glyph.
   for (const m of log.matchAll(/Missing character: There is no .*?\(U\+([0-9A-F]+)\)/g)) add(`missing glyph U+${m[1]}`)
   for (const d of r.diagnostics) if (d.severity === 'error') add(`error: ${d.message}`)
+  // ATS warnings fire only on real problems. The one expected here is true:
+  // a 55-character email cannot fit on one line of the sidebar's narrow column.
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const pdf = await getDocument({ data: r.pdf }).promise
+  let text = ''
+  for (let i = 1; i <= pdf.numPages; i++) text += pdfItemsText((await (await pdf.getPage(i)).getTextContent()).items) + '\n'
+  const expected = template === 'sidebar' && name === 'very long values' ? 'Your email is split across two lines' : null
+  for (const c of analyzeAtsText(text).checks) if (c.level === 'warning' && c.title !== expected) add(`ATS warning: ${c.title}`)
   return problems
 }
 

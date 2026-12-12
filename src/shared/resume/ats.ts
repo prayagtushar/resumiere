@@ -32,9 +32,9 @@ export function analyzeAtsText(text: string): AtsReport {
   if (words < 30) {
     checks.push({
       id: 'ats-no-text',
-      level: 'warning',
-      title: 'Parsers can barely read this PDF',
-      detail: `Only ${words} words were extracted. Text drawn as images or outlines is invisible to an ATS.`
+      level: 'info',
+      title: 'Too little text to check yet',
+      detail: `The PDF has ${words} word${words === 1 ? '' : 's'}. The ATS checks run once there are at least 30.`
     })
     return { checks, headings: [], email: null, phone: null }
   }
@@ -43,7 +43,16 @@ export function analyzeAtsText(text: string): AtsReport {
   const phoneLine = lines.slice(0, 12).find((l) => /\d{3}/.test(l) && /\d[\d\s().\u2010-\u2012\u2212+-]{7,}\d/.test(l))
   const phone = text.match(PHONE)?.[0] ?? null
 
-  if (!email)
+  // An address wrapped in a narrow column reaches a parser in two pieces.
+  const wrapped = email ? null : text.replace(/(?<=[@._-])[ \t]*\n[ \t]*|[ \t]*\n[ \t]*(?=[@._-])/g, '').match(EMAIL)?.[0]
+  if (wrapped)
+    checks.push({
+      id: 'ats-email',
+      level: 'warning',
+      title: 'Your email is split across two lines',
+      detail: `“${wrapped}” is too long for its column, so a parser reads it as two pieces. Use a shorter address or a template with a full-width header.`
+    })
+  else if (!email)
     checks.push({ id: 'ats-email', level: 'warning', title: 'A parser can’t find your email', detail: 'Write it as plain text (name@domain.com), not only as a link or icon.' })
   if (!phone && phoneLine && ODD_DASH.test(phoneLine))
     checks.push({

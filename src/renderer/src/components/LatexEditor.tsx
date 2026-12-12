@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { EditorState, StateEffect, StateField, type Range } from '@codemirror/state'
-import { Decoration, EditorView, hoverTooltip, keymap, lineNumbers, highlightActiveLine, drawSelection, type DecorationSet } from '@codemirror/view'
+import { Decoration, EditorView, hoverTooltip, tooltips, keymap, lineNumbers, highlightActiveLine, drawSelection, type DecorationSet } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
 import { HighlightStyle, StreamLanguage, bracketMatching, syntaxHighlighting } from '@codemirror/language'
@@ -123,6 +123,9 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
           syntaxHighlighting(highlight),
           EditorView.lineWrapping,
           autocompletion({ override: [texCompletions], icons: false, activateOnTypingDelay: 80 }),
+          // The editor pane clips what overflows it; suggestion details and typo
+          // tips sit on the page so they aren't cut off at the pane's edge.
+          tooltips({ parent: document.body }),
           typoField,
           hoverTooltip((v, pos) => {
             let hit: { from: number; to: number } | null = null

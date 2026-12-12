@@ -370,7 +370,7 @@ const SectionCard = memo(function SectionCard({ section: s, side, index, last, e
                           onChange={(v) => edit((x) => x.kind === 'entries' && void (x.items[i].bullets[bi] = v))}
                         />
                       </div>
-                      <Tools>
+                      <Tools stack>
                         <IconBtn title="Move up" disabled={bi === 0} onClick={() => edit((x) => x.kind === 'entries' && move(x.items[i].bullets, bi, -1))}>
                           <ArrowUp size={14} />
                         </IconBtn>
@@ -470,9 +470,11 @@ function Row({ children }: { children: ReactNode }) {
   return <div className="group/row anim-rise flex items-start gap-2">{children}</div>
 }
 
-function Tools({ children }: { children: ReactNode }) {
+/** Row actions, shown on hover. `stack` puts them in a column beside a
+ *  two-line box, leaving the text more of a narrow form. */
+function Tools({ children, stack }: { children: ReactNode; stack?: boolean }) {
   return (
-    <div className="flex shrink-0 items-center pt-[3px] opacity-0 transition-opacity duration-150 group-hover/card:opacity-60 group-hover/row:!opacity-100 focus-within:!opacity-100">
+    <div className={`flex shrink-0 items-center ${stack ? 'flex-col' : ''} pt-[3px] opacity-0 transition-opacity duration-150 group-hover/card:opacity-60 group-hover/row:!opacity-100 focus-within:!opacity-100`}>
       {children}
     </div>
   )

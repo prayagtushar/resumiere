@@ -7,7 +7,7 @@ import { ignoreList, spellTargets, texIgnoreList, texProse } from '../../shared/
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EditorHandle, Typos } from './components/LatexEditor'
 import { PdfPreview, type PdfClick, type PreviewHandle } from './components/PdfPreview'
-import { formTextAt, formTextFor, lineOfText, linesAt, parseSynctex, placeLine, textLine } from '../../shared/resume/synctex'
+import { formTextAt, formTextFor, lineOfText, linesAt, narrowSpot, parseSynctex, placeLine, textLine } from '../../shared/resume/synctex'
 import { SplitPane } from './components/SplitPane'
 import { TemplatePicker } from './components/TemplatePicker'
 import { ResumeForm } from './components/ResumeForm'
@@ -397,7 +397,7 @@ export default function App(): React.JSX.Element {
     },
     'export-pdf': async () => {
       if (!pdf) return notify('Nothing to export yet. Fix the errors so the resume compiles first.')
-      if (status.kind === 'error' && !(await confirm('The latest changes have errors.\n\nExport the last version that compiled?', 'Export'))) return
+      if (status.kind === 'error' && !(await confirm('The latest changes have errors.\n\nExport the last version that compiled?', 'Export', true))) return
       if (doc?.path) {
         if (dirty) await actions.current.save()
         const target = doc.path.replace(/\.[^./]+$/, '') + '.pdf'
@@ -454,9 +454,11 @@ export default function App(): React.JSX.Element {
       }
       if (!line) return notify('That text isn’t printed in the PDF.')
       const map = await window.api.synctex(doc.key).then((t) => (t ? parseSynctex(t) : null)).catch(() => null)
-      const found = placeLine(map, preview.current?.runs() ?? [], lines, line)
+      const runs = preview.current?.runs() ?? []
+      const found = placeLine(map, runs, lines, line)
       if (!found) return notify('Couldn’t find that line in the PDF. Lines that only set layout print nothing.')
-      preview.current?.show(found)
+      const field = doc.mode === 'form' ? (document.activeElement as HTMLInputElement | null)?.value ?? '' : ''
+      preview.current?.show(field ? narrowSpot(found, runs, field) : found)
     },
     'check-updates': async () => {
       try {
@@ -464,7 +466,7 @@ export default function App(): React.JSX.Element {
         if (s.status === 'notConfigured') return notify('Updates aren’t set up in this build yet.')
         if (s.status === 'upToDate') return notify(`You’re up to date (version ${s.current}).`)
         if (s.status !== 'available') return
-        const ok = await confirm(`Version ${s.version} is available.\n\nYou have ${s.current}.${s.notes ? `\n\n${s.notes.slice(0, 600)}` : ''}`, 'Install update')
+        const ok = await confirm(`Version ${s.version} is available.\n\nYou have ${s.current}.${s.notes ? `\n\n${s.notes.slice(0, 600)}` : ''}`, 'Install update', true)
         if (!ok) return
         notify('Downloading update…')
         const done = await window.api.update(true)
@@ -487,7 +489,8 @@ export default function App(): React.JSX.Element {
       if (doc.mode === 'form' && resume) {
         const ok = await confirm(
           'Switch to LaTeX?\n\nYour resume becomes a LaTeX document you can edit freely. You can switch back to the form, but any LaTeX edits will be lost when you do.',
-          'Switch to LaTeX'
+          'Switch to LaTeX',
+          true
         )
         if (!ok) return
         if (dirty && doc.path) {
@@ -626,7 +629,7 @@ export default function App(): React.JSX.Element {
     }
     if (!rec?.content) return
     const when = new Date(rec.at).toLocaleString()
-    void confirm(`Restore unsaved changes?\n\n${rec.path ? basename(rec.path) : 'An untitled resume'} had edits that weren't saved (${when}).`, 'Restore').then((ok) => {
+    void confirm(`Restore unsaved changes?\n\n${rec.path ? basename(rec.path) : 'An untitled resume'} had edits that weren't saved (${when}).`, 'Restore', true).then((ok) => {
       if (!ok) {
         try {
           localStorage.removeItem('rb-recovery')
@@ -650,8 +653,10 @@ export default function App(): React.JSX.Element {
     if (doc?.path) rememberLast(ws?.root ?? null, doc.path)
   }, [doc?.path])
 
-  const diskState = useRef({ path: doc?.path, dirty, loadFile, notify })
-  diskState.current = { path: doc?.path, dirty, loadFile, notify }
+  // A warning about a missing file belongs to that file: clear it once another is open.
+  useEffect(() => setToast((t) => (t?.error && /outside the app|can't be reached/.test(t.msg) ? null : t)), [doc?.path])
+  const diskState = useRef({ path: doc?.path, dirty, loadFile, notify, ws })
+  diskState.current = { path: doc?.path, dirty, loadFile, notify, ws }
   useEffect(() => {
     let warned: string | null = null
     const check = async (): Promise<void> => {
@@ -661,7 +666,16 @@ export default function App(): React.JSX.Element {
       try {
         f = { path, content: await window.api.peekFile(path) }
       } catch {
-        if (warned !== path) notify(`${basename(path)} was moved or deleted outside the app. Save to keep your copy.`, true)
+        // A folder on a disconnected drive can't be saved into: point to Save As instead.
+        const w = diskState.current.ws
+        const away = !!w?.missing && path.startsWith(w.root + '/')
+        if (warned !== path)
+          notify(
+            away
+              ? `${basename(path)} can't be reached: its folder is missing or on a drive that isn't connected. Your text is still here; use Save As to keep a copy elsewhere.`
+              : `${basename(path)} was moved or deleted outside the app. Save to keep your copy.`,
+            true
+          )
         warned = path
         return
       }

@@ -353,3 +353,22 @@ export function placeLine(map: SyncMap | null, pages: TextRun[][], lines: string
   if (spot.exact) return printed.page === spot.page && Math.abs(printed.y + printed.h / 2 - (spot.y + spot.h / 2)) < Math.max(spot.h, 8) ? printed : spot
   return printed
 }
+
+/** Narrows a highlighted line to a form field's own words when they sit inside
+ *  it (the city in “jane@example.com | Seattle, WA | …”). Characters are spread
+ *  evenly over a run's width, close enough to frame them. Anything else, such as
+ *  a bullet wrapped over several lines, keeps the whole line. */
+export function narrowSpot(spot: Omit<SyncSpot, 'exact'>, pages: TextRun[][], text: string): Omit<SyncSpot, 'exact'> {
+  const want = text.replace(/\s+/g, ' ').trim()
+  if (want.length < 2) return spot
+  const mid = spot.y + spot.h / 2
+  for (const run of pages[spot.page - 1] ?? []) {
+    if (run.y > mid || run.y + run.h < mid) continue
+    const str = run.str.replace(/\s+/g, ' ')
+    const at = str.indexOf(want)
+    if (at < 0 || want.length >= str.trim().length) continue
+    const per = run.w / Math.max(1, str.length)
+    return { page: spot.page, x: run.x + at * per, y: run.y, w: want.length * per, h: run.h }
+  }
+  return spot
+}

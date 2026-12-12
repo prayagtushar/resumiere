@@ -169,6 +169,20 @@ const NOT_ACRONYM = new Set(
   'US USA UK EU UAE NYC SF LA DC EST PST CET GMT UTC AM PM OK ASAP FAQ EEO EOE HR CEO CTO CFO COO VP FTE PTO TBD NA OR AND THE FOR WE YOU CV'.split(' ')
 )
 
+// A job title's seniority is not a skill: "senior backend" is a fragment of "Senior Backend Engineer".
+const SENIORITY = new Set('senior junior lead staff principal mid entry level head chief associate intern sr jr'.split(' '))
+// Traits every posting asks for; writing "excellent communication" into a resume adds nothing.
+const SOFT = new Set(['communication'])
+
+/** A term and its singular or plural: "payments" finds "payment". */
+function termPattern(term: string): RegExp {
+  const words = term.split(/\s+/).map((w) => {
+    const base = /[^s]s$/i.test(w) && w.length > 3 ? w.slice(0, -1) : w
+    return `${escapeRe(base)}(?:s|es)?`
+  })
+  return new RegExp(`(?<![\\w+#.&])${words.join('[\\s-]+')}(?![\\w+#&]|\\.\\w)`, 'gi')
+}
+
 function otherTerms(lines: { text: string; nice: boolean }[], known: Set<string>): Keyword[] {
   const counts = new Map<string, { n: number; nice: boolean; display: string }>()
   const add = (k: string, display: string, nice: boolean): void => {
@@ -182,10 +196,10 @@ function otherTerms(lines: { text: string; nice: boolean }[], known: Set<string>
     const words = text.match(/[A-Za-z][A-Za-z0-9'-]+/g) ?? []
     for (let i = 0; i < words.length; i++) {
       const w = words[i].toLowerCase().replace(/'s$/, '')
-      if (STOP.has(w) || w.length < 4) continue
+      if (STOP.has(w) || w.length < 4 || SENIORITY.has(w)) continue
       add(w, words[i].replace(/'s$/, ''), nice)
       const next = words[i + 1]?.toLowerCase()
-      if (next && !STOP.has(next) && next.length >= 3) add(`${w} ${next}`, `${words[i]} ${words[i + 1]}`, nice)
+      if (next && !STOP.has(next) && !SENIORITY.has(next) && next.length >= 3) add(`${w} ${next}`, `${words[i]} ${words[i + 1]}`, nice)
     }
   }
   const out: Keyword[] = []
@@ -193,7 +207,8 @@ function otherTerms(lines: { text: string; nice: boolean }[], known: Set<string>
   // postings say them once, so one mention is enough.
   const acronyms = new Map<string, { n: number; nice: boolean }>()
   for (const { text, nice } of lines)
-    for (const a of text.match(/(?<![\w-])[A-Z][A-Z0-9]{1,5}(?![\w-])/g) ?? []) {
+    // Acronyms side by side name one thing: "PCI DSS", not "PCI" and "DSS".
+    for (const a of text.match(/(?<![\w-])[A-Z][A-Z0-9]{1,5}(?:[ -][A-Z][A-Z0-9]{1,5})*(?![\w-])/g) ?? []) {
       if (!/[A-Z].*[A-Z]/.test(a) || STOP.has(a.toLowerCase()) || NOT_ACRONYM.has(a) || known.has(a.toLowerCase())) continue
       const c = acronyms.get(a)
       if (c) {
@@ -226,7 +241,7 @@ export function extractKeywords(jd: string): Keyword[] {
       }
     })
     if (mentions) {
-      found.push({ name: skill.name, kind: skill.kind, required, mentions })
+      found.push({ name: skill.name, kind: skill.kind, required: required && !SOFT.has(skill.name), mentions })
       for (const n of [skill.name, ...(skill.aliases ?? [])]) known.add(n.toLowerCase())
     }
   }
@@ -266,7 +281,7 @@ export function texText(tex: string): string {
 export function matchJob(jd: string, resume: string): JobMatch {
   const inResume = countSkills(resume)
   const keywords = extractKeywords(jd).map((k): KeywordMatch => {
-    const hits = k.exact ? count(resume, [new RegExp(pattern(k.name).source, 'g')]) : k.kind === 'term' ? count(resume, [pattern(k.name)]) : (inResume.get(k.name) ?? 0)
+    const hits = k.exact ? count(resume, [new RegExp(pattern(k.name).source.replace(/ /g, '[\\s-]'), 'g')]) : k.kind === 'term' ? count(resume, [termPattern(k.name)]) : (inResume.get(k.name) ?? 0)
     return { ...k, found: hits > 0, hits }
   })
   for (const k of keywords)

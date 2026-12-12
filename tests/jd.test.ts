@@ -95,3 +95,31 @@ describe('job post false positives', () => {
     expect(m.keywords.find((k) => k.name === 'SEND')!.found).toBe(false)
   })
 })
+
+describe('job match leaves out noise', () => {
+  const post = `Senior Backend Engineer - Payments
+We are looking for a Senior Backend Engineer to join our Payments team.
+Requirements:
+- Strong experience with Go and Kafka
+- Excellent communication skills
+- Experience with PCI DSS compliance is a plus`
+  const names = extractKeywords(post).map((k) => k.name.toLowerCase())
+
+  it('drops seniority fragments of the job title', () => {
+    expect(names.some((n) => /\bsenior\b/.test(n))).toBe(false)
+  })
+
+  it('keeps acronyms written together as one term', () => {
+    expect(names).toContain('pci dss')
+    expect(names).not.toContain('pci')
+  })
+
+  it('treats soft skills as optional', () => {
+    expect(extractKeywords(post).find((k) => k.name === 'communication')?.required).toBe(false)
+  })
+
+  it('finds a term in its singular or plural form', () => {
+    const r = matchJob(post, 'Built payment retries in Go on Kafka.')
+    expect(r.keywords.find((k) => k.name.toLowerCase() === 'payments')?.found).toBe(true)
+  })
+})

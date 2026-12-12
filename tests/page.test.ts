@@ -10,7 +10,11 @@ describe('page setup', () => {
   it('shrinks margins and tightens spacing per fit step', () => {
     const out = applyPage(tex, { paper: 'letter', fit: 3 })
     expect(out).toContain('top=0in,bottom=0.30in,left=0.33in,right=0.33in')
-    expect(out).toContain('\\linespread{0.94}\n\\AtBeginDocument{\\small}\n\\begin{document}')
+    // An 11pt template drops a class size (its local \\small shrinks too); a 10pt one switches to \\small.
+    expect(out).toContain('\\documentclass[10pt')
+    expect(out).toContain('\\linespread{0.94}\n\\begin{document}')
+    const ten = applyPage(tex.replace('[11pt', '[10pt'), { paper: 'letter', fit: 3 })
+    expect(ten).toContain('\\linespread{0.94}\n\\AtBeginDocument{\\small}\n\\begin{document}')
   })
   it('round-trips through the file format and renders', () => {
     const doc = parseResume(JSON.stringify({ format: 'resume-builder', version: 1, template: 'classic', font: null, page: { paper: 'a4', fit: 1 }, data: {} }), ['classic'])!

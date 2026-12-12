@@ -77,7 +77,11 @@ function fit(tex: string, step: 1 | 2 | 3): string {
   out = out.replace(/(\\(?:add)?vspace\*?\{|itemsep=|topsep=|\\\\\[)([\d.]+)pt/g, (_m, pre: string, n: string) => `${pre}${num(Number(n) * gap)}pt`)
   out = out.replace(/(\\titlespacing\*?\{\\\w+\}\{[^}]*\})\{([\d.]+)pt\}\{([\d.]+)pt\}/g, (_m, pre: string, a: string, b: string) => `${pre}{${num(Number(a) * gap)}pt}{${num(Number(b) * gap)}pt}`)
   if (text < 1) out = out.replace(/\\fontsize\{([\d.]+)\}\{([\d.]+)\}/g, (_m, a: string, b: string) => `\\fontsize{${num(Number(a) * text)}}{${num(Number(b) * text)}}`)
-  const extra = [step >= 2 ? '\\linespread{0.94}' : '', step >= 3 ? '\\AtBeginDocument{\\small}' : ''].filter(Boolean).join('\n')
+  // An 11pt template steps its class down a size, which also shrinks text it
+  // sets with a local \small; a 10pt one switches the body to \small.
+  const classDown = step >= 3 && /\\documentclass\[11pt/.test(out)
+  if (classDown) out = out.replace(/\\documentclass\[11pt/, '\\documentclass[10pt')
+  const extra = [step >= 2 ? '\\linespread{0.94}' : '', step >= 3 && !classDown ? '\\AtBeginDocument{\\small}' : ''].filter(Boolean).join('\n')
   if (extra) out = out.replace('\\begin{document}', `${extra}\n\\begin{document}`)
   return out
 }

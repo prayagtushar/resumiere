@@ -3,6 +3,8 @@ import type { EditorView } from '@codemirror/view'
 
 /** Commands a resume uses, with their arguments as snippet fields. Written
  *  without the backslash: completion starts after the one already typed. */
+const COMMON = new Set(['textbf', 'textit', 'emph', 'href', 'item', 'begin', 'section'])
+
 const COMMANDS: [string, string, string][] = [
   ['textbf', 'textbf{${}}', 'Bold'],
   ['textit', 'textit{${}}', 'Italic'],
@@ -61,7 +63,7 @@ function defined(doc: string): { commands: Completion[]; environments: string[] 
     if (seen.has(m[1]) || m[1].includes('@')) continue
     seen.add(m[1])
     const n = Number(m[2] ?? 0)
-    commands.push(snippetCompletion(m[1] + Array.from({ length: n }, () => '{${}}').join(''), { label: '\\' + m[1], detail: n ? `${n} argument${n > 1 ? 's' : ''}` : undefined, info: 'Defined in this document', boost: 1 }))
+    commands.push(snippetCompletion(m[1] + Array.from({ length: n }, () => '{${}}').join(''), { label: '\\' + m[1], detail: n ? `${n} argument${n > 1 ? 's' : ''}` : undefined, info: 'Defined in this document', boost: 3 }))
   }
   for (const m of doc.matchAll(/\\(?:def|let|newfontfamily|newlength|newsavebox)\s*\\([a-zA-Z]+)/g)) {
     if (seen.has(m[1])) continue
@@ -117,6 +119,7 @@ export function texCompletions(ctx: CompletionContext): CompletionResult | null 
   const cmd = ctx.matchBefore(/(?<!\\)\\[a-zA-Z*]*/)
   if (!cmd || (cmd.text === '\\' && !ctx.explicit && ctx.state.sliceDoc(cmd.from - 1, cmd.from) === '\\')) return null
   const own = defined(ctx.state.doc.toString()).commands
-  const options = [...COMMANDS.map(([label, tpl, info]) => snippetCompletion(tpl, { label: '\\' + label, info })), ...own]
+  // The commands people type most come first: \textb is \textbf before \textbar.
+  const options = [...COMMANDS.map(([label, tpl, info]) => snippetCompletion(tpl, { label: '\\' + label, info, boost: COMMON.has(label) ? 2 : 0 })), ...own]
   return { from: cmd.from + 1, options: options.map((o) => ({ ...o, label: o.label.slice(1), displayLabel: o.label })), validFor: /^[a-zA-Z*]*$/ }
 }

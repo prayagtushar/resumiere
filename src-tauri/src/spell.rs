@@ -92,6 +92,36 @@ mod tests {
         assert_eq!((found[0].text, found[0].start, found[0].len), (0, 22, 7));
     }
 
+    /// Spell-checks real resumes: RB_SPELL_IN is a JSON list of {texts, ignore};
+    /// the flagged words go to RB_SPELL_OUT. Run with --ignored.
+    #[test]
+    #[ignore]
+    fn audit_resumes() {
+        let (Ok(input), Ok(out)) = (std::env::var("RB_SPELL_IN"), std::env::var("RB_SPELL_OUT"))
+        else {
+            return;
+        };
+        let cases: Vec<serde_json::Value> =
+            serde_json::from_str(&std::fs::read_to_string(input).unwrap()).unwrap();
+        let strings = |v: &serde_json::Value| -> Vec<String> {
+            v.as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let mut lines = Vec::new();
+        for c in cases {
+            let texts = strings(&c["texts"]);
+            for m in check(&texts, &strings(&c["ignore"])) {
+                lines.push(format!("{}\t{}", c["name"].as_str().unwrap_or(""), m.word));
+            }
+        }
+        std::fs::write(out, lines.join("\n")).unwrap();
+    }
+
     #[test]
     fn offsets_are_utf16() {
         let found = check(&["Café 🚀 recieve".into()], &[]);

@@ -17,7 +17,8 @@ const HEADINGS: [RegExp, Kind, string][] = [
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
 const PHONE = /(?:\+?\d{1,3}[\s.\u2010-\u2012-]?)?\(?\d{2,4}\)?[\s.\u2010-\u2012-]?\d{3,4}[\s.\u2010-\u2012-]?\d{3,4}/
 const URL = /\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|io|dev|org|net|me|app|co|ai|in|xyz|tech|site)(?:\/[^\s|,]*)?/gi
-const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?'
+// Whole month names or their abbreviations: "mar[a-z]*" would read "Marketing 2013" as a date.
+const MONTH = '\\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|spring|summer|fall|autumn|winter)\\b\\.?'
 const DATE = new RegExp(`(?:${MONTH}\\s*)?(?:19|20)\\d{2}\\s*(?:[-\\u2010-\\u2014–]|to)\\s*(?:(?:${MONTH}\\s*)?(?:19|20)\\d{2}|present|current|now|today)|(?:${MONTH}\\s+)(?:19|20)\\d{2}|\\b(?:19|20)\\d{2}\\b`, 'i')
 const BULLET = /^[•·▪●◦○■□▶►▸➤✓✔\-*–]\s*/
 
@@ -37,7 +38,7 @@ function headingKind(line: string, allowGeneric = true): [Kind, string] | null {
 }
 
 function splitLocation(part: string): [string, string] {
-  const prefixed = part.match(/^(.+)\s+((?:San|Santa|Los|Las|New|Salt|St\.|Saint|El|Fort|Palo|Mountain|Long|Grand|Kansas|Oklahoma|Jersey|Rio|Sao|São|Hong|Kuala|Tel|Buenos|Mexico|Abu|Cape) [A-Z][a-z.]+,\s*[A-Z]{2})$/)
+  const prefixed = part.match(/^(.+)\s+((?:San|Santa|Los|Las|New|Salt|St\.|Saint|El|Fort|Palo|Mountain|Long|Grand|Kansas|Ann|Baton|Boca|Cedar|Coral|Corpus|Des|Green|Little|Myrtle|Oak|Overland|Port|Rancho|Rapid|Round|Sioux|Thousand|Virginia|Winston|Ann Arbor|Oklahoma|Jersey|Rio|Sao|São|Hong|Kuala|Tel|Buenos|Mexico|Abu|Cape) [A-Z][a-z.]+,\s*[A-Z]{2})$/)
   const m = prefixed ?? part.match(/^(.+)\s+([A-Z][a-z.]+,\s*[A-Z]{2}|Remote|Hybrid)$/)
   return m ? [m[1], m[2]] : [part, '']
 }
@@ -51,24 +52,46 @@ function linkLabel(url: string): string {
   return 'Portfolio'
 }
 
-function entryFrom(header: string[], body: string[]): Entry {
+/** A printed link label ("Demo", "Case study"): its address is in the PDF's link, not its text. */
+const LINK_WORD = /^(demo|live|live demo|github|gitlab|code|source|repo|website|site|web|case study|app store|play store|template|docs|paper|slides|video|link|portfolio|preprint|pdf)$/i
+
+/** The right-aligned part of a header line (after a tab), when it names a place:
+ *  "Northwind<tab>Porto • northwind.dev" holds the place "Porto". */
+function placeAfterTab(line: string): string {
+  const tab = line.lastIndexOf('\t')
+  // A date column on the left (Academic, Timeline) is not a name with a place beside it.
+  if (tab < 0 || !/\p{L}/u.test(line.slice(0, tab).replace(DATE, ''))) return ''
+  const right = line.slice(tab + 1).replace(DATE, ' ').replace(URL, ' ')
+  const first = right.split(/\s*[•·|]\s*/).map(clean).filter(Boolean)[0] ?? ''
+  return first.length <= 40 && first.split(/\s+/).length <= 5 && !/[.!?:;]$/.test(first) && /\p{L}/u.test(first) && !LINK_WORD.test(first) ? first : ''
+}
+
+function entryFrom(rows: string[], body: string[]): Entry {
+  // Company and place first, then the role and its dates (Executive): the dated line is the title.
+  const header = rows.length >= 2 && !DATE.test(rows[0]) && DATE.test(rows[1]) && !BULLET.test(rows[1]) ? [rows[1], rows[0], ...rows.slice(2)] : rows
   const joined = header.join(' | ')
   const date = joined.match(DATE)?.[0] ?? ''
   const urls = joined.match(URL) ?? []
   const rest = joined.replace(date, '|').replace(URL, '|')
-  const lines = rest.split(/\s*\|\s*/).map(clean).filter((p) => p && !/^[-|]+$/.test(p))
-  let location = ''
+  // A tab separates what a line sets left and right (company | place, title | link).
+  const lines = rest.split(/\s*\|\s*|\t/).map(clean).filter((p) => p && !/^[-|]+$/.test(p) && !LINK_WORD.test(p))
+  // The first line is the title and its date; a place sits right of a later line.
+  let location = header.slice(1).map(placeAfterTab).find(Boolean) ?? ''
   const parts: string[] = []
   for (const line of lines) {
+    if (location && line === location) continue
     if (!location && /^((?:[A-Z][a-z.]+ )?[A-Z][a-z.]+,\s*[A-Z]{2}|Remote|Hybrid)$/.test(line)) {
       location = line
       continue
     }
     const [head, loc] = splitLocation(line)
     if (loc && !location) location = loc
-    parts.push(...head.split(/\s*[•·–—]\s*|\s{2,}|\t/).map(clean).filter(Boolean))
+    parts.push(...head.split(/\s*[•·∙–—]\s*|\s{2,}|\t/).map((p) => clean(p).replace(/[,;]$/, '')).filter(Boolean))
   }
-  const named = parts.filter((p) => p !== location && !/^(remote|hybrid)$/i.test(p))
+  let named = parts.filter((p) => p !== location && !/^(remote|hybrid)$/i.test(p))
+  // "Title, Company" on one line (Compact): one comma, two short names.
+  const pair = named.length === 1 ? named[0].split(', ') : []
+  if (pair.length === 2 && pair.every((p) => p.length > 2 && p.split(/\s+/).length <= 5) && !/[;!?]/.test(named[0])) named = pair
   return {
     id: newId(),
     title: named[0] ?? '',
@@ -111,8 +134,10 @@ function entries(lines: string[]): Entry[] {
       continue
     }
     if (!body.length && header.length && DATE.test(header.join(' ')) && DATE.test(raw)) flush()
-    if (body.length || (header.length >= 2 && DATE.test(header.join(' ')) && !DATE.test(raw))) {
-      if (!body.length && header.length >= 2 && !DATE.test(raw) && raw.length > 60) {
+    // A date on its own line (a timeline's date column) does not complete a header.
+    const named = header.filter((h) => h.replace(DATE, '').replace(/[\s,–—-]/g, '')).length
+    if (body.length || (named >= 2 && DATE.test(header.join(' ')) && !DATE.test(raw))) {
+      if (!body.length && named >= 2 && !DATE.test(raw) && raw.length > 60) {
         body.push(raw)
         continue
       }
@@ -136,8 +161,62 @@ function splitHeading(line: string): string[] {
   return [line]
 }
 
+interface PdfItem {
+  str?: string
+  hasEOL?: boolean
+  transform?: number[]
+  width?: number
+  height?: number
+}
+
+/** A PDF page's text as lines, with a tab where a line jumps across the page (a
+ *  right-aligned date or place), as Word text has. */
+export function pdfItemsText(items: readonly unknown[]): string {
+  let out = ''
+  let end: number | null = null
+  let y: number | null = null
+  for (const t of items as PdfItem[]) {
+    const s = t.str ?? ''
+    if (s.trim() && t.transform && end !== null && y !== null && Math.abs(t.transform[5] - y) < 2) {
+      const size = t.height || Math.abs(t.transform[0]) || 10
+      if (t.transform[4] - end > size * 1.5) out = out.replace(/[ \t]+$/, '') + '\t'
+    }
+    out += s
+    if (s.trim() && t.transform) {
+      end = t.transform[4] + (t.width ?? 0)
+      y = t.transform[5]
+    }
+    if (t.hasEOL) {
+      out += '\n'
+      end = y = null
+    }
+  }
+  return out
+}
+
+/** Lines that read as roles: some unbulleted, dated header lines, each followed by bullets. */
+function looksLikeEntries(ls: string[]): boolean {
+  let headers = 0
+  for (let i = 0; i < ls.length - 1; i++) if (!BULLET.test(ls[i]) && DATE.test(ls[i]) && ls[i].length < 90 && BULLET.test(ls[i + 1] ?? '')) headers++
+  for (let i = 0; i < ls.length - 2; i++) if (!BULLET.test(ls[i]) && DATE.test(ls[i + 1]) && !BULLET.test(ls[i + 1]) && BULLET.test(ls[i + 2])) headers++
+  return headers >= 1 && ls.some((l) => BULLET.test(l))
+}
+
+/** A date range wrapped in a narrow column ("Jan 2021 – Feb" / "2023") back on one line. */
+function joinWrappedDates(lines: string[]): string[] {
+  const out: string[] = []
+  const open = new RegExp(`(?:[-–—]|\\bto|[-–—]\\s*${MONTH})\\s*$`, 'i')
+  const close = new RegExp(`^(?:(?:${MONTH}\\s*)?(?:19|20)\\d{2}|present|current|now|today)\\b`, 'i')
+  for (const l of lines) {
+    const prev = out[out.length - 1]
+    if (prev !== undefined && open.test(prev) && DATE.test(prev) && close.test(l) && prev.length < 40) out[out.length - 1] = `${prev} ${l}`
+    else out.push(l)
+  }
+  return out
+}
+
 export function parseResumeText(input: string): ResumeData {
-  const lines = input.split(/\r?\n/).map((l) => l.replace(/\f/g, '').trim()).filter(Boolean).flatMap((l, i) => (i ? splitHeading(l) : [l]))
+  const lines = joinWrappedDates(input.split(/\r?\n/).map((l) => l.replace(/\f/g, '').trim()).filter(Boolean)).flatMap((l, i) => (i ? splitHeading(l) : [l]))
   const firstHeading = lines.findIndex((l, i) => i > 0 && headingKind(l, false))
   const top = lines.slice(0, firstHeading < 0 ? Math.min(lines.length, 6) : firstHeading)
   const topText = top.join(' | ')
@@ -185,7 +264,8 @@ export function parseResumeText(input: string): ResumeData {
             return [row]
           })
       })
-    else if (kind === 'list') sections.push({ id: newId(), kind: 'list', title, items: ls.map((l) => ({ id: newId(), text: clean(l.replace(BULLET, '')) })) })
+    // Leadership or Volunteering set as roles (a dated header over bullets) stay entries.
+    else if (kind === 'list' && !looksLikeEntries(ls)) sections.push({ id: newId(), kind: 'list', title, items: ls.map((l) => ({ id: newId(), text: clean(l.replace(BULLET, '')) })) })
     else sections.push({ id: newId(), kind: 'entries', title, items: entries(ls) })
   }
   // Headings keep one style through a resume. Once they are in capitals, a

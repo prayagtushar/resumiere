@@ -6,7 +6,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { runTectonic } from './helpers/tectonic'
 import { renderResume } from '../src/shared/resume/templates'
 import { samples } from '../src/shared/resume/samples'
-import { importDrift, parseResumeText } from '../src/shared/resume/importer'
+import { importDrift, parseResumeText, pdfItemsText } from '../src/shared/resume/importer'
 import { analyzeAtsText } from '../src/shared/resume/ats'
 import type { ResumeDoc } from '../src/shared/resume/types'
 
@@ -17,8 +17,7 @@ async function pdfText(pdf: Uint8Array): Promise<string> {
   const doc = await getDocument({ data: pdf }).promise
   let out = ''
   for (let i = 1; i <= doc.numPages; i++) {
-    const items = (await (await doc.getPage(i)).getTextContent()).items as { str?: string; hasEOL?: boolean }[]
-    out += items.map((t) => (t.str ?? '') + (t.hasEOL ? '\n' : '')).join('') + '\n'
+    out += pdfItemsText((await (await doc.getPage(i)).getTextContent()).items) + '\n'
   }
   return out
 }

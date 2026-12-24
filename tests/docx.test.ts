@@ -76,7 +76,7 @@ describe('a Word export imports back', () => {
   for (const id of Object.keys(samples)) {
     it(id, async () => {
       const data = samples[id]
-      const parsed = parseResumeText(importedText(docxText(await resumeToDocx(data)).xml))
+      const parsed = parseResumeText(importedText(docxText(await resumeToDocx(data)).xml), false)
       expect(parsed.basics.name).toBe(data.basics.name)
       expect(parsed.sections.length).toBe(data.sections.length)
       expect(bullets(parsed)).toBeGreaterThanOrEqual(Math.floor(bullets(data) * 0.8))

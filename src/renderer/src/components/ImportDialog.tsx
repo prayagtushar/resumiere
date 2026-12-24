@@ -18,7 +18,7 @@ interface Props {
 
 export function ImportDialog({ file, text, settings, templates, onImport, onClose }: Props) {
   const json = useMemo(() => (file.kind === 'json' ? fromJsonResume(text) : null), [file.kind, text])
-  const ruleBased = useMemo(() => json ?? parseResumeText(text), [json, text])
+  const ruleBased = useMemo(() => json ?? parseResumeText(text, file.kind === 'pdf'), [json, text, file.kind])
   const [data, setData] = useState<ResumeData>(ruleBased)
   const [template, setTemplate] = useState('classic')
   const [busy, setBusy] = useState(false)

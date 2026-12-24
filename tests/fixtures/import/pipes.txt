@@ -1,0 +1,16 @@
+Priya Raman
+priya.raman@example.com • 555-010-0199 • Chicago, IL • github.com/priyaraman
+EXPERIENCE
+Lakeshore Analytics | Data Engineer | Chicago, IL | 03/2020 – Present
+- Built the ingestion layer for 40 sources with Airflow and dbt
+- Cut nightly run time from 6 hours to 50 minutes
+Metro Transit Authority | Data Analyst | Chicago, IL | 06/2017 – 02/2020
+- Forecast ridership for 120 bus routes, within 4% of actuals
+PROJECTS
+Bus Bunching | Python, D3 | github.com/priyaraman/bunching
+- Visualised a year of arrivals; used in two city council hearings
+EDUCATION
+University of Illinois | B.S. Statistics | 2013 – 2017
+TECHNICAL SKILLS
+Languages: Python, SQL, R
+Tools: Airflow, dbt, Snowflake, Tableau

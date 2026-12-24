@@ -1,0 +1,27 @@
+Tomás Herrera
+tomas.herrera@example.edu | 303.555.0172 | Boulder, CO 80302
+Career Objective
+Mechanical engineering student looking for a summer internship in robotics.
+Education
+University of Colorado Boulder
+Expected May 2027
+B.S. in Mechanical Engineering, GPA 3.7/4.0
+Relevant Experience
+Undergraduate Research Assistant
+Jan 2025 – Present
+Soft Robotics Lab, University of Colorado
+•	Designed and printed 30 gripper variants in SolidWorks
+•	Wrote the MATLAB script that logs grip force
+Lifeguard
+Summers 2022 – 2024
+City of Boulder
+•	Supervised a pool of up to 150 swimmers
+Leadership and Activities
+Treasurer, Robotics Club
+2024 – Present
+•	Manage a $6,000 budget
+Awards and Recognition
+Dean's List, 2023, 2024
+First place, Front Range Hackathon, 2024
+Skills
+SolidWorks, MATLAB, Python, soldering, CNC milling

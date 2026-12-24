@@ -15,7 +15,7 @@ const HEADINGS: [RegExp, Kind, string][] = [
   [/^(technical |core |key |professional |relevant |hard |soft )?skills( (and|&) .*)?$|^technologies$|^tech(nical)? stack$|^tools$/i, 'skills', 'Skills'],
   [/^(professional|work|career) background$/i, 'experience', 'Experience'],
   [/^(core |key |technical )?(competenc(ies|e)|strengths|proficiencies)$|^areas? of expertise$|^expertise$/i, 'skills', ''],
-  [/^(certifications?|licenses?|awards?( (and|&) honou?rs)?|honou?rs|achievements|publications|talks|languages|interests|activities|volunteer(ing)?( experience)?|leadership|extracurriculars?|(career |key |selected )?(highlights|accomplishments)|volunteer work|hobbies|training|professional development|community( involvement| service)?|courses|coursework|(invited )?talks|speaking( (and|&) .*)?|presentations|grants( (and|&) awards)?|(selected )?publications|service|patents|memberships|affiliations|references)$/i, 'list', '']
+  [/^(certifications?|certificates?|licen[sc]es?|awards?( (and|&) honou?rs)?|honou?rs|achievements|publications|talks|languages|interests|activities|volunteer(ing)?( experience)?|leadership|extracurriculars?|(career |key |selected )?(highlights|accomplishments)|volunteer work|hobbies|training|professional development|community( involvement| service)?|courses|coursework|(invited )?talks|speaking( (and|&) .*)?|presentations|grants( (and|&) awards)?|(selected )?publications|service|patents|memberships|affiliations|references)$/i, 'list', '']
 ]
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
@@ -47,7 +47,7 @@ function headingKind(line: string, allowGeneric = true): [Kind, string] | null {
   // "Licenses & Certifications", "Awards and Recognition": a pair counts when one half is known.
   const halves = l.split(/\s+(?:&|and|\/)\s+/i)
   if (halves.length === 2 && l.split(/\s+/).length <= 5 && /^\p{Lu}/u.test(l)) for (const h of halves) for (const [re, kind] of HEADINGS) if (kind === 'list' && re.test(h)) return [kind, l === l.toUpperCase() ? titleCase(l) : l]
-  if (allowGeneric && /^[A-Z][A-Z &/+-]{2,}$/.test(l) && l.split(/\s+/).length <= 5) return ['list', titleCase(l)]
+  if (allowGeneric && /^[A-Z][A-Z &/+-]{2,}$/.test(l) && l.split(/\s+/).length <= 5 && !ROLE.test(l)) return ['list', titleCase(l)]
   return null
 }
 
@@ -80,7 +80,7 @@ function placeAfterTab(line: string): string {
   return first.length <= 40 && first.split(/\s+/).length <= 5 && !/[.!?:;]$/.test(first) && /\p{L}/u.test(first) && !LINK_WORD.test(first) ? first : ''
 }
 
-const ROLE = /\b(engineer|developer|manager|director|analyst|designer|nurse|consultant|assistant|associate|coordinator|specialist|administrator|architect|scientist|researcher|teacher|tutor|instructor|lecturer|professor|accountant|officer|lead|head of|supervisor|technician|representative|intern|internship|editor|writer|producer|chef|cashier|clerk|driver|president|founder|owner|partner|advis[eo]r|trainer|therapist|pharmacist|physician|attorney|lawyer|paralegal|agent|strategist|marketer|recruiter|programmer|operator|mechanic|electrician)\b/i
+const ROLE = /\b(engineer|developer|manager|director|analyst|designer|nurse|consultant|assistant|associate|coordinator|specialist|administrator|architect|scientist|researcher|teacher|tutor|instructor|lecturer|professor|accountant|officer|lead|head of|supervisor|technician|representative|intern|internship|editor|writer|producer|chef|cashier|clerk|driver|president|founder|owner|partner|advis[eo]r|trainer|therapist|pharmacist|physician|attorney|lawyer|paralegal|agent|strategist|marketer|recruiter|programmer|operator|mechanic|electrician|executive(?! (?:summary|profile|overview)))\b/i
 const SCHOOL = /\b(university|college|institute|school|academy|polytechnic|universit\p{L}+)\b/iu
 
 function entryFrom(rows: string[], body: string[]): Entry {
@@ -129,7 +129,7 @@ function entryFrom(rows: string[], body: string[]): Entry {
   }
 }
 
-function entries(lines: string[]): Entry[] {
+function entries(lines: string[], wrapped: boolean): Entry[] {
   const out: Entry[] = []
   let header: string[] = []
   let body: string[] = []
@@ -138,9 +138,11 @@ function entries(lines: string[]): Entry[] {
   const flush = (): void => {
     if (header.length || body.length) {
       const e = entryFrom(header, body)
-      const line = header.length === 1 ? clean(header[0].replace(DATE, '').replace(/\t.*$/, '')) : ''
-      if (header.length >= 2 && !DATE.test(header[0]) && DATE.test(header[1]) && e.subtitle) employer = { name: e.subtitle, place: e.location }
-      else if (employer && line && DATE.test(header[0]) && ROLE.test(line)) Object.assign(e, { title: line, subtitle: employer.name, location: e.location || employer.place })
+      // What the header names, without its dates and places.
+      const names = header.map((h) => clean(h.replace(DATE, '').replace(/\t.*$/, ''))).filter((h) => /\p{L}/u.test(h) && h !== e.location)
+      const line = names.length === 1 ? names[0] : ''
+      if (names.length >= 2 && !ROLE.test(names[0]) && ROLE.test(names[1]) && e.subtitle) employer = { name: e.subtitle, place: e.location }
+      else if (employer && line && DATE.test(header.join(' ')) && ROLE.test(line)) Object.assign(e, { title: line, subtitle: employer.name, location: e.location || employer.place })
       else employer = null
       out.push(e)
     }
@@ -161,7 +163,7 @@ function entries(lines: string[]): Entry[] {
     // "Employer | Title | 2017 – 2020", or a name with its dates alone on the next line, starts the next one.
     const next = lines[i + 1] ?? ''
     const newEntry = (/\s[|·•]\s/.test(raw) && DATE.test(raw)) || (/^\p{Lu}/u.test(raw) && raw.length < 100 && ENDS_IN_RANGE.test(raw)) || (/^\p{Lu}/u.test(raw) && raw.length < 90 && DATE.test(next) && !/[\p{L}\d]/u.test(next.replace(DATE, '')))
-    if (body.length && !newEntry && !raw.includes('\t') && (!/[.!?)]$/.test(body[body.length - 1].trim()) || (/^[a-z(]/.test(raw) && !looksLikeHeader))) {
+    if (wrapped && body.length && !newEntry && !raw.includes('\t') && (!/[.!?)]$/.test(body[body.length - 1].trim()) || (/^[a-z(]/.test(raw) && !looksLikeHeader))) {
       body[body.length - 1] += ` ${raw}`
       continue
     }
@@ -353,7 +355,8 @@ function joinWrappedDates(lines: string[]): string[] {
   return out
 }
 
-export function parseResumeText(input: string): ResumeData {
+/** `wrapped`: long lines are broken to fit a page, as in a PDF. Word text has whole paragraphs. */
+export function parseResumeText(input: string, wrapped = true): ResumeData {
   const lines = joinWrappedDates(input.split(/\r?\n/).map((l) => l.replace(/\f/g, '').trim()).filter(Boolean)).flatMap((l, i) => (i ? splitHeading(l) : [l]))
   const found = lines.findIndex((l, i) => i > 0 && headingKind(l, false))
   const firstHeading = found < 0 ? Math.min(lines.length, 6) : found
@@ -418,7 +421,7 @@ export function parseResumeText(input: string): ResumeData {
       })
     // Leadership or Volunteering set as roles (a dated header over bullets) stay entries.
     else if (kind === 'list' && !looksLikeEntries(ls)) sections.push({ id: newId(), kind: 'list', title, items: ls.map((l) => ({ id: newId(), text: clean(l.replace(BULLET, '')) })) })
-    else sections.push({ id: newId(), kind: 'entries', title, items: entries(ls) })
+    else sections.push({ id: newId(), kind: 'entries', title, items: entries(ls, wrapped) })
   }
   // Headings keep one style through a resume. Once they are in capitals, a
   // Title Case "Languages" is a skill label, not a new section.

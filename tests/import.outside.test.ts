@@ -5,9 +5,15 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { importDrift, parseResumeText, pdfResumeText } from '../src/shared/resume/importer'
 import type { ResumeData } from '../src/shared/resume/types'
 
-/** Resumes made elsewhere and saved as PDF from a browser (fixtures/import; the people are invented). */
-async function read(name: string): Promise<{ text: string; data: ResumeData }> {
-  const doc = await getDocument({ data: new Uint8Array(readFileSync(join(__dirname, 'fixtures/import', `${name}.pdf`))), verbosity: 0 }).promise
+/** Resumes made elsewhere (fixtures/import; the people are invented): PDFs saved from a browser, and
+ *  Word files made by textutil, whose .txt is what the app reads from them (checked by a Rust test). */
+async function read(name: string, from: string): Promise<{ text: string; data: ResumeData }> {
+  const file = join(__dirname, 'fixtures/import', name)
+  if (from === 'Word') {
+    const text = readFileSync(`${file}.txt`, 'utf8')
+    return { text, data: parseResumeText(text, false) }
+  }
+  const doc = await getDocument({ data: new Uint8Array(readFileSync(`${file}.pdf`)), verbosity: 0 }).promise
   const pages: unknown[][] = []
   for (let i = 1; i <= doc.numPages; i++) pages.push((await (await doc.getPage(i)).getTextContent()).items)
   const text = pdfResumeText(pages)
@@ -28,9 +34,9 @@ const outline = (d: ResumeData): string[] =>
   ])
 const contact = (d: ResumeData): string => [d.basics.name, d.basics.headline, d.basics.email, d.basics.phone, d.basics.location, ...d.basics.links.map((l) => l.url)].join(' / ')
 
-describe('resumes made outside the app', () => {
+describe.each(['PDF', 'Word'])('resumes made outside the app: %s', (from) => {
   it('spaced-out headings, drawn bullets, two jobs at one employer', async () => {
-    const { data, text } = await read('nurse')
+    const { data, text } = await read('nurse', from)
     expect(contact(data)).toBe('MARIA LOPEZ-GARCIA, RN, BSN /  / maria.lopez@example.com / (512) 555-0148 / Austin, TX 78704 / https://linkedin.com/in/marialopezrn')
     expect(outline(data)).toEqual([
       '# Summary',
@@ -58,7 +64,7 @@ describe('resumes made outside the app', () => {
   })
 
   it('a word-processor resume', async () => {
-    const { data, text } = await read('docs')
+    const { data, text } = await read('docs', from)
     expect(contact(data)).toBe('Daniel Okoro / Product Manager / daniel.okoro@example.org / +44 20 7946 0958 / London, UK / https://danielokoro.example.org')
     expect(outline(data)).toEqual([
       '# Summary',
@@ -78,7 +84,7 @@ describe('resumes made outside the app', () => {
   })
 
   it('employer | title | place | dates on one line', async () => {
-    const { data, text } = await read('pipes')
+    const { data, text } = await read('pipes', from)
     expect(contact(data)).toBe('Priya Raman /  / priya.raman@example.com / 555-010-0199 / Chicago, IL / https://github.com/priyaraman')
     expect(outline(data)).toEqual([
       '# Experience',
@@ -95,8 +101,9 @@ describe('resumes made outside the app', () => {
     expect(importDrift(text, data).ok).toBe(true)
   })
 
-  it('two columns, with the contact details before the name', async () => {
-    const { data, text } = await read('webbuilder')
+  // Only as a PDF: textutil drops the columns.
+  it.runIf(from === 'PDF')('two columns, with the contact details before the name', async () => {
+    const { data, text } = await read('webbuilder', from)
     expect(contact(data)).toBe('Hana Sato / Senior Product Designer / hana.sato@example.net / (206) 555-0133 / Seattle, WA / https://linkedin.com/in/hanasato')
     expect(outline(data)).toEqual([
       '# Summary',
@@ -116,7 +123,7 @@ describe('resumes made outside the app', () => {
   })
 
   it('a student resume', async () => {
-    const { data, text } = await read('student')
+    const { data, text } = await read('student', from)
     expect(contact(data)).toBe('Tomás Herrera /  / tomas.herrera@example.edu / 303.555.0172 / Boulder, CO 80302')
     expect(outline(data)).toEqual([
       '# Summary',
@@ -138,7 +145,7 @@ describe('resumes made outside the app', () => {
   })
 
   it('title, employer, place (dates) in one sentence', async () => {
-    const { data, text } = await read('chef')
+    const { data, text } = await read('chef', from)
     expect(contact(data)).toBe('Luca Moretti /  / luca.moretti@example.com / (503) 555-0119 / Portland, Oregon')
     expect(outline(data)).toEqual([
       '# Summary',
@@ -157,7 +164,7 @@ describe('resumes made outside the app', () => {
   })
 
   it('dates in a column on the left', async () => {
-    const { data, text } = await read('europass')
+    const { data, text } = await read('europass', from)
     expect(contact(data)).toBe('Ingrid Solberg / Civil Engineer / ingrid.solberg@example.no / +47 22 55 01 72 / Oslo, Norway')
     expect(outline(data)).toEqual([
       '# Experience',
@@ -175,7 +182,7 @@ describe('resumes made outside the app', () => {
   })
 
   it('job titles in capitals under headings that are not', async () => {
-    const { data, text } = await read('sales')
+    const { data, text } = await read('sales', from)
     expect(contact(data)).toBe('KAREN WHITFIELD /  / karen.whitfield@example.com / 404-555-0126 /  / https://linkedin.com/in/karenwhitfield')
     expect(outline(data)).toEqual([
       '# Career Highlights',

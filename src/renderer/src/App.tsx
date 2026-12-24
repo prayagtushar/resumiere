@@ -11,6 +11,7 @@ import { formTextAt, formTextFor, lineOfText, linesAt, narrowSpot, parseSynctex,
 import { SplitPane } from './components/SplitPane'
 import { TemplatePicker } from './components/TemplatePicker'
 import { ResumeForm, type RevealTarget } from './components/ResumeForm'
+import { LibraryContext } from './components/form/Library'
 import { DesignPane } from './components/DesignPane'
 import type { FormatMark } from './components/form/RichText'
 import { FontPanel } from './components/FontPanel'
@@ -79,7 +80,7 @@ import type { FileNode, ImportFile, MenuCommand, OpenedFile, Settings, TemplateI
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { renderCoverLetter } from '../../shared/resume/coverLetter'
 import { FIT_STEPS, renderResume, renderers } from '../../shared/resume/templates'
-import { parseResume, resumeLosses } from '../../shared/resume/parse'
+import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyResumeEdit, applyTextEdit, type EditResult } from '../../shared/resume/applyEdit'
 import { SMALL_OVERFLOW_LINES, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
 import { sampleFor } from '../../shared/resume/samples'
@@ -468,7 +469,7 @@ export default function App(): React.JSX.Element {
     'save-as': async () => {
       if (!doc) return
       const kind = doc.mode === 'form' ? 'resume' : 'tex'
-      const content = doc.mode === 'form' ? JSON.stringify(resume, null, 2) : tex
+      const content = doc.mode === 'form' ? fileText(resume!) : tex
       const key = doc.key
       const p = await window.api.saveFileAs(content, kind, name).catch((e) => (notify(String(e), true), null))
       if (!p || docKeyRef.current !== key) return
@@ -485,7 +486,7 @@ export default function App(): React.JSX.Element {
         if (!(await confirm(`Saving will overwrite ${basename(doc.path)} and drop: ${lost.join('; ')}.\n\nUse Save As to keep the original file.`, 'Overwrite'))) throw new Error('cancelled')
         lossy.current.delete(doc.path)
       }
-      const content = doc.mode === 'form' ? JSON.stringify(resume, null, 2) : tex
+      const content = doc.mode === 'form' ? fileText(resume!) : tex
       try {
         await window.api.saveFile(doc.path, content)
       } catch (e) {
@@ -1001,6 +1002,18 @@ export default function App(): React.JSX.Element {
     return out
   }, [ws])
   const onlyResumes = useMemo(() => resumeFiles.filter((f) => f.node.name.endsWith('.resume')), [resumeFiles])
+  const loadLibrary = useCallback(async () => {
+    const read = await Promise.all(
+      onlyResumes
+        .filter((f) => f.abs !== doc?.path)
+        .slice(0, 200)
+        .map(async (f) => {
+          const parsed = await window.api.peekFile(f.abs).then((c) => parseResume(c, Object.keys(renderers))).catch(() => null)
+          return parsed && { name: f.node.name.replace(/\.resume$/, ''), doc: parsed }
+        })
+    )
+    return read.filter((x) => x !== null)
+  }, [onlyResumes, doc?.path])
   /** Updates the job kept in a file that isn't open, leaving everything else in it alone. */
   const setJobIn = async (abs: string, next: JobInfo): Promise<void> => {
     if (abs === doc?.path && resume) return setJob(next)
@@ -1021,7 +1034,7 @@ export default function App(): React.JSX.Element {
       const rel = relOf(from)
       const { base: _base, ...details } = input
       const made: ResumeDoc = { ...base, job: { ...emptyJob(), ...details } }
-      const file = await wsOp('new-resume', rel?.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: applicationName(input.company, input.role), content: JSON.stringify(made, null, 2) })
+      const file = await wsOp('new-resume', rel?.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: applicationName(input.company, input.role), content: fileText(made) })
       if (!file) return
       setDialog(null)
       loadFile(await window.api.openPath(absOf(file)))
@@ -1092,9 +1105,11 @@ export default function App(): React.JSX.Element {
   }
   const newInWorkspace = async (dir: string): Promise<void> => {
     if (!(await confirmDiscard())) return
-    const fresh = newResume(resume?.template ?? 'classic')
-    const rel = await wsOp('new-resume', dir, { name: 'Untitled resume', content: JSON.stringify(fresh, null, 2) })
+    // An empty form, with your own details already in it when a resume is open.
+    const fresh: ResumeDoc = { ...newResume(resume?.template ?? 'classic'), data: { ...blankData(), ...(resume ? { basics: structuredClone(resume.data.basics) } : {}) } }
+    const rel = await wsOp('new-resume', dir, { name: 'Untitled resume', content: fileText(fresh) })
     if (!rel) return
+    setPane('write')
     loadForm(fresh, absOf(rel))
     setRenamingPath(rel)
   }
@@ -1172,6 +1187,7 @@ export default function App(): React.JSX.Element {
     const data = resume ?? formBackup?.resume
     if (!data) return notify('Cover letters are made from a form resume. Open one first.')
     if (!(await confirmDiscard())) return
+    setPane('write')
     const content = renderCoverLetter(data, { company: job.company, role: job.role })
     const rel = relOf(doc?.path)
     if (rel) {
@@ -1468,7 +1484,11 @@ export default function App(): React.JSX.Element {
           <div className="flex h-full flex-col bg-bg">
             {/* The writing pane stays mounted, so its place and folded cards survive a look at Design or Review. */}
             <div key={doc.mode} hidden={pane !== 'write'} className="min-h-0 flex-1">
-              {doc.mode === 'form' && resume && <ResumeForm doc={resume} jd={jd} onChange={editResume} onRemoved={offerUndo} tools={modeButton} />}
+              {doc.mode === 'form' && resume && (
+                <LibraryContext.Provider value={onlyResumes.some((f) => f.abs !== doc.path) ? loadLibrary : null}>
+                  <ResumeForm doc={resume} jd={jd} onChange={editResume} onRemoved={offerUndo} tools={modeButton} />
+                </LibraryContext.Provider>
+              )}
               {doc.mode === 'latex' && (
                 <div className="flex h-full flex-col">
                   <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface pl-4 pr-3">

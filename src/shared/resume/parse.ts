@@ -132,6 +132,15 @@ export function parseResume(content: string, knownTemplates: readonly string[]):
   }
 }
 
+/** 2 adds hidden parts and bullets set aside, which version 1 readers would drop. */
+const FILE_VERSION = 2
+
+/** A resume as its file's text. Marked version 2 only when it has to be, so older apps still open the rest. */
+export function fileText(doc: ResumeDoc): string {
+  const newer = doc.data.sections.some((s) => s.hidden || (s.kind === 'entries' && s.items.some((e) => e.hidden || e.aside?.length)))
+  return JSON.stringify({ ...doc, version: newer ? FILE_VERSION : 1 }, null, 2)
+}
+
 const TOP_KEYS = new Set(['format', 'version', 'template', 'font', 'accent', 'page', 'job', 'data'])
 const KINDS = new Set(['text', 'entries', 'skills', 'list'])
 
@@ -144,7 +153,7 @@ export function resumeLosses(content: string, knownTemplates: readonly string[])
   }
   const d = obj(raw)
   const out: string[] = []
-  if (typeof d.version === 'number' && d.version > 1) out.push('it was made by a newer version of the app')
+  if (typeof d.version === 'number' && d.version > FILE_VERSION) out.push('it was made by a newer version of the app')
   if (typeof d.template === 'string' && !knownTemplates.includes(d.template)) out.push(`the “${d.template.slice(0, 60)}” template is not installed`)
   const extra = Object.keys(d).filter((k) => !TOP_KEYS.has(k))
   if (extra.length) out.push(`unknown settings (${extra.slice(0, 3).join(', ')})`)

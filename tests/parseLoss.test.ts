@@ -11,7 +11,7 @@ describe('spotting resume content that saving would drop', () => {
   })
 
   it('reports newer versions, missing templates and unknown keys', () => {
-    const l = losses({ ...base, version: 2, template: 'zz', extra: 1 })
+    const l = losses({ ...base, version: 3, template: 'zz', extra: 1 })
     expect(l.join('|')).toMatch(/newer version/)
     expect(l.join('|')).toMatch(/zz/)
     expect(l.join('|')).toMatch(/extra/)

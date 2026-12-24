@@ -11,6 +11,19 @@ import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
 import type { Diagnostic } from '../../../shared/ipc'
 import { texCompletions } from '../lib/texComplete'
 
+/** Suggestions float above everything, from a box that takes no space: CodeMirror
+ *  sizes its own container like an editor, which would make the window scroll. */
+function tooltipHost(): HTMLElement {
+  let el = document.getElementById('editor-tooltips')
+  if (!el) {
+    el = document.createElement('div')
+    el.id = 'editor-tooltips'
+    Object.assign(el.style, { position: 'fixed', top: '0', left: '0', width: '0', height: '0', zIndex: '40' })
+    document.body.appendChild(el)
+  }
+  return el
+}
+
 export interface EditorHandle {
   /** Moves the cursor to a line, centred; `select` highlights the whole line. */
   goToLine(line: number, select?: boolean): void
@@ -125,7 +138,7 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
           autocompletion({ override: [texCompletions], icons: false, activateOnTypingDelay: 80 }),
           // The editor pane clips what overflows it; suggestion details and typo
           // tips sit on the page so they aren't cut off at the pane's edge.
-          tooltips({ parent: document.body }),
+          tooltips({ parent: tooltipHost() }),
           typoField,
           hoverTooltip((v, pos) => {
             let hit: { from: number; to: number } | null = null

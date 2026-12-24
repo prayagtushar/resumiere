@@ -1,10 +1,11 @@
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Plus, Trash2, Undo2, X } from 'lucide-react'
 import { SIDE_COLUMN } from '../../../shared/resume/templates'
 import { emptyEntry } from '../../../shared/resume/blank'
 import { bulletPlace, place } from '../../../shared/resume/places'
 import { bulletHint } from '../../../shared/resume/score'
 import { newId, type Entry, type ResumeDoc, type Section } from '../../../shared/resume/types'
+import { LibraryContext, LibraryDialog } from './form/Library'
 import { Lines, moved } from './form/Lines'
 import { Grip, useReorder } from './form/reorder'
 import { JobContext, RichText } from './form/RichText'
@@ -476,6 +477,8 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
   const summary = [e.subtitle, e.date].filter((x) => x.trim()).join(' · ')
   const aside = e.aside ?? []
   const [showAside, setShowAside] = useState(false)
+  const library = useContext(LibraryContext)
+  const [browsing, setBrowsing] = useState(false)
   return (
     <div ref={ref} className="panel group/entry" data-entry={e.title} data-fold={shown ? 'open' : 'closed'}>
       <div className="flex h-10 items-center gap-0.5 pl-1 pr-1.5">
@@ -506,6 +509,9 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
           </Tool>
         </div>
       </div>
+      {browsing && (
+        <LibraryDialog entry={e} onClose={() => setBrowsing(false)} onAdd={(text) => edit((x) => void (x.bullets = [...x.bullets.filter((b, i) => b.trim() || i < x.bullets.length - 1), text]), true)} />
+      )}
       {!e.hidden && (
         <div className="collapsible" data-open={open} inert={!open}>
           <div>
@@ -543,6 +549,11 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
                     hint={(t) => bulletHint(t, e.bullets, section)}
                     onSetAside={(i) => edit((x) => void (x.aside = [...(x.aside ?? []), ...x.bullets.splice(i, 1)]), true)}
                   >
+                    {library && (
+                      <button type="button" className="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg" title="Add bullets you wrote in your other resumes" onClick={() => setBrowsing(true)}>
+                        Reuse…
+                      </button>
+                    )}
                     {aside.length > 0 && (
                       <button type="button" className="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg" aria-expanded={showAside} onClick={() => setShowAside(!showAside)}>
                         {aside.length} set aside

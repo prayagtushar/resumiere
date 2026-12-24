@@ -28,6 +28,7 @@ right-click it and choose **Open**. Updates install from inside the app (Résumi
 - **Write.** A form that keeps up with you:
   - Bullets work like a list: Return adds one, Delete joins two, and a pasted list becomes bullets.
   - Drag sections, entries and bullets into order, or fold what you're done with.
+  - "Reuse…" adds bullets you wrote in your other resumes, the ones from the same job first.
   - Hide an entry or section, or set a bullet aside, without losing the text.
   - ⌘B, ⌘I and ⇧⌘K for bold, italic and links. ⌘Z undoes anything in the form.
 - **Design.** Eleven templates, each shown with your own resume in it, plus accent colors, fonts, paper and spacing.

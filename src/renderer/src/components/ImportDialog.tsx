@@ -54,7 +54,7 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
         <>
           <label className="flex items-center gap-2 text-xs text-fg-muted">
             Template
-            <select className="field h-8 w-40 py-0" value={template} onChange={(e) => setTemplate(e.target.value)}>
+            <select className="select h-8 w-40" value={template} onChange={(e) => setTemplate(e.target.value)}>
               {templates.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}

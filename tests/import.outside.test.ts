@@ -287,7 +287,7 @@ describe('the way career centres lay out Word resumes', () => {
   })
   it('keeps headings apart, whole towns, and what each degree came with', () => {
     expect(outline(d)).toEqual([
-      '# Summary',
+      '# Summary of Skills',
       'Calm with customers',
       'Fast with spreadsheets',
       '# Education',

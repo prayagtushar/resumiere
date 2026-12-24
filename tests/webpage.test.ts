@@ -1,4 +1,4 @@
-import { townOnly } from '../src/shared/resume/address'
+import { hasStreet, townOnly } from '../src/shared/resume/address'
 import { describe, expect, it } from 'vitest'
 import { aiText } from '../src/shared/resume/exports'
 import { scorePrompt, ROLES } from '../src/shared/resume/roles'
@@ -35,6 +35,13 @@ describe('web page', () => {
     expect(at('221 Broadway, New York, NY')).toBe('New York, NY')
     expect(at('7 Mill Road, Leeds LS1 4AP, UK')).toBe('Leeds, UK')
     expect(at('Toronto, ON M5V 2T6')).toBe('Toronto, ON')
+    expect(at('Flat 2, 18 Mill Road, Leeds')).toBe('Leeds')
+    expect(at('Apt 4, 18 Alder Lane, Grass Valley, CA')).toBe('Grass Valley, CA')
+    expect(at('Hauptstrasse 5, 10115 Berlin')).toBe('Berlin')
+    expect(at('Mill Road, Leeds ls1 4ap')).toBe('Leeds')
+    expect(at('PO Box 12, Reno, NV')).toBe('Reno, NV')
+    for (const l of ['Flat 2, 18 Mill Road, Leeds', '18 Alder Lane, Reno', 'Hauptstrasse 5, 10115 Berlin']) expect(hasStreet(l)).toBe(true)
+    for (const l of ['Grass Valley, CA 95945', 'St. Louis, MO', 'Federal Way, WA', 'Remote', '']) expect(hasStreet(l)).toBe(false)
     for (const same of ['Lima', 'London, UK', 'Remote', 'St. Louis, MO']) expect(at(same)).toBe(same)
     const html = toWebPage(data({ location: '18 Alder Lane, Grass Valley, CA 95945' }))
     expect(html).toContain('Grass Valley, CA')

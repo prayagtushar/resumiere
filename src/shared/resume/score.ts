@@ -41,16 +41,37 @@ const VERBS = new Set(
 const NOT_ACTION = new Set('experienced skilled talented motivated dedicated detailed seasoned certified qualified licensed interested passionate'.split(' '))
 const PRESENT = new Set([...VERBS].flatMap((v) => (v.endsWith('ied') ? [v.slice(0, -3) + 'y'] : v.endsWith('ed') ? [v.slice(0, -1), v.slice(0, -2), v.slice(0, -3)] : [])))
 for (const v of 'care treat assess educate advise counsel supervise schedule audit instruct deliver drive grow write win cut set hold sell serve handle'.split(' ')) PRESENT.add(v)
-const isAction = (w: string): boolean => VERBS.has(w) || PRESENT.has(w) || (w.length > 4 && w.endsWith('ed') && !NOT_ACTION.has(w))
+const isVerb = (w: string): boolean => VERBS.has(w) || PRESENT.has(w) || (w.length > 4 && w.endsWith('ed') && !NOT_ACTION.has(w))
+// Verbs that are as often nouns ("Network Administrator"), so they count only where a bullet is already known to be one.
+const ALSO = new Set(
+  (
+    'oversaw sold met dealt sought brought spoke broke spent found gave took made kept drew understood fed caught bought hired oversee ' +
+    'perform represent execute conduct compile administer update utilize use attend reach track report review draft interview foster revise ' +
+    'demonstrate communicate moderate collect ensure gather engage structure construct triage obtain study search regulate curate conceptualize ' +
+    'network poll act input make give take keep meet find seek bring speak buy hire process answer greet assemble inspect install repair calculate ' +
+    'verify monitor operate order pitch market promote research resolve respond record register restock sort stock clean cook prepare plan ' +
+    'assist help participate aid work compete contribute support shoot film edit photograph perform choreograph direct host'
+  ).split(' ')
+)
+const isAction = (w: string): boolean => isVerb(w) || ALSO.has(w)
+/** The word a bullet leads with: "Successfully negotiated" leads with its verb. */
+const opener = (t: string): string => {
+  const [first = '', second = ''] = t.replace(/^[*\s]+/, '').toLowerCase().split(/\s+/).map((w) => w.replace(/[^a-z-]/g, ''))
+  return /.{3}ly$/.test(first) ? second : first
+}
 
 /** "Led a team…", "Reduced…": reads as the start of a bullet. */
-export const opensWithAction = (t: string): boolean => /^\p{Lu}/u.test(t) && isAction(t.split(/[\s,]/)[0].toLowerCase())
+export const opensWithAction = (t: string): boolean => /^\p{Lu}/u.test(t) && isVerb(t.split(/[\s,]/)[0].toLowerCase())
 
-const WEAK = /^(responsible for|worked on|helped|assisted|involved in|participated in|tasked with|duties included)\b/i
+const WEAK = /^(responsible for|work(ed)? on|help(ed)?|assist(ed)?|involved in|participated? in|tasked with|duties included)\b/i
 const NUMBER = /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|dozens?|hundreds?|thousands?|millions?|billions?)\b/i
 
 const clamp = (n: number, max: number): number => Math.max(0, Math.min(max, Math.round(n)))
 const pct = (a: number, b: number): number => (b ? a / b : 0)
+
+const SOFTWARE =
+  /\b(?:software|front[ -]?end|back[ -]?end|full[ -]?stack|web|mobile|ios|android|data|machine learning|ml|ai|platform|cloud|infrastructure|site reliability|security|qa|embedded|firmware) (?:engineer|developer|architect)\b|\b(?:programmer|data scientist|devops|sre)\b/i
+const OTHER_ENGINEER = /\b(?:civil|environmental|mechanical|electrical|chemical|structural|industrial|process|manufacturing|biomedical|aerospace|materials|petroleum|geotechnical|project|field|sales|quality|audio|sound|business|real estate|property|land|curriculum) (?:engineer|developer)/i
 
 const WORK_SECTION = /experience|employment|work|project|leadership|volunteer|appointments|positions/i
 
@@ -127,6 +148,8 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const links = [...b.links.map((l) => l.url), ...doc.data.sections.flatMap((s) => (s.kind === 'entries' ? s.items.map((e) => e.url) : []))].join(' ')
   const all = text(doc)
   const cats: ScoreCategory[] = []
+  // A heading with nothing under it doesn't print, so it doesn't count.
+  const filled = visible(clean(doc.data).sections)
 
   const quantified = bullets.filter((x) => NUMBER.test(x)).length
   const qShare = pct(quantified, bullets.length)
@@ -144,12 +167,11 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     ]
   })
 
-  const firstWord = (x: string): string => x.replace(/^[*\s]+/, '').split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g, '') ?? ''
   // A project is often introduced by what it is ("Raft implementation in Go"); the
   // action-verb rule is for roles.
   const roles = entriesOf((t) => !NOT_RESULTS.test(t) && !/project|portfolio|publication|talk/i.test(t))
   const roleBullets = roles.flatMap((e) => e.bullets.filter((b) => b.trim()))
-  const noVerb = roleBullets.filter((x) => !isAction(firstWord(x)))
+  const noVerb = roleBullets.filter((x) => !isAction(opener(x)))
   const strong = bullets.length - noVerb.length
   const weak = bullets.filter((x) => WEAK.test(x.replace(/^[*\s]+/, ''))).length
   const long = bullets.filter((x) => x.length > 240).length
@@ -165,7 +187,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     tips: [
       ...(weak ? [at(`${weak} bullet${weak === 1 ? ' starts' : 's start'} with “responsible for”, “worked on” or “helped”. Lead with what you did: Built, Cut, Led…`, placesOf(scored, (x) => WEAK.test(x.replace(/^[*\s]+/, ''))))] : []),
       ...(roleBullets.length && pct(noVerb.length, roleBullets.length) > 0.2
-        ? [at(`${noVerb.length} of ${roleBullets.length} bullets in your roles don’t open with an action verb, such as “${noVerb[0].replace(/^[*\s]+/, '').split(/\s+/).slice(0, 4).join(' ')}…”. Lead with Led, Built, Cut (or Lead, Build for your current role).`, placesOf(roles, (x) => !isAction(firstWord(x))))]
+        ? [at(`${noVerb.length} of ${roleBullets.length} bullets in your roles don’t open with an action verb, such as “${noVerb[0].replace(/^[*\s]+/, '').split(/\s+/).slice(0, 4).join(' ')}…”. Lead with Led, Built, Cut (or Lead, Build for your current role).`, placesOf(roles, (x) => !isAction(opener(x))))]
         : []),
       ...(long ? [at(`${long} bullet${long === 1 ? ' is' : 's are'} over 240 characters; split or trim.`, placesOf(scored, (x) => x.length > 240))] : []),
       ...(short ? [at(`${short} bullet${short === 1 ? ' is' : 's are'} very short; add what changed because of it.`, shortAt)] : [])
@@ -175,25 +197,26 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const projects = doc.data.sections.filter((s) => s.kind === 'entries' && /project|open source|portfolio/i.test(s.title)).flatMap((s) => (s.kind === 'entries' ? s.items : []))
   const linked = projects.filter((e) => e.url.trim()).length
   const hasGithub = /github\.com\//i.test(links)
-  const hasLinkedin = /linkedin\.com\/in\//i.test(links)
+  const hasLinkedin = /linkedin\.com\/(?!company\b|school\b|jobs\b)\w/i.test(links)
   const hasSite = b.links.some((l) => l.url && !/github\.com|linkedin\.com|gitlab\.com|leetcode|codeforces|codechef|hackerrank/i.test(l.url))
-  const technical = /\b(engineer|developer|programmer|data scientist|devops|sre)\b/i.test(`${b.headline} ${all}`)
+  // Judged by what they are called, not by every word: a civil engineer has no code to show.
+  const titles = [b.headline, ...scored.map((e) => e.title), ...filled.flatMap((s) => (s.kind === 'text' ? [s.body] : []))].join('\n')
+  const found = SKILLS.filter((s) => s.kind !== 'field' && [s.name, ...(s.aliases ?? [])].some((n) => n.length > 2 && new RegExp(`(?<![\\w+#.])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w+#])`, 'i').test(all))).length
+  const technical = SOFTWARE.test(titles) || (/\b(engineer|developer)\b/i.test(titles) && !OTHER_ENGINEER.test(titles) && found >= 4)
   cats.push({
     key: 'evidence',
     where,
     label: 'Links & evidence',
     max: 15,
     // Any professional profile counts; GitHub is only expected for technical roles.
-    score: clamp((projects.length ? 7 * pct(linked, projects.length) : 5) + (hasLinkedin || hasGithub || hasSite ? 6 : 0) + (technical ? (hasGithub ? 2 : 0) : 2), 15),
+    score: clamp((projects.length && technical ? 7 * pct(linked, projects.length) : technical ? 5 : 7) + (hasLinkedin || hasGithub || hasSite ? 6 : 0) + (technical ? (hasGithub ? 2 : 0) : 2), 15),
     tips: [
-      ...(projects.length && linked < projects.length ? [at(`${projects.length - linked} project${projects.length - linked === 1 ? ' has' : 's have'} no link. A link to the code or a demo lets reviewers check the work.`, projects.filter((e) => !e.url.trim()).map((e) => place(e.id, 'url')))] : []),
+      ...(technical && projects.length && linked < projects.length ? [at(`${projects.length - linked} project${projects.length - linked === 1 ? ' has' : 's have'} no link. A link to the code or a demo lets reviewers check the work.`, projects.filter((e) => !e.url.trim()).map((e) => place(e.id, 'url')))] : []),
       ...(!hasLinkedin && !hasGithub && !hasSite ? [at('Add a LinkedIn profile or portfolio link.', ['basics.links'])] : []),
       ...(technical && !hasGithub ? [at('For technical roles, a GitHub link shows real code.', ['basics.links'])] : [])
     ]
   })
 
-  // A heading with nothing under it doesn't print, so it doesn't count.
-  const filled = visible(clean(doc.data).sections)
   const has = (re: RegExp): boolean => filled.some((s) => re.test(s.title))
   const missingSections = [
     ['Experience', /experience|employment|work|appointments|positions|career/i],
@@ -239,7 +262,6 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
           : []
   })
 
-  const found = SKILLS.filter((s) => s.kind !== 'field' && [s.name, ...(s.aliases ?? [])].some((n) => n.length > 2 && new RegExp(`(?<![\\w+#.])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w+#])`, 'i').test(all))).length
   // Other roles: what they list themselves. A CV with publications has none, by convention.
   const skills = filled.filter((s) => /skill|technolog|competenc|expertise|strengths/i.test(s.title))
   const listed = skills.flatMap((s) => (s.kind === 'skills' ? s.items.map((r) => r.value || r.label) : s.kind === 'list' ? s.items.map((l) => l.text) : s.kind === 'text' ? [s.body] : s.items.map((e) => e.title))).flatMap((t) => t.split(/[,;•·|\n]/)).filter((t) => t.trim()).length

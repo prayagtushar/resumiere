@@ -191,3 +191,34 @@ it('gives no marks for skills nobody listed, whatever the job', () => {
   expect(skills()).toBe(15)
 })
 
+
+describe('advice for work that is not software', () => {
+  const at = (title: string, bullets: string[], skills: string): ReturnType<typeof offlineScore> => {
+    const d = structuredClone(samples.classic)
+    d.basics.headline = ''
+    d.basics.links = [{ id: 'l', label: 'LinkedIn', url: 'https://www.linkedin.com/ninareyes' }]
+    d.sections = d.sections.filter((s) => s.kind !== 'text')
+    for (const s of d.sections) {
+      if (s.kind === 'entries') s.items = s.items.slice(0, 1).map((e) => ({ ...e, url: '', title: /experience/i.test(s.title) ? title : e.title, bullets: /experience/i.test(s.title) ? bullets : [] }))
+      if (s.kind === 'skills') s.items = [{ id: 's', label: '', value: skills }]
+    }
+    return offlineScore(doc(d), full)
+  }
+  const tips = (s: ReturnType<typeof offlineScore>): string => s.categories.flatMap((c) => c.tips).join(' ')
+
+  it('asks an environmental engineer for neither GitHub nor code', () => {
+    const s = at('Environmental Engineering Intern', ['Sampled 40 wells a week', 'Drafted 3 site plans'], 'AutoCAD, ArcGIS, SAP2000, SolidWorks, Inventor, Technical writing')
+    expect(tips(s)).not.toMatch(/GitHub|code|technologies|LinkedIn/)
+    expect(s.categories.find((c) => c.key === 'skills')!.score).toBe(15)
+    expect(tips(at('Mechanical Engineer', ['Cut scrap 12%'], 'CAD'))).not.toMatch(/GitHub/)
+  })
+  it('still asks a software engineer for them', () => {
+    expect(tips(at('Software Engineer', ['Cut latency 40%'], 'Go'))).toMatch(/GitHub/)
+    expect(tips(at('Senior Engineer', ['Cut latency 40% with Redis and Kafka'], 'Python, PostgreSQL, Docker'))).toMatch(/GitHub/)
+  })
+  it('counts everyday verbs, also after an adverb', () => {
+    const verbs = ['Performed 12 audits', 'Conduct weekly tours for 30 guests', 'Sold $40k of furniture', 'Oversaw 6 cashiers', 'Successfully negotiated 4 leases', 'Directly manage 25 leaders']
+    expect(tips(at('Store Manager', verbs, 'Sales'))).not.toMatch(/action verb/)
+    expect(tips(at('Store Manager', ['Assist customers daily', 'Duties at the till', 'Friendly service'], 'Sales'))).toMatch(/starts? with “responsible for”.*action verb/)
+  })
+})

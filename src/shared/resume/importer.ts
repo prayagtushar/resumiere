@@ -6,7 +6,8 @@ import { newId } from './types'
 type Kind = 'summary' | 'experience' | 'education' | 'projects' | 'skills' | 'list' | 'contact'
 
 const HEADINGS: [RegExp, Kind, string][] = [
-  [/^(personal |professional |career |executive )?(summary|profile|objective|statement|overview|about( me)?)( of (qualifications|skills))?$/i, 'summary', 'Summary'],
+  [/^(personal |professional |career |executive )?(summary|profile|objective|statement|overview|about( me)?)( of qualifications)?$/i, 'summary', 'Summary'],
+  [/^summary of skills$|^skills summary$/i, 'list', ''],
   [/^(contact|contact (me|info|information|details)|personal (details|info|information)|get in touch)$/i, 'contact', 'Contact'],
   [/^research interests$/i, 'summary', 'Research Interests'],
   [/^(academic |faculty |research )?appointments$|^teaching( experience)?$|^research experience$/i, 'experience', ''],

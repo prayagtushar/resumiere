@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { bulletHint, offlineScore } from '../src/shared/resume/score'
+import { blankData } from '../src/shared/resume/blank'
+import { renderers } from '../src/shared/resume/templates'
+import { bulletHint, firstSteps, isDraft, offlineScore } from '../src/shared/resume/score'
 import { ROLES, normalizeScore, scorePrompt, scoreSchema } from '../src/shared/resume/roles'
-import { samples } from '../src/shared/resume/samples'
+import { sampleFor, samples } from '../src/shared/resume/samples'
 import type { ResumeDoc } from '../src/shared/resume/types'
 
 const doc = (data = structuredClone(samples.classic)): ResumeDoc => ({ format: 'resume-builder', version: 1, template: 'classic', font: null, data })
@@ -131,5 +133,36 @@ describe('bulletHint', () => {
     expect(hint('Built')).toBeNull()
     expect(hint('Dissertation on clinical language models', undefined, 'Education')).toBeNull()
     expect(hint('Open-source dashboard for 30 contributors', undefined, 'Projects')).toBeNull()
+  })
+})
+
+describe('a resume just started', () => {
+  const fresh = (): ResumeDoc => ({ format: 'resume-builder', version: 1, template: 'classic', font: null, data: blankData() })
+  it('has steps instead of a score, each leading to a field', () => {
+    const doc = fresh()
+    expect(isDraft(doc)).toBe(true)
+    const steps = firstSteps(doc)
+    expect(steps.map((s) => s.done)).toEqual([false, false, false, false, false])
+    expect(steps[0].at).toBe('basics.name')
+    for (const s of steps) expect(s.at).toMatch(/^(basics\.\w+|[\w-]+\.(title|subtitle|value|bullet\.\d+))$/)
+  })
+  it('ticks them off as they are filled in', () => {
+    const doc = fresh()
+    Object.assign(doc.data.basics, { name: 'Sam Rivera', email: 'sam@example.net' })
+    const work = doc.data.sections[0]
+    if (work.kind !== 'entries') throw 0
+    Object.assign(work.items[0], { title: 'Nurse', subtitle: 'City Hospital', bullets: ['Cared for 12 patients a shift.', 'Trained 4 new nurses.', ''] })
+    expect(firstSteps(doc).map((s) => s.done)).toEqual([true, true, false, false, false])
+    expect(firstSteps(doc)[2].at).toBe(`${work.items[0].id}.bullet.2`)
+  })
+  it('scores every sample as before', () => {
+    for (const id of Object.keys(renderers)) expect(isDraft({ ...fresh(), template: id, data: sampleFor(id) }), id).toBe(false)
+  })
+  it('does not count a heading with nothing under it', () => {
+    const doc = { ...fresh(), data: sampleFor('classic') }
+    const skills = doc.data.sections.find((s) => s.kind === 'skills')!
+    if (skills.kind === 'skills') skills.items = []
+    const s = offlineScore(doc, null).categories.find((c) => c.key === 'structure')!
+    expect(s.tips.join()).toContain('still empty')
   })
 })

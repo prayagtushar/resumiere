@@ -32,7 +32,7 @@ import { flushSync } from 'react-dom'
 import { keepCaret } from './lib/undoFocus'
 import { shownResume } from '../../shared/resume/shown'
 import { blankData } from '../../shared/resume/blank'
-import { offlineScore } from '../../shared/resume/score'
+import { isDraft, offlineScore } from '../../shared/resume/score'
 import { analyzeAtsText } from '../../shared/resume/ats'
 import { resumeText, texText, type KeywordKind, type KeywordMatch } from '../../shared/resume/jd'
 import { newId } from '../../shared/resume/types'
@@ -413,14 +413,15 @@ export default function App(): React.JSX.Element {
     [dirty]
   )
 
-  const startBlank = async (): Promise<void> => {
+  const startBlank = async (template = resume?.template ?? 'classic'): Promise<void> => {
     if (!(await confirmDiscard())) return
     setDialog(null)
-    const fresh: ResumeDoc = { ...newResume(resume?.template ?? 'classic'), data: blankData() }
+    const fresh: ResumeDoc = { ...newResume(template), data: blankData() }
     loadForm(fresh, null)
     reveal({ at: 'basics.name' })
   }
-  const startFrom = async (template: string): Promise<void> => {
+  const startFrom = async (template: string, empty = false): Promise<void> => {
+    if (empty) return startBlank(template)
     if (!(await confirmDiscard())) return
     setDialog(null)
     setPane('write')
@@ -1007,7 +1008,8 @@ export default function App(): React.JSX.Element {
   const margin = diagnostics.filter((d) => d.severity === 'warning' && d.message.startsWith('Text runs'))
   const contentList = useMemo(() => (printed ? contentChecks(printed) : []), [printed])
   const atsWarnings = useMemo(() => (layout?.text ? analyzeAtsText(layout.text).checks.filter((c) => c.level === 'warning') : []), [layout])
-  const checks: ResumeCheck[] = [
+  const draft = useMemo(() => !!printed && isDraft(printed), [printed])
+  const allChecks: ResumeCheck[] = [
     ...layoutChecks(layout),
     ...(margin.length
       ? [
@@ -1038,7 +1040,9 @@ export default function App(): React.JSX.Element {
       : []),
     ...atsWarnings
   ]
-  const score = useMemo(() => (printed ? offlineScore(printed, layout).total : null), [printed, layout])
+  // Review's first steps already ask for these; a new resume isn't full of problems yet.
+  const checks = draft ? allChecks.filter((c) => !/^(name|contact|underfill|ats-.*)$/.test(c.id)) : allChecks
+  const score = useMemo(() => (printed && !draft ? offlineScore(printed, layout).total : null), [printed, layout, draft])
   const warnCount = checks.filter((c) => c.level === 'warning').length
 
   const templateName = useCallback((id: string) => templates.find((t) => t.id === id)?.name ?? id, [templates])
@@ -1550,7 +1554,7 @@ export default function App(): React.JSX.Element {
               onImport={() => void actions.current.import()}
               onBlank={() => void startBlank()}
               onOpen={() => runSafe(() => actions.current.open())}
-              onTemplate={(id) => void startFrom(id)}
+              onTemplate={(id, empty) => void startFrom(id, empty)}
               onRecent={(p) => void openRecent(p)}
             />
           )}
@@ -1721,7 +1725,7 @@ export default function App(): React.JSX.Element {
       {dialog === 'templates' && (
         <TemplatePicker
           onClose={() => setDialog(null)}
-          onPick={(id) => void startFrom(id)}
+          onPick={(id, empty) => void startFrom(id, empty)}
           onBlank={() => void startBlank()}
           onImport={() => {
             setDialog(null)

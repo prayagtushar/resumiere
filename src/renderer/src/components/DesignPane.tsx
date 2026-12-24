@@ -3,6 +3,7 @@ import { Check, Type } from 'lucide-react'
 import type { TemplateInfo } from '../../../shared/ipc'
 import { ACCENTS, hasAccent, ownAccent } from '../../../shared/resume/accent'
 import { FIT_STEPS, renderResume, SIDE_COLUMN } from '../../../shared/resume/templates'
+import { isDraft } from '../../../shared/resume/score'
 import { shownResume } from '../../../shared/resume/shown'
 import type { PageSetup, ResumeDoc } from '../../../shared/resume/types'
 import { useTemplateThumbs } from '../hooks/useTemplateThumbs'
@@ -23,7 +24,9 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
   // Only what prints matters here; memoized so typing elsewhere doesn't redraw eleven pages.
   const printed = useMemo(() => shownResume(doc), [doc])
   const ids = useMemo(() => templates.map((t) => t.id), [templates])
-  const thumbs = useTemplateThumbs(printed, ids, docKey, active)
+  // Nearly blank pages all look alike, so the samples stand in until there's something to lay out.
+  const draft = useMemo(() => isDraft(printed), [printed])
+  const thumbs = useTemplateThumbs(printed, ids, docKey, active && !draft)
   const set = (patch: Partial<ResumeDoc>): void => onChange({ ...doc, ...patch }, true)
   const page: PageSetup = { paper: 'letter', fit: 0, ...doc.page }
   const setPage = (patch: Partial<PageSetup>): void => set({ page: { ...page, ...patch } })
@@ -37,10 +40,10 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
   return (
     <div className="h-full overflow-auto bg-bg" data-testid="design-pane">
       <div className="mx-auto max-w-3xl space-y-8 px-6 pb-16 pt-5">
-        <Part title="Template" note={current?.description}>
+        <Part title="Template" note={`${current?.description ?? ''}${draft ? ' Shown with sample text until yours has more in it.' : ''}`}>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(142px,1fr))] gap-x-4 gap-y-5" role="radiogroup" aria-label="Template">
             {templates.map((t) => {
-              const thumb = thumbs[t.id]
+              const thumb = draft ? undefined : thumbs[t.id]
               const on = t.id === doc.template
               return (
                 <button key={t.id} role="radio" aria-checked={on} data-template={t.id} title={t.description} className="group text-left" onClick={() => !on && set({ template: t.id })}>
@@ -50,9 +53,9 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
                     }`}
                   >
                     {(thumb?.url || t.thumbnail) && (
-                      <img src={thumb?.url || t.thumbnail!} alt="" draggable={false} className={`h-full w-full object-cover object-top ${thumb ? '' : 'opacity-35 blur-[2px]'}`} />
+                      <img src={thumb?.url || t.thumbnail!} alt="" draggable={false} className={`h-full w-full object-cover object-top ${thumb || draft ? '' : 'opacity-35 blur-[2px]'}`} />
                     )}
-                    {!thumb && (
+                    {!thumb && !draft && (
                       <span className="absolute inset-0 flex items-center justify-center text-neutral-500">
                         <Spinner size={14} />
                       </span>

@@ -1,6 +1,7 @@
 import { SKILLS } from './jd'
 import { SMALL_OVERFLOW_LINES, UNDERFILL, type PdfLayout } from './checks'
 import { bulletPlace, place } from './places'
+import { clean, visible } from './templates/common'
 import type { Entry, ResumeDoc } from './types'
 
 export interface ScoreCategory {
@@ -73,6 +74,34 @@ function text(doc: ResumeDoc): string {
   return parts.join('\n').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '')
 }
 
+/** Too little written yet for a score, or for comparing layouts, to mean anything. */
+export const isDraft = (doc: ResumeDoc): boolean => (text({ ...doc, data: clean(doc.data) }).match(/[\p{L}\p{N}]+/gu)?.length ?? 0) < 40
+
+export interface Step {
+  label: string
+  done: boolean
+  /** The field to go to (see places.ts). */
+  at: string
+}
+
+/** What a resume needs first, in the order most people fill it in. */
+export function firstSteps(doc: ResumeDoc): Step[] {
+  const b = doc.data.basics
+  const entries = (re: RegExp, not = /^$/): Entry[] => doc.data.sections.flatMap((s) => (s.kind === 'entries' && re.test(s.title) && !not.test(s.title) ? s.items : []))
+  const work = entries(/./, NOT_RESULTS)
+  const school = entries(/education/i)
+  const skills = doc.data.sections.find((s) => /skill|technolog|competenc|expertise/i.test(s.title))
+  const bullets = allBullets(doc).length
+  const named = (list: Entry[]): boolean => list.some((e) => e.title.trim() && e.subtitle.trim())
+  const writeIn = work.find((e) => e.title.trim()) ?? work[0]
+  return [
+    { label: 'Your name, and an email or phone number', done: !!b.name.trim() && !!(b.email.trim() || b.phone.trim()), at: b.name.trim() ? 'basics.email' : 'basics.name' },
+    { label: 'Your latest job or project, and where it was', done: named(work), at: writeIn ? place(writeIn.id, writeIn.title.trim() ? 'subtitle' : 'title') : 'add' },
+    { label: 'Three bullets on what you did there and what changed', done: bullets >= 3, at: writeIn ? bulletPlace(writeIn.id, Math.max(0, writeIn.bullets.findIndex((x) => !x.trim()))) : 'add' },
+    { label: 'Your education', done: named(school), at: school[0] ? place(school[0].id, 'title') : 'add' },
+    { label: 'Skills the job asks for', done: !!skills && visible([skills]).length > 0 && (skills.kind !== 'skills' || skills.items.some((r) => r.value.trim())), at: skills ? place(skills.kind === 'skills' && skills.items[0] ? skills.items[0].id : skills.id, skills.kind === 'skills' && skills.items[0] ? 'value' : 'title') : 'add' }
+  ]
+}
 
 export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineScore {
   const where: Record<string, string[]> = {}
@@ -154,13 +183,15 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     ]
   })
 
-  const has = (re: RegExp): boolean => doc.data.sections.some((s) => re.test(s.title))
+  // A heading with nothing under it doesn't print, so it doesn't count.
+  const filled = visible(clean(doc.data).sections)
+  const has = (re: RegExp): boolean => filled.some((s) => re.test(s.title))
   const missingSections = [
     ['Experience', /experience|employment|work|appointments|positions|career/i],
     ['Education', /education/i],
     // Academic CVs list publications and research in place of a skills block.
     ...(has(/publications|research/i) ? [] : [['Skills', /skill|technolog|competenc|expertise/i]])
-  ].filter(([, re]) => !has(re as RegExp)).map(([n]) => n as string)
+  ].filter(([, re]) => !has(re as RegExp)).map(([n, re]) => ({ name: n as string, empty: doc.data.sections.find((s) => (re as RegExp).test(s.title)) }))
   const contact = [b.name.trim(), b.email.trim(), b.phone.trim(), b.location.trim()].filter(Boolean).length
   cats.push({
     key: 'structure',
@@ -169,7 +200,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     max: 15,
     score: clamp(15 - missingSections.length * 4 - (4 - contact) * 1.5, 15),
     tips: [
-      ...missingSections.map((m) => at(`Add a standard “${m}” section.`, ['add'])),
+      ...missingSections.map((m) => (m.empty ? at(`Fill in your “${m.empty.title}” section; it’s still empty.`, [place(m.empty.id, 'title')]) : at(`Add a standard “${m.name}” section.`, ['add']))),
       ...(!b.email.trim() ? [at('Add your email.', ['basics.email'])] : []),
       ...(!b.phone.trim() ? [at('Add a phone number.', ['basics.phone'])] : []),
       ...(!b.location.trim() ? [at('Add a city (or “Remote”).', ['basics.location'])] : [])

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { FileInput, FilePlus2 } from 'lucide-react'
 import type { TemplateInfo } from '../../../shared/ipc'
-import { Dialog } from './ui'
+import { Dialog, Segmented } from './ui'
 
 interface Props {
-  onPick(id: string): void
+  onPick(id: string, empty: boolean): void
   onBlank(): void
   onImport(): void
   onClose(): void
@@ -12,6 +12,7 @@ interface Props {
 
 export function TemplatePicker({ onPick, onBlank, onImport, onClose }: Props) {
   const [templates, setTemplates] = useState<TemplateInfo[] | null>(null)
+  const [fill, setFill] = useState<'example' | 'empty'>('example')
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -38,14 +39,20 @@ export function TemplatePicker({ onPick, onBlank, onImport, onClose }: Props) {
           </button>
         ))}
       </div>
-      <h3 className="px-8 pb-2 text-[13px] font-semibold">Or start from an example</h3>
+      <div className="flex items-center justify-between px-8 pb-2">
+        <h3 className="text-[13px] font-semibold">Or pick a design</h3>
+        <Segmented<'example' | 'empty'> label="Fill it with" value={fill} onChange={setFill} options={[
+          { value: 'example', label: 'Example text', title: 'Filled in, to write over' },
+          { value: 'empty', label: 'Empty', title: 'Only the design, ready for your own details' }
+        ]} />
+      </div>
       <div hidden={!!error} className="grid grid-cols-3 gap-5 px-6 pb-6 pt-1">
         {(templates ?? Array.from({ length: 6 }, () => null)).map((t, i) =>
           t ? (
             <button
               key={t.id}
               data-template={t.id}
-              onClick={() => onPick(t.id)}
+              onClick={() => onPick(t.id, fill === 'empty')}
               style={{ animationDelay: `${i * 35}ms` }}
               className="anim-rise group rounded-xl p-2 text-left transition-colors duration-150 hover:bg-surface-2"
             >

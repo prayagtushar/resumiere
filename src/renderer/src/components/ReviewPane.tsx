@@ -14,7 +14,7 @@ import type { GithubSignals, Settings } from '../../../shared/ipc'
 import type { Check as ResumeCheck, PdfLayout } from '../../../shared/resume/checks'
 import { analyzeAtsText } from '../../../shared/resume/ats'
 import type { KeywordMatch } from '../../../shared/resume/jd'
-import { offlineScore } from '../../../shared/resume/score'
+import { firstSteps, isDraft, offlineScore } from '../../../shared/resume/score'
 import { ROLES, normalizeScore, scorePrompt, scoreSchema, type AiScore } from '../../../shared/resume/roles'
 import type { JobInfo, ResumeDoc } from '../../../shared/resume/types'
 import { JobMatch } from './JobMatch'
@@ -127,13 +127,15 @@ interface Fix {
 }
 
 function Overview(p: Props) {
-  const score = useMemo(() => (p.resume ? offlineScore(p.resume, p.layout) : null), [p.resume, p.layout])
+  const draft = !!p.resume && isDraft(p.resume)
+  const score = useMemo(() => (p.resume && !draft ? offlineScore(p.resume, p.layout) : null), [p.resume, p.layout, draft])
   const fixes = useMemo((): Fix[] => {
+    const noContact = p.checks.some((x) => x.id === 'contact')
     const tips = (score?.categories ?? []).flatMap((c) =>
       // Page length is already covered, in more detail, by the layout checks.
       c.key === 'length' && p.checks.some((x) => x.id === 'overflow' || x.id === 'underfill')
         ? []
-        : c.tips.map((t, i): Fix => ({ key: t, level: 'tip', title: t, at: c.where[t], gain: i === 0 && c.max > c.score ? c.max - c.score : undefined }))
+        : c.tips.filter((t) => !(noContact && /^Add (your email|a phone number)/.test(t))).map((t, i): Fix => ({ key: t, level: 'tip', title: t, at: c.where[t], gain: i === 0 && c.max > c.score ? c.max - c.score : undefined }))
     )
     const checks = p.checks
       .filter((c) => !(c.id === 'long-bullets' && tips.some((t) => t.title.includes('240 characters'))))
@@ -156,7 +158,9 @@ function Overview(p: Props) {
         </div>
       )}
 
-      <Section title={fixes.length ? 'What to do next' : 'Checks'}>
+      {draft && p.resume && <FirstSteps resume={p.resume} onShow={p.onShow} />}
+
+      {!(draft && !fixes.length) && <Section title={draft ? 'Also' : fixes.length ? 'What to do next' : 'Checks'}>
         {fixes.length === 0 ? (
           <div className="panel flex items-center gap-3 px-4 py-3.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
@@ -174,7 +178,7 @@ function Overview(p: Props) {
             ))}
           </ul>
         )}
-      </Section>
+      </Section>}
 
       {score && (
         <Section title="Score">
@@ -194,10 +198,41 @@ function Overview(p: Props) {
         </Section>
       )}
 
-      <div className="p-4">
-        <AiReview {...p} />
-      </div>
+      {!draft && (
+        <div className="p-4">
+          <AiReview {...p} />
+        </div>
+      )}
     </div>
+  )
+}
+
+/** In place of a score while there is too little to score. */
+function FirstSteps({ resume, onShow }: { resume: ResumeDoc; onShow(at: string): void }) {
+  const steps = firstSteps(resume)
+  const done = steps.filter((s) => s.done).length
+  const next = steps.find((s) => !s.done)
+  return (
+    <section className="px-4 pb-1 pt-4" data-testid="first-steps">
+      <h2 className="text-[17px] font-semibold tracking-tight">{done === 0 ? 'Five things to start with' : next ? `${done} of ${steps.length} done` : 'The basics are in'}</h2>
+      <p className="mb-3 mt-0.5 text-[12.5px] text-fg-muted">{next ? 'Your score appears once there’s a little more to go on.' : 'Add a few more bullets and your score appears here.'}</p>
+      <ol className="panel divide-y divide-line">
+        {steps.map((s) => (
+          <li key={s.label} data-done={s.done} className="flex items-center gap-3 px-4 py-3">
+            <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full ${s.done ? 'bg-success text-success-fg' : 'border-[1.5px] border-line-strong'}`}>{s.done && <Check size={11} strokeWidth={3} />}</span>
+            <span className={`min-w-0 flex-1 text-[13px] ${s.done ? 'text-fg-muted' : ''}`}>
+              {s.label}
+              {s.done && <span className="sr-only"> (done)</span>}
+            </span>
+            {!s.done && (
+              <button className={`btn -my-0.5 h-6 shrink-0 px-2 text-[12px] ${s === next ? 'btn-primary' : 'btn-outline'}`} onClick={() => onShow(s.at)}>
+                {s === next ? 'Start here' : 'Go'}
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 

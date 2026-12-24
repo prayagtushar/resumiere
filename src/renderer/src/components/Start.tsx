@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowRight, FileCode2, FileInput, FilePlus2, FileText, FolderOpen } from 'lucide-react'
 import type { TemplateInfo } from '../../../shared/ipc'
+import { Segmented } from './ui'
 
 interface Props {
   recents: string[]
@@ -8,7 +9,7 @@ interface Props {
   onImport(): void
   onBlank(): void
   onOpen(): void
-  onTemplate(id: string): void
+  onTemplate(id: string, empty: boolean): void
   onRecent(path: string): void
 }
 
@@ -17,6 +18,7 @@ const folderOf = (p: string): string => p.split('/').at(-2) ?? ''
 
 /** What you see with nothing open. */
 export function Start(p: Props) {
+  const [fill, setFill] = useState<'example' | 'empty'>('example')
   return (
     <div className="h-full overflow-auto bg-bg" data-testid="start">
       <div className="mx-auto max-w-3xl px-8 py-[7vh]">
@@ -45,11 +47,19 @@ export function Start(p: Props) {
           <Choice icon={<FolderOpen size={18} />} title="Open a file" detail="A .resume or .tex file" onClick={p.onOpen} />
         </div>
 
-        <h2 className="mb-1 mt-8 text-[14px] font-semibold">Start from an example</h2>
-        <p className="mb-3 text-xs text-fg-muted">Comes with sample text to write over. You can change the look at any time.</p>
+        <div className="mb-3 mt-8 flex items-end justify-between gap-4">
+          <div>
+            <h2 className="mb-1 text-[14px] font-semibold">Start from a design</h2>
+            <p className="text-xs text-fg-muted">{fill === 'empty' ? 'Opens empty, ready for your own details.' : 'Comes with sample text to write over.'} You can change the look at any time.</p>
+          </div>
+          <Segmented<'example' | 'empty'> label="Fill it with" value={fill} onChange={setFill} options={[
+              { value: 'example', label: 'Example text', title: 'Filled in, to write over' },
+              { value: 'empty', label: 'Empty', title: 'Only the design, ready for your own details' }
+            ]} />
+        </div>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-4 gap-y-5">
           {p.templates.map((t) => (
-            <button key={t.id} data-template={t.id} title={t.description} className="group text-left" onClick={() => p.onTemplate(t.id)}>
+            <button key={t.id} data-template={t.id} title={t.description} className="group text-left" onClick={() => p.onTemplate(t.id, fill === 'empty')}>
               <span className="block aspect-[8.5/11] overflow-hidden rounded-lg bg-white shadow-[0_0_0_1px_var(--line-strong)] transition-shadow duration-150 group-hover:shadow-[0_0_0_2px_var(--accent)]">
                 {t.thumbnail && <img src={t.thumbnail} alt="" draggable={false} className="h-full w-full object-cover object-top" />}
               </span>

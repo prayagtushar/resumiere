@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { applicationName, daysSince, emptyJob, isApplication, needsFollowUp, readPost, withStatus } from '../src/shared/resume/job'
 import { parseResume, resumeLosses } from '../src/shared/resume/parse'
@@ -52,4 +54,28 @@ describe('company and job title from a post', () => {
     ['', '', '']
   ]
   for (const [post, company, role] of cases) it(role || post.slice(0, 20) || 'empty', () => expect(readPost(post)).toEqual({ company, role }))
+})
+
+describe('company and job title from whole posts', () => {
+  const posts: Record<string, [string, string]> = {
+    'store-manager': ['Bramble & Rook', 'Store Manager'],
+    'med-surg-nurse': ['Tamarack Lake Medical Center', 'Registered Nurse (RN)'],
+    'maths-teacher': ['Ashdown Vale Academy', 'Teacher of Mathematics'],
+    'staff-accountant': ['Harwick Lumber & Supply', 'Staff Accountant'],
+    'warehouse-lead': ['Caldermoor Freight & Storage', 'Warehouse Team Lead'],
+    'marketing-coordinator': ['Juniper Row Dental', 'Marketing Coordinator'],
+    'customer-support': ['Inkwren', 'Customer Support Representative'],
+    'civil-engineer': ['Tolland & Reyes Engineering', 'Civil Engineer II (Land Development)'],
+    'software-developer': ['Clovermill Systems', 'Software Developer'],
+    'executive-assistant': ['Marlowe Quay Partners', 'Executive Assistant to the CEO'],
+    'care-uk': ['Rosemount Lodge Care Home', 'Care Assistant'],
+    'data-entry': ['Ottaway Medical Billing', 'Data Entry Clerk'],
+    electrician: ['Redfern Electric', 'Journeyman Electrician'],
+    'admin-uk': ['Pennard & Lyle Solicitors', 'Office Administrator'],
+    cook: ['The Tin Heron', 'Line Cook'],
+    driver: ['Prairie Star Logistics', 'CDL A Truck Driver'],
+    // Names no company, so none is guessed.
+    onepara: ['', 'Junior Data Engineer']
+  }
+  for (const [name, [company, role]] of Object.entries(posts)) it(name, () => expect(readPost(readFileSync(join(__dirname, 'fixtures/posts', `${name}.txt`), 'utf8'))).toEqual({ company, role }))
 })

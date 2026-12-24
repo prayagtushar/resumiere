@@ -1,4 +1,4 @@
-import { SKILLS } from './jd'
+import { techNamed } from './jd'
 import { SMALL_OVERFLOW_LINES, UNDERFILL, type PdfLayout } from './checks'
 import { bulletPlace, place } from './places'
 import { clean, visible } from './templates/common'
@@ -42,7 +42,7 @@ const NOT_ACTION = new Set('experienced skilled talented motivated dedicated det
 const PRESENT = new Set([...VERBS].flatMap((v) => (v.endsWith('ied') ? [v.slice(0, -3) + 'y'] : v.endsWith('ed') ? [v.slice(0, -1), v.slice(0, -2), v.slice(0, -3)] : [])))
 for (const v of 'care treat assess educate advise counsel supervise schedule audit instruct deliver drive grow write win cut set hold sell serve handle'.split(' ')) PRESENT.add(v)
 const isVerb = (w: string): boolean => VERBS.has(w) || PRESENT.has(w) || (w.length > 4 && w.endsWith('ed') && !NOT_ACTION.has(w))
-// Verbs that are as often nouns ("Network Administrator"), so they count only where a bullet is already known to be one.
+// Everyday verbs, many as often nouns ("Network Administrator"), so they count only where a bullet is already known to be one.
 const ALSO = new Set(
   (
     'oversaw sold met dealt sought brought spoke broke spent found gave took made kept drew understood fed caught bought hired oversee ' +
@@ -50,21 +50,62 @@ const ALSO = new Set(
     'demonstrate communicate moderate collect ensure gather engage structure construct triage obtain study search regulate curate conceptualize ' +
     'network poll act input make give take keep meet find seek bring speak buy hire process answer greet assemble inspect install repair calculate ' +
     'verify monitor operate order pitch market promote research resolve respond record register restock sort stock clean cook prepare plan ' +
-    'assist help participate aid work compete contribute support shoot film edit photograph perform choreograph direct host'
+    'assist help participate aid work compete contribute support shoot film edit photograph perform choreograph direct host ' +
+    'hear heard read sent paid drove built rose rang swept laid chose fought beat began upsold undertook fundraise ' +
+    'adapt adjust advertise advocate align allocate anticipate appoint approve arrange assign attract authorize bake balance bathe bill book brainstorm ' +
+    'brief calibrate calm carry cater chart check choose collate comfort compare compose connect consult contact convey craft decorate delegate detail ' +
+    'determine devise differentiate discharge discuss dispatch dispense display distribute draw dress earn elevate embed empower encourage enforce enhance ' +
+    'enrich enter entertain escalate escort estimate examine exceed expedite explain explore fabricate file fill finalize fit flag follow forecast formulate ' +
+    'fulfill fulfil gain generate grade highlight illustrate incorporate influence inform inject innovate insert inspire interact interpret investigate ' +
+    'invoice issue join judge label lay learn liaise lift listen load log mail map mark measure mediate mitigate mix mobilize model modify motivate move ' +
+    'manipulate navigate notify nurture observe offer open outline outsource pack package paint pay persuade pick place play post pour predict prevent price print ' +
+    'proctor proofread propose protect publicize pull purchase pursue qualify raise rate recommend reconcile refer refine reinforce relay remind ' +
+    'replenish reply request rescue retain retrieve return rotate route safeguard scan screen seal send serve sew shadow shape share show sign ' +
+    'sketch solicit source specify sponsor stage steer strategize submit suggest summarize supply survey sweep tackle tailor target tend ' +
+    'transcribe transfer translate transport travel tutor type undertake unload uphold upsell vaccinate visit volunteer walk wash watch weigh welcome weld wire wrap'
   ).split(' ')
 )
-const isAction = (w: string): boolean => isVerb(w) || ALSO.has(w)
-/** The word a bullet leads with: "Successfully negotiated" leads with its verb. */
+const isAction = (w: string): boolean =>
+  isVerb(w) || ALSO.has(w) || (/^co-/.test(w) && isAction(w.slice(3))) || (/[^s]s$/.test(w) && [w.slice(0, -1), w.slice(0, -2), w.replace(/ies$/, 'y')].some((x) => x !== w && (PRESENT.has(x) || ALSO.has(x) || VERBS.has(x))))
+const said = (t: string): string => t.replace(/^[*\s]+/, '')
+/** The word a bullet leads with, as typed: "Successfully negotiated" leads with its verb. */
 const opener = (t: string): string => {
-  const [first = '', second = ''] = t.replace(/^[*\s]+/, '').toLowerCase().split(/\s+/).map((w) => w.replace(/[^a-z-]/g, ''))
-  return /.{3}ly$/.test(first) ? second : first
+  const [first = '', second = ''] = said(t).split(/\s+/).map((w) => w.replace(/[^\p{L}-]/gu, ''))
+  return /.{3}ly$/i.test(first) && !isAction(first.toLowerCase()) ? second : first
+}
+/** "Motivated campers" and "Dedicated 25 hours" are deeds; "Motivated professional" is not. */
+const DEED = /^(?:\w{4,}ly )?(?:motivated|dedicated|certified|qualified|detailed) (?:\d|the |a |my |our |all |staff|for |[\w-]+s\b)/i
+const acts = (t: string): boolean => isAction(opener(t).toLowerCase()) || DEED.test(said(t))
+
+const PAST: Record<string, string> = {
+  leading: 'led', teaching: 'taught', running: 'ran', building: 'built', making: 'made', writing: 'wrote', selling: 'sold', driving: 'drove', holding: 'held', keeping: 'kept',
+  taking: 'took', giving: 'gave', meeting: 'met', dealing: 'dealt', buying: 'bought', bringing: 'brought', overseeing: 'oversaw', setting: 'set', cutting: 'cut', finding: 'found', speaking: 'spoke'
+}
+/** "Managing a team" as something done: "Managed". Null for a word that only ends that way. */
+function done(t: string): string | null {
+  const w = opener(t).toLowerCase()
+  if (!/^[a-z]{3,}ing$/.test(w) || /^(?:evening|morning|during|including|outstanding|ongoing|spring|string|engineering|nursing|accounting|everything)$/.test(w)) return null
+  const past = PAST[w] ?? w.slice(0, -3).replace(/([^aeiou])y$/, '$1i') + 'ed'
+  return past[0].toUpperCase() + past.slice(1)
 }
 
 /** "Led a team…", "Reduced…": reads as the start of a bullet. */
 export const opensWithAction = (t: string): boolean => /^\p{Lu}/u.test(t) && isVerb(t.split(/[\s,]/)[0].toLowerCase())
 
-const WEAK = /^(responsible for|work(ed)? on|help(ed)?|assist(ed)?|involved in|participated? in|tasked with|duties included)\b/i
-const NUMBER = /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|dozens?|hundreds?|thousands?|millions?|billions?)\b/i
+const PEOPLE = 'customers?|guests?|patients?|clients?|residents?|students?|pupils?|child(?:ren)?|famil(?:y|ies)|visitors?|shoppers?|members?|users?|people|seniors|passengers?|campers|teachers?|buyers|sellers'
+/** Openings that hide who did the work. "Assisted 40 patients a day" is the work itself. */
+const WEAK = new RegExp(
+  `^(?:responsible for|responsibilities (?:include|were)|duties (?:include|were)|tasked with|involved (?:in|with)|participated? in|work(?:ed)? on|(?:help|assist)(?:ed|s)?\\b(?!(?: (?!with\\b|in\\b|to\\b)\\S+){0,5} (?:${PEOPLE})\\b))`,
+  'i'
+)
+const NUMBER = /\d|\b(?:one(?! of\b|-on)|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|dozens?|hundreds?|thousands?|millions?|billions?|half|halv(?:ed|ing)|doubl(?:ed|ing)|tripl(?:ed|ing)|twice)\b/i
+/** "In spring 2019" dates a bullet; it doesn't measure anything. */
+const DATED = /\b(?:in|since|by|during|until|from|of|through|spring|summer|fall|autumn|winter|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?),?\s+(?:19|20)\d\d\b/gi
+const hasNumber = (t: string): boolean => NUMBER.test(t.replace(DATED, ''))
+/** Not the I of "Phase I", "Accounting I" or "Level I trauma centre". */
+const FIRST_PERSON = /(?:^|[.,;:(]\s?|\b(?:that|when|where|which|as|and|but|while|what|because|if|so|before|after|since) )I\b(?! (?:and|or|to)\b)|\bI['’](?:m|ve|d|ll)\b|\bmy\b/
+/** The start of a bullet, to quote. */
+const quote = (t: string): string => `“${said(t).split(/\s+/).slice(0, 4).join(' ').replace(/[.,;:]$/, '')}…”`
 
 const clamp = (n: number, max: number): number => Math.max(0, Math.min(max, Math.round(n)))
 const pct = (a: number, b: number): number => (b ? a / b : 0)
@@ -151,18 +192,19 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   // A heading with nothing under it doesn't print, so it doesn't count.
   const filled = visible(clean(doc.data).sections)
 
-  const quantified = bullets.filter((x) => NUMBER.test(x)).length
+  const quantified = bullets.filter(hasNumber).length
   const qShare = pct(quantified, bullets.length)
   cats.push({
     key: 'impact',
     where,
     label: 'Measurable impact',
     max: 25,
-    score: noBullets ? 25 : clamp(bullets.length ? qShare * 25 / 0.6 : 0, 25),
+    // Resumes that career offices hold up as good have a number in a third to a half of their bullets.
+    score: noBullets ? 25 : clamp(bullets.length ? (qShare * 25) / 0.4 : 0, 25),
     tips: [
       ...(bullets.length === 0 && !noBullets ? [at('Add bullet points under each job or project.', scored.slice(0, 1).map((e) => bulletPlace(e.id, 0)))] : []),
-      ...(qShare < 0.6 && bullets.length
-        ? [at(`${quantified} of ${bullets.length} bullets have a number. Aim for 60%+: users, %, time saved, money, scale.`, placesOf(scored, (x) => !NUMBER.test(x)))]
+      ...(qShare < 0.4 && bullets.length
+        ? [at(`${quantified ? (quantified * 5 < bullets.length ? `Only ${quantified}` : quantified) : 'None'} of your ${bullets.length} bullets ${quantified > 1 ? 'have' : 'has'} a number. Aim for about half: how many people, how often, how much money or time.`, placesOf(scored, (x) => !hasNumber(x)))]
         : [])
     ]
   })
@@ -171,27 +213,38 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   // action-verb rule is for roles.
   const roles = entriesOf((t) => !NOT_RESULTS.test(t) && !/project|portfolio|publication|talk/i.test(t))
   const roleBullets = roles.flatMap((e) => e.bullets.filter((b) => b.trim()))
-  const noVerb = roleBullets.filter((x) => !isAction(opener(x)))
-  const strong = bullets.length - noVerb.length
-  const weak = bullets.filter((x) => WEAK.test(x.replace(/^[*\s]+/, ''))).length
+  const flat = roleBullets.filter((x) => !acts(x))
+  const strong = bullets.length - flat.length
+  const weakly = bullets.filter((x) => WEAK.test(said(x)))
+  const weak = weakly.length
   const long = bullets.filter((x) => x.length > 240).length
   // Short lines are normal under Education or Awards; only flag them where results belong.
-  const shortAt = placesOf(entriesOf((t) => WORK_SECTION.test(t)), (x) => x.length < 35)
+  const isShort = (x: string): boolean => x.length < 35
+  const shortAt = placesOf(entriesOf((t) => WORK_SECTION.test(t)), isShort)
   const short = shortAt.length
+  const clarity = noBullets ? 15 : clamp(bullets.length ? 15 * pct(strong, bullets.length) / 0.8 - weak * 2 - long - short : 0, 15)
+  // Said once each: a weak opening is not also a missing verb, and "Managing a team" has a verb, only not one that says it was done.
+  const missing = flat.filter((x) => !WEAK.test(said(x)))
+  const ongoing = missing.filter((x) => done(x))
+  const noVerb = missing.filter((x) => !done(x))
+  const many = pct(missing.length, roleBullets.length) > 0.2
   cats.push({
     key: 'clarity',
     where,
     label: 'Clear, strong bullets',
     max: 15,
-    score: noBullets ? 15 : clamp(bullets.length ? 15 * pct(strong, bullets.length) / 0.8 - weak * 2 - long - short : 0, 15),
-    tips: [
-      ...(weak ? [at(`${weak} bullet${weak === 1 ? ' starts' : 's start'} with “responsible for”, “worked on” or “helped”. Lead with what you did: Built, Cut, Led…`, placesOf(scored, (x) => WEAK.test(x.replace(/^[*\s]+/, ''))))] : []),
-      ...(roleBullets.length && pct(noVerb.length, roleBullets.length) > 0.2
-        ? [at(`${noVerb.length} of ${roleBullets.length} bullets in your roles don’t open with an action verb, such as “${noVerb[0].replace(/^[*\s]+/, '').split(/\s+/).slice(0, 4).join(' ')}…”. Lead with Led, Built, Cut (or Lead, Build for your current role).`, placesOf(roles, (x) => !isAction(opener(x))))]
-        : []),
-      ...(long ? [at(`${long} bullet${long === 1 ? ' is' : 's are'} over 240 characters; split or trim.`, placesOf(scored, (x) => x.length > 240))] : []),
-      ...(short ? [at(`${short} bullet${short === 1 ? ' is' : 's are'} very short; add what changed because of it.`, shortAt)] : [])
-    ]
+    score: clarity,
+    // One slip in a good list costs nothing, so it isn't worth a line here; the hint by the bullet still says it.
+    tips:
+      clarity === 15
+        ? []
+        : [
+            ...(weak ? [at(`${weak === 1 ? `${quote(weakly[0])} hides` : `${weak} bullets start like ${quote(weakly[0])}, which hides`} what you did. Start with it: Led, Trained, Set up, Wrote.`, placesOf(scored, (x) => weakly.includes(x)))] : []),
+            ...(many && noVerb.length ? [at(`${noVerb.length} of ${roleBullets.length} bullets in your roles ${noVerb.length === 1 ? 'doesn’t' : 'don’t'} open with an action verb, such as ${quote(noVerb[0])}. Start with what you did: Led, Trained, Set up.`, placesOf(roles, (x) => noVerb.includes(x)))] : []),
+            ...(many && ongoing.length ? [at(`${ongoing.length} of ${roleBullets.length} bullets in your roles ${ongoing.length === 1 ? 'opens' : 'open'} with an “-ing” word, such as ${quote(ongoing[0])}. “${done(ongoing[0])}” is stronger.`, placesOf(roles, (x) => ongoing.includes(x)))] : []),
+            ...(long ? [at(`${long} bullet${long === 1 ? ' is' : 's are'} over 240 characters; split or trim.`, placesOf(scored, (x) => x.length > 240))] : []),
+            ...(short ? [at(`${short === 1 ? '1 bullet is' : `${short} bullets are`} very short. Add who it was for, or what came of it.`, shortAt)] : [])
+          ]
   })
 
   const projects = doc.data.sections.filter((s) => s.kind === 'entries' && /project|open source|portfolio/i.test(s.title)).flatMap((s) => (s.kind === 'entries' ? s.items : []))
@@ -201,8 +254,10 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const hasSite = b.links.some((l) => l.url && !/github\.com|linkedin\.com|gitlab\.com|leetcode|codeforces|codechef|hackerrank/i.test(l.url))
   // Judged by what they are called, not by every word: a civil engineer has no code to show.
   const titles = [b.headline, ...scored.map((e) => e.title), ...filled.flatMap((s) => (s.kind === 'text' ? [s.body] : []))].join('\n')
-  const found = SKILLS.filter((s) => s.kind !== 'field' && [s.name, ...(s.aliases ?? [])].some((n) => n.length > 2 && new RegExp(`(?<![\\w+#.])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w+#])`, 'i').test(all))).length
-  const technical = SOFTWARE.test(titles) || (/\b(engineer|developer)\b/i.test(titles) && !OTHER_ENGINEER.test(titles) && found >= 4)
+  const tools = techNamed(all)
+  const found = tools.length
+  const code = tools.filter((t) => /^(?:language|framework|cloud|ai)$/.test(t.kind)).length
+  const technical = SOFTWARE.test(titles) || (/\b(engineer|developer)\b/i.test(titles) && !OTHER_ENGINEER.test(titles) && code >= 4)
   cats.push({
     key: 'evidence',
     where,
@@ -212,7 +267,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     score: clamp((projects.length && technical ? 7 * pct(linked, projects.length) : technical ? 5 : 7) + (hasLinkedin || hasGithub || hasSite ? 6 : 0) + (technical ? (hasGithub ? 2 : 0) : 2), 15),
     tips: [
       ...(technical && projects.length && linked < projects.length ? [at(`${projects.length - linked} project${projects.length - linked === 1 ? ' has' : 's have'} no link. A link to the code or a demo lets reviewers check the work.`, projects.filter((e) => !e.url.trim()).map((e) => place(e.id, 'url')))] : []),
-      ...(!hasLinkedin && !hasGithub && !hasSite ? [at('Add a LinkedIn profile or portfolio link.', ['basics.links'])] : []),
+      ...(!hasLinkedin && !hasGithub && !hasSite ? [at('Add your LinkedIn profile, or a page that shows your work.', ['basics.links'])] : []),
       ...(technical && !hasGithub ? [at('For technical roles, a GitHub link shows real code.', ['basics.links'])] : [])
     ]
   })
@@ -221,11 +276,11 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const missingSections = [
     ['Experience', /experience|employment|work|appointments|positions|career/i],
     ['Education', /education/i],
-    // Academic CVs list publications and research in place of a skills block.
-    ...(has(/publications|research/i) ? [] : [['Skills', /skill|technolog|competenc|expertise/i]])
+    // Academic CVs list publications in place of a skills block.
+    ...(academic ? [] : [['Skills', /skill|technolog|competenc|expertise/i]])
   ].filter(([, re]) => !has(re as RegExp)).map(([n, re]) => ({ name: n as string, empty: doc.data.sections.find((s) => (re as RegExp).test(s.title)) }))
   const fillIn = (m: (typeof missingSections)[number]): string =>
-    m.empty ? at(`Fill in your “${m.empty.title}” section; it’s still empty.`, [place(m.empty.id, 'title')]) : at(`Add a standard “${m.name}” section.`, ['add'])
+    m.empty ? at(`Fill in your “${m.empty.title}” section; it’s still empty.`, [place(m.empty.id, 'title')]) : at(`Add ${/^[AEIOU]/.test(m.name) ? 'an' : 'a'} “${m.name}” section.`, ['add'])
   // Outside engineering, listing no skills costs most under Skill coverage, so it is said there.
   const noSkills = technical ? undefined : missingSections.find((m) => m.name === 'Skills')
   const contact = [b.name.trim(), b.email.trim(), b.phone.trim(), b.location.trim()].filter(Boolean).length
@@ -271,26 +326,38 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     label: 'Skill coverage',
     max: 15,
     // Only technical roles are measured by named tools.
-    score: technical ? clamp((found / 10) * 15, 15) : academic ? 15 : clamp((listed / 6) * 15, 15),
-    tips: found < 10 && technical ? [`${found} recognizable technologies found. Name the specific tools you used inside your bullets, not only in Skills.`] : noSkills ? [fillIn(noSkills)] : !technical && !academic && listed < 6 ? [at('List six or more skills the job asks for.', skills[0] ? [place(skills[0].id, 'title')] : [])] : []
+    score: technical ? clamp((found / 10) * 15, 15) : academic ? 15 : clamp((listed / 5) * 15, 15),
+    tips: found < 10 && technical ? [`${found} languages and tools found. Name the ones you used inside your bullets, not only in Skills.`] : noSkills ? [fillIn(noSkills)] : !technical && !academic && listed < 5 ? [at('List at least five skills the job asks for.', skills[0] ? [place(skills[0].id, 'title')] : [])] : []
   })
 
   return { total: cats.reduce((s, c) => s + c.score, 0), categories: cats }
 }
 
-const openingWord = (x: string): string => x.replace(/^[*\s]+/, '').split(/\s+/)[0]?.replace(/[^\p{L}-]/gu, '') ?? ''
+const COUNTED =
+  /\b(teams|customers|guests|patients|clients|residents|students|pupils|children|campers|families|visitors|members|users|employees|associates|volunteers|staff|nurses|teachers|trainees|interns|hires|players|athletes|participants|attendees|applicants|candidates|calls|orders|tickets|events|projects|accounts|invoices|sites|stores|locations|classes|lessons|workshops|vendors|suppliers|products|vehicles|units)\b/i
+const CHANGED = /^(?:increas|improv|reduc|cut|grew|grow|rais|boost|lower|decreas|sav|accelerat|shorten|expand|exceed)/i
+/** The number this bullet leaves out, asked as a question; null when half of the entry's bullets have one. */
+function askNumber(t: string, all: string[]): string | null {
+  const counted = all.filter(hasNumber).length
+  if (counted * 2 >= all.length) return null
+  if (CHANGED.test(opener(t))) return 'Add a number: by how much?'
+  const what = t.match(COUNTED)?.[1].toLowerCase()
+  if (what) return `Add a number: how many ${what}?`
+  const size = t.match(/\b(team|budget|crew|class|caseload)\b/i)?.[1].toLowerCase()
+  if (size) return `Add a number: how big was the ${size}?`
+  return counted ? null : 'Add a number? How many, how much…'
+}
 
 /** One short suggestion for the bullet being written, or null when it is fine. `all`: the bullets of the same entry. */
 export function bulletHint(text: string, all: string[], sectionTitle: string): string | null {
   const t = text.trim()
   if (t.length < 25 || !WORK_SECTION.test(sectionTitle) || NOT_RESULTS.test(sectionTitle)) return null
-  const weak = t.replace(/^[*\s]+/, '').match(WEAK)?.[0]
-  if (weak) return 'Say what you did: Led, Built, Cut…'
-  const first = openingWord(t)
-  const verb = isAction(first.toLowerCase())
-  if (!verb && !/project|portfolio|publication|talk/i.test(sectionTitle)) return 'Start with a verb: Led, Built, Cut, Wrote…'
+  if (WEAK.test(said(t))) return 'Say what you did: Led, Trained, Set up…'
+  const first = opener(t)
+  const verb = acts(t)
+  if (!verb && !/project|portfolio|publication|talk/i.test(sectionTitle)) return done(t) ? `Write “${done(t)}”, not “${first}”.` : 'Start with a verb: Led, Trained, Set up…'
+  if (FIRST_PERSON.test(t)) return 'Leave out “I” and “my”.'
   if (t.length > 240) return 'Too long to skim. Split or trim it.'
-  if (verb && all.filter((b) => openingWord(b.trim()).toLowerCase() === first.toLowerCase()).length > 2) return `“${first}” starts several of these.`
-  if (!NUMBER.test(t)) return 'Add a number? How many, how much…'
-  return null
+  if (verb && all.filter((b) => opener(b).toLowerCase() === first.toLowerCase()).length > 2) return `“${first}” starts several of these.`
+  return hasNumber(t) ? null : askNumber(t, all)
 }

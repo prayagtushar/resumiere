@@ -1,0 +1,36 @@
+Clovermill Systems
+Software Developer
+Des Moines, IA (On-site, 4 days/week)
+
+WHO WE ARE
+Clovermill Systems builds scheduling and billing software for more than 900 veterinary clinics. We're a profitable, privately held company of 85 people, and most of our developers have been here for more than five years.
+
+THE OPPORTUNITY
+We're looking for a mid-level Software Developer to join the team that builds our appointment scheduling product. You'll work with a product manager, a designer and four other developers.
+
+WHAT YOU'LL DO
+Design, build and maintain features in C# and ASP.NET Core
+Work on our front end in Angular and TypeScript
+Write and tune SQL Server queries and stored procedures
+Build and document REST APIs used by our partners
+Write automated tests and take part in code reviews
+Help move our remaining services to Azure
+Join an on-call rotation (about one week in eight)
+
+WHAT YOU'LL NEED
+3+ years of professional software development experience
+Strong C# and .NET skills
+Solid SQL and database design
+Experience with a modern JavaScript framework (Angular, React or Vue)
+Git and a CI/CD tool such as Azure DevOps or GitHub Actions
+Clear communication with technical and non-technical people
+
+EVEN BETTER
+Experience with Docker or Kubernetes
+Background in healthcare or veterinary software
+Bachelor's degree in Computer Science or equivalent experience
+
+WHAT YOU'LL GET
+Salary of $95,000 to $120,000, 401(k) with 5% match, fully paid health insurance for you, 20 days of PTO, dog-friendly office.
+
+Clovermill Systems is an equal opportunity employer. We do not discriminate on the basis of race, religion, color, national origin, gender, sexual orientation, age, marital status, veteran status or disability status. Must be authorized to work in the United States; we are not able to offer visa sponsorship.

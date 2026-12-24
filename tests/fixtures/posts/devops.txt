@@ -1,0 +1,24 @@
+DevOps Engineer | Tidewatch | Remote (UK)
+
+Tidewatch monitors flood sensors for councils and insurers. We're 40 people, and our data comes from 11,000 devices in rivers and drains.
+
+What you'll be doing
+- Running our AWS estate (ECS, RDS, Lambda) with Terraform
+- Improving our CI/CD pipelines in GitHub Actions
+- Looking after Prometheus and Grafana, and taking part in the on-call rota
+- Helping developers ship Python and TypeScript services safely
+- Making our Postgres and Kafka clusters boring
+
+What we're after
+- At least three years running production systems on AWS
+- Solid Linux and networking knowledge
+- Terraform in anger, not just tutorials
+- Containers: Docker, plus ECS or Kubernetes
+- Scripting in Python or Bash
+
+It would be great if you've worked with IoT devices or time-series data.
+
+Package
+£65-75k, 30 days holiday, 8% pension, £500 for your home office.
+
+We welcome applications from everyone and will make reasonable adjustments at interview.

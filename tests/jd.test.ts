@@ -190,3 +190,42 @@ describe('posts as people paste them', () => {
     expect(nice.sort()).toEqual(['KYC', 'PSD2', 'fraud prevention'])
   })
 })
+
+/** Ordinary jobs, with the benefits, salaries and legal lines such posts carry. */
+describe('posts for every kind of job', () => {
+  const posts: Record<string, { need: string[]; nice?: string[] }> = {
+    'store-manager': { need: ['cash handling', 'scheduling', 'loss prevention', 'merchandising', 'payroll', 'point of sale'] },
+    'med-surg-nurse': { need: ['telemetry', 'med-surg', 'Epic', 'RN', 'discharge planning', 'BLS', 'ACLS'], nice: ['CMSRN', 'PCCN'] },
+    'maths-teacher': { need: ['GCSE', 'lesson planning', 'safeguarding', 'QTS', 'classroom management'] },
+    'staff-accountant': { need: ['month-end close', 'reconciliation', 'accounts payable', 'GAAP', 'Excel', 'general ledger'] },
+    'warehouse-lead': { need: ['forklift', 'cycle counts', 'OSHA', 'shipping and receiving', 'pallet jack'] },
+    'marketing-coordinator': { need: ['social media', 'Mailchimp', 'WordPress', 'Canva', 'event planning'], nice: ['SEO', 'Google Ads'] },
+    'customer-support': { need: ['customer service', 'Zendesk', 'troubleshooting', 'billing'] },
+    'civil-engineer': { need: ['AutoCAD', 'Civil 3D', 'drainage', 'stormwater', 'erosion control'] },
+    'software-developer': { need: ['C#', '.NET', 'Angular', 'SQL Server', 'code review'] },
+    'executive-assistant': { need: ['calendar management', 'travel arrangements', 'expense reports', 'confidentiality'] },
+    'care-uk': { need: ['personal care', 'dementia care'], nice: ['NVQ'] },
+    'data-entry': { need: ['data entry', 'Excel', '10-key', 'HIPAA'] },
+    designer: { need: ['packaging design', 'print production', 'Illustrator', 'InDesign'], nice: ['After Effects', 'photography'] },
+    devops: { need: ['Terraform', 'AWS', 'Kubernetes', 'CI/CD', 'incident response'] },
+    electrician: { need: ['blueprint reading', 'OSHA', 'NEC', "driver's license"] },
+    hr: { need: ['ADP', 'payroll', 'recruiting', 'onboarding', 'FMLA'], nice: ['SHRM-CP', 'PHR'] },
+    'pm-construction': { need: ['Procore', 'RFIs', 'submittals', 'change orders'], nice: ['LEED'] },
+    sales: { need: ['Salesforce', 'prospecting', 'cold calling', 'forecasting'] },
+    'admin-uk': { need: ['typing', 'answering phones', 'Microsoft Office'] },
+    cook: { need: ['food safety', 'food preparation'] },
+    driver: { need: ['CDL', 'MVR'], nice: ['hazmat'] },
+    onepara: { need: ['Python', 'SQL', 'Airflow', 'dbt'], nice: ['Spark', 'AWS'] },
+    social: { need: ['LCSW', 'case management', 'crisis intervention', 'treatment planning'], nice: ['Spanish'] }
+  }
+  for (const [name, want] of Object.entries(posts))
+    it(name, () => {
+      const k = extractKeywords(readFileSync(join(__dirname, 'fixtures/posts', `${name}.txt`), 'utf8'))
+      const names = (required: boolean): string[] => k.filter((x) => x.required === required).map((x) => x.name)
+      expect(names(true)).toEqual(expect.arrayContaining(want.need))
+      expect(names(false)).toEqual(expect.arrayContaining(want.nice ?? []))
+      // Perks, pay and what the law makes them say are not skills.
+      expect(k.map((x) => x.name).join(' | ')).not.toMatch(/401|dental|insurance|vision|paid time off|PTO|equal opportunity|EEO|veteran|salary|full-time|benefits(?! admin)/i)
+      expect(k.length).toBeLessThan(30)
+    })
+})

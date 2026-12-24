@@ -15,8 +15,10 @@ describe('offline score', () => {
     for (const k of ['engineer', 'two-column']) expect(tips(doc(structuredClone(samples[k]))).join(' '), k).not.toMatch(/action verb/)
     const d = doc()
     const exp = d.data.sections.find((s) => s.kind === 'entries')!
-    if (exp.kind === 'entries') exp.items[0].bullets = ['Responsible for the billing service', 'Team player across squads', 'Built the ledger', 'Cut costs 20%']
-    expect(tips(d).join(' ')).toMatch(/don’t open with an action verb, such as “(Responsible|Team)/)
+    if (exp.kind === 'entries') for (const e of exp.items) e.bullets = ['Responsible for the billing service', 'Team player across squads', 'Point person on call', 'Cut costs 20% in a year by renegotiating']
+    // Each slip is said once: a weak opening is not also a missing verb.
+    expect(tips(d).join(' ')).toMatch(/“Responsible for the billing…”, which hides what you did/)
+    expect(tips(d).join(' ')).toMatch(/don’t open with an action verb, such as “Team player across squads…”/)
   })
 
   it('every bundled sample scores 90+ apart from its placeholder location', () => {
@@ -52,7 +54,7 @@ describe('offline score', () => {
     const s = offlineScore(d, { pages: 2, lastPageLines: 6, lastPageFill: 0.1 })
     const cat = (k: string) => s.categories.find((c) => c.key === k)!
     expect(cat('impact').score).toBe(0)
-    expect(cat('clarity').tips.join(' ')).toContain('responsible for')
+    expect(cat('clarity').tips.join(' ')).toContain('“Responsible for working on…”')
     expect(cat('evidence').tips.join(' ')).toContain('GitHub')
     expect(cat('length').tips[0]).toContain('page 2')
     expect(s.total).toBeLessThan(offlineScore(doc(), full).total - 25)
@@ -219,6 +221,29 @@ describe('advice for work that is not software', () => {
   it('counts everyday verbs, also after an adverb', () => {
     const verbs = ['Performed 12 audits', 'Conduct weekly tours for 30 guests', 'Sold $40k of furniture', 'Oversaw 6 cashiers', 'Successfully negotiated 4 leases', 'Directly manage 25 leaders']
     expect(tips(at('Store Manager', verbs, 'Sales'))).not.toMatch(/action verb/)
-    expect(tips(at('Store Manager', ['Assist customers daily', 'Duties at the till', 'Friendly service'], 'Sales'))).toMatch(/starts? with “responsible for”.*action verb/)
+    expect(tips(at('Store Manager', ['Assisted with closing the shop each night', 'Duties at the till and the front desk', 'Friendly service to everyone who came in'], 'Sales'))).toMatch(/“Assisted with closing the…” hides.*action verb/)
+    // Helping people is the work itself.
+    expect(tips(at('Nurse', ['Assisted 40 patients a day', 'Helped new residents settle in on 3 wards', 'Motivated campers, 20 at a time'], 'Care'))).not.toMatch(/hides|action verb/)
+  })
+})
+
+describe('hints beside a bullet', () => {
+  const hint = (t: string, ...others: string[]): string | null => bulletHint(t, [t, ...others], 'Experience')
+  it('says what to write, for the slip that was made', () => {
+    expect(hint('Responsible for opening and closing the shop')).toMatch(/^Say what you did/)
+    expect(hint('Managing a team of four in the front office')).toBe('Write “Managed”, not “Managing”.')
+    expect(hint('Teaching reading to first graders each week')).toBe('Write “Taught”, not “Teaching”.')
+    expect(hint('Trained my replacement before I left the job')).toBe('Leave out “I” and “my”.')
+    expect(hint('Friendly face at the front desk every day')).toMatch(/^Start with a verb/)
+  })
+  it('asks for the number that is missing', () => {
+    expect(hint('Trained new volunteers at the food bank')).toBe('Add a number: how many volunteers?')
+    expect(hint('Reduced waste in the kitchen by changing orders')).toBe('Add a number: by how much?')
+    // A year is when, not how much; and one bullet in two is enough.
+    expect(hint('Joined the safety committee in spring 2019')).toMatch(/number/)
+    expect(hint('Trained new volunteers at the food bank', 'Served 200 meals a night')).toBeNull()
+  })
+  it('knows a Level I trauma centre is not first person', () => {
+    expect(hint('Triaged 30 patients a shift at a Level I trauma center')).toBeNull()
   })
 })

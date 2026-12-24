@@ -327,6 +327,91 @@ describe('the same, as a PDF', () => {
   })
 })
 
+describe('designs that set a side column', () => {
+  it('a LinkedIn profile saved as a PDF', async () => {
+    const { data, text } = await read('linkedin', 'PDF')
+    expect(contact(data)).toBe(
+      'Dana Whitcombe / Operations Manager at Larkfield Foods | Supply Chain and Warehouse Operations | Lean Six Sigma Green Belt / dana.whitcombe@example.com / 614-555-0137 / Columbus, Ohio, United States / https://www.linkedin.com/in/dana-whitcombe-4b7a1190 / https://danawhitcombe.example.com'
+    )
+    expect(outline(data)).toEqual([
+      '# Summary',
+      'I run food plants that hit the…',
+      '# Experience',
+      'Operations Manager @ Larkfield Foods | March 2021 - Present | Columbus, Ohio, United States (4)',
+      'Shift Supervisor @ Larkfield Foods | October 2018 - February 2021 | Columbus, Ohio, United States (2)',
+      'Warehouse Team Lead, Inbound Receiving and Returns, Midwest Distribution Center @ Brightline Logistics | June 2015 - September 2018 | Dayton, Ohio Metropolitan Area (1)',
+      'Cashier @ Corner Market Co-op | May 2013 - May 2015 |  (0)',
+      '# Education',
+      'Bachelor of Science - BS, Business Administration and Management @ Larkspur State University | 2011 - 2015 |  (0)',
+      'High School Diploma @ Alder Creek High School | September 2007 - June 2011 |  (0)',
+      '# Skills',
+      ': Supply Chain Management, Team Leadership, Inventory Control',
+      '# Languages',
+      'English (Native or Bilingual)',
+      'Spanish (Limited Working)',
+      '# Certifications',
+      'Lean Six Sigma Green Belt',
+      'OSHA 30-Hour General Industry Safety and Health',
+      'ServSafe Manager',
+      '# Honors & Awards',
+      '2022 Plant Safety Award'
+    ])
+    // The time LinkedIn counts and its page numbers are not the person's words.
+    expect(JSON.stringify(data)).not.toMatch(/Page \d of|10 months|years \d/)
+    expect(importDrift(text, data).ok).toBe(true)
+  })
+
+  it('a design with letters set apart and icons before the contact details', async () => {
+    const { data, text } = await read('canva', 'PDF')
+    expect(contact(data)).toBe('OLIVIA MARSDEN / EVENT PLANNER / olivia.marsden@example.com / (503) 555-0164 / Portland, OR 97214 / https://linkedin.com/in/olivia-marsden-events')
+    expect(outline(data)).toEqual([
+      '# Summary',
+      'Event planner with nine years …',
+      '# Experience',
+      'Senior Event Planner @ Alder & Finch Events | 2021 - PRESENT |  (3)',
+      'Event Coordinator @ Rosewater Hall | 2017 - 2021 |  (2)',
+      'Banquet Server @ Hotel Vesper | 2015 - 2017 |  (1)',
+      '# Education',
+      'BA Hospitality Management @ Larkspur State University | 2011 - 2015 |  (0)',
+      '# Skills',
+      ': Budgets, Vendor contracts, Floor plans, Menu planning, Social Tables',
+      '# Languages',
+      'English (native)',
+      'Spanish (conversational)',
+      '# Certificates',
+      'Certified Meeting Professional, 2022',
+      'Food Handler Card, 2024'
+    ])
+    expect(importDrift(text, data)).toMatchObject({ missing: [], ok: true })
+  })
+})
+
+describe('job and employer, whichever comes first', () => {
+  const jobs = (...lines: string[]): string[] => outline(parseResumeText(['Ana Ruiz', 'ana@example.com', 'EXPERIENCE', ...lines].join('\n'), false)).slice(1)
+  it('puts the job first when it is plain which is which', () => {
+    expect(jobs('Harbour Signs, Inc., Shop Manager\tMay 2021 – Present', '• Ran the shop', 'Corner Cafe, Barista | Leeds, UK\t2019 – 2021', '• Made coffee')).toEqual(['Shop Manager @ Harbour Signs, Inc. | May 2021 – Present |  (1)', 'Barista @ Corner Cafe | 2019 – 2021 | Leeds, UK (1)'])
+  })
+  it('gives a second job at one place its employer and town', () => {
+    expect(jobs('Chess Society\tReno, NV', 'President\tMay 2023 – Present', '• Doubled membership', 'Member\tMay 2021 – May 2023', '• Played for the B team')).toEqual(['President @ Chess Society | May 2023 – Present | Reno, NV (1)', 'Member @ Chess Society | May 2021 – May 2023 | Reno, NV (1)'])
+  })
+  it('keeps a note such as Seasonal with the job', () => {
+    expect(jobs('Cashier\tMay 2024 – August 2024', 'Seasonal\tReno, NV', '• Ran a till')[0]).toMatch(/^Cashier \(Seasonal\) @/)
+  })
+})
+
+describe('contact lines', () => {
+  const top = (...lines: string[]): string => contact(parseResumeText([...lines, 'EDUCATION', 'BA History\t2020'].join('\n'), false))
+  it('does not take a town or an address on the web for what someone does', () => {
+    expect(top('Ben Ode', 'Reno • 89501', '(555) 010-0142 • ben@example.com')).toBe('Ben Ode /  / ben@example.com / (555) 010-0142 / Reno 89501')
+    expect(top('Ben Ode', 'linkedin.com/in/benode', 'ben@example.com')).toBe('Ben Ode /  / ben@example.com /  /  / https://linkedin.com/in/benode')
+  })
+  it('reads a link whose address has a stray %', () => {
+    const line = (str: string, x: number, y: number): object => ({ str, hasEOL: true, transform: [10, 0, 0, 10, x, y], width: str.length * 5, height: 10, fontName: 'f' })
+    const page = [line('Sam Rivera', 50, 750), line('Email', 50, 735), line('EXPERIENCE', 50, 700), line('Cook, Blue Fern Cafe', 50, 685)]
+    for (const url of ['mailto:%EMAIL%', 'mailto:sam%@example.com', 'mailto:jos%E9@example.com']) expect(() => pdfResumeText([page], [[{ url, rect: [48, 732, 80, 747] }]])).not.toThrow()
+  })
+})
+
 describe('text the rules can’t sort', () => {
   it('keeps a summary that has no heading', () => {
     const d = parseResumeText('Ana Ruiz\nana@example.com | Lima, Peru\nTeacher with ten years in public schools and a habit of rebuilding the timetable.\nEducation\nMA Education, PUCP\t2012')

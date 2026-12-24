@@ -24,7 +24,7 @@ export interface FileVersion {
 
 export type DocKind = 'resume' | 'tex'
 
-export type ExportKind = 'pdf' | 'docx' | 'tex' | 'txt' | 'md' | 'json'
+export type ExportKind = 'pdf' | 'docx' | 'tex' | 'txt' | 'md' | 'json' | 'html'
 
 export interface TemplateInfo {
   id: string
@@ -120,6 +120,7 @@ export type MenuCommand =
   | 'export-txt'
   | 'export-md'
   | 'export-json'
+  | 'export-html'
   | 'versions'
   | 'compare'
   | 'applications'

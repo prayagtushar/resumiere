@@ -55,6 +55,12 @@ export function toMarkdown(raw: ResumeData): string {
   return `${out.join('\n\n')}\n`
 }
 
+/** What the AI reads: dates and structure included, email and phone left out. */
+export const aiText = (data: ResumeData): string => toMarkdown({ ...data, basics: { ...data.basics, email: '', phone: '' } })
+/** Goes with aiText, so nothing is marked down for what was held back. */
+export const aiNote = (now = new Date()): string =>
+  `Today is ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}. The email address and phone number were left out for privacy; do not mention them as missing.`
+
 // JSON Resume (jsonresume.org): the common format other resume tools read and write.
 
 const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')

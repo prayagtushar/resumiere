@@ -10,13 +10,12 @@
 - Hints on the bullet you're writing.
 - Applications: a copy per job, status, follow-up reminders and keyword match.
 - Version history and word-by-word compare.
-- Plain text, Markdown and JSON Resume export; JSON Resume import.
+- Plain text, Markdown, JSON Resume and web page export; JSON Resume import.
 
 ## Next
 
 1. **More templates** and "save my LaTeX as a template".
 2. **Languages.** Translated headings, CJK and Devanagari fonts, right-to-left text.
-3. **A web page** from your resume, as one HTML file.
 
 ## Release
 

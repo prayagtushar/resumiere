@@ -26,7 +26,10 @@ interface Props {
   tab: ReviewTab
   onTab(t: ReviewTab): void
   resume: ResumeDoc | null
+  /** For keyword matching. */
   plainResume: string
+  /** For the coach and the deep review: with dates and structure. */
+  aiResume: string
   layout: PdfLayout | null
   checks: ResumeCheck[]
   job?: JobInfo
@@ -75,7 +78,7 @@ export function ReviewPane(p: Props) {
           {p.tab === 'ats' && <AtsTab text={p.layout?.text ?? null} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />}
           {visited.has('ask') && (
             <div hidden={p.tab !== 'ask'} className="h-full">
-              <AskTab resume={p.askSource ?? p.plainResume} latex={p.askSource !== undefined} jd={p.jd} settings={p.settings} docKey={p.docKey} chatKey={p.chatKey} onOpenSettings={p.onOpenSettings} onApply={p.onApplyEdit} />
+              <AskTab resume={p.askSource ?? p.aiResume} latex={p.askSource !== undefined} jd={p.jd} settings={p.settings} docKey={p.docKey} chatKey={p.chatKey} onOpenSettings={p.onOpenSettings} onApply={p.onApplyEdit} />
             </div>
           )}
           {visited.has('job') && (
@@ -295,7 +298,7 @@ function AiReview(p: Props) {
       const ghText = g
         ? `Profile ${g.login}: ${g.publicRepos} public repos, ${g.followers} followers, ${g.ownStars} stars on own repos.\nOwn repositories: ${g.topRepos.map((r) => `${r.name} (${r.stars}★, ${r.language || 'n/a'}) ${r.description}`).join('; ') || 'none'}.\nMerged pull requests to other people's repositories: ${g.mergedPrsToOthers}${g.contributions.length ? ` — ${g.contributions.map((c) => `${c.repo} (${c.stars}★, ${c.mergedPrs} PRs)`).join('; ')}` : ''}.`
         : undefined
-      const { system, prompt } = scorePrompt(r0, p.plainResume, ghText)
+      const { system, prompt } = scorePrompt(r0, p.aiResume, ghText)
       const scored = normalizeScore(r0, await window.api.aiJson<AiScore>(system, prompt, scoreSchema(), rid))
       if (id === runId.current) setResult({ ...scored, roleId: r0.id })
     } catch (e) {

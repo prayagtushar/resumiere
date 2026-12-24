@@ -1,3 +1,4 @@
+import { aiNote } from '../../../shared/resume/exports'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, Check, CornerDownLeft, MessageSquareText, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
@@ -42,7 +43,9 @@ export function coachPrompt(resume: string, jd: string, latex: boolean, history:
     .slice(-8)
     .map((m) => `${m.role === 'user' ? 'User' : 'Coach'}: ${m.text}`)
     .join('\n\n')
-  return `${latex ? 'RESUME (LaTeX source; copy "find" exactly from this source, including LaTeX commands)' : 'RESUME (plain text)'}:\n<<<\n${resume.slice(0, 30000)}\n>>>\n\n${jd.trim() ? `JOB POST:\n<<<\n${jd.slice(0, 12000)}\n>>>\n\n` : ''}CONVERSATION:\n${convo}\n\nAnswer the user's last message.`
+  return `${aiNote()}
+
+${latex ? 'RESUME (LaTeX source; copy "find" exactly from this source, including LaTeX commands)' : 'RESUME (Markdown; copy "find" exactly, without heading or list marks)'}:\n<<<\n${resume.slice(0, 30000)}\n>>>\n\n${jd.trim() ? `JOB POST:\n<<<\n${jd.slice(0, 12000)}\n>>>\n\n` : ''}CONVERSATION:\n${convo}\n\nAnswer the user's last message.`
 }
 
 // Job-post questions only make sense once a post is pasted in Job match.
@@ -258,6 +261,11 @@ export function AskTab(p: Props) {
                     {e.state === 'applied' && (
                       <span className="flex items-center gap-1 text-[11px] text-success">
                         <Check size={12} /> Applied. ⌘Z to undo
+                      </span>
+                    )}
+                    {e.state === 'ambiguous' && (
+                      <span className="text-[11px] text-warning">
+                        That text appears more than once. Change it yourself in Write.
                       </span>
                     )}
                     {e.state === 'missing' && (

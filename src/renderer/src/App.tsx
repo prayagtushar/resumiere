@@ -24,7 +24,9 @@ import { Applications, type ResumeFile } from './components/Applications'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { CompareDialog, type CompareWith } from './components/CompareDialog'
 import { applicationName, emptyJob, isApplication } from '../../shared/resume/job'
-import { toJsonResume, toMarkdown, toPlainText } from '../../shared/resume/exports'
+import { hasAccent } from '../../shared/resume/accent'
+import { toWebPage } from '../../shared/resume/webpage'
+import { aiText, toJsonResume, toMarkdown, toPlainText } from '../../shared/resume/exports'
 import { flushSync } from 'react-dom'
 import { keepCaret } from './lib/undoFocus'
 import { shownResume } from '../../shared/resume/shown'
@@ -73,7 +75,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   MessageSquareText,
-  ScanSearch
+  ScanSearch,
+  Globe
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
 import type { FileNode, ImportFile, MenuCommand, OpenedFile, Settings, TemplateInfo, Workspace, WorkspaceOp } from '../../shared/ipc'
@@ -264,6 +267,7 @@ export default function App(): React.JSX.Element {
     }
   }
   const plainResume = useMemo(() => (printed ? resumeText(printed) : texText(tex)), [printed, tex])
+  const aiResume = useMemo(() => (printed ? aiText(printed.data) : plainResume), [printed, plainResume])
   useEffect(() => setLayout(null), [doc?.key])
 
   const dismissToast = (t: { msg: string } | null): void => {
@@ -541,17 +545,18 @@ export default function App(): React.JSX.Element {
     ...Object.fromEntries(
       (
         [
-          ['txt', 'Plain text', (d: ResumeData) => toPlainText(d)],
-          ['md', 'Markdown', (d: ResumeData) => toMarkdown(d)],
-          ['json', 'JSON Resume', (d: ResumeData) => `${JSON.stringify(toJsonResume(d), null, 2)}\n`]
+          ['html', 'Web page', (d: ResumeDoc) => toWebPage(d.data, hasAccent(d.template) ? d.accent : undefined)],
+          ['txt', 'Plain text', (d: ResumeDoc) => toPlainText(d.data)],
+          ['md', 'Markdown', (d: ResumeDoc) => toMarkdown(d.data)],
+          ['json', 'JSON Resume', (d: ResumeDoc) => `${JSON.stringify(toJsonResume(d.data), null, 2)}\n`]
         ] as const
       ).map(([kind, label, make]) => [
         `export-${kind}`,
         async () => {
           const data = resume ?? formBackup?.resume
           if (!data) return notify(`${label} export needs a resume made with the form.`)
-          const p = await window.api.exportFile(kind, { text: make(data.data) }, name)
-          if (p) notify(`Exported ${basename(p)}`)
+          const p = await window.api.exportFile(kind, { text: make(data) }, name)
+          if (p) notify(`Exported ${basename(p)}${kind === 'html' && data.data.basics.phone.trim() ? ', without your phone number' : ''}`)
         }
       ])
     ),
@@ -1235,6 +1240,7 @@ export default function App(): React.JSX.Element {
     { id: 'new-application', group: 'File', label: 'New application: copy this resume for a job…', icon: <Briefcase size={14} />, keywords: 'job company tailor variant apply', run: startApplication },
     { id: 'versions', group: 'File', label: 'Version history…', icon: <HistoryIcon size={14} />, keywords: 'restore earlier previous backup', run: () => openCompare('versions') },
     { id: 'compare', group: 'File', label: 'Compare with another resume…', icon: <Columns2 size={14} />, keywords: 'diff difference side by side', run: () => openCompare('files') },
+    { id: 'export-html', group: 'Export', label: 'Export a web page', icon: <Globe size={14} />, keywords: 'html website portfolio site online', run: () => actions.current['export-html']() },
     { id: 'export-txt', group: 'Export', label: 'Export plain text, for web forms', icon: <FileText size={14} />, keywords: 'txt portal workday copy', run: () => actions.current['export-txt']() },
     { id: 'export-md', group: 'Export', label: 'Export Markdown', icon: <FileText size={14} />, keywords: 'md', run: () => actions.current['export-md']() },
     { id: 'export-json', group: 'Export', label: 'Export JSON Resume', icon: <Braces size={14} />, keywords: 'json standard', run: () => actions.current['export-json']() },
@@ -1395,6 +1401,7 @@ export default function App(): React.JSX.Element {
                 { label: 'Word (.docx)', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
                 { label: 'LaTeX source (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() },
                 { separator: true },
+                { label: 'Web page (.html)', icon: <Globe size={14} />, onSelect: () => actions.current['export-html']() },
                 { label: 'Plain text, for web forms', icon: <FileText size={14} />, onSelect: () => actions.current['export-txt']() },
                 { label: 'Markdown', icon: <FileText size={14} />, onSelect: () => actions.current['export-md']() },
                 { label: 'JSON Resume', icon: <Braces size={14} />, onSelect: () => actions.current['export-json']() }
@@ -1553,6 +1560,7 @@ export default function App(): React.JSX.Element {
                   onTab={setReviewTab}
                   resume={doc.mode === 'form' ? printed : null}
                   plainResume={plainResume}
+                  aiResume={aiResume}
                   layout={layout}
                   checks={checks}
                   job={doc.mode === 'form' && resume ? job : undefined}

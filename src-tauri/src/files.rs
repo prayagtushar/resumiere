@@ -188,6 +188,7 @@ fn filter(kind: &str) -> (&'static str, &'static [&'static str]) {
         "txt" => ("Plain Text", &["txt"]),
         "md" => ("Markdown", &["md"]),
         "json" => ("JSON Resume", &["json"]),
+        "html" => ("Web Page", &["html"]),
         _ => ("All files", &["*"]),
     }
 }
@@ -197,9 +198,16 @@ fn with_ext(name: &str, ext: &str) -> String {
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "resume".into());
-    let stem = match base.rfind('.') {
-        Some(i) if i > 0 => base[..i].to_string(),
-        _ => base,
+    // Only an extension of ours comes off: "St. Mary's" is a name, not a file type.
+    let stem = match base.rsplit_once('.') {
+        Some((stem, e))
+            if !stem.is_empty()
+                && ["resume", "tex", "pdf", "docx", "txt", "md", "json", "html"]
+                    .contains(&e.to_lowercase().as_str()) =>
+        {
+            stem
+        }
+        _ => &base,
     };
     format!("{stem}.{ext}")
 }
@@ -394,7 +402,7 @@ pub fn export_bytes(
         "docx" => base64::engine::general_purpose::STANDARD
             .decode(base64.unwrap_or_default())
             .map_err(|e| e.to_string()),
-        "tex" | "txt" | "md" | "json" => Ok(text.unwrap_or_default().into_bytes()),
+        "tex" | "txt" | "md" | "json" | "html" => Ok(text.unwrap_or_default().into_bytes()),
         _ => Err("unknown export kind".into()),
     }
 }
@@ -614,6 +622,10 @@ mod tests {
     fn swaps_extension() {
         assert_eq!(with_ext("My Resume.tex", "resume"), "My Resume.resume");
         assert_eq!(with_ext("Jane Doe Resume", "pdf"), "Jane Doe Resume.pdf");
+        assert_eq!(
+            with_ext("St. Mary's – Nurse", "pdf"),
+            "St. Mary's – Nurse.pdf"
+        );
         assert_eq!(with_ext("/a/b/c.resume", "docx"), "c.docx");
     }
 }

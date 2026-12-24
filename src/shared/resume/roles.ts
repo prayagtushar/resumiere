@@ -1,3 +1,4 @@
+import { aiNote } from './exports'
 export interface RubricCategory {
   key: string
   label: string
@@ -114,7 +115,7 @@ export function scoreSchema(): Record<string, unknown> {
 export function scorePrompt(role: Role, resume: string, github?: string): { system: string; prompt: string } {
   const system = `You are an experienced recruiter scoring a resume for a ${role.position}. Score strictly and explain with evidence quoted or paraphrased from the resume.
 
-Fairness: scores must never depend on the candidate's name, gender, demographics, school or university name, grades or GPA, or location. Judge only demonstrated skills and experience.
+Fairness: scores must never depend on the candidate's name, gender, demographics, school or university name, grades or GPA, or location. Judge only demonstrated skills and experience. Write to the candidate as "you"; never guess a gender or write "he" or "she".
 
 Use only what the resume and the GitHub data say. Never assume work that isn't described. Return JSON matching the schema.`
   const cats = role.categories.map((c) => `- ${c.key} (${c.label}, 0-${c.max}): ${c.guide}`).join('\n')
@@ -129,6 +130,8 @@ ${role.bonusRules.map((r) => `- ${r}`).join('\n')}
 Deductions: list real problems that should lower the score (e.g. unverifiable claims, padding, broken structure), each with negative points.
 
 For each category give "evidence" (one or two sentences citing the resume) and "improve" (the single most valuable change the candidate could make to raise it, specific to their resume). "topFixes": the three highest-value changes overall, most valuable first. "summary": two sentences.
+
+${aiNote()}
 
 === RESUME ===
 ${resume}

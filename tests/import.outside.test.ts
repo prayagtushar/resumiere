@@ -175,7 +175,7 @@ describe.each(['PDF', 'Word'])('resumes made outside the app: %s', (from) => {
       '# Experience',
       'Project Engineer @ Fjordbygg AS, Oslo | Aug 2018 – Present |  (2)',
       'Junior Engineer @ Nordvei Consulting, Bergen | Jan 2015 – Jul 2018 |  (1)',
-      '# Education',
+      '# Education and Training',
       'MSc Civil Engineering @ Norwegian University of Science and Technology | 2010 – 2015 |  (0)',
       '# Digital Skills',
       'AutoCAD, Civil 3D, Revit, Python',
@@ -244,6 +244,68 @@ describe('entries outside Experience', () => {
   it('does not take a dated description for the name of a project', () => {
     const d = parseResumeText('Ana Ruiz\nana@example.com\nPROJECTS\nTokenset\tgithub.com/ana/tokenset\nDesign-token compiler · 2024\n• Used by 40 teams', false)
     expect(outline(d)).toEqual(['# Projects', 'Tokenset @ Design-token compiler | 2024 |  (1)'])
+  })
+})
+
+describe('the way career centres lay out Word resumes', () => {
+  const d = parseResumeText(
+    [
+      'Nora Whitlock\t(555) 010–0142',
+      '18 Alder Lane, Grass Valley, CA 95945 ● nora@example.com',
+      '____________________________',
+      'SUMMARY OF SKILLS',
+      '• Calm with customers',
+      '• Fast with spreadsheets',
+      'EDUCATION',
+      'Larkspur State University\t\t   \tGrass Valley, CA',
+      'Bachelor of Science, Economics\t\tExpected Graduation: May 2027',
+      'Minor: Spanish',
+      'GPA: 3.65 | Dean’s List (3 semesters)',
+      'Associate of Arts, Business\tMay 2024',
+      'RELEVANT EXPERIENCE',
+      'College Relations Intern                    June 2025 – August 2025',
+      'Bellweather Corporation, San Luis Obispo, CA',
+      '• Ran 12 campus events',
+      'Trabuco Signs, Inc., Lake Forest, California',
+      'Shop Manager\t\tJune 2023 – May 2024',
+      '• Cut waste 15%',
+      'ADDITIONAL EXPERIENCE',
+      'Cashier\tMay 2022 – May 2023',
+      'Corner Grocer - Nevada City, CA',
+      '• Trained 4 new hires',
+      'LEADERSHIP EXPERIENCE',
+      'Treasurer, Chess Club\tJanuary 2025 – Present',
+      '• Kept a $4,000 budget',
+      'SKILLS & INTERESTS',
+      'Software: Excel, Stata',
+      'Interests: Chess, hiking'
+    ].join('\n'),
+    false
+  )
+  it('reads the name, phone and home address off shared lines', () => {
+    expect(contact(d)).toBe('Nora Whitlock /  / nora@example.com / (555) 010–0142 / 18 Alder Lane, Grass Valley, CA 95945')
+  })
+  it('keeps headings apart, whole towns, and what each degree came with', () => {
+    expect(outline(d)).toEqual([
+      '# Summary',
+      'Calm with customers',
+      'Fast with spreadsheets',
+      '# Education',
+      'Bachelor of Science, Economics @ Larkspur State University | Expected Graduation: May 2027 | Grass Valley, CA (3)',
+      'Associate of Arts, Business @ Larkspur State University | May 2024 | Grass Valley, CA (0)',
+      '# Relevant Experience',
+      'College Relations Intern @ Bellweather Corporation | June 2025 – August 2025 | San Luis Obispo, CA (1)',
+      'Shop Manager @ Trabuco Signs, Inc. | June 2023 – May 2024 | Lake Forest, California (1)',
+      '# Additional Experience',
+      'Cashier @ Corner Grocer | May 2022 – May 2023 | Nevada City, CA (1)',
+      '# Leadership Experience',
+      'Treasurer @ Chess Club | January 2025 – Present |  (1)',
+      '# Skills & Interests',
+      'Software: Excel, Stata',
+      'Interests: Chess, hiking'
+    ])
+    const degree = d.sections[1]
+    expect(degree.kind === 'entries' && degree.items[0].bullets).toEqual(['Minor: Spanish', 'GPA: 3.65', 'Dean’s List (3 semesters)'])
   })
 })
 

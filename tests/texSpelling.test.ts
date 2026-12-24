@@ -32,10 +32,10 @@ describe('LaTeX spell check: what counts as prose', () => {
   })
 
   it('leaves names alone: short capitalised runs and capitalised words in a row', () => {
-    const p = texProse(doc('{\\LARGE Okonkwo Adebayo}\\\\\nSpoke at the Northshore Medical Seminar on triage.'))
+    const p = texProse(doc('{\\LARGE Okonkwo Adebayo}\\\\\nSpoke at the Northshore Medical Seminar on staffing.'))
     const ignore = texIgnoreList(p)
     for (const w of ['Okonkwo', 'Adebayo', 'Northshore']) expect(ignore).toContain(w)
-    expect(ignore).not.toContain('triage')
+    expect(ignore).not.toContain('staffing')
   })
 
   it('every bundled template yields its sample text and no LaTeX', () => {

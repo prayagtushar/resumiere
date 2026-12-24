@@ -1,0 +1,16 @@
+Senior Product Manager – Payments | Kestrel | London (Hybrid)
+
+Kestrel's payments team moves £4bn a year. We need a Senior Product Manager to own the roadmap for card issuing.
+
+You'll:
+* own product strategy, discovery and the roadmap for card issuing
+* run user research and customer interviews
+* write clear PRDs and work with engineering in Jira
+* define OKRs and track KPIs with Amplitude or Mixpanel
+
+You have:
+* 5+ years in product management, ideally in fintech or payments
+* experience shipping B2B products end to end
+* strong stakeholder management
+* a good grasp of APIs and SQL
+* knowledge of PSD2, KYC and fraud prevention is a plus

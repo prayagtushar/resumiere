@@ -1,0 +1,18 @@
+Job Title: Data Analyst
+Company: Harbor Retail Group
+Location: Chicago, IL
+
+Harbor Retail Group is seeking a Data Analyst to join our merchandising analytics team. The ideal candidate turns messy data into clear recommendations.
+
+Responsibilities:
+- Write complex SQL queries against Snowflake and BigQuery
+- Build dashboards in Tableau or Power BI for merchandising leaders
+- Run A/B tests and explain statistical significance to non-technical partners
+- Automate reporting with Python (pandas) and Airflow
+
+Qualifications:
+- Bachelor's degree in Statistics, Economics, or a related field
+- 2-4 years of experience in analytics
+- Advanced Excel skills
+- Experience with dbt is a plus
+- Excellent written and verbal communication skills

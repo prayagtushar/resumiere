@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { extractKeywords, matchJob, resumeText, texText } from '../src/shared/resume/jd'
 import { samples } from '../src/shared/resume/samples'
 
@@ -148,5 +150,43 @@ describe('a post pasted as one paragraph', () => {
     const k = extractKeywords('Requirements: Go, Kafka and Terraform. Nice to have: Elixir.')
     const need = (n: string): boolean | undefined => k.find((x) => x.name === n)?.required
     expect([need('Go'), need('Kafka'), need('Terraform'), need('Elixir')]).toEqual([true, true, true, false])
+  })
+})
+
+/** Invented posts, written the way job boards and company sites write them. */
+describe('posts as people paste them', () => {
+  const read = (name: string): { required: string[]; nice: string[] } => {
+    const k = extractKeywords(readFileSync(join(__dirname, 'fixtures/posts', `${name}.txt`), 'utf8'))
+    return { required: k.filter((x) => x.required).map((x) => x.name), nice: k.filter((x) => !x.required).map((x) => x.name) }
+  }
+  it('engineering, from a job board', () => {
+    const { required, nice } = read('frontend')
+    expect(required).toEqual(expect.arrayContaining(['React', 'TypeScript', 'Next.js', 'GraphQL', 'CI/CD', 'state management']))
+    expect(nice.sort()).toEqual(['Node.js', 'Python', 'Storybook', 'design systems'])
+    // The company, contractions and what the office uses are not skills.
+    expect([...required, ...nice].join(' ')).not.toMatch(/lumen|we're|ES6|Slack|Notion/i)
+  })
+  it('data, with labelled fields', () => {
+    const { required, nice } = read('data')
+    expect(required).toEqual(expect.arrayContaining(['SQL', 'Snowflake', 'A/B testing', 'Excel', 'dashboards']))
+    expect(nice).toEqual(['dbt'])
+    expect(required.join(' ')).not.toMatch(/harbor|\bIL\b|communication/i)
+  })
+  it('marketing, in paragraphs: a hint such as “ideally” covers only its own words', () => {
+    const { required, nice } = read('marketing')
+    expect(required).toEqual(expect.arrayContaining(['HubSpot', 'SEO', 'Google Ads', 'Google Analytics', 'copywriting', 'SQL']))
+    expect(nice).toEqual(expect.arrayContaining(['Webflow', 'Salesforce', 'B2B']))
+    expect(required.join(' ')).not.toMatch(/fernway/i)
+  })
+  it('nursing: required and preferred on one line', () => {
+    const { required, nice } = read('nurse')
+    expect(required).toEqual(expect.arrayContaining(['RN', 'BLS', 'ACLS', 'triage', 'IV therapy', 'patient education']))
+    expect(nice.sort()).toEqual(['BSN', 'PALS'])
+    expect(required.join(' ')).not.toMatch(/brendan|hospital|\bII\b/i)
+  })
+  it('product', () => {
+    const { required, nice } = read('pm')
+    expect(required).toEqual(expect.arrayContaining(['roadmap', 'user research', 'OKRs', 'Jira', 'stakeholder management']))
+    expect(nice.sort()).toEqual(['KYC', 'PSD2', 'fraud prevention'])
   })
 })

@@ -1,3 +1,4 @@
+import { readPost } from './job'
 import type { ResumeDoc } from './types'
 
 export type KeywordKind = 'language' | 'framework' | 'cloud' | 'data' | 'tool' | 'practice' | 'ai' | 'term'
@@ -13,7 +14,7 @@ const S = (kind: KeywordKind, list: (string | [string, ...string[]])[]): Skill[]
 
 export const SKILLS: Skill[] = [
   ...S('language', [
-    ['JavaScript', 'JS', 'ECMAScript'], ['TypeScript', 'TS'], 'Python', 'Java', ['Go', 'Golang'], 'Rust', ['C++', 'CPP'], ['C#', 'CSharp'], 'C',
+    ['JavaScript', 'JS', 'ECMAScript', 'ES6'], ['TypeScript', 'TS'], 'Python', 'Java', ['Go', 'Golang'], 'Rust', ['C++', 'CPP'], ['C#', 'CSharp'], 'C',
     'Kotlin', 'Swift', 'Objective-C', 'Ruby', 'PHP', 'Scala', 'Elixir', 'Erlang', 'Haskell', 'Clojure', 'Dart', 'Lua', 'Perl', 'R',
     'MATLAB', 'Julia', ['Bash', 'Shell scripting', 'shell'], 'PowerShell', 'SQL', 'HTML', 'CSS', ['Sass', 'SCSS'], 'Solidity', 'Zig', 'OCaml', 'F#'
   ]),
@@ -46,17 +47,26 @@ export const SKILLS: Skill[] = [
   ...S('tool', [
     'Git', 'GitHub', 'Jira', 'Confluence', 'Figma', 'Sketch', 'Notion', 'Postman', 'Xcode', ['Android Studio'], ['VS Code'], 'Bazel', 'Gradle', 'Maven',
     ['npm'], 'Yarn', 'pnpm', 'fastlane', ['TestFlight'], ['App Store'], ['Google Play'], 'Stripe', 'Twilio', 'Salesforce', 'HubSpot', 'Segment', 'Amplitude',
-    'Mixpanel', ['Google Analytics', 'GA4'], 'Webflow', 'WordPress', 'Shopify'
+    'Mixpanel', ['Google Analytics', 'GA4'], 'Webflow', 'WordPress', 'Shopify',
+    'Google Ads', ['Meta Ads', 'Facebook Ads'], 'LinkedIn Ads', 'Marketo', 'Mailchimp', 'Klaviyo', 'Semrush', 'Ahrefs', ['Google Tag Manager', 'GTM'], 'Canva', 'Photoshop', 'Illustrator', 'InDesign', 'Premiere Pro',
+    'Zendesk', 'Intercom', 'Asana', 'Trello', ['Monday.com'], 'Airtable', 'Zapier', 'Miro', 'QuickBooks', 'Xero', 'NetSuite', 'SAP', 'Workday', 'PowerPoint', ['Google Sheets'], 'AutoCAD', 'SolidWorks', 'Revit', 'Zustand'
   ]),
   ...S('practice', [
     ['microservices', 'microservice'], ['distributed systems'], ['system design'], ['API design'], ['event-driven', 'event driven'], ['TDD', 'test-driven development'],
     ['unit testing', 'unit tests'], ['integration testing', 'integration tests'], ['code review', 'code reviews'], ['Agile'], ['Scrum'], ['Kanban'],
     ['DevOps'], ['SRE', 'site reliability'], ['observability'], ['monitoring'], ['incident response', 'on-call'], ['security'], ['OAuth', 'OAuth2'], ['SSO'],
     ['accessibility', 'a11y', 'WCAG'], ['performance optimization', 'performance tuning'], ['caching'], ['scalability', 'scalable'], ['high availability'],
-    ['A/B testing', 'experimentation'], ['data modeling'], ['design systems', 'design system'], ['responsive design'], ['SEO'], ['mobile development'],
+    ['A/B testing', 'A/B tests', 'A/B test', 'experimentation'], ['data modeling'], ['design systems', 'design system'], ['responsive design', 'responsive interfaces', 'responsive layouts'], ['SEO'], ['mobile development'],
     ['object-oriented programming', 'OOP'], ['functional programming'], ['data structures'], ['algorithms'], ['concurrency', 'multithreading'],
     ['mentoring', 'mentorship'], ['technical leadership'], ['stakeholder management'], ['cross-functional'], ['product management'], ['user research'],
-    ['UX', 'user experience'], ['UI design'], ['prototyping'], ['documentation'], ['communication']
+    ['UX', 'user experience'], ['UI design'], ['prototyping'], ['documentation'], ['communication'],
+    ['product strategy'], ['product discovery'], ['roadmap', 'roadmaps', 'roadmapping'], ['OKRs', 'OKR'], ['KPIs', 'KPI'], ['PRDs', 'PRD'], ['go-to-market', 'GTM strategy'], ['project management'], ['program management'], ['change management'], ['process improvement'], ['risk management'],
+    ['copywriting'], ['content strategy'], ['content marketing'], ['email marketing', 'email campaigns'], ['paid acquisition', 'paid media', 'PPC'], ['lifecycle marketing'], ['marketing automation'], ['social media'], ['brand strategy'], ['market research'], ['lead generation'], ['landing pages', 'landing page'],
+    ['account management'], ['business development'], ['negotiation'], ['forecasting'], ['budgeting', 'budget management'], ['financial modeling'], ['financial reporting'], ['accounts payable'], ['accounts receivable'], ['reconciliation', 'reconciliations'], ['auditing'], ['payroll'], ['procurement'], ['inventory management'], ['logistics'],
+    ['recruiting'], ['onboarding'], ['employee relations'], ['performance management'], ['customer service'], ['customer success'],
+    ['triage'], ['IV therapy'], ['medication administration'], ['patient education'], ['infection control'], ['wound care'], ['patient care'], ['electronic health records', 'EHR', 'EMR'], ['care planning', 'care plans'],
+    ['lesson planning', 'lesson plans'], ['curriculum development', 'curriculum design'], ['classroom management'],
+    ['statistical analysis', 'statistical significance'], ['dashboards', 'dashboard'], ['state management'], ['end-to-end testing', 'end-to-end tests', 'E2E tests', 'E2E testing'], ['fraud prevention']
   ])
 ]
 
@@ -170,6 +180,8 @@ function choices(text: string, spots: Spot[]): string[][] {
 const NICE = /nice[\s-]to[\s-]have|preferred|bonus|a plus|plus if|ideally|desirable|good to have|great if|extra credit/i
 const REQUIRED_HEAD = /requirements|qualifications|must[\s-]have|what you('|’)ll need|you have|you bring|about you|skills|experience|responsibilities|what you('|’)ll do/i
 const NICE_HEAD = /nice[\s-]to[\s-]have|preferred|bonus|bonus points|good to have|extra|plus/i
+/** Without a colon it has to start like a heading: "BSN preferred" is a requirement of its own. */
+const BARE_NICE = /^(?:#+\s*)?(?:nice[\s-]to[\s-]have|preferred|bonus|good to have|extra credit|(?:it['’]s )?a? ?plus\b)/i
 // Perks and boilerplate say nothing about the skills wanted.
 const SKIP_HEAD = /benefits|perks|what we offer|compensation|salary|about us|who we are|equal opportunity|eeo/i
 
@@ -178,16 +190,17 @@ const INLINE_HEAD = /([.;!?])[ \t]+(?=(?:nice[\s-]to[\s-]haves?|good to have|pre
 
 function tagLines(jd: string): { text: string; nice: boolean }[] {
   let section: 'req' | 'nice' | 'skip' = 'req'
-  return jd.replace(INLINE_HEAD, '$1\n').split(/\r?\n/).map((raw) => {
+  return jd.replace(INLINE_HEAD, '$1\n').split(/\r?\n/).flatMap((raw) => {
     const line = raw.trim()
-    const isHeading = line.length > 0 && line.length < 60 && !/[.;]$/.test(line) && (line.endsWith(':') || /^#+\s|^[A-Z][^a-z]*$/.test(line) || REQUIRED_HEAD.test(line) || NICE_HEAD.test(line) || SKIP_HEAD.test(line)) && !/^[-•*]/.test(line)
+    const isHeading = line.length > 0 && line.length < 60 && !/[.;]$/.test(line) && (line.endsWith(':') || /^#+\s|^[A-Z][^a-z]*$/.test(line) || (REQUIRED_HEAD.test(line) && !/\b(?:with|in|of)\b/i.test(line)) || BARE_NICE.test(line) || SKIP_HEAD.test(line)) && !/^[-•*]/.test(line)
     if (isHeading) {
       if (SKIP_HEAD.test(line)) section = 'skip'
-      else if (NICE_HEAD.test(line)) section = 'nice'
+      else if (line.endsWith(':') ? NICE_HEAD.test(line) : BARE_NICE.test(line)) section = 'nice'
       else if (REQUIRED_HEAD.test(line)) section = 'req'
     }
-    if (section === 'skip') return { text: '', nice: true }
-    return { text: line, nice: section === 'nice' || NICE.test(line) }
+    if (section === 'skip') return []
+    // "BLS required; PALS preferred", "5+ years in marketing, ideally B2B": the hint goes with its own clause.
+    return line.split(/(?<=[a-z0-9)][.;!?])\s+|,\s+(?=(?:ideally|preferably)\b)/i).map((text) => ({ text, nice: section === 'nice' || NICE.test(text) }))
   })
 }
 
@@ -199,6 +212,7 @@ const STOP = new Set(
     'experience years year strong ability skills knowledge understanding including etc using use new well great good like join looking candidate candidates ' +
     'responsibilities requirements qualifications preferred required plus must nice bonus ideal ideally opportunity benefits salary equal employer apply ' +
     'within environment based job position people support world business products product customers customer users user time high best part make ' +
+    'data department hospital shift shifts manager managers engineer engineers analyst week weeks hour hours month months day days ago applicants location company across ' +
     'health insurance dental vision medical equity remote hybrid onsite office paid leave parental pto 401k holidays perks').split(' ')
 )
 
@@ -231,7 +245,10 @@ function termPattern(term: string): RegExp {
   return new RegExp(`(?<![\\w+#.&])${words.join('[\\s-]+')}(?![\\w+#&]|\\.\\w)`, 'gi')
 }
 
-function otherTerms(lines: { text: string; nice: boolean }[], known: Set<string>): Keyword[] {
+const STATE = new Set('AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC'.split(' '))
+
+function otherTerms(lines: { text: string; nice: boolean }[], known: Set<string>, company: string): Keyword[] {
+  const employer = new Set(company.toLowerCase().split(/[^a-z0-9'-]+/).filter(Boolean))
   const counts = new Map<string, { n: number; nice: boolean; display: string }>()
   const add = (k: string, display: string, nice: boolean): void => {
     const c = counts.get(k)
@@ -244,10 +261,10 @@ function otherTerms(lines: { text: string; nice: boolean }[], known: Set<string>
     const words = text.match(/[A-Za-z][A-Za-z0-9'-]+/g) ?? []
     for (let i = 0; i < words.length; i++) {
       const w = words[i].toLowerCase().replace(/'s$/, '')
-      if (STOP.has(w) || w.length < 4 || SENIORITY.has(w)) continue
+      if (STOP.has(w) || w.length < 4 || SENIORITY.has(w) || employer.has(w) || /['’](?:re|ll|ve|t|d|m)$/.test(w)) continue
       add(w, words[i].replace(/'s$/, ''), nice)
       const next = words[i + 1]?.toLowerCase()
-      if (next && !STOP.has(next) && !SENIORITY.has(next) && next.length >= 3) add(`${w} ${next}`, `${words[i]} ${words[i + 1]}`, nice)
+      if (next && !STOP.has(next) && !SENIORITY.has(next) && !employer.has(next) && next.length >= 3) add(`${w} ${next}`, `${words[i]} ${words[i + 1]}`, nice)
     }
   }
   const out: Keyword[] = []
@@ -257,7 +274,8 @@ function otherTerms(lines: { text: string; nice: boolean }[], known: Set<string>
   for (const { text, nice } of lines)
     // Acronyms side by side name one thing: "PCI DSS", not "PCI" and "DSS".
     for (const a of text.match(/(?<![\w-])[A-Z][A-Z0-9]{1,5}(?:[ -][A-Z][A-Z0-9]{1,5})*(?![\w-])/g) ?? []) {
-      if (!/[A-Z].*[A-Z]/.test(a) || STOP.has(a.toLowerCase()) || NOT_ACRONYM.has(a) || known.has(a.toLowerCase())) continue
+      if (/^I{2,3}$/.test(a) || (STATE.has(a) && new RegExp(`[a-z],\\s*${a}\\b`).test(text))) continue
+      if (!/[A-Z].*[A-Z]/.test(a) || employer.has(a.toLowerCase()) || STOP.has(a.toLowerCase()) || NOT_ACRONYM.has(a) || known.has(a.toLowerCase())) continue
       const c = acronyms.get(a)
       if (c) {
         c.n++
@@ -297,7 +315,7 @@ export function extractKeywords(jd: string): Keyword[] {
   lines.forEach((l, i) => {
     for (const names of choices(l.text, spots[i])) for (const k of found) if (names.includes(k.name)) k.alternatives = [...new Set([...(k.alternatives ?? []), ...names.filter((n) => n !== k.name)])]
   })
-  const raw = otherTerms(lines, known).filter((t) => !found.some((f) => f.name.toLowerCase().includes(t.name.toLowerCase())))
+  const raw = otherTerms(lines, known, readPost(jd).company).filter((t) => !found.some((f) => f.name.toLowerCase().includes(t.name.toLowerCase())))
   // "Supply Chain Analyst" gives "supply chain" and "chain analyst"; the second is a fragment.
   const names = [...found, ...raw].map((k) => k.name.toLowerCase())
   const terms = raw.filter((t) => {

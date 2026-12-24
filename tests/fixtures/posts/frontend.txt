@@ -1,0 +1,27 @@
+Frontend Engineer (React)
+Lumen Labs · Bengaluru, India · Hybrid · 2 weeks ago · Over 200 applicants
+
+About the job
+At Lumen Labs, we're on a mission to make energy data easy to use. We're looking for a Frontend Engineer who cares about craft.
+
+What you'll do:
+• Build and maintain web applications using React, TypeScript and Next.js.
+• Work closely with designers in Figma to ship accessible, responsive interfaces.
+• Write unit and end-to-end tests with Jest, Cypress or Playwright.
+• Improve performance (Core Web Vitals, bundle size, caching).
+
+Who you are:
+• 3+ years of experience in frontend development
+• Strong knowledge of JavaScript (ES6+), HTML and CSS/Tailwind
+• Experience with state management such as Redux or Zustand
+• Familiarity with REST APIs and GraphQL
+• Experience with Git and CI/CD pipelines
+
+Bonus points if you have:
+• Experience with Storybook or design systems
+• Node.js or Python on the backend
+
+Benefits
+Health insurance, stock options, remote-friendly. We use Slack and Notion.
+
+Lumen Labs is an equal opportunity employer.

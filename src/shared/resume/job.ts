@@ -49,8 +49,13 @@ export function readPost(post: string): { company: string; role: string } {
     role = (JOB_WORD.test(title) ? title : '').replace(/\s*\((?:remote|hybrid|m\/f\/d|full[- ]time|contract)[^)]*\)\s*$/i, '').trim()
     if (role && !company && / (?:at|@) /.test(top)) company = rest.match(new RegExp(`^${NAME}`))?.[0] ?? ''
   }
+  // "Senior Product Manager | Kestrel | London", or a job board's "Lumen Labs · Bengaluru · Hybrid" under the title.
+  if (!company) {
+    const parts = [...(lines[0]?.split(/\s+\|\s+/).slice(1, 2) ?? []), ...lines.slice(1, 3).flatMap((l) => (/\s·\s/.test(l) ? [l.split(/\s+·\s+/)[0]] : []))]
+    company = parts.find((c) => new RegExp(`^${NAME}$`).test(c) && !NOT_COMPANY.test(c) && !JOB_WORD.test(c) && post.split(c).length > 2) ?? ''
+  }
   if (!company)
-    for (const re of [new RegExp(`(?:^|[.!?]\\s+)(${NAME}) is (?:hiring|looking|seeking|searching|recruiting)\\b`, 'gm'), new RegExp(`^(?:About|Join|Why) (${NAME})[!:]?$`, 'gm'), new RegExp(`\\b(?:[Jj]oin|[Aa]t) (${NAME}),? (?:we|as|you)\\b`, 'g')]) {
+    for (const re of [new RegExp(`(?:^|[.!?]\\s+)(${NAME}) is (?:hiring|looking|seeking|searching|recruiting)\\b`, 'gm'), new RegExp(`^(?:About|Join|Why) (${NAME})[!:?]?$`, 'gm'), new RegExp(`\\b(?:[Jj]oin|[Aa]t) (${NAME}),? (?:we|as|you)\\b`, 'g')]) {
       company = [...lines.join('\n').matchAll(re)].map((m) => m[1]).find((c) => !NOT_COMPANY.test(c)) ?? ''
       if (company) break
     }

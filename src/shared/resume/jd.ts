@@ -1,6 +1,9 @@
 import { JOB_WORD, readPost } from './job'
 import type { ResumeDoc } from './types'
 
+/** A post may say "constructor", which every object answers to. */
+const own = <T>(table: Record<string, T>, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined)
+
 export type KeywordKind = 'language' | 'framework' | 'cloud' | 'data' | 'tool' | 'practice' | 'ai' | 'field' | 'term'
 
 interface Skill {
@@ -469,7 +472,7 @@ const spelled = (term: string): string =>
     .join('')
 
 function pattern(term: string, flags = 'gi'): RegExp {
-  const [before, after] = NOT[term] ?? ['', '']
+  const [before, after] = own(NOT, term) ?? ['', '']
   return new RegExp(`(?<![\\w+#.&])${before}${spelled(term)}(?![\\w+#&]|\\.\\w)${after}`, flags)
 }
 
@@ -834,13 +837,13 @@ export function texText(tex: string): string {
 export function matchJob(jd: string, resume: string): JobMatch {
   const inResume = countSkills(resume)
   const keywords = extractKeywords(jd).map((k): KeywordMatch => {
-    const long = k.exact ? k.name.split(/[ -]/).map((a) => SPELLED[a]).filter(Boolean) : []
+    const long = k.exact ? k.name.split(/[ -]/).flatMap((a) => own(SPELLED, a) ?? []) : []
     const hits = k.exact ? count(resume, [new RegExp(`(?<![\\w+#.&])${k.name.split(/[ -]/).map(escapeRe).join('[\\s-]')}s?(?![\\w+#&]|\\.\\w)`, 'g'), ...long.map((t) => pattern(t))]) : k.kind === 'term' ? count(resume, [termPattern(k.name)]) : (inResume.get(k.name) ?? 0)
     return { ...k, found: hits > 0, hits }
   })
   for (const k of keywords)
     if (!k.found) {
-      const alt = keywords.find((o) => o.found && k.alternatives?.includes(o.name))?.name ?? SHOWN_BY[k.name]?.find((n) => inResume.has(n) || (k.exact && new RegExp(`\\b${n}\\b`).test(resume)))
+      const alt = keywords.find((o) => o.found && k.alternatives?.includes(o.name))?.name ?? own(SHOWN_BY, k.name)?.find((n) => inResume.has(n) || (k.exact && new RegExp(`\\b${n}\\b`).test(resume)))
       if (alt) k.coveredBy = alt
     }
   const weight = (k: Keyword): number => (k.kind === 'term' ? 0.5 : 1) * (k.required ? 2 : 1)

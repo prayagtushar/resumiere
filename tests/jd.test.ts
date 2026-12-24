@@ -229,3 +229,9 @@ describe('posts for every kind of job', () => {
       expect(k.length).toBeLessThan(30)
     })
 })
+
+it('reads a post that uses words every object knows', () => {
+  const post = 'Requirements: TypeScript, constructor injection, toString, valueOf, __proto__ and hasOwnProperty. constructor constructor CONSTRUCTOR toString'
+  expect(() => matchJob(post, 'constructor TypeScript toString')).not.toThrow()
+  expect(matchJob(post, 'TypeScript').keywords.find((k) => k.name === 'TypeScript')?.found).toBe(true)
+})

@@ -412,6 +412,24 @@ describe('contact lines', () => {
   })
 })
 
+describe('files made to waste time', () => {
+  const quick = (work: () => unknown): number => {
+    const start = performance.now()
+    work()
+    return performance.now() - start
+  }
+  it('text placed far off the page, and long lines that almost match', () => {
+    const line = (str: string, x: number, y: number, size = 10): object => ({ str, hasEOL: true, transform: [size, 0, 0, size, x, y], width: str.length * size * 0.5, height: size, fontName: 'f' })
+    const far = [line('Ana Ruiz', 50, 750, 20), line('EDUCATION', 50, 700), line('MA Education, PUCP', 50, 685), line('EXPERIENCE', 1e12, 700), line('Clerk, City Hall', 1e12, 685), line('SKILLS', Infinity, 700)]
+    expect(quick(() => pdfResumeText([far]))).toBeLessThan(500)
+    expect(pdfResumeText([far])).toContain('MA Education, PUCP')
+    const wide = [...far.slice(0, 3), line('EXPERIENCE', 14000, 700), line('Clerk, City Hall', 14000, 685)]
+    expect(quick(() => pdfResumeText([wide]))).toBeLessThan(500)
+    for (const s of ['a@', 'a.b/', '(1', '·2020(', '- ', 'aa.'].map((x) => x.repeat(4000)))
+      expect(quick(() => pdfResumeText([[line('Ana Ruiz', 50, 750, 20), ...Array.from({ length: 12 }, (_, i) => line(s, 50, 700 - i * 12))]]))).toBeLessThan(2500)
+  })
+})
+
 describe('text the rules can’t sort', () => {
   it('keeps a summary that has no heading', () => {
     const d = parseResumeText('Ana Ruiz\nana@example.com | Lima, Peru\nTeacher with ten years in public schools and a habit of rebuilding the timetable.\nEducation\nMA Education, PUCP\t2012')

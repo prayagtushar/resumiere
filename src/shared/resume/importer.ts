@@ -713,7 +713,7 @@ function findSplit(page: readonly Row[]): Split | null {
   let reach = heads[0]?.end ?? 0
   for (const h of heads.slice(1)) {
     if (h.x - reach > 10 && h.x - heads[0].x > 60)
-      for (let at = h.x - 1; at > reach; at -= 4) {
+      for (let at = h.x - 1; at > reach; at -= Math.max(4, (h.x - reach) / 150)) {
         const across = cells.filter((c) => c.x < at - 2 && c.end > at + 2).map((c) => c.y)
         const top = -most(across.filter((y) => y > h.y), (y) => -y)
         const bottom = most(across.filter((y) => y < h.y), (y) => y)
@@ -858,7 +858,11 @@ function spaceOut(all: Row[]): Row[] {
 }
 
 /** A line that is nothing but an email, an address on the web or a phone number. */
-const DETAILS = /^\W*(?:\S+@\S+|\S+\.[a-z]{2,}(?:\/\S*)?|\+?[\d(][\d\s().-]{6,})\W*$/i
+function isDetail(line: string): boolean {
+  if (line.length > 200) return false
+  const said = line.replace(/^[^\w+(]+/, '').replace(/\W+$/, '')
+  return /^[^\s@]+@[^\s@]+$/.test(said) || /^[^\s/]+\.[a-z]{2,}(?:\/\S*)?$/i.test(said) || /^\+?[\d(][\d\s().-]{6,}$/.test(said)
+}
 /** "linkedin.com/in/olivia-" with the rest of the address on the next line. */
 const cutAddress = (p: Row, r: Row): boolean => /(?:https?:\/\/|www\.|\w\.(?:com|org|net|io|me|co)\/|@)\S*[-/_.@]$|@[\w-]*$/i.test(p.text) && /^[\w%@./-]+(?:\s|$)/.test(r.text)
 const startsLow = (r: Row): boolean => /^\p{Ll}+[,;:.)]*(?: |$)/u.test(r.text)
@@ -894,8 +898,8 @@ function shapeOf(column: readonly Row[]): { wraps(p: Row, r: Row): boolean; reac
     const { end, full } = edge(p)
     if (startsLow(r) && p.end - p.x > (end - p.x) / 2 && !/\S[@/]\S+$/.test(p.text)) return true
     const size = Math.round(r.size)
-    if (/(?:,|&|\b(?:and|of|for|the|with|in|to|or|at|by|from))$/i.test(p.text) && !DETAILS.test(r.text)) return true
-    if (DETAILS.test(p.text) || DETAILS.test(r.text) || (p.page === r.page && gapOf(p, r) > (tight.get(size) ?? 9) * 1.15)) return false
+    if (/(?:,|&|\b(?:and|of|for|the|with|in|to|or|at|by|from))$/i.test(p.text) && !isDetail(r.text)) return true
+    if (isDetail(p.text) || isDetail(r.text) || (p.page === r.page && gapOf(p, r) > (tight.get(size) ?? 9) * 1.15)) return false
     if (Math.abs(r.x + r.end - p.x - p.end) < 4 && Math.abs(r.x - p.x) > 0.1) return p.end - p.x > wide * 0.85
     // In a narrow column every line is short: there only lines closer than the rest belong together.
     if (end - p.x < p.size * 20 && (apart.get(size) ?? 0) < 2) return false
@@ -978,7 +982,7 @@ function fromLinkedIn(main: Row[], side: Row[]): void {
         const above = rows[i - 1]
         if (r.size > body + 0.4) return rows[i + 1]?.size <= body + 0.4 ? [] : [r]
         if (!(above?.size > body + 0.4)) return [bullet(r)]
-        const m = r.text.match(/^(.*?)[\s·]*\(([^()]*\d{4}[^()]*)\)\W*$/)
+        const m = r.text.length < 300 ? r.text.match(/^(.*?)[\s·]*\(([^()]*\d{4}[^()]*)\)\W*$/) : null
         const degree = m ? m[1] : r.text
         return degree ? [say(r, m ? `${degree}\t${m[2]}` : degree), say(above, above.text)] : [say(above, `${above.text}\t${m![2]}`)]
       })]
@@ -1014,6 +1018,8 @@ function fromLinkedIn(main: Row[], side: Row[]): void {
 /** A whole PDF as text to import: like pdfItemsText, plus what only the layout tells. */
 export function pdfResumeText(pages: readonly (readonly unknown[])[], links: readonly (readonly PdfLink[])[] = []): string {
   const room: Room = { left: 500 }
+  // No page is wider or taller than 200 inches; text placed beyond that was never seen by anyone.
+  pages = pages.map((items) => (items as PdfItem[]).filter((t) => !t.transform || [t.transform[4], t.transform[5], t.width ?? 0, t.height ?? 0].every((n) => Math.abs(n) <= 14400)))
   const plain = pages.map((items, n) => (n < 10 ? rows(items, n, [], room, null) : []))
   const found = plain.map(findSplit)
   const first = found.find((s) => s)

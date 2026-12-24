@@ -52,10 +52,10 @@ export function LetterPane(p: Props) {
     setBusy(true)
     setError(null)
     try {
-      const { system, prompt } = letterPrompt(doc, job)
+      const { system, prompt, restore } = letterPrompt(doc, job)
       const r = await window.api.aiJson<{ body: string }>(system, prompt, LETTER_SCHEMA, rid)
       if (request.current !== rid) return
-      const body = String(r.body ?? '').trim()
+      const body = restore(String(r.body ?? '')).trim()
       if (!body) throw 'The AI sent back an empty letter. Try again.'
       const now = latest.current.doc.letter
       if (now?.body !== before) return setError('You changed the letter while the draft was being written, so it was not replaced.')

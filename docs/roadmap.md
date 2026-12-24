@@ -10,13 +10,14 @@
 - Hints on the bullet you're writing.
 - Applications: a copy per job, status, follow-up reminders and keyword match.
 - Cover letters written in a form, saved with the resume and in its design.
+- Names and text in Arabic, Hebrew, Hindi, Bengali, Tamil, Thai, Georgian and other scripts print in macOS's own fonts.
 - Version history and word-by-word compare.
 - Plain text, Markdown, JSON Resume and web page export; JSON Resume import.
 
 ## Next
 
 1. **More templates** and "save my LaTeX as a template".
-2. **Languages.** Translated headings, CJK and Devanagari fonts, right-to-left text.
+2. **Languages.** Translated headings and a mirrored, right-to-left page layout.
 
 ## Release
 

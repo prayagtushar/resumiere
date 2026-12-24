@@ -70,6 +70,7 @@ const CSS = `
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--fg);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%;overflow-wrap:break-word}
 main{max-width:46rem;margin:0 auto;padding:clamp(2rem,7vw,5rem) 1.25rem}
+h1,h2,h3,p,li,dt,dd{unicode-bidi:plaintext}
 h1{font-size:clamp(2rem,6vw,2.75rem);line-height:1.1;letter-spacing:-.02em;text-wrap:balance}
 .headline{font-size:1.2rem;color:var(--soft);margin-top:.4rem}
 .contact{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;list-style:none;padding:0;margin-top:1rem;font-size:.95rem}

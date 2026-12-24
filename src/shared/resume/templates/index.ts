@@ -1,7 +1,7 @@
 import type { PageSetup, ResumeDoc } from '../types'
 import { accentTex } from '../accent'
 import { mainFontLine } from '../fonts'
-import { FALLBACK_PREAMBLE, EMOJI_PREAMBLE } from '../tex'
+import { FALLBACK_PREAMBLE, EMOJI_PREAMBLE, scriptPreamble } from '../tex'
 import { clean, type TemplateRenderer } from './common'
 import { classic } from './classic'
 import { executive } from './executive'
@@ -26,7 +26,8 @@ export const SIDE_COLUMN: Record<string, 'left' | 'right'> = { 'two-column': 'ri
 export function withFallback(tex: string): string {
   const add = [
     tex.includes('\\rbfb{') && !tex.includes('\\newcommand\\rbfb') ? FALLBACK_PREAMBLE : '',
-    tex.includes('\\rbemoji{') && !tex.includes('\\newcommand\\rbemoji') ? EMOJI_PREAMBLE : ''
+    tex.includes('\\rbemoji{') && !tex.includes('\\newcommand\\rbemoji') ? EMOJI_PREAMBLE : '',
+    scriptPreamble(tex)
   ].join('')
   return add ? tex.replace('\\begin{document}', `${add}\\begin{document}`) : tex
 }

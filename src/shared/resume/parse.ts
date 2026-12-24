@@ -97,7 +97,7 @@ function job(v: unknown): { job?: JobInfo } {
   return JSON.stringify(out) === JSON.stringify(emptyJob()) ? {} : { job: out }
 }
 
-const MAX_LETTER = 20_000
+const MAX_LETTER = 60_000
 
 function letter(v: unknown): { letter?: Letter } {
   if (!v || typeof v !== 'object') return {}
@@ -180,6 +180,8 @@ export function resumeLosses(content: string, knownTemplates: readonly string[])
     } else if (v && typeof v === 'object') Object.values(v).forEach((x) => walk(x, depth + 1))
   }
   walk(d.data, 0)
+  const l = obj(d.letter)
+  if (str(l.body, Infinity).length > MAX_LETTER) out.push(`a cover letter longer than ${MAX_LETTER.toLocaleString()} characters`)
   if (long) out.push(`text longer than ${MAX_TEXT.toLocaleString()} characters`)
   if (many) out.push(`lists longer than ${MAX_ITEMS} items`)
   return out

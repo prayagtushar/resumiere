@@ -282,8 +282,9 @@ export default function App(): React.JSX.Element {
     }
   }
   const plainResume = useMemo(() => (printed ? resumeText(printed) : texText(tex)), [printed, tex])
-  const aiResume = useMemo(() => (printed ? aiText(printed.data) : redactContacts(plainResume).text), [printed, plainResume])
-  const askTex = useMemo(() => redactContacts(tex), [tex])
+  const contact = useMemo(() => (jobDoc ? [jobDoc.data.basics.email, jobDoc.data.basics.phone] : []), [jobDoc])
+  const aiResume = useMemo(() => (printed ? aiText(printed.data) : redactContacts(plainResume, contact).text), [printed, plainResume, contact])
+  const askTex = useMemo(() => redactContacts(tex, contact), [tex, contact])
   useEffect(() => setLayout(null), [doc?.key])
 
   const dismissToast = (t: { msg: string } | null): void => {

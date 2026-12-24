@@ -96,6 +96,14 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
       detail: 'Replace the example.com email and links (including project links) with your own.',
       at: samples
     })
+  // These scripts stack and reorder letters, and a PDF keeps the drawn order.
+  if (/[\u0900-\u0DFF\u1000-\u109F\u1780-\u17FF]/.test(JSON.stringify(doc.data)))
+    out.push({
+      id: 'script-order',
+      level: 'info',
+      title: 'Job portals may misread this script in a PDF',
+      detail: 'It prints correctly, but software that copies text out of a PDF can shuffle some letters. If a portal accepts Word files, export one for it.'
+    })
   // Emoji print through the bundled Noto Emoji, in black and white. Symbols such as
   // ✓ ★ → are ordinary text and are not flagged.
   const emoji = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F/u

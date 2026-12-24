@@ -174,3 +174,18 @@ it('knows a resume with nothing filled in, whatever empty sections it has', () =
   expect(isBlank(doc(named))).toBe(false)
   expect(isBlank(doc())).toBe(false)
 })
+
+it('gives no marks for skills nobody listed, whatever the job', () => {
+  const d = blankData()
+  d.basics = { ...d.basics, name: 'Alex Morgan', headline: 'Operations Manager', email: 'a@b.test', phone: '1', location: 'Denver, CO' }
+  const job = d.sections[0]
+  if (job.kind === 'entries') Object.assign(job.items[0], { title: 'Operations Manager', subtitle: 'Ridgeline', date: '2021', bullets: ['Cut shipping errors by 38% by redesigning the pick list', 'Negotiated carrier rates, saving $120k a year'] })
+  const score = (): ReturnType<typeof offlineScore> => offlineScore(doc(d), { pages: 1, lastPageLines: 12, lastPageFill: 0.29 })
+  const skills = (): number => score().categories.find((c) => c.key === 'skills')!.score
+  expect(skills()).toBe(0)
+  expect(score().total).toBeLessThan(70)
+  const s = d.sections.find((x) => x.kind === 'skills')
+  if (s?.kind === 'skills') s.items[0].value = 'Forecasting, Excel, SAP, Budgeting, Hiring, Procurement'
+  expect(skills()).toBe(15)
+})
+

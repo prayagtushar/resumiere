@@ -235,15 +235,18 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
           : []
   })
 
-  const found = SKILLS.filter((s) => [s.name, ...(s.aliases ?? [])].some((n) => n.length > 2 && new RegExp(`(?<![\\w+#.])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w+#])`, 'i').test(all))).length
+  const found = SKILLS.filter((s) => s.kind !== 'field' && [s.name, ...(s.aliases ?? [])].some((n) => n.length > 2 && new RegExp(`(?<![\\w+#.])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w+#])`, 'i').test(all))).length
+  // Other roles: what they list themselves. A CV with publications has none, by convention.
+  const skills = filled.filter((s) => /skill|technolog|competenc|expertise|strengths/i.test(s.title))
+  const listed = skills.flatMap((s) => (s.kind === 'skills' ? s.items.map((r) => r.value || r.label) : s.kind === 'list' ? s.items.map((l) => l.text) : s.kind === 'text' ? [s.body] : s.items.map((e) => e.title))).flatMap((t) => t.split(/[,;•·|\n]/)).filter((t) => t.trim()).length
   cats.push({
     key: 'skills',
     where,
     label: 'Skill coverage',
     max: 15,
-    // Only technical roles are measured by named tools; others are not penalised.
-    score: technical ? clamp((found / 10) * 15, 15) : 15,
-    tips: found < 10 && technical ? [`${found} recognizable technologies found. Name the specific tools you used inside your bullets, not only in Skills.`] : []
+    // Only technical roles are measured by named tools.
+    score: technical ? clamp((found / 10) * 15, 15) : academic ? 15 : clamp((listed / 6) * 15, 15),
+    tips: found < 10 && technical ? [`${found} recognizable technologies found. Name the specific tools you used inside your bullets, not only in Skills.`] : !technical && !academic && skills.length && listed < 6 ? [at('List six or more skills the job asks for.', [place(skills[0].id, 'title')])] : []
   })
 
   return { total: cats.reduce((s, c) => s + c.score, 0), categories: cats }

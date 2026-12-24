@@ -1,7 +1,7 @@
 import { readPost } from './job'
 import type { ResumeDoc } from './types'
 
-export type KeywordKind = 'language' | 'framework' | 'cloud' | 'data' | 'tool' | 'practice' | 'ai' | 'term'
+export type KeywordKind = 'language' | 'framework' | 'cloud' | 'data' | 'tool' | 'practice' | 'ai' | 'field' | 'term'
 
 interface Skill {
   name: string
@@ -48,8 +48,7 @@ export const SKILLS: Skill[] = [
     'Git', 'GitHub', 'Jira', 'Confluence', 'Figma', 'Sketch', 'Notion', 'Postman', 'Xcode', ['Android Studio'], ['VS Code'], 'Bazel', 'Gradle', 'Maven',
     ['npm'], 'Yarn', 'pnpm', 'fastlane', ['TestFlight'], ['App Store'], ['Google Play'], 'Stripe', 'Twilio', 'Salesforce', 'HubSpot', 'Segment', 'Amplitude',
     'Mixpanel', ['Google Analytics', 'GA4'], 'Webflow', 'WordPress', 'Shopify',
-    'Google Ads', ['Meta Ads', 'Facebook Ads'], 'LinkedIn Ads', 'Marketo', 'Mailchimp', 'Klaviyo', 'Semrush', 'Ahrefs', ['Google Tag Manager', 'GTM'], 'Canva', 'Photoshop', 'Illustrator', 'InDesign', 'Premiere Pro',
-    'Zendesk', 'Intercom', 'Asana', 'Trello', ['Monday.com'], 'Airtable', 'Zapier', 'Miro', 'QuickBooks', 'Xero', 'NetSuite', 'SAP', 'Workday', 'PowerPoint', ['Google Sheets'], 'AutoCAD', 'SolidWorks', 'Revit', 'Zustand'
+    'Zustand'
   ]),
   ...S('practice', [
     ['microservices', 'microservice'], ['distributed systems'], ['system design'], ['API design'], ['event-driven', 'event driven'], ['TDD', 'test-driven development'],
@@ -59,14 +58,19 @@ export const SKILLS: Skill[] = [
     ['A/B testing', 'A/B tests', 'A/B test', 'experimentation'], ['data modeling'], ['design systems', 'design system'], ['responsive design', 'responsive interfaces', 'responsive layouts'], ['SEO'], ['mobile development'],
     ['object-oriented programming', 'OOP'], ['functional programming'], ['data structures'], ['algorithms'], ['concurrency', 'multithreading'],
     ['mentoring', 'mentorship'], ['technical leadership'], ['stakeholder management'], ['cross-functional'], ['product management'], ['user research'],
-    ['UX', 'user experience'], ['UI design'], ['prototyping'], ['documentation'], ['communication'],
+    ['UX', 'user experience'], ['UI design'], ['prototyping'], ['documentation'], ['communication'], ['state management'], ['end-to-end testing', 'end-to-end tests', 'E2E tests', 'E2E testing']
+  ]),
+  // Outside engineering. Kept apart, so the score doesn't count them as technologies.
+  ...S('field', [
+    'Google Ads', ['Meta Ads', 'Facebook Ads'], 'LinkedIn Ads', 'Marketo', 'Mailchimp', 'Klaviyo', 'Semrush', 'Ahrefs', ['Google Tag Manager', 'GTM'], 'Canva', 'Photoshop', 'Illustrator', 'InDesign', 'Premiere Pro',
+    'Zendesk', 'Intercom', 'Asana', 'Trello', ['Monday.com'], 'Airtable', 'Zapier', 'Miro', 'QuickBooks', 'Xero', 'NetSuite', 'SAP', 'Workday', 'PowerPoint', ['Google Sheets'], 'AutoCAD', 'SolidWorks', 'Revit',
     ['product strategy'], ['product discovery'], ['roadmap', 'roadmaps', 'roadmapping'], ['OKRs', 'OKR'], ['KPIs', 'KPI'], ['PRDs', 'PRD'], ['go-to-market', 'GTM strategy'], ['project management'], ['program management'], ['change management'], ['process improvement'], ['risk management'],
     ['copywriting'], ['content strategy'], ['content marketing'], ['email marketing', 'email campaigns'], ['paid acquisition', 'paid media', 'PPC'], ['lifecycle marketing'], ['marketing automation'], ['social media'], ['brand strategy'], ['market research'], ['lead generation'], ['landing pages', 'landing page'],
     ['account management'], ['business development'], ['negotiation'], ['forecasting'], ['budgeting', 'budget management'], ['financial modeling'], ['financial reporting'], ['accounts payable'], ['accounts receivable'], ['reconciliation', 'reconciliations'], ['auditing'], ['payroll'], ['procurement'], ['inventory management'], ['logistics'],
     ['recruiting'], ['onboarding'], ['employee relations'], ['performance management'], ['customer service'], ['customer success'],
     ['triage'], ['IV therapy'], ['medication administration'], ['patient education'], ['infection control'], ['wound care'], ['patient care'], ['electronic health records', 'EHR', 'EMR'], ['care planning', 'care plans'],
     ['lesson planning', 'lesson plans'], ['curriculum development', 'curriculum design'], ['classroom management'],
-    ['statistical analysis', 'statistical significance'], ['dashboards', 'dashboard'], ['state management'], ['end-to-end testing', 'end-to-end tests', 'E2E tests', 'E2E testing'], ['fraud prevention']
+    ['statistical analysis', 'statistical significance'], ['dashboards', 'dashboard'], ['fraud prevention']
   ])
 ]
 

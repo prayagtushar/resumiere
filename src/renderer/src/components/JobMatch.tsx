@@ -13,6 +13,7 @@ const KIND_LABEL: Record<KeywordKind, string> = {
   ai: 'AI / ML',
   tool: 'Tool',
   practice: 'Practice',
+  field: 'Skill',
   term: 'From the post'
 }
 

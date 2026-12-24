@@ -16,14 +16,16 @@ interface Props {
   files: ResumeFile[]
   /** Name of the open resume, when it can be copied. */
   current: { name: string; abs: string | null } | null
+  /** A job post already pasted into Job match. */
+  post?: string
   onCreate(input: NewApplicationInput): Promise<void>
   onClose(): void
 }
 
-export function NewApplication({ files, current, onCreate, onClose }: Props) {
+export function NewApplication({ files, current, post = '', onCreate, onClose }: Props) {
   const others = files.filter((f) => f.abs !== current?.abs)
   const [base, setBase] = useState(current ? '' : (others[0]?.abs ?? ''))
-  const [v, setV] = useState({ company: '', role: '', link: '', post: '' })
+  const [v, setV] = useState({ company: '', role: '', link: '', post })
   const [busy, setBusy] = useState(false)
   const name = applicationName(v.company, v.role)
   const ok = !!name && (!!current || !!base) && !busy

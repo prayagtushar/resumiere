@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Braces, Check, CodeXml, LogIn, Orbit, RefreshCw, SquareTerminal, Zap } from 'lucide-react'
 import type { AgentId, AgentStatus, AiProvider, Settings } from '../../../shared/ipc'
-import { AGENT_ORDER, isAgent } from '../lib/ai'
+import { AGENT_NAMES, AGENT_ORDER, isAgent } from '../lib/ai'
 import { Spinner } from './ui'
 
 const MODELS: Record<AgentId, { value: string; label: string }[]> = {
@@ -17,10 +17,7 @@ const MODELS: Record<AgentId, { value: string; label: string }[]> = {
     { value: 'Gemini 4 Hydrogen (Low)', label: 'Hydrogen Low · fastest' },
     { value: 'Gemini 4 Hydrogen (High)', label: 'Hydrogen High · best' }
   ],
-  opencode: [
-    { value: '', label: 'OpenCode default' },
-    { value: 'opencode/big-pickle', label: 'Big Pickle · free' }
-  ]
+  opencode: [{ value: '', label: 'OpenCode default' }]
 }
 
 const ICONS: Record<AgentId, ReactNode> = {
@@ -30,23 +27,30 @@ const ICONS: Record<AgentId, ReactNode> = {
   opencode: <CodeXml size={16} />
 }
 
-let cache: AgentStatus[] | null = null
+type Found = Partial<Record<AgentId, AgentStatus>>
+let cache: Found = {}
 let forceScan = false
 
-function useAgents(): { agents: AgentStatus[] | null; refresh(): void; scanning: boolean } {
+/** Each agent reports as soon as it answers: a signed-out one can take seconds. */
+function useAgents(): { agents: Found; refresh(): void; scanning: boolean } {
   const [agents, setAgents] = useState(cache)
   const [scanning, setScanning] = useState(false)
+  const busy = useRef(false)
   const refresh = useCallback(() => {
+    if (busy.current) return
+    busy.current = true
     setScanning(true)
-    window.api
-      .detectAgents()
-      .then((list) => {
-        const a = AGENT_ORDER.map((id) => list.find((x) => x.id === id)).filter((x): x is AgentStatus => !!x)
-        cache = a
-        setAgents(a)
-      })
-      .catch(() => setAgents((x) => x ?? []))
-      .finally(() => setScanning(false))
+    void Promise.allSettled(
+      AGENT_ORDER.map((id) =>
+        window.api.detectAgent(id).then((a) => {
+          cache = { ...cache, [id]: a }
+          setAgents(cache)
+        })
+      )
+    ).then(() => {
+      busy.current = false
+      setScanning(false)
+    })
   }, [])
   useEffect(() => {
     refresh()
@@ -104,7 +108,7 @@ export function AiProviders({ settings, save }: Props) {
     }
   }
 
-  const current = agents?.find((a) => a.id === settings.aiProvider)
+  const current = isAgent(settings.aiProvider) ? agents[settings.aiProvider] : undefined
 
   return (
     <div className="space-y-3">
@@ -127,26 +131,14 @@ export function AiProviders({ settings, save }: Props) {
       </div>
 
       <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="AI provider">
-        {(agents ?? [null, null, null, null]).map((a, i) =>
-          a ? (
-            <AgentCard
-              key={a.id}
-              agent={a}
-              active={settings.aiProvider === a.id}
-              onPick={() => pick(a.id)}
-            />
-          ) : (
-            <div
-              key={i}
-              className="h-[104px] animate-pulse rounded-xl border border-line bg-surface-2/60"
-            />
-          )
-        )}
+        {AGENT_ORDER.map((id) => (
+          <AgentCard key={id} id={id} agent={agents[id]} active={settings.aiProvider === id} onPick={() => pick(id)} />
+        ))}
       </div>
 
-      {agents && !settings.aiProvider && (
+      {!scanning && !settings.aiProvider && (
         <p className="anim-rise text-xs text-fg-muted">
-          {agents.some((a) => a.signedIn)
+          {Object.values(agents).some((a) => a.signedIn)
             ? 'Pick the agent to use. Until you do, the first one signed in is used.'
             : 'No signed-in agent found. Install one and sign in, then press scan again.'}
         </p>
@@ -165,7 +157,9 @@ export function AiProviders({ settings, save }: Props) {
           {current?.installed && !current.signedIn && (
             <div className="flex items-center gap-2">
               <p className="min-w-0 flex-1 text-xs text-warning">
-                {current.name} is installed but not signed in.
+                {current.id === 'opencode'
+                  ? "OpenCode's free models only work inside OpenCode. Connect a provider to use it here."
+                  : `${current.name} is installed but not signed in.`}
               </p>
               <button
                 className="btn btn-primary h-7"
@@ -174,7 +168,7 @@ export function AiProviders({ settings, save }: Props) {
                   void window.api.agentSignIn(current.id)
                 }}
               >
-                <LogIn size={13} /> Sign in in Terminal
+                <LogIn size={13} /> {current.id === 'opencode' ? 'Connect in Terminal' : 'Sign in in Terminal'}
               </button>
             </div>
           )}
@@ -215,15 +209,18 @@ export function AiProviders({ settings, save }: Props) {
 }
 
 function AgentCard({
+  id,
   agent,
   active,
   onPick
 }: {
-  agent: AgentStatus
+  id: AgentId
+  /** Undefined while it's still being checked. */
+  agent?: AgentStatus
   active: boolean
   onPick(): void
 }) {
-  const tone = !agent.installed ? 'bg-fg-faint' : agent.signedIn ? 'bg-success' : 'bg-warning'
+  const tone = !agent?.installed ? 'bg-fg-faint' : agent.signedIn ? 'bg-success' : 'bg-warning'
   return (
     <button
       role="radio"
@@ -233,28 +230,28 @@ function AgentCard({
         active
           ? 'border-accent bg-accent-soft shadow-card'
           : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2'
-      } ${agent.installed ? '' : 'border-dashed bg-transparent font-normal text-fg-muted'}`}
+      } ${!agent || agent.installed ? '' : 'border-dashed bg-transparent font-normal text-fg-muted'}`}
     >
       <span
         className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors duration-150 ${active ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-muted group-hover:text-fg'}`}
       >
-        {ICONS[agent.id]}
+        {ICONS[id]}
       </span>
       <span className="mt-auto flex w-full items-center gap-1.5 text-[13px] font-semibold">
-        <span className="whitespace-nowrap">{agent.name}</span>
-        {agent.version && (
-          <span className="min-w-0 truncate text-[10.5px] font-normal tabular-nums text-fg-faint">
+        <span className="whitespace-nowrap">{AGENT_NAMES[id]}</span>
+        {agent?.version && (
+          <span title={agent.version} className="min-w-0 truncate text-[10.5px] font-normal tabular-nums text-fg-faint">
             {agent.version}
           </span>
         )}
       </span>
       <span className="flex w-full items-center gap-1.5 text-[11px] text-fg-muted">
         <span className={`relative h-1.5 w-1.5 shrink-0 rounded-full ${tone}`}>
-          {agent.signedIn && active && (
+          {agent?.signedIn && active && (
             <span className={`absolute inset-0 animate-ping rounded-full ${tone} opacity-60`} />
           )}
         </span>
-        <span className="truncate">{agent.detail}</span>
+        <span className="truncate">{agent?.detail ?? 'Checking…'}</span>
       </span>
       {active && (
         <span className="anim-rise absolute right-2.5 top-2.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-accent-fg">

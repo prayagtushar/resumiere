@@ -104,7 +104,7 @@ export const api: RendererApi = {
     return subscribe(() => listen<OpenedFile>('open-request', (e) => cb(e.payload)))
   },
   onMenuCommand: (cb) => subscribe(() => listen<MenuCommand>('menu-command', (e) => cb(e.payload))),
-  detectAgents: () => invoke('detect_agents'),
+  detectAgent: (id) => invoke('detect_agent', { id }),
   agentSignIn: (id) => invoke('agent_sign_in', { id }),
   agentCancel: (request) => invoke('agent_cancel', { request }),
   setUnsaved: (unsaved) => invoke('set_unsaved', { unsaved }),

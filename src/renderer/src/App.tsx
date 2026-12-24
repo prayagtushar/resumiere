@@ -23,7 +23,7 @@ import { Start } from './components/Start'
 import { Applications, type ResumeFile } from './components/Applications'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { CompareDialog, type CompareWith } from './components/CompareDialog'
-import { applicationName, emptyJob } from '../../shared/resume/job'
+import { applicationName, emptyJob, isApplication } from '../../shared/resume/job'
 import { toJsonResume, toMarkdown, toPlainText } from '../../shared/resume/exports'
 import { flushSync } from 'react-dom'
 import { keepCaret } from './lib/undoFocus'
@@ -447,6 +447,13 @@ export default function App(): React.JSX.Element {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  const undoFrom = (dir: 'undo' | 'redo'): void => {
+    const el = document.activeElement as HTMLElement | null
+    const other = el && !el.closest('[data-form]') && (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName))
+    if (el?.closest('.cm-editor')) editor.current?.step(dir)
+    else if (other || !resume) document.execCommand(dir)
+    else stepHistory(dir)
+  }
   const openCompare = (w: CompareWith): void => {
     if (!doc) return notify('Open a resume first.')
     setCompareWith(w)
@@ -557,6 +564,9 @@ export default function App(): React.JSX.Element {
     review: () => (setView('doc'), setPane(pane === 'review' && view === 'doc' ? 'write' : 'review')),
     write: () => (setView('doc'), setPane('write')),
     design: () => (setView('doc'), setPane('design')),
+    // From the Edit menu; the keys reach the form before the menu does.
+    undo: () => undoFrom('undo'),
+    redo: () => undoFrom('redo'),
     bold: () => format('bold'),
     italic: () => format('italic'),
     link: () => format('link'),
@@ -628,6 +638,7 @@ export default function App(): React.JSX.Element {
             return
           }
         }
+        setPane('write')
         const generated = renderResume(resume)
         setFormBackup({ resume, path: doc.path, saved: doc.path ? JSON.stringify(resume) : saved })
         setDoc({ key: crypto.randomUUID(), path: null, mode: 'latex' })
@@ -637,6 +648,7 @@ export default function App(): React.JSX.Element {
       } else if (doc.mode === 'latex' && formBackup) {
         if (tex !== renderResume(formBackup.resume) && !(await confirm('Switch back to the form?\n\nYour LaTeX edits will be lost.', 'Switch to Form'))) return
         const back = formBackup
+        setPane('write')
         setDoc({ key: crypto.randomUUID(), path: back.path, mode: 'form' })
         setResume(back.resume)
         setTex('')
@@ -677,11 +689,14 @@ export default function App(): React.JSX.Element {
     window.api.getSettings().then(async (st) => {
       setSettings(st)
       if (st.aiProvider) return
-      const agents = await window.api.detectAgents().catch(() => [])
-      const found = AGENT_ORDER.map((id) => agents.find((a) => a.id === id && a.signedIn)).find(Boolean)
-      if (!found) return
-      // Quietly use the agent the user is already signed in to; Settings shows which.
-      setSettings(await window.api.setSettings({ aiProvider: found.id }))
+      // Quietly use the first agent the user is already signed in to; Settings shows which.
+      for (const id of AGENT_ORDER) {
+        const a = await window.api.detectAgent(id).catch(() => null)
+        if (!a?.signedIn) continue
+        // Picked in Settings while this was looking: that choice stands.
+        if ((await window.api.getSettings()).aiProvider) return
+        return setSettings(await window.api.setSettings({ aiProvider: id }))
+      }
     })
     const recovering = (() => {
       try {
@@ -1281,7 +1296,7 @@ export default function App(): React.JSX.Element {
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg text-fg">
-      <header data-tauri-drag-region className="t-colors grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-surface pl-[78px] pr-3">
+      <header data-tauri-drag-region className="t-colors grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-surface pl-[88px] pr-3">
         <div data-tauri-drag-region className="flex min-w-0 items-center gap-2">
           <button
             className="btn btn-icon"
@@ -1545,6 +1560,7 @@ export default function App(): React.JSX.Element {
                   jd={jd}
                   onJdChange={setJd}
                   onAddSkill={doc.mode === 'form' && resume ? (k) => editResume(addSkill(resume, k), true) : undefined}
+                  onCopyForJob={startApplication}
                   onUseAtsLayout={doc.mode === 'form' && resume ? () => editResume({ ...resume, template: ATS_TEMPLATE, font: null }, true) : undefined}
                   atsLayout={resume?.template === ATS_TEMPLATE && !resume.font}
                   settings={settings}
@@ -1621,11 +1637,12 @@ export default function App(): React.JSX.Element {
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
       {dialog === 'application' && (
-        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} onCreate={newApplication} onClose={() => setDialog(null)} />
+        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={isApplication(job) ? '' : jd} onCreate={newApplication} onClose={() => setDialog(null)} />
       )}
       {dialog === 'compare' && doc && (
         <CompareDialog
           path={doc.path}
+          now={doc.mode === 'form' ? fileText(resume!) : tex}
           resume={resume}
           tex={tex}
           files={resumeFiles}

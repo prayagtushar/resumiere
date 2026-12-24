@@ -137,6 +137,8 @@ export type MenuCommand =
   | 'zoom-reset'
   | 'write'
   | 'design'
+  | 'undo'
+  | 'redo'
   | 'bold'
   | 'italic'
   | 'link'
@@ -197,7 +199,7 @@ export interface RendererApi {
 
   onOpenRequest(cb: (file: OpenedFile) => void): () => void
   onMenuCommand(cb: (cmd: MenuCommand) => void): () => void
-  detectAgents(): Promise<AgentStatus[]>
+  detectAgent(id: AgentId): Promise<AgentStatus>
   agentSignIn(id: AgentId): Promise<void>
   agentCancel(request: string): Promise<void>
   setUnsaved(unsaved: boolean): Promise<void>

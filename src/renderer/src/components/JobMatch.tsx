@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useState } from 'react'
-import { Check, ClipboardCopy, Plus, X } from 'lucide-react'
+import { Briefcase, Check, ClipboardCopy, Plus, X } from 'lucide-react'
 import { Ring } from './ui'
-import { STATUSES, withStatus } from '../../../shared/resume/job'
+import { STATUSES, isApplication, today, withStatus } from '../../../shared/resume/job'
 import type { JobInfo, JobStatus } from '../../../shared/resume/types'
 import { matchJob, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
 
@@ -24,13 +24,21 @@ interface Props {
   onJdChange(jd: string): void
   resume: string
   onAddSkill?(k: KeywordMatch): void
+  /** Make a copy of this resume for the job. */
+  onCopyForJob?(): void
 }
 
-export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill }: Props) {
+export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (deferredJd.trim() ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
   const [copied, setCopied] = useState(false)
+
+  // A general resume isn't for one job, so the job post comes first and the
+  // tracking fields wait until they're used or asked for.
+  const tracked = !!job && (!!(job.sent || job.link || job.notes) || isApplication(job))
+  const [track, setTrack] = useState(tracked)
+  if (tracked && !track) setTrack(true)
 
   const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy) ?? []
   const required = m?.keywords.filter((k) => k.required) ?? []
@@ -40,15 +48,15 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill 
   return (
     <>
       <div className="flex flex-col">
-        {job && onJobChange && (
+        {job && onJobChange && track && (
           <div className="grid grid-cols-2 gap-3 px-4 pt-4" data-testid="job-details">
             <label className="block">
               <span className="label">Company</span>
-              <input className="field" value={job.company} placeholder="Who this version is for" onChange={(e) => onJobChange({ ...job, company: e.target.value })} />
+              <input className="field" autoFocus={!tracked} value={job.company} placeholder="Who this version is for" onChange={(e) => onJobChange({ ...job, company: e.target.value })} />
             </label>
             <label className="block">
               <span className="label">Role</span>
-              <input className="field" value={job.role} onChange={(e) => onJobChange({ ...job, role: e.target.value })} />
+              <input className="field" value={job.role} placeholder="Job title in the post" onChange={(e) => onJobChange({ ...job, role: e.target.value })} />
             </label>
             <label className="block">
               <span className="label">Status</span>
@@ -62,7 +70,14 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill 
             </label>
             <label className="block">
               <span className="label">Sent on</span>
-              <input className="field h-9" type="date" value={job.sent} onChange={(e) => onJobChange({ ...job, sent: e.target.value })} />
+              {job.sent ? (
+                <input className="field h-9" type="date" value={job.sent} onChange={(e) => onJobChange({ ...job, sent: e.target.value })} />
+              ) : (
+                // An empty date box shows today's date on macOS, as if it were filled in.
+                <button type="button" className="field h-9 text-left text-fg-muted" onClick={() => onJobChange({ ...job, sent: today() })}>
+                  Not sent yet
+                </button>
+              )}
             </label>
             <label className="block">
               <span className="label">Link</span>
@@ -84,10 +99,26 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill 
             value={jd}
             onChange={(e) => onJdChange(e.target.value)}
           />
-          {jd && (
-            <button className="btn mt-2 self-start text-fg-muted" onClick={() => onJdChange('')}>
-              <X size={13} /> Clear
-            </button>
+          {(jd || (job && onJobChange && !track)) && (
+            <div className="mt-2 flex items-center gap-2">
+              {job && onJobChange && !track && (
+                <>
+                  {onCopyForJob && (
+                    <button className="btn btn-outline" title="Tailor a copy and keep this resume as it is" onClick={onCopyForJob}>
+                      <Briefcase size={13} /> Copy for this job…
+                    </button>
+                  )}
+                  <button className="btn text-fg-muted" title="Add the company, status and date sent to this resume" onClick={() => setTrack(true)}>
+                    Track on this resume
+                  </button>
+                </>
+              )}
+              {jd && (
+                <button className="btn text-fg-muted" onClick={() => onJdChange('')}>
+                  <X size={13} /> Clear
+                </button>
+              )}
+            </div>
           )}
         </div>
 

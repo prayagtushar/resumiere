@@ -116,6 +116,7 @@ export function Sidebar(p: Props) {
 
   useEffect(() => {
     if (!p.activePath) return
+    setSelected(p.activePath)
     const parts = p.activePath.split('/').slice(0, -1)
     if (parts.length) setExpanded((e) => new Set([...e, ...parts.map((_, i) => parts.slice(0, i + 1).join('/'))]))
   }, [p.activePath])

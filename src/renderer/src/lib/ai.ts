@@ -1,6 +1,6 @@
 import type { AgentId, Settings } from '../../../shared/ipc'
 
-const AGENT_NAMES: Record<AgentId, string> = {
+export const AGENT_NAMES: Record<AgentId, string> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',
   antigravity: 'Antigravity',

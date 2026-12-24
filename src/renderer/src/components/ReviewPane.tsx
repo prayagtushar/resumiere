@@ -34,6 +34,7 @@ interface Props {
   jd: string
   onJdChange(jd: string): void
   onAddSkill?(k: KeywordMatch): void
+  onCopyForJob?(): void
   onUseAtsLayout?(): void
   atsLayout: boolean
   settings: Settings | null
@@ -79,7 +80,7 @@ export function ReviewPane(p: Props) {
           )}
           {visited.has('job') && (
             <div hidden={p.tab !== 'job'}>
-              <JobMatch job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} />
+              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} />
             </div>
           )}
         </div>

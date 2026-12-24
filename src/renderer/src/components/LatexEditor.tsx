@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { EditorState, StateEffect, StateField, type Range } from '@codemirror/state'
 import { Decoration, EditorView, hoverTooltip, tooltips, keymap, lineNumbers, highlightActiveLine, drawSelection, type DecorationSet } from '@codemirror/view'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from '@codemirror/commands'
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
 import { HighlightStyle, StreamLanguage, bracketMatching, syntaxHighlighting } from '@codemirror/language'
 import { tags as t } from '@lezer/highlight'
@@ -30,6 +30,7 @@ export interface EditorHandle {
   /** The line the cursor is on, 1-based. */
   cursorLine(): number | null
   setText(text: string): void
+  step(dir: 'undo' | 'redo'): void
 }
 
 /** Words the macOS dictionary doesn't know, at offsets in `text` (the source they
@@ -86,9 +87,13 @@ const theme = EditorView.theme({
   '.cm-typo': { textDecoration: 'underline wavy color-mix(in srgb, var(--danger) 70%, transparent)', textDecorationSkipInk: 'none', textUnderlineOffset: '3px' },
   '.cm-typo-tip': { padding: '6px 8px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '8px' },
   '.cm-typo-tip button': { color: 'var(--accent)', cursor: 'pointer' },
-  '.cm-tooltip-autocomplete > ul > li': { fontFamily: 'var(--font-mono)', fontSize: '12.5px', padding: '2px 8px' },
-  '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--accent-soft)', color: 'var(--fg)' },
-  '.cm-completionDetail, .cm-completionInfo': { color: 'var(--fg-faint)', fontStyle: 'normal' }
+  // CodeMirror's own rules name both classes, so ours have to as well to win.
+  '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-mono)', fontSize: '12.5px', maxHeight: '236px', padding: '4px', minWidth: '220px' },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '4px 8px', lineHeight: '1.4', borderRadius: '5px' },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--accent-soft)', color: 'var(--fg)' },
+  '.cm-tooltip .cm-completionMatchedText': { textDecoration: 'none', fontWeight: '600', color: 'var(--accent)' },
+  '.cm-tooltip.cm-completionInfo': { padding: '5px 9px', fontSize: '12px', borderRadius: '8px', color: 'var(--fg-muted)', margin: '0 4px' },
+  '.cm-completionDetail': { color: 'var(--fg-faint)', fontStyle: 'normal' }
 })
 
 const highlight = HighlightStyle.define([
@@ -192,6 +197,9 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
   useEffect(() => {
     if (!handleRef) return
     handleRef.current = {
+      step(dir) {
+        if (view.current) (dir === 'undo' ? undo : redo)(view.current)
+      },
       goToLine(line, select) {
         const v = view.current
         if (!v || line < 1 || line > v.state.doc.lines) return

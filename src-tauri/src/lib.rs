@@ -272,7 +272,7 @@ pub fn run() {
             settings::set_settings,
             ai::ai_rewrite,
             ai::ai_json,
-            agents::detect_agents,
+            agents::detect_agent,
             agents::agent_sign_in,
             agents::agent_cancel,
             spell::spell_check,

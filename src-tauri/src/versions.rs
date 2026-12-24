@@ -94,6 +94,13 @@ impl Store {
             if let Some((at, old)) = before.filter(|(_, old)| old != content) {
                 let id = at.min(now.saturating_sub(WINDOW_MS + 1));
                 self.write(doc, id, &old)?;
+                // Dated when it was written, not when it was copied here.
+                if let Ok(f) = std::fs::File::options()
+                    .write(true)
+                    .open(self.dir(doc).join(id.to_string()))
+                {
+                    let _ = f.set_modified(UNIX_EPOCH + Duration::from_millis(at));
+                }
                 ids.push(id);
             }
         }
@@ -254,6 +261,7 @@ mod tests {
         s.keep(doc, None, b"two", t + MIN).unwrap();
         s.keep(doc, None, b"two", t + 30 * MIN).unwrap();
         assert_eq!(texts(&s, doc), ["two", "opened"]);
+        assert_eq!(s.list(doc)[1].at, t - MIN);
         s.keep(doc, None, b"three", t + 30 * MIN).unwrap();
         assert_eq!(texts(&s, doc), ["three", "two", "opened"]);
     }

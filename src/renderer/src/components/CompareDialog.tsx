@@ -12,6 +12,8 @@ export type CompareWith = 'versions' | 'files'
 
 interface Props {
   path: string | null
+  /** What the file holds now; the version that is the same is not an earlier one. */
+  now: string
   /** The open document: a resume, or LaTeX text. */
   resume: ResumeDoc | null
   tex: string
@@ -46,8 +48,13 @@ export function CompareDialog(p: Props) {
     if (!p.path) return setVersions([])
     window.api
       .listVersions(p.path)
-      .then(setVersions)
+      .then(async (all) => {
+        const newest = all[0] && (await window.api.readVersion(p.path!, all[0].id).catch(() => null))
+        setVersions(newest === p.now ? all.slice(1) : all)
+      })
       .catch(() => setVersions([]))
+    // Only as it opens: the list shouldn't shift while you read it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.path])
   const choices = mode === 'versions' ? (versions ?? []).map((v) => v.id) : files.map((f) => f.abs)
   const first = choices[0] ?? null

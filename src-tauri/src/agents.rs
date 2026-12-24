@@ -338,11 +338,56 @@ async fn probe<R: Runtime>(app: &AppHandle<R>, id: &'static str) -> AgentStatus 
             _ => s.detail = "Not signed in".into(),
         },
         _ => {
-            s.signed_in = true;
-            s.detail = "Free models".into();
+            s.signed_in = opencode_connected(&bin, &cwd).await;
+            s.detail = if s.signed_in {
+                "Provider connected".into()
+            } else {
+                "No provider".into()
+            };
         }
     }
     s
+}
+
+/// OpenCode's own free models refuse runs with its tools switched off, which is
+/// how this app runs it, so it's only ready once a provider is connected: by
+/// signing in, or through a key in the environment or OpenCode's config.
+async fn opencode_connected(bin: &Path, cwd: &Path) -> bool {
+    let list = ["auth", "list", "--standalone", "--format", "json"];
+    if let Ok(o) = run(bin, &list, None, cwd, PROBE_TIMEOUT, None).await {
+        if o.ok && lists_any(&o.stdout) {
+            return true;
+        }
+    }
+    match run(
+        bin,
+        &["models", "--standalone"],
+        None,
+        cwd,
+        PROBE_TIMEOUT,
+        None,
+    )
+    .await
+    {
+        Ok(o) => o.ok && has_other_provider(&o.stdout),
+        Err(_) => false,
+    }
+}
+
+fn lists_any(json: &str) -> bool {
+    match serde_json::from_str::<serde_json::Value>(json.trim()) {
+        Ok(serde_json::Value::Array(a)) => !a.is_empty(),
+        Ok(serde_json::Value::Object(o)) => !o.is_empty(),
+        _ => false,
+    }
+}
+
+/// `models` prints one `provider/model` per line.
+fn has_other_provider(models: &str) -> bool {
+    models
+        .lines()
+        .filter_map(|l| l.trim().split_once('/'))
+        .any(|(provider, _)| !provider.contains(' ') && provider != "opencode")
 }
 
 /// `agy` has no model-list command that works without a terminal, but it prints
@@ -416,14 +461,16 @@ pub fn agent_cancel(request: String) {
 }
 
 #[tauri::command]
-pub async fn detect_agents<R: Runtime>(app: AppHandle<R>) -> Vec<AgentStatus> {
-    let (a, b, c, d) = tokio::join!(
-        probe(&app, IDS[0]),
-        probe(&app, IDS[1]),
-        probe(&app, IDS[2]),
-        probe(&app, IDS[3])
-    );
-    vec![a, b, c, d]
+pub async fn detect_agent<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> Result<AgentStatus, String> {
+    // One at a time: a signed-out agent can take the whole timeout to say so.
+    let id = IDS
+        .into_iter()
+        .find(|i| *i == id)
+        .ok_or("Unknown AI provider.")?;
+    Ok(probe(&app, id).await)
 }
 
 #[tauri::command]
@@ -464,6 +511,9 @@ fn failure(id: &str, o: &Output) -> String {
             "{} isn't signed in. Use Sign in in Settings → AI.",
             display_name(id)
         );
+    }
+    if lower.contains("freeusagelimiterror") || lower.contains("free usage limit") {
+        return "OpenCode's free models didn't accept this. They're meant for OpenCode itself, so connect a provider in OpenCode or pick another agent.".into();
     }
     if lower.contains("rate limit")
         || lower.contains("usage limit")
@@ -751,7 +801,7 @@ mod tests {
             .await;
             println!("{id}: {:?} in {:?}", r, t.elapsed());
             // An account out of quota is the provider's state, not a bug here.
-            if matches!(&r, Err(e) if e.contains("usage limit")) {
+            if matches!(&r, Err(e) if e.contains("usage limit") || e.contains("free models")) {
                 continue;
             }
             assert!(r.unwrap()["text"].as_str().unwrap().len() > 3);
@@ -823,5 +873,24 @@ mod tests {
         };
         assert!(failure("codex", &o("Error: Not logged in")).contains("isn't signed in"));
         assert!(failure("claude-code", &o("Claude usage limit reached")).contains("usage limit"));
+        assert!(failure(
+            "opencode",
+            &o("Free usage limit reached. Connect a provider")
+        )
+        .contains("connect a provider"));
+    }
+
+    #[test]
+    fn opencode_is_ready_only_with_a_provider() {
+        assert!(!lists_any("[]"));
+        assert!(!lists_any("No authenticated integrations"));
+        assert!(lists_any(r#"[{"id":"x"}]"#));
+        assert!(!has_other_provider(
+            "opencode/big-pickle\nopencode/iceman-free\n"
+        ));
+        assert!(!has_other_provider("Error: see https://example.com/a"));
+        assert!(has_other_provider(
+            "opencode/big-pickle\nopenrouter/some/model\n"
+        ));
     }
 }

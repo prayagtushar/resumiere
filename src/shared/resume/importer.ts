@@ -1,4 +1,5 @@
 import type { Entry, ResumeData, Section } from './types'
+import { STREET } from './address'
 import { opensWithAction } from './score'
 import { newId } from './types'
 
@@ -22,18 +23,19 @@ const HEADINGS: [RegExp, Kind, string][] = [
 ]
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
-const PHONE = /\+\d{1,3}(?:[\s.\u2010-\u2012-]?\(?\d{2,4}\)?){3,5}|(?:\+?\d{1,3}[\s.\u2010-\u2012-]?)?\(?\d{2,4}\)?[\s.\u2010-\u2013-]?\d{3,4}[\s.\u2010-\u2013-]?\d{3,4}/
+const PHONE = /\+\d{1,3}(?:[\s.\u2010-\u2012-]?\(?\d{2,4}\)?){3,5}|(?<!\d)(?:\+?\d{1,3}[\s.\u2010-\u2012-]?)?\(?\d{2,4}\)?(?:\s?[.\u2010-\u2013-]\s?|\s)?\d{3,4}(?:\s?[.\u2010-\u2013-]\s?|\s)?\d{3,4}/
 // A written-out https address counts whatever it ends in.
 const URL = /\bhttps?:\/\/[^\s|,()]+|\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|io|dev|org|net|me|app|co|ai|in|xyz|tech|site)(?:\/[^\s|,]*)?/gi
 // Whole month names or their abbreviations: "mar[a-z]*" would read "Marketing 2013" as a date.
 const MONTH = '\\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|spring|summer|fall|autumn|winter|month)\\b\\.?'
 // "March 2021", "Summers 2022" or "03/2021"; "20XX" in a template still to be filled in.
-const WHEN = `(?:(?:${MONTH.replace('spring|summer|fall', 'springs?|summers?|falls?')}\\s*|\\b(?:0?[1-9]|1[0-2])[/.])?(?:19\\d{2}|20[\\dX]{2})\\b)`
+const WHEN = `(?:(?:${MONTH.replace('spring|summer|fall', 'springs?|summers?|falls?')},?\\s*|\\b(?:0?[1-9]|1[0-2])[/.])?(?:19\\d{2}|20[\\dX]{2})\\b)`
 // "Expected Graduation: May 2027" is a date, not a title and a date.
 const LEAD = '(?:\\b(?:(?:expected|anticipated|projected|estimated)(?:\\s+(?:graduation|completion))?(?:\\s+date)?|graduat(?:ion|ed|ing)(?:\\s+date)?|awarded|class of)(?:\\s*[:,]|\\s+in)?\\s+)?'
-const DATE = new RegExp(`${LEAD}${WHEN}(?:\\s*(?:[-\\u2010-\\u2014–]|to)\\s*(?:${WHEN}|present|current|now|today|ongoing))?`, 'i')
+// "May - August, 2022": the months of a summer job.
+const DATE = new RegExp(`${LEAD}(?:${MONTH}\\s*[-\\u2010-\\u2014–]\\s*(?=${MONTH}))?${WHEN}(?:\\s*(?:[-\\u2010-\\u2014–]|to)\\s*(?:${WHEN}|present|current|now|today|ongoing))?`, 'i')
 const ENDS_IN_RANGE = new RegExp(`${WHEN}\\s*(?:[-\\u2010-\\u2014–]|to)\\s*(?:${WHEN}|present|current|now|today|ongoing)\\)?$`, 'i')
-const BULLET = /^[•·▪●◦○■□▶►▸➤✓✔\-*–]\s*/
+const BULLET = /^(?:[•·▪●◦○■□▶►▸➤✓✔§\-*–]\s*)+/
 
 /** Ends a line in capitals that isn't set like the headings, such as a job title. */
 const NOT_HEADING = '\u2060'
@@ -71,6 +73,7 @@ const isPlace = (s: string): boolean => {
 }
 
 function splitLocation(part: string): [string, string] {
+  if (part.length > 200) return [part, '']
   // "French Hospital, San Luis Obispo, CA": the commas say where the city starts.
   const cut = part.match(/^(.+?)(?:,|\s[-–—])\s+([^,]+,\s*[^,]+)$/)
   if (cut && isPlace(cut[2])) return [cut[1], cut[2]]
@@ -116,7 +119,8 @@ function entryFrom(rows: string[], body: string[], education = false): Entry {
   const trailing = rows.length >= 2 && new RegExp(`\\S\\s*·\\s*${DATE.source}\\s*$`, 'i').test(rows[1])
   const header = rows.length >= 2 && !trailing && !DATE.test(rows[0]) && DATE.test(rows[1]) && !BULLET.test(rows[1]) ? [rows[1], rows[0], ...rows.slice(2)] : rows
   const joined = header.join(' | ')
-  let date = joined.match(DATE)?.[0] ?? ''
+  // "2019 Homecoming Committee<tab>September 2019": the fuller one is the date.
+  let date = [...joined.matchAll(new RegExp(DATE, 'gi'))].reduce((best, m) => (m[0].length > best.length ? m[0] : best), '')
   const urls = joined.match(URL) ?? []
   const rest = joined.replace(`(${date})`, '|').replace(date, '|').replace(URL, '|')
   // A tab separates what a line sets left and right (company | place, title | link).
@@ -141,6 +145,9 @@ function entryFrom(rows: string[], body: string[], education = false): Entry {
     named = named.filter((p) => p !== lead)
     date = `${lead} ${date}`
   }
+  // "Cashier<tab>May 2024 (Seasonal)": said of the job, not an employer.
+  const note = named.findIndex((p, i) => i > 0 && /^\([^()]+\)$/.test(p))
+  const aside = note > 0 ? ` ${named.splice(note, 1)[0]}` : ''
   const details = education && named.some((p) => !DETAIL.test(p)) ? named.filter((p) => DETAIL.test(p)) : []
   named = named.filter((p) => !details.includes(p))
   // "Title, Company" on one line (Compact): one comma, two short names.
@@ -159,7 +166,7 @@ function entryFrom(rows: string[], body: string[], education = false): Entry {
   const fits = extra.join(', ').length <= 40
   return {
     id: newId(),
-    title: named[0] ?? '',
+    title: `${named[0] ?? ''}${aside}`,
     subtitle: named.slice(1, fits ? undefined : 3).join(', '),
     date: clean(date),
     location,
@@ -235,7 +242,9 @@ function entries(lines: string[], wrapped: boolean, education = false): Entry[] 
     // "Employer | Title | 2017 – 2020", or a name with its dates alone on the next line, starts the next one.
     const next = lines[i + 1] ?? ''
     const newEntry = (/\s[|·•]\s/.test(raw) && DATE.test(raw)) || (/^\p{Lu}/u.test(raw) && raw.length < 100 && ENDS_IN_RANGE.test(raw)) || (/^\p{Lu}/u.test(raw) && raw.length < 90 && DATE.test(next) && !/[\p{L}\d]/u.test(next.replace(DATE, '')))
-    if (wrapped && body.length && !newEntry && !raw.includes('\t') && (!/[.!?)]$/.test(body[body.length - 1].trim()) || (/^[a-z(]/.test(raw) && !looksLikeHeader))) {
+    // "Harbour Signs, Inc., Lake Forest, CA" or "Site Manager", with the dates on the line below.
+    const heads = /^\p{Lu}/u.test(raw) && raw.length < 90 && DATE.test(next) && !BULLET.test(next) && (!!splitLocation(raw)[1] || (ROLE.test(raw) && raw.split(/\s+/).length <= 6 && next.includes('\t'))) && !/[,;]$/.test(body[body.length - 1]?.trim() ?? '')
+    if (wrapped && body.length && !newEntry && !heads && !raw.includes('\t') && (!/[.!?)]$/.test(body[body.length - 1].trim()) || (/^[a-z(]/.test(raw) && !looksLikeHeader))) {
       body[body.length - 1] += ` ${raw}`
       continue
     }
@@ -378,7 +387,13 @@ function rows(items: readonly unknown[], links: readonly PdfLink[], room: Room):
     if (text && seen.length) out.push({ text, x: seen[0].transform![4], y: seen[0].transform![5], end: Math.max(...seen.map((t) => t.transform![4] + (t.width ?? 0))), size: Math.max(...seen.map((t) => t.height || Math.abs(t.transform![0]) || 0)), font: seen[0].fontName ?? '' })
     line = []
   }
+  let last: number[] | undefined
   for (const t of items as PdfItem[]) {
+    // Some files don't say where a line ends: back to the left and lower down is a new one.
+    if (t.str?.trim() && t.transform) {
+      if (last && line.length && last[5] - t.transform[5] > (t.height || 10) * 0.8 && t.transform[4] < last[4]) close()
+      last = t.transform
+    }
     line.push(t)
     if (t.hasEOL) close()
   }
@@ -516,10 +531,18 @@ function joinWrappedDates(lines: string[]): string[] {
 }
 
 /** Rows of tabs or spaces that push a date to the right are one gap. */
-const tidy = (l: string): string => l.replace(/\f/g, '').trim().replace(/\s*\t\s*| {4,}/g, '\t')
+const tidy = (l: string): string => l.replace(/\f/g, '').trim().replace(/\s+/g, (gap) => (gap.includes('\t') || gap.length > 3 ? '\t' : gap))
 
-const STREET = /^\d+[A-Za-z]?\s+\p{Lu}[\p{L}\d .'’-]*\b(?:street|st|avenue|ave|road|rd|lane|ln|drive|dr|boulevard|blvd|circle|cir|court|ct|way|place|pl|parkway|pkwy|terrace|highway|hwy)\b\.?(?:,? (?:no\.?|apt\.?|apartment|unit|suite|#)\s?\w+)?/iu
 const BETWEEN = /\s*[|│•·∙●▪◆⋅\t]\s*/
+
+/** "Software: Excel, Word," and "Access" on the next line: one row that did not fit. */
+const joinRows = (ls: string[]): string[] =>
+  ls.reduce<string[]>((out, l) => {
+    const prev = out[out.length - 1]
+    if (prev?.includes(':') && prev.length > 60 && !l.includes(':') && !BULLET.test(l)) out[out.length - 1] = `${prev} ${l}`
+    else out.push(l)
+    return out
+  }, [])
 
 /** `wrapped`: long lines are broken to fit a page, as in a PDF. Word text has whole paragraphs. */
 export function parseResumeText(input: string, wrapped = true): ResumeData {
@@ -537,7 +560,7 @@ export function parseResumeText(input: string, wrapped = true): ResumeData {
   const urls = [...new Set(topText.replace(new RegExp(EMAIL, 'g'), ' ').match(URL) ?? [])]
   const email = topText.match(EMAIL)?.[0] ?? ''
   const phone = clean(topText.replace(EMAIL, ' ').match(PHONE)?.[0] ?? '')
-  let name = clean(top[0]?.replace(EMAIL, '').split(BETWEEN)[0] ?? '')
+  let name = clean(top[0]?.replace(EMAIL, '').replace(PHONE, '').split(BETWEEN)[0] ?? '')
   let headline = top[1] && !STREET.test(top[1]) && !/\b[A-Z]{2}\s+\d{5}\b/.test(top[1]) && !EMAIL.test(top[1]) && !PHONE.test(top[1]) && top[1].length < 80 && !/[.!?]$/.test(top[1]) ? clean(top[1]) : ''
   const words = name.split(' ')
   if (words.length > 4 && !headline && !/,/.test(name)) {
@@ -567,7 +590,7 @@ export function parseResumeText(input: string, wrapped = true): ResumeData {
         id: newId(),
         kind: 'skills',
         title,
-        items: ls.map((l) => {
+        items: (wrapped ? joinRows(ls) : ls).map((l) => {
           const [label, ...v] = l.replace(BULLET, '').split(':')
           return v.length ? { id: newId(), label: clean(label), value: clean(v.join(':')) } : { id: newId(), label: '', value: clean(label) }
         })

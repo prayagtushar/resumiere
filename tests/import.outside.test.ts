@@ -309,6 +309,24 @@ describe('the way career centres lay out Word resumes', () => {
   })
 })
 
+describe('the same, as a PDF', () => {
+  const pdf = (lines: string[]): string[] => outline(parseResumeText(['Nora Whitlock', 'nora@example.com | (555) 010 - 0142', ...lines].join('\n')))
+  it('starts the next job when the bullet before it has no full stop', () => {
+    expect(
+      pdf(['EXPERIENCE', 'Bellweather Corporation, Lake Forest, CA', 'Shop Manager\tJune 2023 – May 2024', '• Took orders from ten clients a day by phone and email', 'Trabuco Signs, Inc., San Luis Obispo, CA', 'Site Manager\tMay 2021 – June 2023', '• Ran the crew', 'Construction Assistant', 'Alder Landscaping\tJune 2018 – August 2018', '• Laid paths'])
+    ).toEqual(['# Experience', 'Shop Manager @ Bellweather Corporation | June 2023 – May 2024 | Lake Forest, CA (1)', 'Site Manager @ Trabuco Signs, Inc. | May 2021 – June 2023 | San Luis Obispo, CA (1)', 'Construction Assistant @ Alder Landscaping | June 2018 – August 2018 |  (1)'])
+  })
+  it('joins a skill row that wrapped, and keeps the months of a summer job', () => {
+    expect(
+      pdf(['EXPERIENCE', 'Camp Coach\tMay - August, 2022 - 2023 (Seasonal)', 'Pinewood Day Camp', '• Led 40 campers', 'SKILLS', 'Technical: Salesforce, WordPress, Microsoft Access, Adobe Photoshop, Amazon Web', 'Services', 'Languages: Spanish'])
+    ).toEqual(['# Experience', 'Camp Coach (Seasonal) @ Pinewood Day Camp | May - August, 2022 - 2023 |  (1)', '# Skills', 'Technical: Salesforce, WordPress, Microsoft Access, Adobe Photoshop, Amazon Web Services', 'Languages: Spanish'])
+  })
+  it('breaks a line where the text goes back to the left', () => {
+    const at = (str: string, x: number, y: number): object => ({ str, hasEOL: false, transform: [10, 0, 0, 10, x, y], width: str.length * 5, height: 10, fontName: 'f' })
+    expect(pdfResumeText([[at('Advanced Packaging', 50, 700), at('June 2019', 400, 700), at('Design Intern', 50, 686)]])).toBe('Advanced Packaging\tJune 2019\nDesign Intern')
+  })
+})
+
 describe('text the rules can’t sort', () => {
   it('keeps a summary that has no heading', () => {
     const d = parseResumeText('Ana Ruiz\nana@example.com | Lima, Peru\nTeacher with ten years in public schools and a habit of rebuilding the timetable.\nEducation\nMA Education, PUCP\t2012')

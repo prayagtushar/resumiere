@@ -1,3 +1,4 @@
+import { hasStreet } from './address'
 import { bulletPlace, place } from './places'
 import type { ResumeDoc } from './types'
 
@@ -82,6 +83,8 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
   if (!b.name.trim()) out.push({ id: 'name', level: 'warning', title: 'Your name is empty', detail: 'Add it under Personal details.', at: ['basics.name'] })
   if (!b.email.trim() && !b.phone.trim())
     out.push({ id: 'contact', level: 'warning', title: 'No email or phone number', detail: 'Recruiters need a way to reach you.', at: ['basics.email'] })
+  if (hasStreet(b.location))
+    out.push({ id: 'street', level: 'info', title: 'Your street address isn’t needed', detail: 'A city and state are enough for most applications, and safer to share.', at: ['basics.location'] })
   const sampleUrl = (u: string): boolean => /^(https?:\/\/)?(www\.)?example\.(com|org|net)\b/i.test(u.trim())
   const samples = [
     ...(SAMPLE_EMAIL.test(b.email.trim()) ? ['basics.email'] : []),

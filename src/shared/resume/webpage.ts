@@ -1,3 +1,4 @@
+import { townOnly } from './address'
 import { clean, visible } from './templates/common'
 import { prettyUrl } from './tex'
 import type { ResumeData, Section } from './types'
@@ -100,7 +101,8 @@ dd:only-child{grid-column:1/-1}
 `.trim()
 
 /** The resume as one HTML file: no scripts, no fonts or files to load, ready to
- *  put on any host. The phone number is left out, since pages get scraped. */
+ *  put on any host. The phone number and the street
+ *  are left out, since pages get scraped. */
 export function toWebPage(raw: ResumeData, accent = '1E4E9C'): string {
   const data = clean(raw)
   const b = data.basics
@@ -110,7 +112,7 @@ export function toWebPage(raw: ResumeData, accent = '1E4E9C'): string {
   const about = summary?.kind === 'text' ? summary.body.replace(/\*+|\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim() : ''
   const contact = [
     b.email.trim() && link(`mailto:${b.email.trim()}`, b.email.trim()),
-    b.location.trim() && esc(b.location.trim()),
+    esc(townOnly(b.location)),
     ...b.links.map((l) => link(l.url, l.label.trim() || prettyUrl(l.url)))
   ].filter(Boolean)
   const color = /^[\da-f]{6}$/i.test(accent) ? `#${accent}` : '#1E4E9C'

@@ -1,3 +1,4 @@
+import { townOnly } from '../src/shared/resume/address'
 import { describe, expect, it } from 'vitest'
 import { aiText } from '../src/shared/resume/exports'
 import { scorePrompt, ROLES } from '../src/shared/resume/roles'
@@ -26,6 +27,18 @@ describe('web page', () => {
   })
   it('leaves the phone number out', () => {
     expect(toWebPage(data())).not.toContain('555')
+  })
+  it('leaves the street and postcode out, and keeps the town', () => {
+    const at = (location: string): string => townOnly(location)
+    expect(at('18 Alder Lane, Grass Valley, CA 95945')).toBe('Grass Valley, CA')
+    expect(at('144 Ferrini Road No. 14, San Luis Obispo, CA 93401')).toBe('San Luis Obispo, CA')
+    expect(at('221 Broadway, New York, NY')).toBe('New York, NY')
+    expect(at('7 Mill Road, Leeds LS1 4AP, UK')).toBe('Leeds, UK')
+    expect(at('Toronto, ON M5V 2T6')).toBe('Toronto, ON')
+    for (const same of ['Lima', 'London, UK', 'Remote', 'St. Louis, MO']) expect(at(same)).toBe(same)
+    const html = toWebPage(data({ location: '18 Alder Lane, Grass Valley, CA 95945' }))
+    expect(html).toContain('Grass Valley, CA')
+    expect(html).not.toMatch(/Alder|95945/)
   })
   it('never links to anything but web, mail and phone addresses', () => {
     const html = toWebPage(data({ links: [{ id: 'l', label: 'x', url: 'javascript:alert(1)' }, { id: 'm', label: '" onclick="x', url: 'https://a.example/"><b>' }] }, ['[go](data:text/html,1) <img src=x onerror=y>']))

@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { RFLUSH, bullets, contacts, esc, font, inline, nonEmpty, place, skillText, visible } from './common'
+import { CSEP, SPREAD, blankPage, bullets, contactLine, esc, font, headOf, inline, nonEmpty, skillText, slim, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.45in,bottom=0.4in,left=0.55in,right=0.55in]{geometry}
@@ -14,12 +14,14 @@ ${fontLine}
 \\setlength{\\parindent}{0pt}
 \\setlength{\\parskip}{0pt}
 \\setlength{\\emergencystretch}{1.5em}
-\\setlist[itemize]{leftmargin=1em,label={\\color{accent}\\iffontchar\\font"25AA \\raisebox{.8pt}{▪}\\else\\rule[1.6pt]{3.2pt}{3.2pt}\\fi},labelsep=.5em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt}
-${RFLUSH}
-\\newcommand{\\sect}[1]{\\par\\addvspace{11pt}\\rneed{4\\baselineskip}{\\color{accent}\\rule[-1.5pt]{3.5pt}{11pt}}\\hspace{7pt}{\\bfseries\\fontsize{11}{13}\\selectfont\\MakeUppercase{#1}}\\par\\nobreak\\vspace{5pt}}
-\\newcommand{\\entry}[2]{{\\bfseries #1}\\rflush{\\color{accent}\\small\\bfseries #2}}
-\\newcommand{\\org}[2]{{\\color{muted}#1}\\rflush{\\color{muted}\\small #2}}
-\\newcommand{\\gap}{\\par\\vspace{7pt}\\rneed{3\\baselineskip}}
+\\setlist[itemize]{leftmargin=1em,label={\\color{accent}\\iffontchar\\font"25AA \\raisebox{.8pt}{▪}\\else\\rule[1.6pt]{3.2pt}{3.2pt}\\fi},labelsep=.5em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt,beginpenalty=10000}
+${SPREAD}
+${CSEP}
+\\newcommand{\\sect}[1]{\\par\\addvspace{10pt}\\rneed{4\\baselineskip}{\\color{accent}\\rule[-1.5pt]{3.5pt}{11pt}}\\hspace{7pt}{\\bfseries\\fontsize{11}{13}\\selectfont\\MakeUppercase{#1}\\par}\\nobreak\\vspace{4pt}}
+\\newcommand{\\entry}[2]{\\spread{{\\bfseries #1}}{\\color{accent}\\small\\bfseries #2}}
+\\newcommand{\\org}[2]{\\spread{{\\color{muted}#1}}{\\color{muted}\\small #2}}
+\\newcommand{\\gap}{\\par\\vspace{6pt}\\rneed{3\\baselineskip}}
+\\newcommand{\\smallgap}{\\par\\vspace{3pt}\\rneed{2\\baselineskip}}
 % The initials are decoration; ActualText tells PDF readers that honour it to
 % skip them when copying or extracting text.
 \\newcommand{\\badge}[1]{{\\setlength\\fboxsep{0pt}\\colorbox{accent}{\\parbox[c][0.62in][c]{0.62in}{\\centering\\color{white}\\bfseries\\fontsize{19}{19}\\selectfont\\special{pdf:literal direct /Span <</ActualText ()>> BDC}#1\\special{pdf:literal direct EMC}}}}}
@@ -39,31 +41,30 @@ export const bold: TemplateRenderer = {
     const { basics, sections } = input.data
     const mark = initials(basics.name)
     const head = [
-      nonEmpty(basics.name) ? `{\\bfseries\\fontsize{22}{25}\\selectfont ${esc(basics.name)}}\\par\\vspace{3pt}\n` : '',
-      nonEmpty(basics.headline) ? `{\\color{accent}\\fontsize{11.5}{14}\\selectfont ${esc(basics.headline)}}\\par\\vspace{3pt}\n` : '',
-      `{\\small\\color{muted}${contacts(basics, { pretty: true }).join('\\enspace\\textbar\\enspace{} ')}}\\par\n`
+      nonEmpty(basics.name) ? `{\\bfseries\\fontsize{22}{25}\\selectfont ${esc(basics.name)}\\par}\\vspace{3pt}\n` : '',
+      nonEmpty(basics.headline) ? `{\\color{accent}\\fontsize{11.5}{14}\\selectfont ${esc(basics.headline)}\\par}\\vspace{3pt}\n` : '',
+      `{\\small\\color{muted}${contactLine(basics, '\\enspace\\textbar\\enspace')}\\par}\n`
     ].join('')
     const out = [
       PREAMBLE(font(input, '\\setmainfont{texgyreadventor}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]')),
-      '\n\\begin{document}\n\\fontsize{9.6}{12.6}\\selectfont\\raggedright\n',
+      '\n\\begin{document}\n\\fontsize{9.6}{12.3}\\selectfont\\raggedright\n',
       mark
         ? // The name block is set first and the badge drawn back to its left, so text
           // extraction (importers, applicant tracking systems) reads the name first.
-          `\\hspace*{\\dimexpr0.62in+12pt}\\parbox[c]{\\dimexpr\\linewidth-0.62in-12pt}{\\raggedright\n${head}}\\llap{\\badge{${esc(mark)}}\\hspace{\\dimexpr\\linewidth-0.62in}}\\par\n`
+          `\\hspace*{\\dimexpr0.62in+12pt}\\begin{minipage}[c]{\\dimexpr\\linewidth-0.62in-12pt}\\raggedright\n${head}\\end{minipage}\\llap{\\badge{${esc(mark)}}\\hspace{\\dimexpr\\linewidth-0.62in}}\\par\n`
         : head,
       '\\vspace{2pt}\n',
-      // A completely blank resume still needs one box to make a page.
-      !mark && !visible(sections).length ? '\\null\n' : ''
+      blankPage(input.data)
     ]
     for (const s of visible(sections)) {
       out.push(nonEmpty(s.title) ? `\n\\sect{${esc(s.title)}}\n` : '\n\\par\\vspace{6pt}\n')
       if (s.kind === 'text') out.push(`${inline(s.body)}\\par\n`)
       else if (s.kind === 'entries')
         s.items.forEach((e, i) => {
-          if (i) out.push('\\gap\n')
-          out.push(`\\entry{${esc(e.title)}}{${esc(e.date)}}\n`)
-          const right = place(e)
-          if (nonEmpty(e.subtitle) || nonEmpty(right)) out.push(`\\org{${esc(e.subtitle)}}{${right}}\n`)
+          if (i) out.push(slim(s.items, i) ? '\\smallgap\n' : '\\gap\n')
+          const h = headOf(e)
+          if (h.title || h.date) out.push(`\\entry{${h.title}}{${h.date}}\n`)
+          if (h.subtitle) out.push(`\\org{${h.subtitle}}{${h.place}}\n`)
           out.push(bullets(e.bullets))
         })
       else if (s.kind === 'skills') out.push(s.items.map((r) => `${skillText(r)}\\par\\vspace{2pt}\n`).join(''))

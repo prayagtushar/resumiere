@@ -1,7 +1,6 @@
-import type { Entry, Link } from '../types'
+import type { Entry, Link, Section } from '../types'
 import type { TemplateRenderer } from './common'
-import { RNEED, bullets, esc, font, href, inline, linkLabel, nonEmpty, skillText, visible } from './common'
-import type { Section } from '../types'
+import { SPREAD, blankPage, bullets, esc, font, href, inline, linkLabel, nonEmpty, skillText, slim, visible, whole } from './common'
 import { escUrl, prettyUrl } from '../tex'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
@@ -36,27 +35,34 @@ ${fontLine}
 \\setlength{\\parskip}{0pt}
 \\setlength{\\columnsep}{0.26in}
 \\setlength{\\emergencystretch}{1.5em}
-\\setlist[itemize]{leftmargin=1.0em,label={\\color{muted}\\textbullet},labelsep=.4em,itemsep=2pt,topsep=2pt,parsep=0pt,partopsep=0pt}
-${RNEED}
-\\newcommand{\\sect}[1]{\\par\\addvspace{12pt}\\rneed{4\\baselineskip}{\\color{navy}\\heavy\\fontsize{13.5}{15}\\selectfont\\MakeUppercase{#1}}\\par\\nobreak\\vspace{1.5pt}\\nobreak{\\color{navy}\\hrule height 1.5pt}\\nobreak\\vspace{4pt}}
-\\newcommand{\\job}[1]{{\\fontsize{11.2}{13.2}\\selectfont #1}\\par\\nobreak\\vspace{.5pt}}
-\\newcommand{\\org}[1]{{\\color{navy}\\bfseries #1}\\par\\nobreak\\vspace{1pt}}
-\\newcommand{\\meta}[1]{{\\small\\color{muted}#1}\\par\\nobreak\\vspace{1pt}}
-\\newcommand{\\lnk}[2]{\\href{#1}{\\color{link}#2}}
+\\setlist[itemize]{leftmargin=1.0em,label={\\color{muted}\\textbullet},labelsep=.4em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt,beginpenalty=10000}
+${SPREAD}
+\\newcommand{\\contact}[2]{{\\color{navy}#1}\\hspace{.35em}#2}
+\\newcommand{\\sect}[1]{\\par\\addvspace{10pt}\\rneed{4\\baselineskip}{\\color{navy}\\heavy\\fontsize{13}{15}\\selectfont\\MakeUppercase{#1}\\par}\\nobreak\\vspace{2.5pt}\\nobreak{\\color{navy}\\hrule height 1.5pt}\\nobreak\\vspace{4pt}}
+\\newcommand{\\job}[1]{{\\fontsize{11.2}{13.2}\\selectfont #1}}
+\\newcommand{\\org}[1]{{\\color{navy}\\bfseries #1}}
+\\newcommand{\\stack}[1]{{\\small\\color{muted}\\itshape #1}}
+\\newcommand{\\meta}[1]{{\\small\\color{muted}#1}}
+\\newcommand{\\lnk}[2]{\\href{#1}{\\small\\color{link}#2}}
 \\newsavebox{\\chipbox}
-\\newcommand{\\chip}[1]{\\setlength{\\fboxsep}{1.8pt}\\sbox{\\chipbox}{\\color{ink}\\footnotesize #1}%
-  \\ifdim\\wd\\chipbox>\\dimexpr\\linewidth-2\\fboxsep-2\\fboxrule\\relax
-    {\\color{pill}\\fbox{\\parbox{\\dimexpr\\linewidth-2\\fboxsep-2\\fboxrule}{\\color{ink}\\footnotesize\\raggedright #1}}}%
-  \\else{\\color{pill}\\fbox{\\usebox{\\chipbox}}}\\fi\\par\\vspace{4pt}}
-\\newcommand{\\entrygap}{\\par\\vspace{9pt}\\rneed{3\\baselineskip}}
-\\newcommand{\\stack}[1]{{\\small\\color{muted}\\itshape #1}\\par\\nobreak\\vspace{1pt}}
+\\newcommand{\\chip}[1]{{\\setlength{\\fboxsep}{1.8pt}\\sbox{\\chipbox}{\\color{pill}\\fbox{\\color{ink}\\small #1}}\\ifdim\\wd\\chipbox>\\linewidth{\\small #1}\\else\\usebox{\\chipbox}\\fi}}
+\\newcommand{\\gap}{\\par\\vspace{7pt}\\rneed{3\\baselineskip}}
+\\newcommand{\\smallgap}{\\par\\vspace{4pt}\\rneed{2\\baselineskip}}
 `
 
-/** Date and place, each with its icon only when it is filled in. */
-function meta(e: Entry): string {
-  const date = nonEmpty(e.date) ? `\\icCalendar\\enspace ${esc(e.date)}` : ''
-  const where = nonEmpty(e.location) ? `\\icPin\\enspace ${esc(e.location)}` : ''
-  return date || where ? `\\meta{${date}${where ? `\\hfill${where}` : ''}}\n` : ''
+const dateOf = (e: Entry): string => (nonEmpty(e.date) ? `\\meta{\\icCalendar\\enspace ${esc(e.date)}}` : '')
+const placeOf = (e: Entry): string => (nonEmpty(e.location) ? `\\meta{\\icPin\\enspace ${esc(e.location)}}` : '')
+const linkOf = (e: Entry): string => (nonEmpty(e.url) ? `\\lnk{${escUrl(e.url)}}{${/github/i.test(e.url) ? '\\icGithub' : '\\icLink'}\\ ${linkLabel(e)}}` : '')
+
+/** The lines at the top of an entry, each a left and a right half. In a column the date and
+ *  place get a line of their own; a page-wide line has room for them beside the title. */
+function heading(e: Entry, wide: boolean): [string, string][] {
+  const title = nonEmpty(e.title) ? `\\job{${nonEmpty(e.url) ? `\\textbf{${esc(e.title)}}` : esc(e.title)}}` : ''
+  const sub = nonEmpty(e.subtitle) ? `\\${nonEmpty(e.url) ? 'stack' : 'org'}{${esc(e.subtitle)}}` : ''
+  if (!wide) return [[title, linkOf(e)], [sub, ''], [dateOf(e), placeOf(e)]]
+  const right = [linkOf(e), placeOf(e), dateOf(e)].filter(Boolean)
+  const [first, second] = title ? [title, sub] : [sub, '']
+  return second ? [[first, right.pop() ?? ''], [second, right.join('\\quad ')]] : [[first, right.join('\\quad ')]]
 }
 
 function linkIcon(l: Link): string {
@@ -66,26 +72,27 @@ function linkIcon(l: Link): string {
   return '\\icGlobe'
 }
 
-function renderSection(s: Section): string {
+/** Boxed one after the other while they are short; sentences read better as bullets. */
+const chips = (items: string[]): string => `{\\lineskiplimit=4pt\\lineskip=4pt\n${items.map((t) => `\\chip{${t}}`).join('\\hspace{5pt}\n')}\\par}\n`
+
+function renderSection(s: Section, wide: boolean): string {
   const out = [`${nonEmpty(s.title) ? `\\sect{${esc(s.title)}}` : '\\par\\vspace{6pt}'}\n`]
+  // What fits on one line of a boxed row: the right column is about 2.9in wide.
+  const room = s.column === 'side' ? 42 : 60
   if (s.kind === 'text') out.push(`${inline(s.body)}\\par\n`)
   else if (s.kind === 'entries')
     s.items.forEach((e, i) => {
-      if (i) out.push('\\entrygap\n')
-      if (nonEmpty(e.url)) {
-        out.push(`\\job{\\textbf{${esc(e.title)}}\\hfill\\lnk{${escUrl(e.url)}}{\\small${/github/i.test(e.url) ? '\\icGithub' : '\\icLink'}\\ ${linkLabel(e)}}}\n`)
-        if (nonEmpty(e.subtitle)) out.push(`\\stack{${esc(e.subtitle)}}\n`)
-        out.push(meta(e))
-      } else {
-        if (nonEmpty(e.title)) out.push(`\\job{${esc(e.title)}}\n`)
-        if (nonEmpty(e.subtitle)) out.push(`\\org{${esc(e.subtitle)}}\n`)
-        out.push(meta(e))
-      }
+      if (i) out.push(slim(s.items, i) ? '\\smallgap\n' : '\\gap\n')
+      for (const [left, right] of heading(e, wide)) if (left || right) out.push(`\\spread{${left}}{${right}}\n`)
       out.push(bullets(e.bullets))
     })
   else if (s.kind === 'skills')
-    out.push(s.items.map((r) => `\\chip{${skillText(r)}}\n`).join(''))
-  else out.push(s.items.map((l) => `\\chip{${inline(l.text)}}\n`).join(''))
+    out.push(
+      wide || s.items.some((r) => r.label.length + r.value.length > room)
+        ? s.items.map((r) => `${skillText(r)}\\par\\vspace{2pt}\n`).join('')
+        : s.items.map((r) => chips([skillText(r)])).join('\\vspace{4pt}\n')
+    )
+  else out.push(s.items.every((l) => l.text.length <= room) ? chips(s.items.map((l) => inline(l.text))) : bullets(s.items.map((l) => l.text)))
   return out.join('') + '\n'
 }
 
@@ -94,34 +101,32 @@ export const twoColumn: TemplateRenderer = {
   render(input) {
     const { basics, sections } = input.data
     const shown = visible(sections)
+    // Nothing in the right column: use the full width rather than leave it blank.
+    const wide = !shown.some((s) => s.column === 'side')
+    const contact = (icon: string, tex: string, text: string): string => whole(`\\contact{${icon}}{${tex}}`, text)
     const contactParts: string[] = []
-    if (nonEmpty(basics.email))
-      contactParts.push(`{\\color{navy}\\icAt}\\,${href(`mailto:${basics.email}`, esc(basics.email))}`)
-    if (nonEmpty(basics.phone)) contactParts.push(`{\\color{navy}\\icPhone}\\,${esc(basics.phone)}`)
-    if (nonEmpty(basics.location)) contactParts.push(`{\\color{navy}\\icPin}\\,${esc(basics.location)}`)
+    if (nonEmpty(basics.email)) contactParts.push(contact('\\icAt', href(`mailto:${basics.email}`, esc(basics.email)), basics.email))
+    if (nonEmpty(basics.phone)) contactParts.push(contact('\\icPhone', esc(basics.phone), basics.phone))
+    if (nonEmpty(basics.location)) contactParts.push(contact('\\icPin', esc(basics.location), basics.location))
     for (const l of basics.links)
-      if (nonEmpty(l.url)) contactParts.push(`{\\color{navy}${linkIcon(l)}}\\,${href(l.url, esc(prettyUrl(l.url)))}`)
+      if (nonEmpty(l.url)) contactParts.push(contact(linkIcon(l), href(l.url, esc(prettyUrl(l.url))), prettyUrl(l.url)))
 
     return [
       PREAMBLE(font(input, '\\setmainfont{Lato-Regular.ttf}[BoldFont=Lato-Bold.ttf,ItalicFont=Lato-Italic.ttf,BoldItalicFont=Lato-BoldItalic.ttf]')),
-      '\n\\begin{document}\n\\color{ink}\n\\fontsize{10.4}{13.3}\\selectfont\\raggedright\n',
-      nonEmpty(basics.name) ? `{\\heavy\\fontsize{24}{27}\\selectfont ${esc(basics.name.toUpperCase())}}\\par\n\\vspace{2pt}\n` : '',
-      nonEmpty(basics.headline)
-        ? `{\\color{navy}\\bfseries\\fontsize{12.5}{14}\\selectfont ${esc(basics.headline)}}\\par\n\\vspace{3pt}\n`
-        : '',
-      `{\\small\\bfseries\n${contactParts.join('\\hspace{1em}\n')}}\\par\n\\vspace{-6pt}\n\n`,
-      // Nothing in the right column: use the full width rather than leave it blank.
-      ...(shown.some((s) => s.column === 'side')
-        ? [
+      '\n\\begin{document}\n\\color{ink}\n\\fontsize{10.4}{13}\\selectfont\\raggedright\n',
+      nonEmpty(basics.name) ? `{\\heavy\\fontsize{24}{27}\\selectfont ${esc(basics.name.toUpperCase())}\\par}\\vspace{2pt}\n` : '',
+      nonEmpty(basics.headline) ? `{\\color{navy}\\bfseries\\fontsize{12.5}{14}\\selectfont ${esc(basics.headline)}\\par}\\vspace{3pt}\n` : '',
+      `{\\small\\bfseries\n${contactParts.join('\\hspace{1.2em}\n')}\\par}\n`,
+      ...(wide
+        ? shown.map((s) => renderSection(s, true))
+        : [
             '\\columnratio{0.62}\n\\begin{paracol}{2}\n',
-            ...shown.filter((s) => s.column !== 'side').map(renderSection),
+            ...shown.filter((s) => s.column !== 'side').map((s) => renderSection(s, false)),
             '\\switchcolumn\n',
-            ...shown.filter((s) => s.column === 'side').map(renderSection),
+            ...shown.filter((s) => s.column === 'side').map((s) => renderSection(s, false)),
             '\\end{paracol}\n'
-          ]
-        : ['\\vspace{6pt}\n', ...shown.map(renderSection)]),
-      // An entirely blank resume still needs one box, or there is no page to show.
-      !nonEmpty(basics.name) && !contactParts.length && !shown.length ? '\\null\n' : '',
+          ]),
+      blankPage(input.data),
       '\\end{document}\n'
     ].join('')
   }

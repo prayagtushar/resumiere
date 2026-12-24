@@ -1,5 +1,5 @@
 \documentclass[10pt,letterpaper]{article}
-\usepackage[top=0in,bottom=0.4in,left=0.55in,right=0.55in]{geometry}
+\usepackage[top=0.45in,bottom=0.4in,left=0.55in,right=0.55in]{geometry}
 \usepackage{fontspec}
 \usepackage{xcolor}
 \usepackage{enumitem}
@@ -13,25 +13,39 @@
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0pt}
-\setlist[itemize]{leftmargin=1.1em,label={\color{accent}\small$\blacktriangleright$},labelsep=.45em,itemsep=1.5pt,topsep=2pt,parsep=0pt}
-\newcommand{\sect}[1]{\par\addvspace{10pt}\rneed{4\baselineskip}{\color{accent}\semibold\fontsize{12}{14}\selectfont\MakeUppercase{#1}}\par\nobreak\vspace{3pt}}
-\newcommand{\rflush}[1]{{\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#1}\parfillskip=0pt\par}}
-\newcommand{\rneed}[1]{\par\begingroup\dimen0=\dimexpr#1\relax\vskip0pt plus\dimen0\penalty-100\vskip0pt plus-\dimen0\vskip\dimen0\penalty9999\vskip-\dimen0\endgroup}
-\newcommand{\entry}[2]{{\semibold\fontsize{11}{13}\selectfont #1}\rflush{\color{muted}\small #2}}
-\newcommand{\org}[2]{{\color{accent}#1}\rflush{\color{muted}\small #2}}
-\newcommand{\gap}{\par\vspace{7pt}\rneed{3\baselineskip}}
+\setlist[itemize]{leftmargin=1.1em,label={\color{accent}\small$\blacktriangleright$},labelsep=.45em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt,beginpenalty=10000}
+\newsavebox\spreadl\newsavebox\spreadr
+\newcommand{\brk}{ }
+\newcommand{\spread}[2]{\par{\sbox\spreadl{#1}\sbox\spreadr{#2}\dimen0=\dimexpr\linewidth\ifdim\wd\spreadr>0pt-\wd\spreadr-1em\fi\relax\leavevmode
+  \ifdim\wd\spreadl>\dimen0 \ifdim\dimen0>.5\linewidth \parbox[t]{\dimen0}{\raggedright\def\brk{\penalty-200\space}#1\strut}\hfill\mbox{#2}%
+    \else#1\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#2}\parfillskip=0pt\fi
+  \else#1\hfill\mbox{#2}\fi\par}\nobreak}
+\makeatletter\clubpenalty=10000 \@clubpenalty=10000 \widowpenalty=10000 \@secpenalty=0 \makeatother
+\newcommand{\rneed}[1]{\par\begingroup\dimen0=\dimexpr#1\relax\penalty-100\vskip\dimen0\penalty9999\vskip-\dimen0\endgroup}
+\newsavebox\csepbox
+\newcommand{\csep}[1]{\unskip\sbox\csepbox{#1}\cleaders\copy\csepbox\hskip\wd\csepbox\ignorespaces}
+\newcommand{\sect}[1]{\par\addvspace{9pt}\rneed{4\baselineskip}{\color{accent}\semibold\fontsize{12}{14}\selectfont\MakeUppercase{#1}\par}\nobreak\vspace{2pt}}
+\newcommand{\entry}[2]{\spread{{\semibold\fontsize{11}{13}\selectfont #1}}{\color{muted}\small #2}}
+\newcommand{\org}[2]{\spread{{\color{accent}#1}}{\color{muted}\small #2}}
+\newcommand{\gap}{\par\vspace{6pt}\rneed{3\baselineskip}}
+\newcommand{\smallgap}{\par\vspace{3pt}\rneed{2\baselineskip}}
 
+\setlength{\emergencystretch}{2em}
 \begin{document}
-\fontsize{10.5}{13.4}\selectfont\raggedright
+\fontsize{10.5}{12.7}\selectfont\raggedright
 \newsavebox\headbox\newlength\bandh
 \sbox\headbox{\parbox[b]{\linewidth}{\raggedright\color{white}
-{\semibold\fontsize{26}{30}\selectfont Maya Chen}\par\vspace{2pt}
-{\fontsize{12.5}{15}\selectfont Product Engineer • Frontend \& Design Systems}\par\vspace{5pt}
-{\small \href{mailto:maya.chen@example.com}{maya.chen@example.com}\quad\textbullet\quad +1 (555) 013-7788\quad\textbullet\quad San Francisco, CA\quad\textbullet\quad \href{https://example.com/maya}{example.com/maya}}}}
-\setlength\bandh{\dimexpr\ht\headbox+\dp\headbox+0.35in}\ifdim\bandh<1.25in\setlength\bandh{1.25in}\fi
+{\semibold\fontsize{26}{30}\selectfont Maya Chen\par}\vspace{2pt}
+{\fontsize{12.5}{15}\selectfont Product Engineer • Frontend \& Design Systems\par}\vspace{4pt}
+{\small \mbox{\href{mailto:maya.chen@example.com}{maya.chen@example.com}}\csep{\hspace{.8em}\textbullet\hspace{.8em}}
+\mbox{+1 (555) 013-7788}\csep{\hspace{.8em}\textbullet\hspace{.8em}}
+\mbox{San Francisco, CA}\csep{\hspace{.8em}\textbullet\hspace{.8em}}
+\mbox{\href{https://example.com/maya}{example.com/maya}}\par}}}
+\setlength\bandh{\dimexpr\ht\headbox+\dp\headbox+0.5in}
 \AddToHookNext{shipout/background}{\put(0,-\bandh){\color{band}\rule{\paperwidth}{\bandh}}}
-\vbox to \bandh{\vspace*{0.15in}\usebox\headbox\vfil}
-\vspace{0.05in}
+\vspace*{-\dimexpr1in+\voffset+\topmargin+\headheight+\headsep+\topskip\relax}
+\vbox to \bandh{\vfil\usebox\headbox\vfil}
+\vspace{6pt}
 
 \sect{Profile}
 Product engineer who bridges design and engineering. Five years shipping consumer web apps, most recently leading a design system used by 40 engineers across 6 product teams.\par
@@ -75,9 +89,11 @@ Product engineer who bridges design and engineering. Five years shipping consume
 \end{itemize}
 
 \sect{Speaking \& Leadership}
-\textbf{Speaker}, Frontend Systems Summit 2024 – “Design Tokens That Survive a Rebrand”\par\vspace{2pt}
-\textbf{Mentor}, Code Bridge (2021 – present) – coached 12 career-switchers into first frontend roles\par\vspace{2pt}
-\textbf{Organizer}, SF Design Systems Meetup – monthly talks for 150+ members\par\vspace{2pt}
+\begin{itemize}
+  \item \textbf{Speaker}, Frontend Systems Summit 2024 – “Design Tokens That Survive a Rebrand”
+  \item \textbf{Mentor}, Code Bridge (2021 – present) – coached 12 career-switchers into first frontend roles
+  \item \textbf{Organizer}, SF Design Systems Meetup – monthly talks for 150+ members
+\end{itemize}
 
 \sect{Education}
 \entry{B.A. Cognitive Science, minor in Computer Science}{2015 – 2019}

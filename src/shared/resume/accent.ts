@@ -15,10 +15,13 @@ type Shade = 'same' | 'darker' | 'tint' | 'line'
 
 /** The colors of each template that carry its accent, and how each follows from it. */
 const USES: Record<string, Record<string, Shade>> = {
+  classic: { accent: 'same' },
+  compact: { accent: 'same' },
+  engineer: { accent: 'same' },
   bold: { accent: 'same' },
   modern: { accent: 'same', band: 'darker' },
   minimal: { slate: 'same' },
-  executive: { linkblue: 'same' },
+  executive: { linkblue: 'same', accent: 'same' },
   academic: { burgundy: 'same' },
   timeline: { accent: 'same', line: 'line' },
   'two-column': { navy: 'same' },

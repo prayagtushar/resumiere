@@ -9,28 +9,46 @@
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0pt}
-\setlist[itemize]{leftmargin=1.1em,itemsep=1pt,topsep=2pt,parsep=0pt}
-\setlist[enumerate]{leftmargin=1.6em,itemsep=2pt,topsep=2pt,parsep=0pt,label={[\arabic*]}}
-\newcommand{\sect}[1]{\par\addvspace{9pt}{\color{burgundy}\scshape\fontsize{13}{15}\selectfont #1}\par\vspace{1pt}{\color{burgundy}\hrule height .4pt}\vspace{4pt}}
-\newcommand{\dated}[2]{\parbox[t]{0.95in}{\raggedright #1}\hspace{0.1in}\parbox[t]{\dimexpr\linewidth-1.05in}{\raggedright #2}\par\vspace{3pt}}
+% Dates and labels hang in a column of their own; the text and its bullets start at \bodyin.
+\newlength\datew\setlength\datew{1.1in}
+\newlength\bodyin\setlength\bodyin{1.2in}
+\setlist[itemize]{leftmargin=\dimexpr\bodyin+1.1em\relax,itemsep=1pt,topsep=1pt,parsep=0pt,partopsep=0pt,beginpenalty=10000}
+\setlist[enumerate]{leftmargin=1.6em,itemsep=2pt,topsep=2pt,parsep=0pt,partopsep=0pt,label={[\arabic*]},beginpenalty=10000}
+\makeatletter\clubpenalty=10000 \@clubpenalty=10000 \widowpenalty=10000 \@secpenalty=0 \makeatother
+\newcommand{\rneed}[1]{\par\begingroup\dimen0=\dimexpr#1\relax\penalty-100\vskip\dimen0\penalty9999\vskip-\dimen0\endgroup}
+\newsavebox\csepbox
+\newcommand{\csep}[1]{\unskip\sbox\csepbox{#1}\cleaders\copy\csepbox\hskip\wd\csepbox\ignorespaces}
+\newcommand{\sect}[1]{\par\addvspace{8pt}\rneed{4\baselineskip}{\color{burgundy}\scshape\fontsize{13}{15}\selectfont #1\vphantom{J}\par}\nobreak{\color{burgundy}\hrule height .4pt}\nobreak\vspace{3pt}}
+% \strut: an empty top-aligned box has no line, so no width, and undated entries slid left.
+\newcommand{\datetext}[1]{\parbox[t]{\dimexpr\linewidth-\bodyin}{\raggedright\strut#1\strut}\par}
+\newcommand{\dated}[2]{\par\parbox[t]{\datew}{\raggedright\strut#1\strut}\hspace{\dimexpr\bodyin-\datew}\datetext{#2}}
+% The same with bullets to follow: they start beside the second line of a date, not below it.
+\newsavebox\datebox
+\newcommand{\datedhead}[2]{\par\sbox\datebox{\parbox[t]{\datew}{\raggedright\strut#1\strut}}\ifdim\dp\datebox<1.5\baselineskip\dp\datebox=0pt\fi\usebox\datebox\hspace{\dimexpr\bodyin-\datew}\datetext{#2}\nobreak}
+\newcommand{\gap}{\par\vspace{3pt}}
 
+\setlength{\emergencystretch}{2em}
 \begin{document}
-\fontsize{11.5}{14.4}\selectfont\raggedright
-\begin{center}
-{\scshape\fontsize{24}{28}\selectfont Elena Park, Ph.D.}\par\vspace{3pt}
+\fontsize{11.5}{14}\selectfont\raggedright
+{\centering
+{\scshape\fontsize{24}{28}\selectfont Elena Park, Ph.D.\par}\vspace{2pt}
 Postdoctoral Researcher, Department of Computer Science, Lakeside University\par\vspace{2pt}
-{\small \href{mailto:elena.park@example.edu}{elena.park@example.edu} \textbar\ +1 (555) 012-9090 \textbar\ \href{https://example.com/epark}{example.com/epark} \textbar\ \href{https://example.com/scholar}{example.com/scholar}}
-\end{center}
+{\fontsize{10.5}{13}\selectfont \mbox{\href{mailto:elena.park@example.edu}{elena.park@example.edu}}\csep{ \textbar{} }
+\mbox{+1 (555) 012-9090}\csep{ \textbar{} }
+\mbox{\href{https://example.com/epark}{example.com/epark}}\csep{ \textbar{} }
+\mbox{\href{https://example.com/scholar}{example.com/scholar}}\par}}
 
 \sect{Research Interests}
 Human-centered machine learning, interpretability of language models, and evaluation methods for AI systems used in healthcare.\par
 
 \sect{Education}
 \dated{2019 – 2024}{\textbf{Ph.D., Computer Science}, Lakeside University\\ \textit{Dissertation:} Measuring What Matters: Clinician-Grounded Evaluation of Language Models. Advisor: Prof. A. Okafor}
+\gap
 \dated{2015 – 2019}{\textbf{B.S., Computer Science and Statistics}, Hillcrest College, summa cum laude}
 
 \sect{Appointments}
 \dated{2024 – now}{\textbf{Postdoctoral Researcher}, Lakeside University, Human-AI Interaction Lab}
+\gap
 \dated{Summer 2022}{\textbf{Research Intern}, Meridian AI Research, Responsible AI team}
 
 \sect{Selected Publications}
@@ -45,16 +63,21 @@ Human-centered machine learning, interpretability of language models, and evalua
 
 \sect{Grants \& Awards}
 \dated{2024}{Best Paper Award, Conference on Fairness and Evaluation in AI}
+\gap
 \dated{2021 – 2024}{Graduate Research Fellowship, National Science Agency (\$138,000)}
+\gap
 \dated{2019}{Departmental Fellowship, Lakeside University}
 
 \sect{Invited Talks}
 \dated{2024}{Evaluating language models with clinicians in the loop. Northshore Medical AI Seminar.}
+\gap
 \dated{2023}{When explanations mislead. Lakeside University Statistics Colloquium.}
+\gap
 \dated{2022}{Disagreement is data: rethinking gold labels. Meridian AI Research Reading Group.}
 
 \sect{Teaching}
 \dated{Fall 2023}{\textbf{Instructor of Record}, CS 389: Human-Centered Machine Learning (45 students)}
+\gap
 \dated{2020 – 2022}{\textbf{Teaching Assistant}, CS 229: Machine Learning; CS 106: Data Structures}
 
 \sect{Service}

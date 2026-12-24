@@ -1,6 +1,6 @@
 import type { Section } from '../types'
 import type { TemplateRenderer } from './common'
-import { RFLUSH, breakable, bullets, esc, font, href, inline, nonEmpty, place, skillText, visible } from './common'
+import { SPREAD, blankPage, breakable, bullets, esc, font, headOf, href, inline, nonEmpty, skillText, slim, visible } from './common'
 import { prettyUrl } from '../tex'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
@@ -20,13 +20,14 @@ ${fontLine}
 \\setlength{\\parskip}{0pt}
 \\setlength{\\columnsep}{0.45in}
 \\setlength{\\emergencystretch}{1.5em}
-\\setlist[itemize]{leftmargin=1em,label={\\color{accent}\\textbullet},labelsep=.4em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt}
-${RFLUSH}
-\\newcommand{\\sect}[1]{\\par\\addvspace{11pt}\\rneed{4\\baselineskip}{\\color{accent}\\semibold\\fontsize{11.5}{13}\\selectfont\\MakeUppercase{#1}}\\par\\nobreak\\vspace{2pt}\\nobreak{\\color{accent}\\hrule height .8pt}\\nobreak\\vspace{5pt}}
-\\newcommand{\\sidesect}[1]{\\par\\addvspace{13pt}{\\color{accent}\\semibold\\fontsize{10}{12}\\selectfont\\MakeUppercase{#1}}\\par\\vspace{4pt}}
-\\newcommand{\\entry}[2]{{\\semibold\\fontsize{10.8}{13}\\selectfont #1}\\rflush{\\color{muted}\\small #2}}
-\\newcommand{\\org}[2]{{\\color{accent}#1}\\rflush{\\color{muted}\\small #2}}
-\\newcommand{\\gap}{\\par\\vspace{7pt}\\rneed{3\\baselineskip}}
+\\setlist[itemize]{leftmargin=1em,label={\\color{accent}\\textbullet},labelsep=.4em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt,beginpenalty=10000}
+${SPREAD}
+\\newcommand{\\sect}[1]{\\par\\addvspace{9pt}\\rneed{4\\baselineskip}{\\color{accent}\\semibold\\fontsize{11.5}{13}\\selectfont\\MakeUppercase{#1}\\par}\\nobreak\\vspace{2pt}\\nobreak{\\color{accent}\\hrule height .8pt}\\nobreak\\vspace{4pt}}
+\\newcommand{\\sidesect}[1]{\\par\\addvspace{12pt}\\rneed{3\\baselineskip}{\\color{accent}\\semibold\\fontsize{10}{12}\\selectfont\\MakeUppercase{#1}\\par}\\nobreak\\vspace{3pt}}
+\\newcommand{\\entry}[2]{\\spread{{\\semibold\\fontsize{10.8}{13}\\selectfont #1}}{\\color{muted}\\small #2}}
+\\newcommand{\\org}[2]{\\spread{{\\color{accent}#1}}{\\color{muted}\\small #2}}
+\\newcommand{\\gap}{\\par\\vspace{6pt}\\rneed{3\\baselineskip}}
+\\newcommand{\\smallgap}{\\par\\vspace{3pt}\\rneed{2\\baselineskip}}
 \\columnratio{0.3}
 % The tinted panel runs from the paper edge to the middle of the column gap.
 \\AddToHook{shipout/background}{\\put(0,-\\paperheight){\\color{panel}\\rule{\\dimexpr1in+\\hoffset+\\oddsidemargin+0.3\\textwidth+0.2\\columnsep\\relax}{\\paperheight}}}
@@ -47,7 +48,7 @@ function side(s: Section): string {
     })
   else if (s.kind === 'skills')
     out.push(s.items.map((r) => (nonEmpty(r.label) ? `{\\semibold ${esc(r.label)}}\\par\n` : '') + (nonEmpty(r.value) ? `${inline(r.value)}\\par\n` : '') + '\\vspace{4pt}\n').join(''))
-  else out.push(s.items.map((l) => `${inline(l.text)}\\par\\vspace{2pt}\n`).join(''))
+  else out.push(s.items.map((l) => `${inline(l.text)}\\par\\vspace{3pt}\n`).join(''))
   return out.join('') + '}\n'
 }
 
@@ -56,10 +57,10 @@ function main(s: Section): string {
   if (s.kind === 'text') out.push(`${inline(s.body)}\\par\n`)
   else if (s.kind === 'entries')
     s.items.forEach((e, i) => {
-      if (i) out.push('\\gap\n')
-      out.push(`\\entry{${esc(e.title)}}{${esc(e.date)}}\n`)
-      const right = place(e)
-      if (nonEmpty(e.subtitle) || nonEmpty(right)) out.push(`\\org{${esc(e.subtitle)}}{${right}}\n`)
+      if (i) out.push(slim(s.items, i) ? '\\smallgap\n' : '\\gap\n')
+      const h = headOf(e, '\\enspace\\textbullet\\enspace{}')
+      if (h.title || h.date) out.push(`\\entry{${h.title}}{${h.date}}\n`)
+      if (h.subtitle) out.push(`\\org{${h.subtitle}}{${h.place}}\n`)
       out.push(bullets(e.bullets))
     })
   else if (s.kind === 'skills') out.push(s.items.map((r) => `${skillText(r, (x) => `{\\semibold ${x}}`)}\\par\\vspace{2pt}\n`).join(''))
@@ -86,13 +87,12 @@ export const sidebar: TemplateRenderer = {
     ].filter(Boolean)
     const out = [
       PREAMBLE(font(input, '\\setmainfont{SourceSansPro-Regular.otf}[BoldFont=SourceSansPro-Bold.otf,ItalicFont=SourceSansPro-RegularIt.otf,BoldItalicFont=SourceSansPro-BoldIt.otf]')),
-      '\n\\begin{document}\n\\fontsize{10.3}{13}\\selectfont\\raggedright\n\\begin{paracol}{2}\n',
-      nonEmpty(basics.name) ? `{\\semibold\\fontsize{${nameSize(basics.name)}}{${nameSize(basics.name) + 3}}\\selectfont ${esc(basics.name).replace(/-/g, '-\\allowbreak{}')}}\\par\\vspace{5pt}\n` : '',
-      nonEmpty(basics.headline) ? `{\\color{accent}\\fontsize{11.5}{14}\\selectfont ${esc(basics.headline)}}\\par\n` : '',
+      '\n\\begin{document}\n\\fontsize{10.3}{12.7}\\selectfont\\raggedright\n\\begin{paracol}{2}\n',
+      nonEmpty(basics.name) ? `{\\semibold\\fontsize{${nameSize(basics.name)}}{${nameSize(basics.name) + 3}}\\selectfont ${esc(basics.name).replace(/-/g, '-\\allowbreak{}')}\\par}\\vspace{5pt}\n` : '',
+      nonEmpty(basics.headline) ? `{\\color{accent}\\fontsize{11.5}{14}\\selectfont ${esc(basics.headline)}\\par}\n` : '',
       contact.length ? `\\sidesect{Contact}\n{\\small\n${contact.map((c) => `${c}\\par\\vspace{2pt}\n`).join('')}}\n` : '',
       ...shown.filter((s) => s.column === 'side').map(side),
-      // A completely blank resume still needs one box to make a page.
-      !nonEmpty(basics.name) && !nonEmpty(basics.headline) && !contact.length && !shown.length ? '\\null\n' : '',
+      blankPage(input.data),
       '\\switchcolumn\n',
       ...shown.filter((s) => s.column !== 'side').map(main),
       '\\end{paracol}\n\\end{document}\n'

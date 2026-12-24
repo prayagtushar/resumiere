@@ -50,7 +50,8 @@ export function applyPage(tex: string, page: PageSetup | undefined): string {
   return out
 }
 
-const LABEL_COLUMN_IN = 1.0
+/** Minimal's label column and the gap after it. */
+const LABEL_COLUMN_IN = 1.15
 
 const num = (n: number): string => String(Number(n.toFixed(2)))
 

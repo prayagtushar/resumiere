@@ -4,27 +4,40 @@
 \usepackage{titlesec}
 \usepackage{enumitem}
 \usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
 \setmainfont{lmroman10}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic,SmallCapsFont=lmromancaps10-regular]
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0pt}
 \setlength{\emergencystretch}{1.5em}
 \raggedright
-\titleformat{\section}{\scshape\large}{}{0em}{}[\titlerule]
-\titlespacing*{\section}{0pt}{9pt}{5pt}
-\setlist[itemize]{leftmargin=1.3em,label=\textbullet,labelsep=.5em,itemsep=0pt,topsep=1pt,parsep=0pt,partopsep=0pt,before=\small}
-\newcommand{\rflush}[1]{{\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#1}\parfillskip=0pt\par}}
-\newcommand{\rneed}[1]{\par\begingroup\dimen0=\dimexpr#1\relax\vskip0pt plus\dimen0\penalty-100\vskip0pt plus-\dimen0\vskip\dimen0\penalty9999\vskip-\dimen0\endgroup}
-\newcommand{\head}[2]{\textbf{#1}\rflush{#2}}
-\newcommand{\sub}[2]{{\small\itshape #1}\rflush{\small\itshape #2}}
+\definecolor{accent}{HTML}{000000}
+\titleformat{\section}{\color{accent}\scshape\large}{}{0em}{}[\titleline{\color{accent}\titlerule}]
+\titlespacing*{\section}{0pt}{8pt}{4pt}
+\setlist[itemize]{leftmargin=1.3em,label=\textbullet,labelsep=.5em,itemsep=0pt,topsep=1pt,parsep=0pt,partopsep=0pt,before=\small,beginpenalty=10000}
+\newsavebox\spreadl\newsavebox\spreadr
+\newcommand{\brk}{ }
+\newcommand{\spread}[2]{\par{\sbox\spreadl{#1}\sbox\spreadr{#2}\dimen0=\dimexpr\linewidth\ifdim\wd\spreadr>0pt-\wd\spreadr-1em\fi\relax\leavevmode
+  \ifdim\wd\spreadl>\dimen0 \ifdim\dimen0>.5\linewidth \parbox[t]{\dimen0}{\raggedright\def\brk{\penalty-200\space}#1\strut}\hfill\mbox{#2}%
+    \else#1\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#2}\parfillskip=0pt\fi
+  \else#1\hfill\mbox{#2}\fi\par}\nobreak}
+\makeatletter\clubpenalty=10000 \@clubpenalty=10000 \widowpenalty=10000 \@secpenalty=0 \makeatother
+\newcommand{\rneed}[1]{\par\begingroup\dimen0=\dimexpr#1\relax\penalty-100\vskip\dimen0\penalty9999\vskip-\dimen0\endgroup}
+\newsavebox\csepbox
+\newcommand{\csep}[1]{\unskip\sbox\csepbox{#1}\cleaders\copy\csepbox\hskip\wd\csepbox\ignorespaces}
+\newcommand{\head}[2]{\spread{\textbf{#1}}{#2}}
+\newcommand{\sub}[2]{\spread{{\small\itshape #1}}{\small\itshape #2}}
 \newcommand{\gap}{\par\vspace{5pt}\rneed{3\baselineskip}}
+\newcommand{\smallgap}{\par\vspace{2pt}\rneed{2\baselineskip}}
 
 \begin{document}
-\begin{center}
-{\Huge\scshape Alex Kim}\par\vspace{4pt}
-{\small \href{mailto:alex.kim@example.edu}{alex.kim@example.edu}\enspace\textbar\enspace{} (555) 010-7781\enspace\textbar\enspace{} Ann Arbor, MI\enspace\textbar\enspace{} \href{https://github.com/alexkim-example}{github.com/alexkim-example}\enspace\textbar\enspace{} \href{https://linkedin.com/in/alexkim-example}{linkedin.com/in/alexkim-example}}\par
-\end{center}
-\vspace{-8pt}
+{\centering
+{\Huge\scshape Alex Kim\par}\vspace{3pt}
+{\small \mbox{\href{mailto:alex.kim@example.edu}{alex.kim@example.edu}}\csep{\enspace\textbar\enspace}
+\mbox{(555) 010-7781}\csep{\enspace\textbar\enspace}
+\mbox{Ann Arbor, MI}\csep{\enspace\textbar\enspace}
+\mbox{\href{https://github.com/alexkim-example}{github.com/alexkim-example}}\csep{\enspace\textbar\enspace}
+\mbox{\href{https://linkedin.com/in/alexkim-example}{linkedin.com/in/alexkim-example}}\par}}
 
 \section{Education}
 \head{University of Michigan}{Aug 2022 – May 2026}
@@ -56,13 +69,13 @@
 \end{itemize}
 
 \section{Projects}
-\textbf{Tiny Raft} \textbar{} \textit{\small Rust, gRPC}\rflush{{\small \href{https://github.com/alexkim-example/tiny-raft}{GitHub}} \textbar{} 2025}
+\spread{\textbf{Tiny Raft} \textbar{} \textit{\small Rust, gRPC}}{{\small \href{https://github.com/alexkim-example/tiny-raft}{GitHub}} \textbar{} 2025}
 \begin{itemize}
   \item Raft consensus implementation with leader election, log replication and snapshotting.
   \item Survives random node crashes in a 1,000-run fault-injection test.
 \end{itemize}
 \gap
-\textbf{Course Planner} \textbar{} \textit{\small TypeScript, React, SQLite}\rflush{{\small \href{https://example.com/planner}{Live}} \textbar{} 2024}
+\spread{\textbf{Course Planner} \textbar{} \textit{\small TypeScript, React, SQLite}}{{\small \href{https://example.com/planner}{Live}} \textbar{} 2024}
 \begin{itemize}
   \item Web app that checks degree requirements and suggests schedules; used by 900 students.
 \end{itemize}

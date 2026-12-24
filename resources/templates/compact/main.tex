@@ -3,7 +3,6 @@
 \usepackage{fontspec}
 \usepackage{xcolor}
 \usepackage{enumitem}
-\usepackage{multicol}
 \usepackage[hidelinks]{hyperref}
 \setmainfont{SourceSansPro-Regular.otf}[BoldFont=SourceSansPro-Bold.otf,ItalicFont=SourceSansPro-RegularIt.otf,BoldItalicFont=SourceSansPro-BoldIt.otf]
 \definecolor{rule}{HTML}{9CA3AF}
@@ -11,24 +10,37 @@
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0pt}
-\setlist[itemize]{leftmargin=1em,label=\textbullet,labelsep=.35em,itemsep=0pt,topsep=1pt,parsep=0pt}
-\newcommand{\sect}[1]{\par\addvspace{5pt}\rneed{4\baselineskip}{\bfseries\fontsize{10.5}{12}\selectfont\MakeUppercase{#1}}\hspace{6pt}{\color{rule}\leaders\hrule height .5pt\hfill\kern0pt}\par\nobreak\vspace{2pt}}
-\newcommand{\rflush}[1]{{\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#1}\parfillskip=0pt\par}}
-\newcommand{\rneed}[1]{\par\begingroup\dimen0=\dimexpr#1\relax\vskip0pt plus\dimen0\penalty-100\vskip0pt plus-\dimen0\vskip\dimen0\penalty9999\vskip-\dimen0\endgroup}
-\newcommand{\entry}[2]{#1\rflush{\color{muted}#2}}
-\newcommand{\gap}{\par\vspace{3pt}\rneed{3\baselineskip}}
+\definecolor{accent}{HTML}{000000}
+\setlist[itemize]{leftmargin=1em,label=\textbullet,labelsep=.35em,itemsep=0pt,topsep=1pt,parsep=0pt,partopsep=0pt,beginpenalty=10000}
+\newcommand{\sect}[1]{\par\addvspace{6pt}\rneed{4\baselineskip}{\color{accent}\bfseries\fontsize{10.5}{12}\selectfont\MakeUppercase{#1}}\hspace{6pt}{\color{rule}\leaders\hrule height .5pt\hfill\kern0pt}\par\nobreak\vspace{2pt}}
+\newsavebox\spreadl\newsavebox\spreadr
+\newcommand{\brk}{ }
+\newcommand{\spread}[2]{\par{\sbox\spreadl{#1}\sbox\spreadr{#2}\dimen0=\dimexpr\linewidth\ifdim\wd\spreadr>0pt-\wd\spreadr-1em\fi\relax\leavevmode
+  \ifdim\wd\spreadl>\dimen0 \ifdim\dimen0>.5\linewidth \parbox[t]{\dimen0}{\raggedright\def\brk{\penalty-200\space}#1\strut}\hfill\mbox{#2}%
+    \else#1\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#2}\parfillskip=0pt\fi
+  \else#1\hfill\mbox{#2}\fi\par}\nobreak}
+\makeatletter\clubpenalty=10000 \@clubpenalty=10000 \widowpenalty=10000 \@secpenalty=0 \makeatother
+\newcommand{\rneed}[1]{\par\begingroup\dimen0=\dimexpr#1\relax\penalty-100\vskip\dimen0\penalty9999\vskip-\dimen0\endgroup}
+\newsavebox\csepbox
+\newcommand{\csep}[1]{\unskip\sbox\csepbox{#1}\cleaders\copy\csepbox\hskip\wd\csepbox\ignorespaces}
+\newcommand{\entry}[2]{\spread{#1}{\color{muted}#2}}
+\newcommand{\gap}{\par\vspace{4pt}\rneed{2\baselineskip}}
 
+\setlength{\emergencystretch}{2em}
 \begin{document}
 \fontsize{10.2}{13}\selectfont\raggedright
-{\bfseries\fontsize{18}{21}\selectfont Sam Rivera}\rflush{\fontsize{11}{13}\selectfont Senior Data Engineer}
-\vspace{2pt}
-{\color{muted}\href{mailto:sam.rivera@example.com}{sam.rivera@example.com} \textbar\ +1 (555) 014-3321 \textbar\ Chicago, IL \textbar\ \href{https://example.com/samrivera}{example.com/samrivera} \textbar\ \href{https://linkedin.com/in/samrivera}{linkedin.com/in/samrivera}}\par
+\spread{{\bfseries\fontsize{18}{21}\selectfont Sam Rivera}}{\fontsize{11}{13}\selectfont Senior Data Engineer}\vspace{2pt}
+{\color{muted}\mbox{\href{mailto:sam.rivera@example.com}{sam.rivera@example.com}}\csep{ \textbar{} }
+\mbox{+1 (555) 014-3321}\csep{ \textbar{} }
+\mbox{Chicago, IL}\csep{ \textbar{} }
+\mbox{\href{https://example.com/samrivera}{example.com/samrivera}}\csep{ \textbar{} }
+\mbox{\href{https://linkedin.com/in/samrivera}{linkedin.com/in/samrivera}}\par}
 
 \sect{Summary}
 Data engineer with 9 years building batch and streaming pipelines for retail and logistics. Owns data platforms end to end: ingestion, modeling, quality checks and the dashboards people actually use.\par
 
 \sect{Experience}
-\entry{\textbf{Senior Data Engineer}, \textit{Freightline}}{2022 – Present \textbar\ Chicago, IL}
+\entry{\textbf{Senior Data Engineer},\brk{}\textit{Freightline}}{2022 – Present \textbar{} Chicago, IL}
 \begin{itemize}
   \item Designed the lakehouse (Spark, Delta Lake, dbt) that replaced 4 legacy warehouses; cut monthly compute cost by \$38k.
   \item Built streaming shipment tracking (Kafka, Flink) processing 22M events a day with under 30 s end-to-end delay.
@@ -38,7 +50,7 @@ Data engineer with 9 years building batch and streaming pipelines for retail and
   \item Cut warehouse query costs 28\% by adding clustering, materialized aggregates and usage-based alerts.
 \end{itemize}
 \gap
-\entry{\textbf{Data Engineer}, \textit{Cartwheel Retail}}{2019 – 2022 \textbar\ Chicago, IL}
+\entry{\textbf{Data Engineer},\brk{}\textit{Cartwheel Retail}}{2019 – 2022 \textbar{} Chicago, IL}
 \begin{itemize}
   \item Migrated 600 Airflow jobs from on-prem Hadoop to AWS, finishing two months ahead of schedule.
   \item Modeled the sales and inventory marts used by 200 analysts; standardized metric definitions across teams.
@@ -46,46 +58,44 @@ Data engineer with 9 years building batch and streaming pipelines for retail and
   \item Set up on-call runbooks and lineage tracking, halving the time to diagnose failed pipelines.
 \end{itemize}
 \gap
-\entry{\textbf{Data Engineer}, \textit{Northbeam Insurance}}{2017 – 2019 \textbar\ Milwaukee, WI}
+\entry{\textbf{Data Engineer},\brk{}\textit{Northbeam Insurance}}{2017 – 2019 \textbar{} Milwaukee, WI}
 \begin{itemize}
   \item Automated claims ingestion from 14 partner formats, cutting manual processing time by 70\%.
   \item Built the first CI pipeline for SQL transformations with unit tests and code review.
   \item Partnered with actuaries to deliver a loss-ratio model feed refreshed hourly instead of weekly.
 \end{itemize}
 \gap
-\entry{\textbf{BI Developer}, \textit{Northbeam Insurance}}{2015 – 2017 \textbar\ Milwaukee, WI}
+\entry{\textbf{BI Developer},\brk{}\textit{Northbeam Insurance}}{2015 – 2017 \textbar{} Milwaukee, WI}
 \begin{itemize}
   \item Delivered 40+ executive dashboards in Tableau and maintained the reporting warehouse.
   \item Trained 60 business users on self-service reporting through monthly workshops.
 \end{itemize}
 
 \sect{Projects}
-\textbf{dbt-slo} \textbar\ \textit{Python}\rflush{\color{muted}\href{https://example.com/dbt-slo}{example.com/dbt-slo}}
+\entry{\textbf{dbt-slo} \textbar{} \textit{Python}}{\href{https://example.com/dbt-slo}{example.com/dbt-slo}}
 Open-source package that tracks data-freshness objectives for dbt models; used by 300+ teams.\par
 \gap
-\textbf{Rail Delay Explorer} \textbar\ \textit{DuckDB, Observable}\rflush{\color{muted}\href{https://example.com/rail}{example.com/rail}}
+\entry{\textbf{Rail Delay Explorer} \textbar{} \textit{DuckDB, Observable}}{\href{https://example.com/rail}{example.com/rail}}
 Public dashboard analyzing 10 years of commuter-rail delays; featured in a local newspaper.\par
 \gap
-\textbf{Schema Diff} \textbar\ \textit{Go}\rflush{\color{muted}\href{https://example.com/schemadiff}{example.com/schemadiff}}
+\entry{\textbf{Schema Diff} \textbar{} \textit{Go}}{\href{https://example.com/schemadiff}{example.com/schemadiff}}
 CLI that compares warehouse schemas across environments and flags breaking changes in pull requests.\par
 
 \sect{Leadership}
-Speaker, Data Council 2024 (“Data Contracts in Practice”) \textbar\ Mentor, Chicago Women in Data (2021 – present) \textbar\ Organizer, Chicago dbt Meetup\par
+\mbox{Speaker, Data Council 2024 (“Data Contracts in Practice”)}\csep{ \textbar{} } \mbox{Mentor, Chicago Women in Data (2021 – present)}\csep{ \textbar{} } \mbox{Organizer, Chicago dbt Meetup}\par
 
 \sect{Education}
-\entry{\textbf{M.S. Computer Science}, \textit{University of Illinois}}{2015 \textbar\ Urbana, IL}
-\entry{\textbf{B.S. Mathematics}, \textit{Marquette University}}{2013 \textbar\ Milwaukee, WI}
+\entry{\textbf{M.S. Computer Science},\brk{}\textit{University of Illinois}}{2015 \textbar{} Urbana, IL}
+\entry{\textbf{B.S. Mathematics},\brk{}\textit{Marquette University}}{2013 \textbar{} Milwaukee, WI}
 
 \sect{Certifications}
-AWS Certified Data Analytics – Specialty (2023) \textbar\ Databricks Certified Data Engineer Professional (2022) \textbar\ dbt Analytics Engineering (2021)\par
+\mbox{AWS Certified Data Analytics – Specialty (2023)}\csep{ \textbar{} } \mbox{Databricks Certified Data Engineer Professional (2022)}\csep{ \textbar{} } \mbox{dbt Analytics Engineering (2021)}\par
 
 \sect{Skills}
-\begin{multicols}{3}
-\textbf{Languages}\\ Python, SQL, Scala, Bash\par
-\textbf{Processing}\\ Spark, Flink, Kafka, dbt, Airflow\par
-\textbf{Storage}\\ Delta Lake, Snowflake, PostgreSQL\par
-\textbf{Cloud}\\ AWS, Databricks, Terraform\par
-\textbf{Quality}\\ Great Expectations, data contracts\par
-\textbf{BI}\\ Tableau, Looker, Observable\par
-\end{multicols}
+\textbf{Languages:} Python, SQL, Scala, Bash\par
+\textbf{Processing:} Spark, Flink, Kafka, dbt, Airflow\par
+\textbf{Storage:} Delta Lake, Snowflake, PostgreSQL\par
+\textbf{Cloud:} AWS, Databricks, Terraform\par
+\textbf{Quality:} Great Expectations, data contracts\par
+\textbf{BI:} Tableau, Looker, Observable\par
 \end{document}

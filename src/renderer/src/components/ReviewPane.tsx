@@ -148,7 +148,8 @@ function Overview(p: Props) {
     <div className="pb-10 pt-2">
       {score && (
         <div className="flex items-center gap-4 px-4 pb-3 pt-4">
-          <Ring value={score.total} className={tone(score.total / 100)} size={72} label={`Resume score ${score.total} of 100`} />
+          {/* Never green while something must be fixed first. */}
+          <Ring value={score.total} className={problems && score.total >= 75 ? 'text-warning' : tone(score.total / 100)} size={72} label={`Resume score ${score.total} of 100`} />
           <div className="min-w-0">
             <div className="text-[17px] font-semibold tracking-tight" data-testid="score-total">
               {score.total < 50 ? 'Let’s build this up' : problems ? `${problems} thing${problems === 1 ? '' : 's'} to fix before you send it` : fixes.length === 0 ? 'Ready to send' : score.total >= 85 ? 'Strong, with a few ideas left' : 'Good start, room to improve'}

@@ -41,7 +41,7 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
     <div className="h-full overflow-auto bg-bg" data-testid="design-pane">
       <div className="mx-auto max-w-3xl space-y-8 px-6 pb-16 pt-5">
         <Part title="Template" note={`${current?.description ?? ''}${draft ? ' Shown with sample text until yours has more in it.' : ''}`}>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(142px,1fr))] gap-x-4 gap-y-5" role="radiogroup" aria-label="Template">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-x-4 gap-y-5" role="radiogroup" aria-label="Template">
             {templates.map((t) => {
               const thumb = draft ? undefined : thumbs[t.id]
               const on = t.id === doc.template

@@ -36,6 +36,8 @@ export const api: RendererApi = {
   openPath: (path) => invoke('open_path', { path }),
   saveFile: (path, content) => invoke('save_file', { path, content }),
   writePdfBeside: (docId, path, replace) => invoke('write_pdf_beside', { docId, path, replace }),
+  listVersions: (path) => invoke('list_versions', { path }),
+  readVersion: (path, id) => invoke('read_version', { path, id }),
   peekFile: (path) => invoke('peek_file', { path }),
   saveFileAs: (content, kind, suggested = 'resume') => invoke('save_file_as', { content, kind, suggested }),
   exportFile: (kind, payload, suggested) =>

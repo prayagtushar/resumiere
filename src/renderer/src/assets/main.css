@@ -788,3 +788,20 @@ svg.lucide {
 .scroll-fade[data-r] {
   --r: 28px;
 }
+
+.diff-new,
+.diff-cut {
+  border-radius: 3px;
+  padding: 1px 1px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.diff-new {
+  text-decoration: none;
+  background: color-mix(in srgb, var(--success) 18%, transparent);
+}
+.diff-cut {
+  color: var(--fg-muted);
+  text-decoration-color: color-mix(in srgb, var(--danger) 70%, transparent);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}

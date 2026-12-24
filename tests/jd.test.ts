@@ -133,3 +133,11 @@ Requirements:
     expect(r.keywords.find((k) => k.name.toLowerCase() === 'payments')?.found).toBe(true)
   })
 })
+
+describe('a post pasted as one paragraph', () => {
+  it('still tells required from nice to have', () => {
+    const k = extractKeywords('Requirements: Go, Kafka and Terraform. Nice to have: Elixir.')
+    const need = (n: string): boolean | undefined => k.find((x) => x.name === n)?.required
+    expect([need('Go'), need('Kafka'), need('Terraform'), need('Elixir')]).toEqual([true, true, true, false])
+  })
+})

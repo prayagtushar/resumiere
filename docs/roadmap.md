@@ -1,27 +1,22 @@
 # Roadmap
 
-## Shipped in 1.0
+## Shipped in 1.2
 
-- Form and LaTeX editing with live, offline preview (bundled Tectonic, sandboxed).
-- Seven templates, Google Fonts catalog, custom font files.
-- PDF, Word and LaTeX export; PDF and Word import.
-- Review panel: offline score, checks, ATS parser view, job-post keyword match.
-- Project folder sidebar: create, rename, move, duplicate, trash; per-job versions.
-- Autosave, crash recovery, undo across the form, spell check that knows technical terms.
-- Fit to one page, A4 / US Letter, cover letters that match the resume.
-- Optional AI writing help (Anthropic API or local Ollama), signed auto-updates.
+- New layout: Write, Design and Review beside a full-size page.
+- Bullets that work as a list, drag to reorder, fold, hide, set aside, and one undo for the whole form.
+- Templates previewed with your own resume, and accent colors.
+- One list of what to fix, each item linked to its field.
+- Applications: a copy per job, status, follow-up reminders and keyword match.
+- Version history and word-by-word compare.
+- Plain text, Markdown and JSON Resume export; JSON Resume import.
 
 ## Next
 
-1. **Application tracker.** Company, role, link, date sent and status for each resume version, with a board view and "no reply after N days" filters.
-2. **Bullet strength checks.** Weak openings, passive voice, repeated verbs and missing results, offline.
-3. **Compare versions** side by side, field by field.
-4. **Master resume and bullet library.** Versions pick bullets from one master file.
-5. **Resume as code.** JSON Resume and RenderCV import/export, git-friendly files, pinned template versions.
-6. **Hide instead of delete** per version, and custom sections (Publications, Talks, Volunteering).
-7. **More exports.** Markdown, plain text for job portals, a static HTML page.
-8. **More templates** and "save my LaTeX as a template".
-9. **Languages.** Translated headings, CJK and Devanagari fonts, right-to-left text.
+1. **Bullet library.** Keep every bullet you've written in one place and pull them into a version.
+2. **Bullet hints while writing.** Weak openings, repeated verbs and missing results, shown next to the bullet.
+3. **More templates** and "save my LaTeX as a template".
+4. **Languages.** Translated headings, CJK and Devanagari fonts, right-to-left text.
+5. **A web page** from your resume, as one HTML file.
 
 ## Release
 

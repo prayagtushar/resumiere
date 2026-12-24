@@ -1,6 +1,8 @@
 import { useDeferredValue, useMemo, useState } from 'react'
 import { Check, ClipboardCopy, Plus, X } from 'lucide-react'
 import { Ring } from './ui'
+import { STATUSES, withStatus } from '../../../shared/resume/job'
+import type { JobInfo, JobStatus } from '../../../shared/resume/types'
 import { matchJob, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
 
 const KIND_LABEL: Record<KeywordKind, string> = {
@@ -15,13 +17,16 @@ const KIND_LABEL: Record<KeywordKind, string> = {
 }
 
 interface Props {
+  /** The application this resume is for; absent for LaTeX files, which can't store one. */
+  job?: JobInfo
+  onJobChange?(job: JobInfo): void
   jd: string
   onJdChange(jd: string): void
   resume: string
   onAddSkill?(k: KeywordMatch): void
 }
 
-export function JobMatch({ jd, onJdChange, resume, onAddSkill }: Props) {
+export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (deferredJd.trim() ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
@@ -35,14 +40,48 @@ export function JobMatch({ jd, onJdChange, resume, onAddSkill }: Props) {
   return (
     <>
       <div className="flex flex-col">
+        {job && onJobChange && (
+          <div className="grid grid-cols-2 gap-3 px-4 pt-4" data-testid="job-details">
+            <label className="block">
+              <span className="label">Company</span>
+              <input className="field" value={job.company} placeholder="Who this version is for" onChange={(e) => onJobChange({ ...job, company: e.target.value })} />
+            </label>
+            <label className="block">
+              <span className="label">Role</span>
+              <input className="field" value={job.role} onChange={(e) => onJobChange({ ...job, role: e.target.value })} />
+            </label>
+            <label className="block">
+              <span className="label">Status</span>
+              <select className="select h-9 w-full" value={job.status} onChange={(e) => onJobChange(withStatus(job, e.target.value as JobStatus))}>
+                {STATUSES.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="label">Sent on</span>
+              <input className="field h-9" type="date" value={job.sent} onChange={(e) => onJobChange({ ...job, sent: e.target.value })} />
+            </label>
+            <label className="block">
+              <span className="label">Link</span>
+              <input className="field" value={job.link} placeholder="Where it was posted" onChange={(e) => onJobChange({ ...job, link: e.target.value })} />
+            </label>
+            <label className="block">
+              <span className="label">Notes</span>
+              <input className="field" value={job.notes} placeholder="Contact, salary, next step" onChange={(e) => onJobChange({ ...job, notes: e.target.value })} />
+            </label>
+          </div>
+        )}
         <div className="flex flex-col p-4 pb-2">
+          <span className="label">Job post</span>
           <textarea
             data-testid="jd-input"
             aria-label="Job post"
             className="field h-36 resize-y font-[inherit] text-[12.5px] [field-sizing:fixed]"
             placeholder={'Paste the full job post here, including the requirements and "nice to have" sections.'}
             value={jd}
-            autoFocus
             onChange={(e) => onJdChange(e.target.value)}
           />
           {jd && (

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  Briefcase,
   ChevronRight,
   ClipboardPaste,
   Copy,
@@ -38,6 +39,8 @@ interface Props {
   /** Copy files from anywhere on disk (Finder drop, Paste) into `dir`. */
   onBringIn(dir: string, paths: string[]): void
   notify(text: string, error?: boolean): void
+  onApplications(): void
+  applicationsOpen: boolean
   renaming: string | null
   onRenamingDone(): void
 }
@@ -367,6 +370,14 @@ export function Sidebar(p: Props) {
         </>
       }
     >
+      <button
+        className={`mx-1.5 mb-1.5 flex h-8 items-center gap-2 rounded-md px-2 text-[12.5px] transition-colors ${p.applicationsOpen ? 'bg-accent-soft font-medium text-accent' : 'text-fg hover:bg-surface-2'}`}
+        aria-pressed={p.applicationsOpen}
+        title="Where you’ve applied, and what’s next (⇧⌘A)"
+        onClick={p.onApplications}
+      >
+        <Briefcase size={14} className={p.applicationsOpen ? '' : 'text-fg-muted'} /> Applications
+      </button>
       <div className="px-2.5 pb-2" hidden={!query && countFiles(p.ws.tree) < FILTER_FROM}>
         <div className="relative">
           <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-fg-faint" />

@@ -17,9 +17,14 @@ export interface OpenedFile {
   content: string
 }
 
+export interface FileVersion {
+  id: string
+  at: number
+}
+
 export type DocKind = 'resume' | 'tex'
 
-export type ExportKind = 'pdf' | 'docx' | 'tex'
+export type ExportKind = 'pdf' | 'docx' | 'tex' | 'txt' | 'md' | 'json'
 
 export interface TemplateInfo {
   id: string
@@ -85,7 +90,7 @@ export interface GithubSignals {
   contributions: { repo: string; stars: number; mergedPrs: number }[]
 }
 
-export type ImportFile = { kind: 'pdf'; name: string; base64: string } | { kind: 'docx'; name: string; text: string }
+export type ImportFile = { kind: 'pdf'; name: string; base64: string } | { kind: 'docx' | 'json'; name: string; text: string }
 
 export type AiAction = 'improve' | 'shorten' | 'quantify' | 'fix-grammar' | 'tailor'
 
@@ -112,6 +117,12 @@ export type MenuCommand =
   | 'export-pdf'
   | 'export-docx'
   | 'export-tex'
+  | 'export-txt'
+  | 'export-md'
+  | 'export-json'
+  | 'versions'
+  | 'compare'
+  | 'applications'
   | 'fonts'
   | 'settings'
   | 'toggle-mode'
@@ -145,6 +156,9 @@ export interface RendererApi {
   saveFile(path: string, content: string): Promise<void>
   writePdfBeside(docId: string, path: string, replace: boolean): Promise<string>
   peekFile(path: string): Promise<string>
+  /** Earlier versions of a saved file, newest first. Times are in ms. */
+  listVersions(path: string): Promise<FileVersion[]>
+  readVersion(path: string, id: string): Promise<string>
   saveFileAs(content: string, kind: DocKind, suggestedName?: string): Promise<string | null>
   exportFile(kind: ExportKind, payload: ExportPayload, suggestedName: string): Promise<string | null>
   loadTemplate(name: string): Promise<string>

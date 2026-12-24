@@ -13,8 +13,9 @@
   <a href="docs/roadmap.md">Roadmap</a>
 </p>
 
-Résumière is a native macOS app for writing resumes, like Overleaf on your desktop. Edit with a form or in
-LaTeX on the left and watch the PDF update on the right. Everything works without internet.
+Résumière is a native macOS app for writing resumes. Three steps on the left (Write, Design, Review), and your
+finished page on the right, updating as you type. Prefer LaTeX? Switch to the source at any time. Everything
+works without internet.
 
 ## Install
 
@@ -24,32 +25,38 @@ right-click it and choose **Open**. Updates install from inside the app (Résumi
 
 ## Features
 
-- **Two ways to edit.** Form mode (structured fields, LaTeX generated for you) or LaTeX mode (full control
-  in a code editor). Switch with the Form / LaTeX toggle or ⌘L. Going Form → LaTeX converts the resume into
-  a plain LaTeX document; going back restores the form and drops LaTeX edits (you're warned first).
-- **Live preview.** Recompiles about 1 s after you stop typing (adjustable in Settings). Errors show in a
-  panel with line numbers; the last good PDF stays on screen.
-- **Seven templates.** Classic, Executive, Two Column, Modern, Compact, Academic CV and Minimal, each filled with
-  fictional sample content and fitted to one page.
+- **Write.** A form that keeps up with you:
+  - Bullets work like a list: Return adds one, Delete joins two, and a pasted list becomes bullets.
+  - Drag sections, entries and bullets into order, or fold what you're done with.
+  - Hide an entry or section, or set a bullet aside, without losing the text.
+  - ⌘B, ⌘I and ⇧⌘K for bold, italic and links. ⌘Z undoes anything in the form.
+- **Design.** Eleven templates, each shown with your own resume in it, plus accent colors, fonts, paper and spacing.
+  "Keep on one page" tightens and loosens the spacing for you.
+- **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
+- **Applications.** Copy your resume for a job with its company, role and post, then track it from preparing to offer.
+  Anything quiet for a week moves to "Time to follow up". It's all in your `.resume` files.
+- **Version history and compare.** Go back to any earlier version, or see word by word how two resumes differ.
+- **LaTeX mode** (⌘L). Turns the resume into a plain LaTeX document you can edit freely; going back restores the
+  form and drops LaTeX edits (you're warned first).
+- **Live preview.** Recompiles about 1 s after you stop typing (adjustable in Settings). Double-click text in the page
+  to go to its field or line. Errors show with line numbers; the last good PDF stays on screen.
 - **Fonts.** 11 built-in fonts that always work offline, every font installed on your Mac, your own
   font files (Add Font Files… or drag them onto the Fonts window), and the full Google Fonts
   catalog (about 2,000 families) downloaded on demand. Downloaded and added fonts keep working offline.
-- **Export.** PDF (⌘E), Word `.docx` (from form data) and LaTeX source.
+- **Export.** PDF (⌘E), Word, LaTeX, plain text for web forms, Markdown and [JSON Resume](https://jsonresume.org).
 - **Files.** `.resume` (form data, JSON) and `.tex`. Double-click either in Finder to open it.
 - **Project folder.** Choose a folder (sidebar, ⌃⌘S) to manage every resume, version and cover letter in one place:
   - Create, rename, duplicate, drag to move, trash and filter.
   - Click a PDF or DOCX to import it.
-  - "Duplicate as new version" (⌘K) makes a per-job copy.
 - **Autosave and recovery.** Saved files autosave as you type (Settings). Unsaved work is restored after a crash.
-- **Page setup.** US Letter or A4. When a resume runs onto page 2, Fit to one page tightens it in three steps: margins, line spacing, text size.
-- **Spell check** that knows technical terms (Review → Checks), and **undo across the form** (⌘Z outside a text box).
+- **Spell check** that knows technical terms.
 - **Cover letters** that reuse your resume's template, font, colours and contact line.
 - **Font files of any common kind.** `.ttf`, `.otf`, collections (`.ttc`/`.otc`, split into styles) and
   web fonts (`.woff`, `.woff2`, decompressed). If a font can't print some characters, the app says which.
 - **Optional AI writing help.** The pen button next to any text field can improve, shorten, show impact or
   fix grammar using a coding agent you're already signed in to: Claude Code, Codex, Antigravity or OpenCode. No API key.
   With a job post pasted in Job match, it can also **tailor** a bullet to that job without inventing anything.
-  The **Ask** tab (⌘R) is a coach that knows your resume and can propose edits you apply with one click.
+  The **Coach** (in Review) is a chat that knows your resume and can propose edits you apply with one click.
 
 ## Stack
 
@@ -106,50 +113,39 @@ bun run tex:thumbs   # regenerate picker thumbnails
 bun run test         # includes a check that every template compiles offline to exactly one page
 ```
 
-## Review panel (⌘R)
+## Review (⌘3)
 
-The panel beside the preview updates live while you edit:
+- **Overview:** an instant, offline score out of 100 and a list of what to do next. It covers measurable impact, clear
+  bullets, links, structure, length and skills, plus page overflow, text past the margin, leftover sample details,
+  spelling and ATS problems. "Show" goes to the field; when several share a problem, press it again for the next.
+  The **deep review** scores against a hiring rubric with evidence, using your coding agent (Settings → AI). The
+  "Software intern" rubric is adapted from HackerRank's MIT-licensed [hiring-agent](https://github.com/interviewstreet/hiring-agent).
+- **Job match:** the application this version is for, and a required / nice-to-have keyword checklist from its job post.
+- **ATS view:** the PDF's text exactly as a parser reads it, and one-click ATS-safe layout.
+- **Coach:** ask about your resume and apply the edits it suggests.
 
-- **Score:** an instant offline score out of 100 built from six measurable categories:
-  - measurable impact
-  - clear bullets
-  - links and evidence
-  - structure
-  - length
-  - skill coverage
-
-  Each category lists what would raise it, and bonus signals (GSoC, founder, portfolio and so on) are picked up automatically. The **deep review** scores against a hiring rubric with evidence. Rubrics: "Software intern" adapted from HackerRank's MIT-licensed [hiring-agent](https://github.com/interviewstreet/hiring-agent), or a general SWE rubric. It can add your public GitHub data and runs on your coding agent (Settings → AI). See `src/shared/resume/score.ts` and `roles.ts`.
-- **Checks:** page overflow, empty space, margin overflow, sample details, long bullets, and ATS problems.
-- **ATS:** the PDF's text exactly as a parser reads it, what a parser finds (contact details, headings), and one-click ATS-safe layout.
-- **Job:** paste a job post and get a required / nice-to-have keyword checklist with a match score.
+The rules live in `src/shared/resume/score.ts`, `checks.ts`, `ats.ts` and `jd.ts`. Page layout is measured from the
+compiled PDF in `PdfPreview.tsx`.
 
 ## Import (⇧⌘I)
 
-Open a PDF or Word resume as editable form data. Parsing is offline and rule-based (`src/shared/resume/importer.ts`): it finds headings, contact details, entries split at date lines, wrapped bullets, and skill rows. It's tested by round-tripping the templates through PDF. An optional AI pass sorts what the rules miss without changing your wording.
+Open a PDF, Word or JSON Resume file as editable form data. Parsing is offline and rule-based (`src/shared/resume/importer.ts`): it finds headings, contact details, entries split at date lines, wrapped bullets, and skill rows. It's tested by round-tripping the templates through PDF. An optional AI pass sorts what the rules miss without changing your wording.
 
 ## Keyboard
 
 | Shortcut | Action |
 |---|---|
-| ⌘K | Command palette: every action, template and recent file |
-| ⌘R | Review panel |
+| ⌘K | Search every action, template and recent file |
+| ⌘1 ⌘2 ⌘3 | Write, Design, Review |
 | ⌘J | Job match |
+| ⇧⌘A | Applications |
+| ⌘B ⌘I ⇧⌘K | Bold, italic, link |
+| ⌃⌘↑ ⌃⌘↓ | Move the current bullet |
+| ⇧⌘J | Show the current field in the PDF |
 | ⌃⌘S | Show or hide the files sidebar |
 | ⌘L | Switch form / LaTeX |
-| ⇧⌘I | Import a PDF or Word resume |
+| ⇧⌘I | Import a resume |
 | ⌘E | Export PDF |
-
-## Resume checks
-
-A toolbar indicator ("2 to fix") lists problems found after each compile:
-
-- **Runs onto a second page.** The preview also shows a "Runs onto page 2 · about N lines over" badge and labels each extra page.
-- **Page mostly empty** (under about 70% full).
-- **Text past the right margin.** This comes from LaTeX's overfull-box warnings; anything under 3 pt is ignored.
-- **Sample contact details** (example.com), a missing name, or no email or phone.
-- **Long bullet points** (over 240 characters, usually three or more lines).
-
-Layout is measured from the compiled PDF in `PdfPreview.tsx`; the rules live in `src/shared/resume/checks.ts`.
 
 ## Security
 
@@ -163,7 +159,7 @@ Layout is measured from the compiled PDF in `PdfPreview.tsx`; the rules live in 
 ## Layout
 
 ```
-src-tauri/            Rust backend: compile.rs, files.rs, fonts.rs, settings.rs, ai.rs, menu.rs
+src-tauri/            Rust backend: compile.rs, files.rs, versions.rs, fonts.rs, settings.rs, ai.rs, menu.rs
 src-tauri/binaries/   Tectonic sidecar (aarch64-apple-darwin)
 src/renderer/         React UI (App.tsx, components/, lib/api.ts = bridge to Rust commands)
 src/shared/           Types and the resume model, LaTeX escaping, fonts, template generators

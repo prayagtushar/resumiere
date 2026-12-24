@@ -16,7 +16,7 @@ import { analyzeAtsText } from '../../../shared/resume/ats'
 import type { KeywordMatch } from '../../../shared/resume/jd'
 import { offlineScore } from '../../../shared/resume/score'
 import { ROLES, normalizeScore, scorePrompt, scoreSchema, type AiScore } from '../../../shared/resume/roles'
-import type { ResumeDoc } from '../../../shared/resume/types'
+import type { JobInfo, ResumeDoc } from '../../../shared/resume/types'
 import { JobMatch } from './JobMatch'
 import { Ring, Segmented, Spinner } from './ui'
 
@@ -29,6 +29,8 @@ interface Props {
   plainResume: string
   layout: PdfLayout | null
   checks: ResumeCheck[]
+  job?: JobInfo
+  onJobChange?(job: JobInfo): void
   jd: string
   onJdChange(jd: string): void
   onAddSkill?(k: KeywordMatch): void
@@ -77,7 +79,7 @@ export function ReviewPane(p: Props) {
           )}
           {visited.has('job') && (
             <div hidden={p.tab !== 'job'}>
-              <JobMatch jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} />
+              <JobMatch job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} />
             </div>
           )}
         </div>

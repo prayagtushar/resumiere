@@ -1,4 +1,5 @@
-import type { Column, Entry, FontChoice, FontFiles, PageSetup, ResumeDoc, Section } from './types'
+import { emptyJob, STATUSES } from './job'
+import type { Column, Entry, FontChoice, FontFiles, JobInfo, PageSetup, ResumeDoc, Section } from './types'
 import { newId } from './types'
 
 const MAX_TEXT = 5000
@@ -79,6 +80,23 @@ function font(v: unknown): FontChoice | null {
   return out
 }
 
+const MAX_POST = 60_000
+
+function job(v: unknown): { job?: JobInfo } {
+  if (!v || typeof v !== 'object') return {}
+  const j = obj(v)
+  const out: JobInfo = {
+    company: str(j.company, 300),
+    role: str(j.role, 300),
+    link: str(j.link, 2000),
+    status: STATUSES.find((s) => s.id === j.status)?.id ?? 'preparing',
+    sent: typeof j.sent === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(j.sent) ? j.sent : '',
+    notes: str(j.notes),
+    post: str(j.post, MAX_POST)
+  }
+  return JSON.stringify(out) === JSON.stringify(emptyJob()) ? {} : { job: out }
+}
+
 export function parseResume(content: string, knownTemplates: readonly string[]): ResumeDoc | null {
   let raw: unknown
   try {
@@ -97,6 +115,7 @@ export function parseResume(content: string, knownTemplates: readonly string[]):
     font: font(d.font),
     ...(typeof d.accent === 'string' && /^[0-9A-F]{6}$/i.test(d.accent) ? { accent: d.accent.toUpperCase() } : {}),
     ...page(d.page),
+    ...job(d.job),
     data: {
       basics: {
         name: str(b.name, 200),
@@ -113,7 +132,7 @@ export function parseResume(content: string, knownTemplates: readonly string[]):
   }
 }
 
-const TOP_KEYS = new Set(['format', 'version', 'template', 'font', 'accent', 'page', 'data'])
+const TOP_KEYS = new Set(['format', 'version', 'template', 'font', 'accent', 'page', 'job', 'data'])
 const KINDS = new Set(['text', 'entries', 'skills', 'list'])
 
 export function resumeLosses(content: string, knownTemplates: readonly string[]): string[] {

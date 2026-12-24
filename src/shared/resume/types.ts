@@ -86,7 +86,23 @@ export interface ResumeDoc {
   /** Accent color as RRGGBB, for templates that use one. Unset keeps the template's own. */
   accent?: string
   page?: PageSetup
+  /** The job this version is for. */
+  job?: JobInfo
   data: ResumeData
+}
+
+export type JobStatus = 'preparing' | 'sent' | 'interview' | 'offer' | 'closed'
+
+export interface JobInfo {
+  company: string
+  role: string
+  link: string
+  status: JobStatus
+  /** YYYY-MM-DD, or empty. */
+  sent: string
+  notes: string
+  /** The job post's text, for keyword matching. */
+  post: string
 }
 
 export interface PageSetup {

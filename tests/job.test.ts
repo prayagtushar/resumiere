@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { applicationName, daysSince, emptyJob, isApplication, needsFollowUp, withStatus } from '../src/shared/resume/job'
+import { parseResume, resumeLosses } from '../src/shared/resume/parse'
+import { sampleFor } from '../src/shared/resume/samples'
+
+const now = new Date(2026, 11, 24, 9)
+
+describe('job applications', () => {
+  it('counts calendar days', () => {
+    expect(daysSince('2026-12-24', now)).toBe(0)
+    expect(daysSince('2026-12-17', new Date(2026, 11, 24, 0, 1))).toBe(7)
+    expect(daysSince('', now)).toBeNull()
+  })
+  it('asks for a follow-up after a week of silence, only while waiting', () => {
+    const j = { ...emptyJob(), company: 'Acme', status: 'sent' as const, sent: '2026-12-17' }
+    expect(needsFollowUp(j, now)).toBe(true)
+    expect(needsFollowUp({ ...j, sent: '2026-12-18' }, now)).toBe(false)
+    expect(needsFollowUp({ ...j, status: 'interview' }, now)).toBe(false)
+    expect(needsFollowUp({ ...j, sent: '' }, now)).toBe(false)
+  })
+  it('dates it the day it is sent, and keeps a date already there', () => {
+    expect(withStatus(emptyJob(), 'sent', now).sent).toBe('2026-12-24')
+    expect(withStatus({ ...emptyJob(), sent: '2026-12-01' }, 'sent', now).sent).toBe('2026-12-01')
+    expect(withStatus(emptyJob(), 'preparing', now).sent).toBe('')
+  })
+  it('a pasted post alone is not an application', () => {
+    expect(isApplication({ ...emptyJob(), post: 'We need Go' })).toBe(false)
+    expect(isApplication({ ...emptyJob(), company: 'Acme' })).toBe(true)
+    expect(isApplication(undefined)).toBe(false)
+  })
+  it('makes a safe file name', () => {
+    expect(applicationName('Acme / EU', '..Lead: Data')).toBe('Acme - EU – Lead- Data')
+    expect(applicationName('', 'Engineer')).toBe('Engineer')
+  })
+  it('is saved with the resume, and junk is cleaned', () => {
+    const d = { format: 'resume-builder' as const, version: 1 as const, template: 'classic', font: null, job: { ...emptyJob(), company: 'Acme', post: 'x'.repeat(20000) }, data: sampleFor('classic') }
+    expect(parseResume(JSON.stringify(d), ['classic'])).toEqual(d)
+    expect(resumeLosses(JSON.stringify({ ...d, job: { ...d.job, post: 'x' } }), ['classic'])).toEqual([])
+    expect(parseResume(JSON.stringify({ ...d, job: { status: 'hired', sent: 'soon' } }), ['classic'])?.job).toBeUndefined()
+  })
+})

@@ -518,8 +518,16 @@ fn workspace_op_sync<R: Runtime>(
             .create_file(&path, &name, "tex", &content.unwrap_or_default())
             .map(Some),
         "new-folder" => w.create_folder(&path, &name).map(Some),
-        "rename" => w.rename(&path, &name).map(Some),
-        "move" => w.move_to(&path, &name).map(Some),
+        "rename" | "move" => {
+            let from = w.root.join(&path);
+            let to = if op == "rename" {
+                w.rename(&path, &name)?
+            } else {
+                w.move_to(&path, &name)?
+            };
+            crate::versions::moved(&app, &from, &w.root.join(&to));
+            Ok(Some(to))
+        }
         "duplicate" => w.duplicate(&path).map(Some),
         // `path` is the destination folder, `content` a JSON list of absolute paths.
         "bring-in" => {

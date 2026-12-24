@@ -19,6 +19,11 @@ import { ReviewPane, type ReviewTab } from './components/ReviewPane'
 import { CommandPalette, type Command } from './components/CommandPalette'
 import { ImportDialog } from './components/ImportDialog'
 import { Start } from './components/Start'
+import { Applications, type ResumeFile } from './components/Applications'
+import { NewApplication, type NewApplicationInput } from './components/NewApplication'
+import { CompareDialog, type CompareWith } from './components/CompareDialog'
+import { applicationName, emptyJob } from '../../shared/resume/job'
+import { toJsonResume, toMarkdown, toPlainText } from '../../shared/resume/exports'
 import { flushSync } from 'react-dom'
 import { keepCaret } from './lib/undoFocus'
 import { shownResume } from '../../shared/resume/shown'
@@ -37,6 +42,10 @@ import {
   Ellipsis,
   FileInput,
   Gauge,
+  Briefcase,
+  Columns2,
+  Braces,
+  History as HistoryIcon,
   LayoutTemplate,
   PenLine,
   Search,
@@ -67,7 +76,7 @@ import {
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
 import type { FileNode, ImportFile, MenuCommand, OpenedFile, Settings, TemplateInfo, Workspace, WorkspaceOp } from '../../shared/ipc'
-import type { FontChoice, ResumeData, ResumeDoc } from '../../shared/resume/types'
+import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { renderCoverLetter } from '../../shared/resume/coverLetter'
 import { FIT_STEPS, renderResume, renderers } from '../../shared/resume/templates'
 import { parseResume, resumeLosses } from '../../shared/resume/parse'
@@ -177,13 +186,16 @@ export default function App(): React.JSX.Element {
   const [formBackup, setFormBackup] = useState<{ resume: ResumeDoc; path: string | null; saved: string } | null>(null)
   const [templates, setTemplates] = useState<TemplateInfo[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
-  const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | null>(null)
+  const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | 'application' | 'compare' | null>(null)
   const [pane, setPane] = useState<Pane>('write')
   const [reviewTab, setReviewTab] = useState<ReviewTab>(() => stored('rb-review-tab', ['score', 'job', 'ats', 'ask'], 'score'))
   const openReview = (tab: ReviewTab): void => {
+    setView('doc')
     setReviewTab(tab)
     setPane('review')
   }
+  const [view, setView] = useState<'doc' | 'applications'>('doc')
+  const [compareWith, setCompareWith] = useState<CompareWith>('versions')
   /** False until the last file has been looked for, so the start screen never flashes up before it opens. */
   const [ready, setReady] = useState(false)
   const [importing, setImporting] = useState<{ file: ImportFile; text: string } | null>(null)
@@ -211,9 +223,9 @@ export default function App(): React.JSX.Element {
   const { pdf, pdfSource, diagnostics, status } = useCompile(doc?.key ?? null, source, settings?.compileDelayMs ?? 1000)
   const [layout, setLayout] = useState<PdfLayout | null>(null)
   const jdKey = `rb-jd:${doc?.path ?? 'unsaved'}`
-  const [jd, setJdState] = useState('')
+  const [localJd, setJdState] = useState('')
   const jdDoc = useRef<{ key?: string; jd: string }>({ jd: '' })
-  jdDoc.current.jd = jd
+  jdDoc.current.jd = localJd
   useEffect(() => {
     try {
       const stored = localStorage.getItem(jdKey) ?? ''
@@ -225,7 +237,24 @@ export default function App(): React.JSX.Element {
     }
     jdDoc.current.key = doc?.key
   }, [jdKey])
+  // A resume carries its own job; the post of a LaTeX file (or an older resume) is kept by path.
+  const jobDoc = resume ?? formBackup?.resume ?? null
+  const job: JobInfo = jobDoc?.job ?? { ...emptyJob(), post: localJd }
+  const jd = resume || !localJd ? job.post : localJd
+  const setJob = (next: JobInfo): void => {
+    setResume((r) => {
+      if (!r) return r
+      const { job: _old, ...rest } = r
+      return JSON.stringify(next) === JSON.stringify(emptyJob()) ? rest : { ...rest, job: next }
+    })
+    setJdState('')
+    try {
+      localStorage.removeItem(jdKey)
+    } catch {
+    }
+  }
   const setJd = (v: string): void => {
+    if (resume) return setJob({ ...job, post: v })
     setJdState(v)
     try {
       if (v) localStorage.setItem(jdKey, v)
@@ -283,8 +312,11 @@ export default function App(): React.JSX.Element {
     if (!cur) return false
     const r = dir === 'undo' ? history.current.undo(cur) : history.current.redo(cur)
     if (!r) return false
+    // Undo is for what you wrote; where the application stands stays as it is.
+    const { job: _then, ...rest } = r
+    const back: ResumeDoc = cur.job ? { ...rest, job: cur.job } : rest
     setToast((t) => (t?.action ? null : t))
-    keepCaret(document.querySelector('[data-form]') ?? document, () => flushSync(() => setResume(r)))
+    keepCaret(document.querySelector('[data-form]') ?? document, () => flushSync(() => setResume(back)))
     return true
   }, [])
   const offerUndo = useCallback((what: string) => notify(`Deleted “${what.length > 40 ? `${what.slice(0, 40)}…` : what}”.`, false, { label: 'Undo', run: () => void stepHistory('undo') }), [notify, stepHistory])
@@ -304,12 +336,16 @@ export default function App(): React.JSX.Element {
   }, [stepHistory])
   /** Shows the form and goes to a field in it. */
   const reveal = (target: RevealTarget): void => {
-    flushSync(() => setPane('write'))
+    flushSync(() => {
+      setView('doc')
+      setPane('write')
+    })
     window.dispatchEvent(new CustomEvent<RevealTarget>('rb-reveal-field', { detail: target }))
   }
 
   const loadForm = useCallback((r: ResumeDoc, path: string | null) => {
     history.current.clear()
+    setView('doc')
     setDoc({ key: crypto.randomUUID(), path, mode: 'form' })
     setResume(r)
     setTex('')
@@ -318,6 +354,7 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const loadTex = useCallback((content: string, path: string | null) => {
+    setView('doc')
     setDoc({ key: crypto.randomUUID(), path, mode: 'latex' })
     setResume(null)
     setTex(content)
@@ -403,11 +440,17 @@ export default function App(): React.JSX.Element {
       const to = ({ 1: 'write', 2: 'design', 3: 'review' } as const)[e.key as '1' | '2' | '3']
       if (!to || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || !docKeyRef.current || dialogRef.current) return
       e.preventDefault()
+      setView('doc')
       setPane(to)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  const openCompare = (w: CompareWith): void => {
+    if (!doc) return notify('Open a resume first.')
+    setCompareWith(w)
+    setDialog('compare')
+  }
   const format = (mark: FormatMark): void => {
     const el = document.activeElement
     if (el instanceof HTMLTextAreaElement && el.closest('[data-form]')) el.dispatchEvent(new CustomEvent('rb-format', { detail: mark }))
@@ -487,12 +530,32 @@ export default function App(): React.JSX.Element {
       const p = await window.api.exportFile('tex', { text: source }, name)
       if (p) notify(`Exported ${basename(p)}`)
     },
+    ...Object.fromEntries(
+      (
+        [
+          ['txt', 'Plain text', (d: ResumeData) => toPlainText(d)],
+          ['md', 'Markdown', (d: ResumeData) => toMarkdown(d)],
+          ['json', 'JSON Resume', (d: ResumeData) => `${JSON.stringify(toJsonResume(d), null, 2)}\n`]
+        ] as const
+      ).map(([kind, label, make]) => [
+        `export-${kind}`,
+        async () => {
+          const data = resume ?? formBackup?.resume
+          if (!data) return notify(`${label} export needs a resume made with the form.`)
+          const p = await window.api.exportFile(kind, { text: make(data.data) }, name)
+          if (p) notify(`Exported ${basename(p)}`)
+        }
+      ])
+    ),
+    versions: () => openCompare('versions'),
+    compare: () => openCompare('files'),
+    applications: () => setView(view === 'applications' && doc ? 'doc' : 'applications'),
     fonts: () => setDialog('fonts'),
     settings: () => setDialog('settings'),
-    'job-match': () => (pane === 'review' && reviewTab === 'job' ? setPane('write') : openReview('job')),
-    review: () => setPane(pane === 'review' ? 'write' : 'review'),
-    write: () => setPane('write'),
-    design: () => setPane('design'),
+    'job-match': () => (view === 'doc' && pane === 'review' && reviewTab === 'job' ? setPane('write') : openReview('job')),
+    review: () => (setView('doc'), setPane(pane === 'review' && view === 'doc' ? 'write' : 'review')),
+    write: () => (setView('doc'), setPane('write')),
+    design: () => (setView('doc'), setPane('design')),
     bold: () => format('bold'),
     italic: () => format('italic'),
     link: () => format('link'),
@@ -595,7 +658,7 @@ export default function App(): React.JSX.Element {
         // Drops on the file list are filed into the workspace by the sidebar itself.
         if (document.elementFromPoint(x, y)?.closest('[data-testid="sidebar"]')) return
         const path = paths.find((p) => /\.(resume|tex)$/i.test(p))
-        const other = paths.find((p) => /\.(pdf|docx)$/i.test(p))
+        const other = paths.find((p) => /\.(pdf|docx|json)$/i.test(p))
         try {
           if (path) openRef.current(await window.api.openPath(path))
           else if (other) await importRef.current(await window.api.importDropped(other))
@@ -898,6 +961,7 @@ export default function App(): React.JSX.Element {
   const score = useMemo(() => (printed ? offlineScore(printed, layout).total : null), [printed, layout])
   const warnCount = checks.filter((c) => c.level === 'warning').length
 
+  const templateName = useCallback((id: string) => templates.find((t) => t.id === id)?.name ?? id, [templates])
   const openRecent = async (p: string): Promise<void> => {
     if (!(await confirmDiscard())) return
     try {
@@ -925,6 +989,56 @@ export default function App(): React.JSX.Element {
   const absOf = (rel: string): string => `${ws!.root}/${rel}`
   const relOf = (abs: string | null | undefined): string | null =>
     ws && abs && abs.startsWith(ws.root + '/') ? abs.slice(ws.root.length + 1) : null
+  const resumeFiles = useMemo((): ResumeFile[] => {
+    const out: ResumeFile[] = []
+    const walk = (nodes: FileNode[]): void => {
+      for (const node of nodes) {
+        if (node.isDir) walk(node.children)
+        else if (/\.(resume|tex)$/i.test(node.name)) out.push({ node, abs: `${ws!.root}/${node.path}` })
+      }
+    }
+    if (ws && !ws.missing) walk(ws.tree)
+    return out
+  }, [ws])
+  const onlyResumes = useMemo(() => resumeFiles.filter((f) => f.node.name.endsWith('.resume')), [resumeFiles])
+  /** Updates the job kept in a file that isn't open, leaving everything else in it alone. */
+  const setJobIn = async (abs: string, next: JobInfo): Promise<void> => {
+    if (abs === doc?.path && resume) return setJob(next)
+    try {
+      const raw = JSON.parse(await window.api.peekFile(abs))
+      await window.api.saveFile(abs, JSON.stringify({ ...raw, job: next }, null, 2))
+      await refreshWs()
+    } catch (e) {
+      notify(String(e), true)
+    }
+  }
+  const newApplication = async (input: NewApplicationInput): Promise<void> => {
+    try {
+      const base = input.base ? parseResume(await window.api.peekFile(input.base), Object.keys(renderers)) : resume
+      if (!base) return notify('That resume can’t be read.', true)
+      if (!(await confirmDiscard())) return
+      const from = input.base ?? doc?.path
+      const rel = relOf(from)
+      const { base: _base, ...details } = input
+      const made: ResumeDoc = { ...base, job: { ...emptyJob(), ...details } }
+      const file = await wsOp('new-resume', rel?.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: applicationName(input.company, input.role), content: JSON.stringify(made, null, 2) })
+      if (!file) return
+      setDialog(null)
+      loadFile(await window.api.openPath(absOf(file)))
+      openReview('job')
+    } catch (e) {
+      notify(String(e), true)
+    }
+  }
+  const chooseFolder = async (): Promise<void> => {
+    try {
+      const w = await window.api.chooseWorkspace()
+      if (w) (setWs(w), setSidebar(true))
+    } catch (e) {
+      notify(String(e), true)
+    }
+  }
+  const startApplication = (): void => (ws && !ws.missing ? setDialog('application') : void chooseFolder())
   const wsOp = async (op: WorkspaceOp, path: string, extra?: { name?: string; content?: string }): Promise<string | null> => {
     try {
       const r = await window.api.workspaceOp(op, path, extra?.name, extra?.content)
@@ -936,7 +1050,7 @@ export default function App(): React.JSX.Element {
     }
   }
   const openNode = async (node: FileNode): Promise<void> => {
-    if (absOf(node.path) === doc?.path) return
+    if (absOf(node.path) === doc?.path) return setView('doc')
     if (/\.(pdf|docx)$/i.test(node.name)) {
       try {
         const file = await window.api.workspaceImport(node.path)
@@ -1058,7 +1172,7 @@ export default function App(): React.JSX.Element {
     const data = resume ?? formBackup?.resume
     if (!data) return notify('Cover letters are made from a form resume. Open one first.')
     if (!(await confirmDiscard())) return
-    const content = renderCoverLetter(data)
+    const content = renderCoverLetter(data, { company: job.company, role: job.role })
     const rel = relOf(doc?.path)
     if (rel) {
       const made = await wsOp('new-tex', rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: `${stem(rel)} – Cover letter`, content })
@@ -1087,6 +1201,13 @@ export default function App(): React.JSX.Element {
     { id: 'fit-reset', group: 'Page', label: 'Reset page fit', icon: <Gauge size={14} />, keywords: 'margins default one page off', run: () => setPage({ fit: 0, onePage: false }) },
     { id: 'paper-a4', group: 'Page', label: `Paper size: A4${resume?.page?.paper === 'a4' ? ' (current)' : ''}`, icon: <FileText size={14} />, keywords: 'europe india paper', run: () => setPage({ paper: 'a4' }) },
     { id: 'paper-letter', group: 'Page', label: `Paper size: US Letter${resume && (resume.page?.paper ?? 'letter') === 'letter' ? ' (current)' : ''}`, icon: <FileText size={14} />, keywords: 'paper', run: () => setPage({ paper: 'letter' }) },
+    { id: 'new-application', group: 'File', label: 'New application: copy this resume for a job…', icon: <Briefcase size={14} />, keywords: 'job company tailor variant apply', run: startApplication },
+    { id: 'versions', group: 'File', label: 'Version history…', icon: <HistoryIcon size={14} />, keywords: 'restore earlier previous backup', run: () => openCompare('versions') },
+    { id: 'compare', group: 'File', label: 'Compare with another resume…', icon: <Columns2 size={14} />, keywords: 'diff difference side by side', run: () => openCompare('files') },
+    { id: 'export-txt', group: 'Export', label: 'Export plain text, for web forms', icon: <FileText size={14} />, keywords: 'txt portal workday copy', run: () => actions.current['export-txt']() },
+    { id: 'export-md', group: 'Export', label: 'Export Markdown', icon: <FileText size={14} />, keywords: 'md', run: () => actions.current['export-md']() },
+    { id: 'export-json', group: 'Export', label: 'Export JSON Resume', icon: <Braces size={14} />, keywords: 'json standard', run: () => actions.current['export-json']() },
+    { id: 'applications', group: 'Go to', label: 'Applications', hint: '⇧⌘A', icon: <Briefcase size={14} />, keywords: 'jobs tracker applied status follow up', run: () => setView('applications') },
     { id: 'new', group: 'File', label: 'New from template…', hint: '⌘N', icon: <FilePlus2 size={14} />, run: () => actions.current.new() },
     { id: 'open', group: 'File', label: 'Open…', hint: '⌘O', icon: <FolderOpen size={14} />, run: () => actions.current.open() },
     { id: 'import', group: 'File', label: 'Import resume (PDF or Word)…', hint: '⇧⌘I', icon: <FileInput size={14} />, keywords: 'upload docx pdf parse', run: () => actions.current.import() },
@@ -1094,7 +1215,7 @@ export default function App(): React.JSX.Element {
     { id: 'duplicate-as', group: 'File', label: 'Duplicate as new version…', icon: <Copy size={14} />, keywords: 'job variant copy tailor', run: () => void duplicateAs() },
     { id: 'cover-letter', group: 'File', label: 'New cover letter from this resume', icon: <FileText size={14} />, keywords: 'letter application', run: () => void coverLetter() },
     { id: 'sidebar', group: 'View', label: sidebar ? 'Hide files' : 'Show files', hint: '⌃⌘S', icon: <FolderOpen size={14} />, keywords: 'sidebar project tree workspace', run: () => setSidebar((v) => !v) },
-    { id: 'workspace', group: 'File', label: ws ? 'Change workspace folder…' : 'Choose workspace folder…', icon: <FolderOpen size={14} />, keywords: 'project folder', run: () => void window.api.chooseWorkspace().then((w) => w && (setWs(w), setSidebar(true))).catch((e) => notify(String(e), true)) },
+    { id: 'workspace', group: 'File', label: ws ? 'Change workspace folder…' : 'Choose workspace folder…', icon: <FolderOpen size={14} />, keywords: 'project folder', run: () => void chooseFolder() },
     { id: 'save-as', group: 'File', label: 'Save as…', hint: '⇧⌘S', icon: <Save size={14} />, run: () => actions.current['save-as']() },
     { id: 'export-pdf', group: 'Export', label: 'Export PDF', hint: '⌘E', icon: <FileText size={14} />, run: () => actions.current['export-pdf']() },
     { id: 'export-docx', group: 'Export', label: 'Export Word (.docx)', icon: <FileType2 size={14} />, run: () => actions.current['export-docx']() },
@@ -1120,7 +1241,7 @@ export default function App(): React.JSX.Element {
   const GROUPS = ['Recent', 'Go to', 'Export', 'File', 'Edit', 'Page', 'View', 'Templates', 'App']
   const NEEDS_DOC = new Set(['Go to', 'Export', 'View', 'Edit', 'Page'])
   const commands = allCommands
-    .filter((c) => doc || c.id === 'sidebar' || !(NEEDS_DOC.has(c.group) || /^(save|save-as|duplicate-as|cover-letter)$/.test(c.id)))
+    .filter((c) => doc || /^(sidebar|applications)$/.test(c.id) || !(NEEDS_DOC.has(c.group) || /^(save|save-as|duplicate-as|cover-letter|versions|compare)$/.test(c.id)))
     .filter((c) => c.id !== 'spell-reset' || learned.length > 0)
     .sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group))
   const canToggle = doc?.mode === 'form' || !!formBackup
@@ -1156,7 +1277,7 @@ export default function App(): React.JSX.Element {
           >
             {sidebar ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
           </button>
-          {doc && (
+          {doc && view === 'doc' && (
             <div data-tauri-drag-region className="flex min-w-0 flex-col leading-tight" title={doc.path ?? undefined}>
               <span data-tauri-drag-region className="truncate text-[13px] font-semibold" data-testid="doc-title">
                 {doc.path ? basename(doc.path).replace(/\.resume$/, '') : name}
@@ -1169,7 +1290,7 @@ export default function App(): React.JSX.Element {
           )}
         </div>
 
-        {doc ? (
+        {doc && view === 'doc' ? (
           <Segmented<Pane>
             label="Step"
             value={pane}
@@ -1219,7 +1340,9 @@ export default function App(): React.JSX.Element {
                 ? [
                     { separator: true } as const,
                     { label: 'Save', hint: '⌘S', icon: <Save size={14} />, onSelect: () => actions.current.save() },
-                    ...(relOf(doc.path) ? [{ label: 'Duplicate for another job', icon: <Copy size={14} />, onSelect: () => duplicateAs() }] : []),
+                    ...(resume ? [{ label: 'Copy for a job…', icon: <Briefcase size={14} />, onSelect: startApplication }] : []),
+                    { label: 'Version history…', icon: <HistoryIcon size={14} />, onSelect: () => openCompare('versions') },
+                    { label: 'Compare with…', icon: <Columns2 size={14} />, onSelect: () => openCompare('files') },
                     { label: 'New cover letter', icon: <FileText size={14} />, onSelect: () => coverLetter() }
                   ]
                 : []),
@@ -1227,7 +1350,7 @@ export default function App(): React.JSX.Element {
               { label: 'Settings…', hint: '⌘,', icon: <Settings2 size={14} />, onSelect: () => actions.current.settings() }
             ]}
           />
-          {doc && (
+          {doc && view === 'doc' && (
             <Menu
               label="Export"
               primary
@@ -1239,7 +1362,11 @@ export default function App(): React.JSX.Element {
               items={[
                 { label: 'PDF', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
                 { label: 'Word (.docx)', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
-                { label: 'LaTeX source (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() }
+                { label: 'LaTeX source (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() },
+                { separator: true },
+                { label: 'Plain text, for web forms', icon: <FileText size={14} />, onSelect: () => actions.current['export-txt']() },
+                { label: 'Markdown', icon: <FileText size={14} />, onSelect: () => actions.current['export-md']() },
+                { label: 'JSON Resume', icon: <Braces size={14} />, onSelect: () => actions.current['export-json']() }
               ]}
             />
           )}
@@ -1251,16 +1378,11 @@ export default function App(): React.JSX.Element {
         <div className="panel-exit-left flex shrink-0" data-leaving={sideExit.leaving || undefined}>
         <Sidebar
           ws={ws}
-          activePath={relOf(doc?.path)}
+          activePath={view === 'doc' ? relOf(doc?.path) : null}
           dirty={dirty}
-          onChoose={async () => {
-            try {
-              const w = await window.api.chooseWorkspace()
-              if (w) setWs(w)
-            } catch (e) {
-              notify(String(e), true)
-            }
-          }}
+          onChoose={() => void chooseFolder()}
+          applicationsOpen={view === 'applications'}
+          onApplications={() => actions.current.applications()}
           onOpen={(n) => void openNode(n)}
           onNewResume={(d) => void newInWorkspace(d)}
           onNewFolder={async (d) => {
@@ -1309,6 +1431,23 @@ export default function App(): React.JSX.Element {
         />
         </div>
       )}
+      {view === 'applications' && (
+        <main className="min-w-0 flex-1">
+          <Applications
+            files={onlyResumes}
+            hasFolder={!!ws && !ws.missing}
+            open={doc?.path && resume ? { abs: doc.path, resume } : null}
+            backTo={doc ? `Back to ${name}` : null}
+            onBack={() => setView('doc')}
+            onOpen={(abs) => (abs === doc?.path ? setView('doc') : void openRecent(abs))}
+            onNew={startApplication}
+            onChooseFolder={() => void chooseFolder()}
+            onSetJob={setJobIn}
+          />
+        </main>
+      )}
+      {/* Hidden, not removed, so the editor keeps its place and undo history. */}
+      <div className={view === 'doc' ? 'flex min-w-0 flex-1' : 'hidden'}>
       {!doc ? (
         <main className="min-w-0 flex-1">
           {ready && (
@@ -1381,6 +1520,8 @@ export default function App(): React.JSX.Element {
                   plainResume={plainResume}
                   layout={layout}
                   checks={checks}
+                  job={doc.mode === 'form' && resume ? job : undefined}
+                  onJobChange={setJob}
                   jd={jd}
                   onJdChange={setJd}
                   onAddSkill={doc.mode === 'form' && resume ? (k) => editResume(addSkill(resume, k), true) : undefined}
@@ -1441,6 +1582,7 @@ export default function App(): React.JSX.Element {
       />
       )}
       </div>
+      </div>
 
       {dialog === 'templates' && (
         <TemplatePicker
@@ -1458,6 +1600,35 @@ export default function App(): React.JSX.Element {
       )}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
+      {dialog === 'application' && (
+        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} onCreate={newApplication} onClose={() => setDialog(null)} />
+      )}
+      {dialog === 'compare' && doc && (
+        <CompareDialog
+          path={doc.path}
+          resume={resume}
+          tex={tex}
+          files={resumeFiles}
+          start={compareWith}
+          templateName={templateName}
+          onClose={() => setDialog(null)}
+          onOpen={(abs) => {
+            setDialog(null)
+            void openRecent(abs)
+          }}
+          onRestore={(content, when) => {
+            if (doc.mode === 'latex') editor.current?.setText(content)
+            else {
+              const r = parseResume(content, Object.keys(renderers))
+              if (!r) return notify('That version can’t be read.', true)
+              editResume({ ...r, ...(resume?.job ? { job: resume.job } : {}) }, true)
+            }
+            setDialog(null)
+            setView('doc')
+            notify(`Restored the version from ${when.replace(/^Today|^Yesterday/, (d) => d.toLowerCase())}.`)
+          }}
+        />
+      )}
       {dialog === 'import' && importing && (
         <ImportDialog
           key={importing.file.name + importing.text.length}

@@ -138,9 +138,12 @@ const NICE_HEAD = /nice[\s-]to[\s-]have|preferred|bonus|bonus points|good to hav
 // Perks and boilerplate say nothing about the skills wanted.
 const SKIP_HEAD = /benefits|perks|what we offer|compensation|salary|about us|who we are|equal opportunity|eeo/i
 
+/** A heading in the middle of a line: posts copied from some sites arrive as one long paragraph. */
+const INLINE_HEAD = /([.;!?])[ \t]+(?=(?:nice[\s-]to[\s-]haves?|good to have|preferred(?: qualifications| skills)?|bonus(?: points)?|minimum qualifications|requirements|qualifications|must[\s-]haves?|responsibilities|benefits|perks)\s*:)/gi
+
 function tagLines(jd: string): { text: string; nice: boolean }[] {
   let section: 'req' | 'nice' | 'skip' = 'req'
-  return jd.split(/\r?\n/).map((raw) => {
+  return jd.replace(INLINE_HEAD, '$1\n').split(/\r?\n/).map((raw) => {
     const line = raw.trim()
     const isHeading = line.length > 0 && line.length < 60 && !/[.;]$/.test(line) && (line.endsWith(':') || /^#+\s|^[A-Z][^a-z]*$/.test(line) || REQUIRED_HEAD.test(line) || NICE_HEAD.test(line) || SKIP_HEAD.test(line)) && !/^[-•*]/.test(line)
     if (isHeading) {

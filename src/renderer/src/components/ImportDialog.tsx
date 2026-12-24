@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Check, Eraser, FileText, TriangleAlert } from 'lucide-react'
 import type { ImportFile, Settings } from '../../../shared/ipc'
 import { AI_PARSE_SYSTEM, aiParseSchema, fromAiParse, importDrift, parseResumeText } from '../../../shared/resume/importer'
+import { fromJsonResume } from '../../../shared/resume/exports'
 import type { ResumeData } from '../../../shared/resume/types'
 import { Dialog, Spinner } from './ui'
 
@@ -16,14 +17,15 @@ interface Props {
 }
 
 export function ImportDialog({ file, text, settings, templates, onImport, onClose }: Props) {
-  const ruleBased = useMemo(() => parseResumeText(text), [text])
+  const json = useMemo(() => (file.kind === 'json' ? fromJsonResume(text) : null), [file.kind, text])
+  const ruleBased = useMemo(() => json ?? parseResumeText(text), [json, text])
   const [data, setData] = useState<ResumeData>(ruleBased)
   const [template, setTemplate] = useState('classic')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [cleaned, setCleaned] = useState(false)
   const drift = useMemo(() => (cleaned ? importDrift(text, data) : null), [cleaned, text, data])
-  const aiOk = aiReady(settings)
+  const aiOk = aiReady(settings) && !json
 
   const entries = data.sections.reduce((n, s) => n + (s.kind === 'entries' ? s.items.length : 0), 0)
   const bullets = data.sections.reduce((n, s) => n + (s.kind === 'entries' ? s.items.reduce((m, e) => m + e.bullets.length, 0) : 0), 0)
@@ -122,6 +124,8 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
                   ? `AI changed the wording. ${drift.missing.length ? `Left out: ${drift.missing.slice(0, 6).join(', ')}. ` : ''}${drift.added.length ? `Not in your file: ${drift.added.slice(0, 6).join(', ')}.` : ''}`
                   : cleaned
                     ? 'Cleaned up by AI. Every word matches your file; check the layout before you send it anywhere.'
+                    : json
+                      ? 'Read from a JSON Resume file, field by field.'
                     : 'Read offline from the text in your file. If sections or dates landed in the wrong place, AI can sort them without changing your wording.'}
               </p>
               {drift && !drift.ok && (

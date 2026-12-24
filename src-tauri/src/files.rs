@@ -60,7 +60,7 @@ impl Granted {
         };
         self.roots.lock().unwrap().iter().any(|r| inside(r, &real))
     }
-    fn check(&self, path: &Path) -> Result<(), String> {
+    pub fn check(&self, path: &Path) -> Result<(), String> {
         if !is_doc(path) {
             return Err(format!("{} is not a .resume or .tex file.", path.display()));
         }
@@ -185,6 +185,9 @@ fn filter(kind: &str) -> (&'static str, &'static [&'static str]) {
         "tex" => ("LaTeX", &["tex"]),
         "pdf" => ("PDF", &["pdf"]),
         "docx" => ("Word Document", &["docx"]),
+        "txt" => ("Plain Text", &["txt"]),
+        "md" => ("Markdown", &["md"]),
+        "json" => ("JSON Resume", &["json"]),
         _ => ("All files", &["*"]),
     }
 }
@@ -309,7 +312,9 @@ pub async fn save_file<R: Runtime>(
     content: String,
 ) -> Result<(), String> {
     granted.check(Path::new(&path))?;
+    let before = crate::versions::before(Path::new(&path));
     atomic_write(Path::new(&path), content.as_bytes()).await?;
+    crate::versions::keep(&app, Path::new(&path), before, &content);
     add_recent(&app, &path);
     Ok(())
 }
@@ -389,7 +394,7 @@ pub fn export_bytes(
         "docx" => base64::engine::general_purpose::STANDARD
             .decode(base64.unwrap_or_default())
             .map_err(|e| e.to_string()),
-        "tex" => Ok(text.unwrap_or_default().into_bytes()),
+        "tex" | "txt" | "md" | "json" => Ok(text.unwrap_or_default().into_bytes()),
         _ => Err("unknown export kind".into()),
     }
 }

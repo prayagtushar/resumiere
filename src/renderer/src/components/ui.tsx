@@ -28,9 +28,11 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape' && !e.defaultPrevented) close.current()
     }
-    const prev = document.activeElement as HTMLElement | null
+    // A field that asked for focus already has it; keep it, and what had focus before is gone from view.
+    const inside = ref.current?.contains(document.activeElement)
+    const prev = inside ? null : (document.activeElement as HTMLElement | null)
     window.addEventListener('keydown', onKey)
-    ref.current?.focus()
+    if (!inside) ref.current?.focus()
     return () => {
       window.removeEventListener('keydown', onKey)
       if (prev?.isConnected) prev.focus({ preventScroll: true })
@@ -149,7 +151,7 @@ export function Ring({ value, max = 100, className, size = 56, label }: { value:
   const c = 2 * Math.PI * r
   const frac = Math.max(0, Math.min(1, value / max))
   return (
-    <svg width={size} height={size} viewBox="0 0 56 56" className={`shrink-0 -rotate-90 ${className}`} role="img" aria-label={label ?? `${value} of ${max}`}>
+    <svg width={size} height={size} viewBox="0 0 56 56" className={`shrink-0 ${className}`} role="img" aria-label={label ?? `${value} of ${max}`}>
       <circle cx="28" cy="28" r={r} fill="none" stroke="var(--line)" strokeWidth="5" />
       <circle
         cx="28"
@@ -158,12 +160,13 @@ export function Ring({ value, max = 100, className, size = 56, label }: { value:
         fill="none"
         stroke="currentColor"
         strokeWidth="5"
+        transform="rotate(-90 28 28)"
         strokeLinecap="round"
         strokeDasharray={c}
         strokeDashoffset={c * (1 - frac)}
         style={{ transition: 'stroke-dashoffset 500ms cubic-bezier(0.2,0.8,0.2,1)' }}
       />
-      <text x="28" y="28" dy="0.35em" textAnchor="middle" className="rotate-90 fill-current text-[13px] font-semibold" style={{ transformOrigin: 'center' }}>
+      <text x="28" y="28" dy="0.35em" textAnchor="middle" className="fill-current text-[13px] font-semibold">
         {value}
       </text>
     </svg>

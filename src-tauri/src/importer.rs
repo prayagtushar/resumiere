@@ -14,6 +14,7 @@ const MAX_IMPORT_BYTES: u64 = 20 * 1024 * 1024;
 pub enum ImportFile {
     Pdf { name: String, base64: String },
     Docx { name: String, text: String },
+    Json { name: String, text: String },
 }
 
 static PARA: LazyLock<Regex> =
@@ -85,11 +86,15 @@ pub fn read_import(path: &Path) -> Result<ImportFile, String> {
             name,
             base64: base64::engine::general_purpose::STANDARD.encode(bytes),
         }),
+        Some("json") => Ok(ImportFile::Json {
+            name,
+            text: String::from_utf8(bytes).map_err(|_| "That file isn't text.".to_string())?,
+        }),
         Some("docx") => Ok(ImportFile::Docx {
             name,
             text: docx_text(&bytes)?,
         }),
-        _ => Err("Choose a PDF or Word (.docx) resume.".into()),
+        _ => Err("Choose a PDF, Word (.docx) or JSON Resume file.".into()),
     }
 }
 
@@ -99,7 +104,10 @@ pub async fn pick_import_file<R: Runtime>(app: AppHandle<R>) -> Result<Option<Im
         .dialog()
         .file()
         .set_title("Import a resume")
-        .add_filter("Resume (PDF or Word)", &["pdf", "docx"])
+        .add_filter(
+            "Resume (PDF, Word or JSON Resume)",
+            &["pdf", "docx", "json"],
+        )
         .blocking_pick_file()
         .and_then(|p| p.into_path().ok());
     picked.map(|p| read_import(&p)).transpose()

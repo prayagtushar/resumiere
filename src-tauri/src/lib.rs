@@ -14,6 +14,7 @@ mod pdf_text;
 mod settings;
 mod spell;
 mod updates;
+mod versions;
 mod workspace;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -225,6 +226,8 @@ pub fn run() {
         .on_menu_event(|app, event| menu::forward(app, event.id().as_ref()))
         .setup(|app| {
             compile::clear_work_dirs(app.handle());
+            let handle = app.handle().clone();
+            std::thread::spawn(move || versions::prune(&handle));
             if std::env::var("RB_SMOKE").as_deref() == Ok("1") {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
@@ -245,6 +248,8 @@ pub fn run() {
             files::save_file,
             files::write_pdf_beside,
             files::peek_file,
+            versions::list_versions,
+            versions::read_version,
             files::import_dropped,
             finder::workspace_drag_out,
             finder::workspace_copy,

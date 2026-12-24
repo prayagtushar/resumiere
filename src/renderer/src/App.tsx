@@ -577,7 +577,7 @@ export default function App(): React.JSX.Element {
       if (!data) return notify('Word export needs a resume made with the form editor. LaTeX-only documents can be exported as PDF.')
       if (doc?.mode === 'latex') notify('Word export uses the form data, not your LaTeX edits.')
       const { resumeToDocx } = await import('./lib/docx')
-      const p = await window.api.exportFile('docx', { bytes: await resumeToDocx(data.data) }, name)
+      const p = await window.api.exportFile('docx', { bytes: await resumeToDocx(data.data, data.page) }, name)
       if (p) notify(`Exported ${basename(p)}`)
     },
     'export-tex': async () => {

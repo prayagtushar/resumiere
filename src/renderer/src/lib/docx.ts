@@ -3,19 +3,26 @@ import {
   BorderStyle,
   Document,
   ExternalHyperlink,
+  HeadingLevel,
   Packer,
   Paragraph,
-  TabStopPosition,
   TabStopType,
   TextRun,
   type ParagraphChild
 } from 'docx'
 import { letterBlocks, letterHead } from '../../../shared/resume/letter'
-import type { Entry, ResumeData, ResumeDoc } from '../../../shared/resume/types'
+import type { Entry, PageSetup, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { prettyUrl } from '../../../shared/resume/tex'
 import { clean, visible } from '../../../shared/resume/templates/common'
 
 const FONT = 'Calibri'
+
+/** In twentieths of a point, Word's unit. Unless A4 was chosen the PDF is US Letter, so this is too. */
+const SIZE = { letter: { width: 12240, height: 15840 }, a4: { width: 11906, height: 16838 } }
+const sizeOf = (page: PageSetup | undefined): { width: number; height: number } => (page?.paper === 'a4' ? SIZE.a4 : SIZE.letter)
+const SIDE = 864
+/** Bullets as tight as in the PDF; Word's own indent is half an inch. */
+const BULLET = { bullet: { level: 0 }, indent: { left: 300, hanging: 200 } }
 
 function runs(text: string, base: { bold?: boolean; italics?: boolean; size?: number } = {}): ParagraphChild[] {
   const out: ParagraphChild[] = []
@@ -40,33 +47,39 @@ function runs(text: string, base: { bold?: boolean; italics?: boolean; size?: nu
 
 const heading = (title: string): Paragraph =>
   new Paragraph({
-    spacing: { before: 240, after: 80 },
+    // A real heading: screen readers, Word's outline and applicant tracking systems look for one.
+    heading: HeadingLevel.HEADING_1,
+    keepNext: true,
+    spacing: { before: 200, after: 80 },
     border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: '444444', space: 2 } },
-    children: [new TextRun({ text: title.toUpperCase(), bold: true, size: 24, font: FONT })]
+    children: [new TextRun({ text: title.toUpperCase(), bold: true, size: 24, font: FONT, color: '000000' })]
   })
 
 const link = (url: string, text: string, size?: number): ParagraphChild =>
   new ExternalHyperlink({ link: url, children: [new TextRun({ text, style: 'Hyperlink', font: FONT, size })] })
 
-const split = (left: ParagraphChild[], right: string | ParagraphChild[], opts: { italics?: boolean } = {}): Paragraph =>
+const split = (left: ParagraphChild[], right: string | ParagraphChild[], width: number, opts: { italics?: boolean; before?: number; keepNext?: boolean } = {}): Paragraph =>
   new Paragraph({
-    tabStops: [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }],
+    keepNext: opts.keepNext,
+    spacing: { before: opts.before ?? 0 },
+    tabStops: [{ type: TabStopType.RIGHT, position: width }],
     children:
       typeof right === 'string'
         ? [...left, new TextRun({ text: right ? `\t${right}` : '', font: FONT, italics: opts.italics })]
         : [...left, new TextRun({ text: '\t', font: FONT }), ...right]
   })
 
-function entry(e: Entry): Paragraph[] {
+function entry(e: Entry, first: boolean, width: number): Paragraph[] {
   const out: Paragraph[] = []
   // The link keeps its address: a label alone would leave nothing to follow on paper.
   const right = e.url.trim() ? [link(e.url, e.urlLabel.trim() || prettyUrl(e.url))] : e.date
-  out.push(split([new TextRun({ text: e.title, bold: true, font: FONT })], right))
+  // A title never sits alone at the foot of a page.
+  const bullets = e.bullets.filter((x) => x.trim())
   const sub = [e.subtitle, e.url ? e.date : ''].filter(Boolean).join(' · ')
-  if (sub || e.location) out.push(split(runs(sub, { italics: true }), e.location, { italics: true }))
-  for (const b of e.bullets.filter((x) => x.trim()))
-    out.push(new Paragraph({ bullet: { level: 0 }, children: runs(b) }))
-  out.push(new Paragraph({ spacing: { after: 60 }, children: [] }))
+  out.push(split([new TextRun({ text: e.title, bold: true, font: FONT })], right, width, { before: first ? 0 : 120, keepNext: !!(sub || e.location || bullets.length) }))
+  if (sub || e.location) out.push(split(runs(sub, { italics: true }), e.location, width, { italics: true, keepNext: bullets.length > 0 }))
+  for (const b of bullets)
+    out.push(new Paragraph({ ...BULLET, children: runs(b) }))
   return out
 }
 
@@ -82,17 +95,18 @@ export async function letterToDocx(doc: ResumeDoc): Promise<Uint8Array> {
     para([runs(h.date)]),
     ...(h.to.length ? [para(h.to.map((x) => runs(x)))] : []),
     ...(l.greeting.trim() ? [para([runs(l.greeting.trim())])] : []),
-    ...letterBlocks(l.body).flatMap((b) => ('list' in b ? b.list.map((t) => new Paragraph({ bullet: { level: 0 }, spacing: { after: 80 }, children: runs(t) })) : [para(b.lines.map((x) => runs(x)))])),
+    ...letterBlocks(l.body).flatMap((b) => ('list' in b ? b.list.map((t) => new Paragraph({ ...BULLET, spacing: { after: 80 }, children: runs(t) })) : [para(b.lines.map((x) => runs(x)))])),
     para([...(l.closing.trim() ? [runs(l.closing.trim())] : []), runs(''), runs(h.name)])
   ]
   const out = new Document({
     styles: { default: { document: { run: { font: FONT, size: 22 } } } },
-    sections: [{ properties: { page: { margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } }, children }]
+    sections: [{ properties: { page: { size: sizeOf(doc.page), margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } }, children }]
   })
   return new Uint8Array(await (await Packer.toBlob(out)).arrayBuffer())
 }
 
-export async function resumeToDocx(raw: ResumeData): Promise<Uint8Array> {
+export async function resumeToDocx(raw: ResumeData, page?: PageSetup): Promise<Uint8Array> {
+  const size = sizeOf(page)
   // The same blanks the PDF leaves out: empty entries, bullets, rows and sections.
   const data = clean(raw)
   const { basics } = data
@@ -116,7 +130,7 @@ export async function resumeToDocx(raw: ResumeData): Promise<Uint8Array> {
   for (const s of visible(data.sections)) {
     if (s.title.trim()) children.push(heading(s.title))
     if (s.kind === 'text') children.push(new Paragraph({ children: runs(s.body) }))
-    else if (s.kind === 'entries') s.items.forEach((e) => children.push(...entry(e)))
+    else if (s.kind === 'entries') s.items.forEach((e, i) => children.push(...entry(e, !i, size.width - 2 * SIDE)))
     else if (s.kind === 'skills')
       s.items
         .filter((r) => r.label.trim() || r.value.trim())
@@ -124,12 +138,12 @@ export async function resumeToDocx(raw: ResumeData): Promise<Uint8Array> {
           const label = r.label.trim() ? [new TextRun({ text: r.value.trim() ? `${r.label}: ` : r.label, bold: true, font: FONT })] : []
           children.push(new Paragraph({ children: [...label, ...runs(r.value)] }))
         })
-    else s.items.filter((l) => l.text.trim()).forEach((l) => children.push(new Paragraph({ bullet: { level: 0 }, children: runs(l.text) })))
+    else s.items.filter((l) => l.text.trim()).forEach((l) => children.push(new Paragraph({ ...BULLET, children: runs(l.text) })))
   }
 
   const doc = new Document({
     styles: { default: { document: { run: { font: FONT, size: 21 } } } },
-    sections: [{ properties: { page: { margin: { top: 720, bottom: 720, left: 864, right: 864 } } }, children }]
+    sections: [{ properties: { page: { size, margin: { top: 720, bottom: 720, left: SIDE, right: SIDE } } }, children }]
   })
   return new Uint8Array(await (await Packer.toBlob(doc)).arrayBuffer())
 }

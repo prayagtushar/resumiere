@@ -236,6 +236,17 @@ describe('links behind words', () => {
   })
 })
 
+describe('entries outside Experience', () => {
+  it('keeps roles under Leadership and Volunteering as roles', () => {
+    const d = parseResumeText('Ana Ruiz\nana@example.com\nEXPERIENCE\nAnalyst\t2020 – 2022\nAcme\n• Built reports\nLEADERSHIP\nTreasurer\t2019 – 2021\nHabitat Chapter\tColumbus, OH\n• Managed an $85,000 budget\nFounder\t2018 – 2021\nThrift Exchange\tColumbus, OH\n• Started a resale pop-up\nCERTIFICATIONS\nCPA, 2020\nLean Six Sigma, 2021', false)
+    expect(outline(d)).toEqual(['# Experience', 'Analyst @ Acme | 2020 – 2022 |  (1)', '# Leadership', 'Treasurer @ Habitat Chapter | 2019 – 2021 | Columbus, OH (1)', 'Founder @ Thrift Exchange | 2018 – 2021 | Columbus, OH (1)', '# Certifications', 'CPA, 2020', 'Lean Six Sigma, 2021'])
+  })
+  it('does not take a dated description for the name of a project', () => {
+    const d = parseResumeText('Ana Ruiz\nana@example.com\nPROJECTS\nTokenset\tgithub.com/ana/tokenset\nDesign-token compiler · 2024\n• Used by 40 teams', false)
+    expect(outline(d)).toEqual(['# Projects', 'Tokenset @ Design-token compiler | 2024 |  (1)'])
+  })
+})
+
 describe('text the rules can’t sort', () => {
   it('keeps a summary that has no heading', () => {
     const d = parseResumeText('Ana Ruiz\nana@example.com | Lima, Peru\nTeacher with ten years in public schools and a habit of rebuilding the timetable.\nEducation\nMA Education, PUCP\t2012')

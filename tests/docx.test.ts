@@ -83,3 +83,19 @@ describe('a Word export imports back', () => {
     })
   }
 })
+
+describe('the Word page', () => {
+  const xml = async (paper?: 'letter' | 'a4'): Promise<string> => docxText(await resumeToDocx(samples.classic, paper && { paper, fit: 0 })).xml
+  it('uses the paper of the resume, with dates at its right margin', async () => {
+    for (const [paper, width] of [[undefined, 12240], ['letter', 12240], ['a4', 11906]] as const) {
+      const x = await xml(paper)
+      expect(x).toContain(`<w:pgSz w:w="${width}"`)
+      expect(new Set([...x.matchAll(/<w:tab w:val="right" w:pos="(\d+)"/g)].map((m) => Number(m[1])))).toEqual(new Set([width - 2 * 864]))
+    }
+  })
+  it('has real headings and no empty lines', async () => {
+    const x = await xml()
+    expect(x.match(/<w:pStyle w:val="Heading1"\/>/g)).toHaveLength(samples.classic.sections.length)
+    expect([...x.matchAll(/<w:p>([^]*?)<\/w:p>/g)].filter((m) => !m[1].includes('<w:t'))).toEqual([])
+  })
+})

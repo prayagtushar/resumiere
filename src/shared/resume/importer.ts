@@ -86,7 +86,9 @@ const SCHOOL = /\b(university|college|institute|school|academy|polytechnic|unive
 
 function entryFrom(rows: string[], body: string[]): Entry {
   // Company and place first, then the role and its dates (Executive): the dated line is the title.
-  const header = rows.length >= 2 && !DATE.test(rows[0]) && DATE.test(rows[1]) && !BULLET.test(rows[1]) ? [rows[1], rows[0], ...rows.slice(2)] : rows
+  // Not "Go, React · 2024" under a project's name: there the date trails a description.
+  const trailing = rows.length >= 2 && new RegExp(`\\S\\s*·\\s*${DATE.source}\\s*$`, 'i').test(rows[1])
+  const header = rows.length >= 2 && !trailing && !DATE.test(rows[0]) && DATE.test(rows[1]) && !BULLET.test(rows[1]) ? [rows[1], rows[0], ...rows.slice(2)] : rows
   const joined = header.join(' | ')
   const date = joined.match(DATE)?.[0] ?? ''
   const urls = joined.match(URL) ?? []
@@ -424,6 +426,8 @@ function looksLikeEntries(ls: string[]): boolean {
   let headers = 0
   for (let i = 0; i < ls.length - 1; i++) if (!BULLET.test(ls[i]) && DATE.test(ls[i]) && ls[i].length < 90 && BULLET.test(ls[i + 1] ?? '')) headers++
   for (let i = 0; i < ls.length - 2; i++) if (!BULLET.test(ls[i]) && DATE.test(ls[i + 1]) && !BULLET.test(ls[i + 1]) && BULLET.test(ls[i + 2])) headers++
+  // The dates first, then the organisation, then what was done there.
+  for (let i = 0; i < ls.length - 2; i++) if (!BULLET.test(ls[i]) && DATE.test(ls[i]) && ls[i].length < 90 && !BULLET.test(ls[i + 1]) && !DATE.test(ls[i + 1]) && BULLET.test(ls[i + 2])) headers++
   return headers >= 1 && ls.some((l) => BULLET.test(l))
 }
 

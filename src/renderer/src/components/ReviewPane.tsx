@@ -205,7 +205,7 @@ function FixRow({ fix: f, onShow }: { fix: Fix; onShow?(at: string): void }) {
   return (
     <li data-check={f.key} className="flex gap-3 px-4 py-3">
       <Icon size={16} className={`mt-px shrink-0 ${f.level === 'warning' ? 'text-warning' : f.level === 'tip' ? 'text-accent' : 'text-fg-faint'}`} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <div className={`text-[13px] leading-snug ${f.level === 'tip' ? '' : 'font-medium'}`}>{f.title}</div>
         {f.detail && <div className="mt-0.5 text-xs leading-relaxed text-fg-muted">{f.detail}</div>}
         {f.actions && f.actions.length > 0 && (

@@ -1719,8 +1719,22 @@ function Menu({ label, trigger, items, primary, icon }: { label: string; trigger
     const onDown = (e: MouseEvent): void => {
       if (!box.current?.contains(e.target as Node)) setOpen(false)
     }
+    const items = (): HTMLElement[] => [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setOpen(false)
+      const all = items()
+      const i = all.indexOf(document.activeElement as HTMLElement)
+      const go = (n: number): void => {
+        e.preventDefault()
+        all[(n + all.length) % all.length]?.focus()
+      }
+      if (e.key === 'Escape') {
+        setOpen(false)
+        box.current?.querySelector('button')?.focus()
+      } else if (e.key === 'ArrowDown') go(i + 1)
+      else if (e.key === 'ArrowUp') go(i < 0 ? all.length - 1 : i - 1)
+      else if (e.key === 'Home') go(0)
+      else if (e.key === 'End') go(all.length - 1)
+      else if (e.key === 'Tab') setOpen(false)
     }
     window.addEventListener('mousedown', onDown)
     window.addEventListener('keydown', onKey)
@@ -1752,7 +1766,7 @@ function Menu({ label, trigger, items, primary, icon }: { label: string; trigger
               <button
                 key={i}
                 role="menuitem"
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-surface-2"
+                className="no-ring flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] outline-none transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
                 onClick={() => {
                   setOpen(false)
                   void Promise.resolve()

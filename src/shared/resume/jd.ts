@@ -117,18 +117,53 @@ function count(text: string, res: RegExp[]): number {
   return n
 }
 
-function countSkills(text: string): Map<string, number> {
-  const out = new Map<string, number>()
+interface Spot {
+  name: string
+  at: number
+  end: number
+}
+
+/** Every skill named in a text, and where. */
+function skillSpots(text: string): Spot[] {
+  const out: Spot[] = []
   let rest = text
-  for (const { skill, res } of MATCHERS) {
-    let n = 0
+  for (const { skill, res } of MATCHERS)
     for (const re of res)
-      rest = rest.replace(re, (m) => {
-        n++
+      rest = rest.replace(re, (m, at: number) => {
+        out.push({ name: skill.name, at, end: at + m.length })
         return ' '.repeat(m.length)
       })
-    if (n) out.set(skill.name, n)
+  return out
+}
+
+function tally(spots: Spot[]): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const { name } of spots) out.set(name, (out.get(name) ?? 0) + 1)
+  return out
+}
+const countSkills = (text: string): Map<string, number> => tally(skillSpots(text))
+
+/** Skills a line offers as a choice: "Go or Java", "AWS, GCP, or Azure", "React/Vue". Skills it
+ *  only lists ("AWS, Docker and CI/CD") are each asked for. */
+function choices(text: string, spots: Spot[]): string[][] {
+  const out: string[][] = []
+  let run: string[] = []
+  let choice = false
+  const close = (): void => {
+    if (choice && run.length > 1) out.push(run)
+    run = []
+    choice = false
   }
+  const sorted = [...spots].sort((a, b) => a.at - b.at)
+  sorted.forEach((s, i) => {
+    const between = i ? text.slice(sorted[i - 1].end, s.at) : ''
+    const or = /^\s*\/\s*$/.test(between) || (between.length < 40 && /\bor\b/i.test(between) && !/\band\b|[.;]/i.test(between))
+    // A comma goes on with the list, unless the choice was already made: "Go or Java, Docker".
+    if (i && !or && (choice || !/^\s*,\s*$/.test(between))) close()
+    if (or) choice = true
+    run.push(s.name)
+  })
+  close()
   return out
 }
 
@@ -242,7 +277,8 @@ export function extractKeywords(jd: string): Keyword[] {
   const lines = tagLines(jd)
   const found: Keyword[] = []
   const known = new Set<string>()
-  const perLine = lines.map((l) => countSkills(l.text))
+  const spots = lines.map((l) => skillSpots(l.text))
+  const perLine = spots.map(tally)
   for (const { skill } of MATCHERS) {
     let mentions = 0
     let required = false
@@ -254,15 +290,12 @@ export function extractKeywords(jd: string): Keyword[] {
       }
     })
     if (mentions) {
-      found.push({ name: skill.name, kind: skill.kind, required: required && !SOFT.has(skill.name), mentions })
+      if (!SOFT.has(skill.name)) found.push({ name: skill.name, kind: skill.kind, required, mentions })
       for (const n of [skill.name, ...(skill.aliases ?? [])]) known.add(n.toLowerCase())
     }
   }
   lines.forEach((l, i) => {
-    if (!/\bor\b|\//.test(l.text)) return
-    const names = [...perLine[i].keys()]
-    if (names.length < 2) return
-    for (const k of found) if (names.includes(k.name)) k.alternatives = [...new Set([...(k.alternatives ?? []), ...names.filter((n) => n !== k.name)])]
+    for (const names of choices(l.text, spots[i])) for (const k of found) if (names.includes(k.name)) k.alternatives = [...new Set([...(k.alternatives ?? []), ...names.filter((n) => n !== k.name)])]
   })
   const raw = otherTerms(lines, known).filter((t) => !found.some((f) => f.name.toLowerCase().includes(t.name.toLowerCase())))
   // "Supply Chain Analyst" gives "supply chain" and "chain analyst"; the second is a fragment.

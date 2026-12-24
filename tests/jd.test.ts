@@ -58,6 +58,15 @@ describe('job description matching', () => {
     expect(m.score).toBeLessThan(100)
   })
 
+  it('takes one skill for another only where the post offers a choice', () => {
+    const covered = (post: string, resume: string): string[] => matchJob(post, resume).keywords.filter((k) => k.coveredBy).map((k) => k.name).sort()
+    expect(covered('- Experience with AWS, Docker and CI/CD', 'AWS')).toEqual([])
+    expect(covered('- Go or Java, Docker, and Kafka', 'Go')).toEqual(['Java'])
+    expect(covered('- One of AWS, GCP, or Azure', 'GCP')).toEqual(['AWS', 'Azure'])
+    expect(covered('- React/Vue and PostgreSQL', 'Vue')).toEqual(['React'])
+    expect(covered('- Kubernetes and Terraform, on call one week or less', 'Terraform')).toEqual([])
+  })
+
   it('reads text out of LaTeX source', () => {
     const t = texText('\\documentclass{article}\\usepackage{x}\\begin{document}\\textbf{Kafka} and \\href{https://x}{PostgreSQL} % Redis\n\\end{document}')
     expect(t).toContain('Kafka')
@@ -114,8 +123,8 @@ Requirements:
     expect(names).not.toContain('pci')
   })
 
-  it('treats soft skills as optional', () => {
-    expect(extractKeywords(post).find((k) => k.name === 'communication')?.required).toBe(false)
+  it('leaves out traits every post asks for', () => {
+    expect(extractKeywords(post).find((k) => k.name === 'communication')).toBeUndefined()
   })
 
   it('counts a spelled-out credential as the acronym', () => {

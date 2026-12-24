@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applicationName, daysSince, emptyJob, isApplication, needsFollowUp, withStatus } from '../src/shared/resume/job'
+import { applicationName, daysSince, emptyJob, isApplication, needsFollowUp, readPost, withStatus } from '../src/shared/resume/job'
 import { parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { sampleFor } from '../src/shared/resume/samples'
 
@@ -38,4 +38,18 @@ describe('job applications', () => {
     expect(resumeLosses(JSON.stringify({ ...d, job: { ...d.job, post: 'x' } }), ['classic'])).toEqual([])
     expect(parseResume(JSON.stringify({ ...d, job: { status: 'hired', sent: 'soon' } }), ['classic'])?.job).toBeUndefined()
   })
+})
+
+describe('company and job title from a post', () => {
+  const cases: [string, string, string][] = [
+    ['Senior Backend Engineer, Payments\n\nNorthwind is hiring a Senior Backend Engineer to own payments.', 'Northwind', 'Senior Backend Engineer, Payments'],
+    ['Platform Engineer at Acme Robotics\nRemote', 'Acme Robotics', 'Platform Engineer'],
+    ['Registered Nurse (Full-time)\nAbout St. Mary Health\nWe care for people.', 'St. Mary Health', 'Registered Nurse'],
+    ['Company: Globex\nJob title: Marketing Manager\nLocation: Berlin', 'Globex', 'Marketing Manager'],
+    ['About the job\nWe are looking for a designer to join us. This is a great role.', '', ''],
+    ['About us\nThe team is hiring. Our company is looking for people.', '', ''],
+    ['Go, Kafka, Kubernetes', '', ''],
+    ['', '', '']
+  ]
+  for (const [post, company, role] of cases) it(role || post.slice(0, 20) || 'empty', () => expect(readPost(post)).toEqual({ company, role }))
 })

@@ -32,6 +32,31 @@ export function withStatus(j: JobInfo, status: JobStatus, now = new Date()): Job
   return { ...j, status, sent: status !== 'preparing' && !j.sent && j.status === 'preparing' ? today(now) : j.sent }
 }
 
+const NAME = "[A-Z0-9][\\w&.'’-]*(?: (?:&|of|the|[A-Z0-9][\\w&.'’-]*)){0,3}"
+const NOT_COMPANY = /^(?:the|this|our|we|you|your|it|us|he|she|they|a|an|about|role|job|position|company|team|remote|what|who|why|how|there|here|benefits|salary|location)\b/i
+const JOB_WORD = /\b(?:engineer|developer|manager|director|analyst|designer|nurse|consultant|assistant|associate|coordinator|specialist|administrator|architect|scientist|researcher|teacher|instructor|accountant|officer|lead|head|supervisor|technician|representative|intern|editor|writer|producer|chef|executive|strategist|marketer|recruiter|programmer|operator|therapist|pharmacist|attorney|paralegal|agent|clerk|president|partner|planner|buyer|driver)\b/i
+
+/** The company and job title a post names, each empty unless it is plain. */
+export function readPost(post: string): { company: string; role: string } {
+  const lines = post.split(/\r?\n/).map((l) => l.replace(/^[#*\s]+|[*\s]+$/g, '')).filter(Boolean)
+  const labelled = (re: RegExp): string => lines.slice(0, 15).map((l) => l.match(re)?.[1].trim() ?? '').find((x) => x && x.length < 80) ?? ''
+  let company = labelled(/^(?:company|employer|organi[sz]ation)(?: name)?\s*:\s*(.+)$/i)
+  let role = labelled(/^(?:job title|title|role|position)\s*:\s*(.+)$/i)
+  if (!role) {
+    const top = lines.slice(0, 4).find((l) => l.length < 90 && !/[.!?:]$/.test(l) && JOB_WORD.test(l) && !/\b(?:is|are|we|you|hiring|looking)\b/i.test(l)) ?? ''
+    // "Platform Engineer at Acme", "Platform Engineer | Acme | Remote", "Platform Engineer - Acme".
+    const [title, rest = ''] = top.split(/\s+(?:at|@|\||[-–—])\s+(.*)/)
+    role = (JOB_WORD.test(title) ? title : '').replace(/\s*\((?:remote|hybrid|m\/f\/d|full[- ]time|contract)[^)]*\)\s*$/i, '').trim()
+    if (role && !company && / (?:at|@) /.test(top)) company = rest.match(new RegExp(`^${NAME}`))?.[0] ?? ''
+  }
+  if (!company)
+    for (const re of [new RegExp(`(?:^|[.!?]\\s+)(${NAME}) is (?:hiring|looking|seeking|searching|recruiting)\\b`, 'gm'), new RegExp(`^(?:About|Join|Why) (${NAME})[!:]?$`, 'gm'), new RegExp(`\\b(?:[Jj]oin|[Aa]t) (${NAME}),? (?:we|as|you)\\b`, 'g')]) {
+      company = [...lines.join('\n').matchAll(re)].map((m) => m[1]).find((c) => !NOT_COMPANY.test(c)) ?? ''
+      if (company) break
+    }
+  return { company, role }
+}
+
 /** A file name for an application: "Acme – Platform Engineer". */
 export const applicationName = (company: string, role: string): string =>
   [company, role]

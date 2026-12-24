@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useState } from 'react'
 import { Briefcase, Check, ClipboardCopy, Plus, X } from 'lucide-react'
 import { Ring } from './ui'
-import { STATUSES, isApplication, today, withStatus } from '../../../shared/resume/job'
+import { STATUSES, isApplication, readPost, today, withStatus } from '../../../shared/resume/job'
 import type { JobInfo, JobStatus } from '../../../shared/resume/types'
 import { matchJob, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
 
@@ -41,8 +41,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   if (tracked && !track) setTrack(true)
 
   const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy) ?? []
-  const required = m?.keywords.filter((k) => k.required) ?? []
-  const nice = m?.keywords.filter((k) => !k.required) ?? []
+  const have = m?.keywords.filter((k) => k.found || k.coveredBy) ?? []
   const tone = !m ? '' : m.score >= 75 ? 'text-success' : m.score >= 50 ? 'text-warning' : 'text-danger'
 
   return (
@@ -108,7 +107,11 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                       <Briefcase size={13} /> Copy for this job…
                     </button>
                   )}
-                  <button className="btn text-fg-muted" title="Add the company, status and date sent to this resume" onClick={() => setTrack(true)}>
+                  <button className="btn text-fg-muted" title="Add the company, status and date sent to this resume" onClick={() => {
+                    setTrack(true)
+                    const { company, role } = readPost(jd)
+                    if (company || role) onJobChange({ ...job, company, role })
+                  }}>
                     Track on this resume
                   </button>
                 </>
@@ -162,8 +165,9 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                   </button>
                 )}
               </div>
-              <Group title="Required" items={required} onAddSkill={onAddSkill} />
-              <Group title="Nice to have" items={nice} onAddSkill={onAddSkill} />
+              <Missing title="Missing, and required" items={missing.filter((k) => k.required)} onAddSkill={onAddSkill} />
+              <Missing title="Missing, nice to have" items={missing.filter((k) => !k.required)} onAddSkill={onAddSkill} />
+              <Covered items={have} />
             </div>
           )}
         </div>
@@ -172,43 +176,43 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   )
 }
 
-function Group({ title, items, onAddSkill }: { title: string; items: KeywordMatch[]; onAddSkill?(k: KeywordMatch): void }) {
+function Missing({ title, items, onAddSkill }: { title: string; items: KeywordMatch[]; onAddSkill?(k: KeywordMatch): void }) {
   if (!items.length) return null
-  items = [...items].sort((a, b) => Number(!!(a.found || a.coveredBy)) - Number(!!(b.found || b.coveredBy)))
-  const have = items.filter((k) => k.found || k.coveredBy).length
   return (
     <section>
-      <h3 className="mb-1.5 flex items-center gap-2 text-[12px] font-semibold text-fg-muted">
-        {title}
-        <span className="normal-case tracking-normal">
-          {have}/{items.length}
-        </span>
-      </h3>
+      <h3 className="mb-1.5 text-[12px] font-semibold text-fg-muted">{title}</h3>
       <ul className="space-y-px">
         {items.map((k) => (
-          <li key={k.name} data-keyword={k.name} data-found={k.found || !!k.coveredBy} className="group flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-2">
-            <span
-              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
-                k.found || k.coveredBy ? 'bg-success text-success-fg' : 'border-[1.5px] border-line-strong'
-              }`}
-            >
-              {(k.found || k.coveredBy) && <Check size={10} strokeWidth={3} />}
-            </span>
-            <span className={`text-[13px] ${k.found || k.coveredBy ? 'text-fg-muted' : 'font-medium'}`}>{k.name}</span>
+          <li key={k.name} data-keyword={k.name} data-found={false} className="flex min-h-8 items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-surface-2">
+            <span className="h-4 w-4 shrink-0 rounded-full border-[1.5px] border-line-strong" />
+            <span className="text-[13px] font-medium">{k.name}</span>
             <span className="text-[11px] text-fg-faint">
               {KIND_LABEL[k.kind]}
               {k.mentions > 1 && ` · ${k.mentions}× in post`}
-              {k.coveredBy && ` · ${k.coveredBy} counts`}
             </span>
-            {!k.found && !k.coveredBy && onAddSkill && k.kind !== 'term' && (
-              <button
-                className="btn ml-auto h-6 px-2 text-[11.5px] text-accent opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
-                title="Append to your Skills section. Only add skills you actually have."
-                onClick={() => onAddSkill(k)}
-              >
+            {onAddSkill && k.kind !== 'term' && (
+              <button className="btn ml-auto h-6 px-2 text-[11.5px] text-accent" aria-label={`Add ${k.name} to Skills`} title="Adds it to your Skills section. Only add skills you actually have." onClick={() => onAddSkill(k)}>
                 <Plus size={12} /> Skills
               </button>
             )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function Covered({ items }: { items: KeywordMatch[] }) {
+  if (!items.length) return null
+  return (
+    <section>
+      <h3 className="mb-2 text-[12px] font-semibold text-fg-muted">Already in your resume ({items.length})</h3>
+      <ul className="flex flex-wrap gap-1.5">
+        {items.map((k) => (
+          <li key={k.name} data-keyword={k.name} data-found className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[12px]">
+            <Check size={12} strokeWidth={2.5} className="shrink-0 text-success" />
+            {k.name}
+            {k.coveredBy && <span className="text-fg-muted">({k.coveredBy} counts)</span>}
           </li>
         ))}
       </ul>

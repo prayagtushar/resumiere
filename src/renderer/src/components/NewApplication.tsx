@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ResumeFile } from './Applications'
-import { applicationName } from '../../../shared/resume/job'
+import { applicationName, readPost } from '../../../shared/resume/job'
 import { Dialog, Spinner } from './ui'
 
 export interface NewApplicationInput {
@@ -25,7 +25,7 @@ interface Props {
 export function NewApplication({ files, current, post = '', onCreate, onClose }: Props) {
   const others = files.filter((f) => f.abs !== current?.abs)
   const [base, setBase] = useState(current ? '' : (others[0]?.abs ?? ''))
-  const [v, setV] = useState({ company: '', role: '', link: '', post })
+  const [v, setV] = useState({ ...readPost(post), link: '', post })
   const [busy, setBusy] = useState(false)
   const name = applicationName(v.company, v.role)
   const ok = !!name && (!!current || !!base) && !busy
@@ -71,7 +71,13 @@ export function NewApplication({ files, current, post = '', onCreate, onClose }:
         {field('link', 'Link to the post', 'Optional')}
         <label className="block">
           <span className="label">Job post</span>
-          <textarea className="field h-36 [field-sizing:fixed]" placeholder="Paste it to see which skills your resume is missing. Optional." value={v.post} onChange={(e) => setV({ ...v, post: e.target.value })} />
+          <textarea className="field h-36 [field-sizing:fixed]" placeholder="Paste it to see which skills your resume is missing. Optional." value={v.post} onChange={(e) => {
+              const next = e.target.value
+              // Fills what is still empty or was read from the post before; never what was typed.
+              const [was, now] = [readPost(v.post), readPost(next)]
+              const fill = (k: 'company' | 'role'): string => (!v[k] || v[k] === was[k] ? now[k] : v[k])
+              setV({ ...v, post: next, company: fill('company'), role: fill('role') })
+            }} />
         </label>
         <label className="block">
           <span className="label">Start from</span>

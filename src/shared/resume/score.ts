@@ -201,6 +201,10 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     // Academic CVs list publications and research in place of a skills block.
     ...(has(/publications|research/i) ? [] : [['Skills', /skill|technolog|competenc|expertise/i]])
   ].filter(([, re]) => !has(re as RegExp)).map(([n, re]) => ({ name: n as string, empty: doc.data.sections.find((s) => (re as RegExp).test(s.title)) }))
+  const fillIn = (m: (typeof missingSections)[number]): string =>
+    m.empty ? at(`Fill in your “${m.empty.title}” section; it’s still empty.`, [place(m.empty.id, 'title')]) : at(`Add a standard “${m.name}” section.`, ['add'])
+  // Outside engineering, listing no skills costs most under Skill coverage, so it is said there.
+  const noSkills = technical ? undefined : missingSections.find((m) => m.name === 'Skills')
   const contact = [b.name.trim(), b.email.trim(), b.phone.trim(), b.location.trim()].filter(Boolean).length
   cats.push({
     key: 'structure',
@@ -209,7 +213,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     max: 15,
     score: clamp(15 - missingSections.length * 4 - (4 - contact) * 1.5, 15),
     tips: [
-      ...missingSections.map((m) => (m.empty ? at(`Fill in your “${m.empty.title}” section; it’s still empty.`, [place(m.empty.id, 'title')]) : at(`Add a standard “${m.name}” section.`, ['add']))),
+      ...missingSections.filter((m) => m !== noSkills).map(fillIn),
       ...(!b.email.trim() ? [at('Add your email.', ['basics.email'])] : []),
       ...(!b.phone.trim() ? [at('Add a phone number.', ['basics.phone'])] : []),
       ...(!b.location.trim() ? [at('Add a city (or “Remote”).', ['basics.location'])] : [])
@@ -246,7 +250,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     max: 15,
     // Only technical roles are measured by named tools.
     score: technical ? clamp((found / 10) * 15, 15) : academic ? 15 : clamp((listed / 6) * 15, 15),
-    tips: found < 10 && technical ? [`${found} recognizable technologies found. Name the specific tools you used inside your bullets, not only in Skills.`] : !technical && !academic && skills.length && listed < 6 ? [at('List six or more skills the job asks for.', [place(skills[0].id, 'title')])] : []
+    tips: found < 10 && technical ? [`${found} recognizable technologies found. Name the specific tools you used inside your bullets, not only in Skills.`] : noSkills ? [fillIn(noSkills)] : !technical && !academic && listed < 6 ? [at('List six or more skills the job asks for.', skills[0] ? [place(skills[0].id, 'title')] : [])] : []
   })
 
   return { total: cats.reduce((s, c) => s + c.score, 0), categories: cats }

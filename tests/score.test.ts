@@ -183,6 +183,8 @@ it('gives no marks for skills nobody listed, whatever the job', () => {
   const score = (): ReturnType<typeof offlineScore> => offlineScore(doc(d), { pages: 1, lastPageLines: 12, lastPageFill: 0.29 })
   const skills = (): number => score().categories.find((c) => c.key === 'skills')!.score
   expect(skills()).toBe(0)
+  // Said once, where it costs the most.
+  expect(score().categories.filter((c) => c.tips.some((t) => /Skills/.test(t))).map((c) => c.key)).toEqual(['skills'])
   expect(score().total).toBeLessThan(70)
   const s = d.sections.find((x) => x.kind === 'skills')
   if (s?.kind === 'skills') s.items[0].value = 'Forecasting, Excel, SAP, Budgeting, Hiring, Procurement'

@@ -44,6 +44,7 @@ right-click it and choose **Open**. Updates install from inside the app (Résumi
 - **Fonts.** 11 built-in fonts that always work offline, every font installed on your Mac, your own
   font files (Add Font Files… or drag them onto the Fonts window), and the full Google Fonts
   catalog (about 2,000 families) downloaded on demand. Downloaded and added fonts keep working offline.
+- **Cover letter.** Kept with the resume, in the same design. Start from an outline or an AI draft that marks what only you can fill in. Export it as PDF or Word, or copy it as text.
 - **Export.** PDF (⌘E), Word, LaTeX, plain text for web forms, Markdown, [JSON Resume](https://jsonresume.org), and a web page in one HTML file (without your phone number).
 - **Files.** `.resume` (form data, JSON) and `.tex`. Double-click either in Finder to open it.
 - **Project folder.** Choose a folder (sidebar, ⌃⌘S) to manage every resume, version and cover letter in one place:
@@ -51,7 +52,6 @@ right-click it and choose **Open**. Updates install from inside the app (Résumi
   - Click a PDF or DOCX to import it.
 - **Autosave and recovery.** Saved files autosave as you type (Settings). Unsaved work is restored after a crash.
 - **Spell check** that knows technical terms.
-- **Cover letters** that reuse your resume's template, font, colours and contact line.
 - **Font files of any common kind.** `.ttf`, `.otf`, collections (`.ttc`/`.otc`, split into styles) and
   web fonts (`.woff`, `.woff2`, decompressed). If a font can't print some characters, the app says which.
 - **Optional AI writing help.** The pen button next to any text field can improve, shorten, show impact or

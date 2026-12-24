@@ -1,5 +1,5 @@
 import { emptyJob, STATUSES } from './job'
-import type { Column, Entry, FontChoice, FontFiles, JobInfo, PageSetup, ResumeDoc, Section } from './types'
+import type { Column, Entry, FontChoice, FontFiles, JobInfo, Letter, PageSetup, ResumeDoc, Section } from './types'
 import { newId } from './types'
 
 const MAX_TEXT = 5000
@@ -97,6 +97,14 @@ function job(v: unknown): { job?: JobInfo } {
   return JSON.stringify(out) === JSON.stringify(emptyJob()) ? {} : { job: out }
 }
 
+const MAX_LETTER = 20_000
+
+function letter(v: unknown): { letter?: Letter } {
+  if (!v || typeof v !== 'object') return {}
+  const l = obj(v)
+  return { letter: { to: str(l.to, 1000), greeting: str(l.greeting, 300), body: str(l.body, MAX_LETTER), closing: str(l.closing, 300) } }
+}
+
 export function parseResume(content: string, knownTemplates: readonly string[]): ResumeDoc | null {
   let raw: unknown
   try {
@@ -116,6 +124,7 @@ export function parseResume(content: string, knownTemplates: readonly string[]):
     ...(typeof d.accent === 'string' && /^[0-9A-F]{6}$/i.test(d.accent) ? { accent: d.accent.toUpperCase() } : {}),
     ...page(d.page),
     ...job(d.job),
+    ...letter(d.letter),
     data: {
       basics: {
         name: str(b.name, 200),
@@ -132,16 +141,16 @@ export function parseResume(content: string, knownTemplates: readonly string[]):
   }
 }
 
-/** 2 adds hidden parts and bullets set aside, which version 1 readers would drop. */
+/** 2 adds hidden parts, bullets set aside and the letter, which version 1 readers would drop. */
 const FILE_VERSION = 2
 
 /** A resume as its file's text. Marked version 2 only when it has to be, so older apps still open the rest. */
 export function fileText(doc: ResumeDoc): string {
-  const newer = doc.data.sections.some((s) => s.hidden || (s.kind === 'entries' && s.items.some((e) => e.hidden || e.aside?.length)))
+  const newer = !!doc.letter || doc.data.sections.some((s) => s.hidden || (s.kind === 'entries' && s.items.some((e) => e.hidden || e.aside?.length)))
   return JSON.stringify({ ...doc, version: newer ? FILE_VERSION : 1 }, null, 2)
 }
 
-const TOP_KEYS = new Set(['format', 'version', 'template', 'font', 'accent', 'page', 'job', 'data'])
+const TOP_KEYS = new Set(['format', 'version', 'template', 'font', 'accent', 'page', 'job', 'letter', 'data'])
 const KINDS = new Set(['text', 'entries', 'skills', 'list'])
 
 export function resumeLosses(content: string, knownTemplates: readonly string[]): string[] {

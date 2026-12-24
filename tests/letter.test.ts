@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import { diffResumes } from '../src/shared/resume/diff'
+import { letterBlocks, letterDate, letterGaps, letterOutline, letterPrompt, letterText, newLetter, renderLetter, wordCount } from '../src/shared/resume/letter'
+import { emptyJob } from '../src/shared/resume/job'
+import { fileText, parseResume, resumeLosses } from '../src/shared/resume/parse'
+import { renderers, renderResume } from '../src/shared/resume/templates'
+import { sampleFor } from '../src/shared/resume/samples'
+import type { ResumeDoc } from '../src/shared/resume/types'
+
+const make = (template = 'classic', body = 'Hello **there**.\n\n- One & two\n- Three\n\nBye.'): ResumeDoc => ({
+  format: 'resume-builder', version: 1, template, font: null, data: sampleFor(template),
+  job: { ...emptyJob(), company: 'Acme & Co', role: 'SRE', post: 'Go and Kafka' },
+  letter: { ...newLetter(body), to: 'Ana Ruiz\nHead of Platform' }
+})
+const NOW = new Date(2026, 11, 24)
+
+describe('cover letter', () => {
+  it('keeps the design of the resume and all of the text', () => {
+    for (const t of Object.keys(renderers)) {
+      const tex = renderLetter(make(t), NOW)
+      expect(tex.match(/\\begin\{document\}/g)).toHaveLength(1)
+      expect(tex).toContain('margin=1in')
+      for (const s of ['Ana Ruiz\\\\\nHead of Platform', 'Dear Hiring Manager,', '\\textbf{there}', '\\item One \\& two', 'Sincerely,', 'December 24, 2026']) expect(tex).toContain(s)
+    }
+  })
+  it('never changes how the resume prints', () => {
+    const { letter: _l, ...bare } = make()
+    expect(renderResume(make())).toBe(renderResume(bare))
+  })
+  it('is dated the day it was sent, in the paper’s style', () => {
+    const d = make()
+    expect(letterDate({ ...d, job: { ...d.job!, sent: '2026-12-01' } }, NOW)).toBe('December 1, 2026')
+    expect(letterDate({ ...d, page: { paper: 'a4', fit: 0 } }, NOW)).toBe('24 December 2026')
+  })
+  it('reads paragraphs, line breaks and bullets', () => {
+    expect(letterBlocks('a\nb\n\nIntro:\n- x\n- y\nafter\n\n\n')).toEqual([{ lines: ['a', 'b'] }, { lines: ['Intro:'] }, { list: ['x', 'y'] }, { lines: ['after'] }])
+  })
+  it('finds the gaps left to fill in, but not links', () => {
+    expect(letterGaps('At [Company], see [my site](https://a.example).').map((g) => g.text)).toEqual(['[Company]'])
+    expect(letterGaps(letterOutline({ company: 'Acme', role: 'SRE' }))).toHaveLength(3)
+  })
+  it('copies as plain text', () => {
+    expect(letterText(make())).toBe(`Dear Hiring Manager,\n\nHello there.\n\n- One & two\n- Three\n\nBye.\n\nSincerely,\n${make().data.basics.name}\n`)
+    expect(wordCount("Hello **there**, it's 2026")).toBe(4)
+  })
+  it('is saved with the resume, marked so older apps leave it alone', () => {
+    const text = fileText(make())
+    expect(JSON.parse(text).version).toBe(2)
+    expect(parseResume(text, ['classic'])!.letter).toEqual(make().letter)
+    expect(resumeLosses(text, ['classic'])).toEqual([])
+  })
+  it('shows up in a comparison', () => {
+    const b = make('classic', 'Hello **you**.\n\n- One & two\n- Three\n\nBye.')
+    expect(new Set(diffResumes(make(), b).map((c) => c.where))).toEqual(new Set(['Cover letter']))
+  })
+  it('asks the AI with the job and the draft, without contact details', () => {
+    const d = make()
+    const { prompt } = letterPrompt(d, d.job!)
+    expect(prompt).toContain('Go and Kafka')
+    expect(prompt).toContain('Hello **there**')
+    expect(prompt).not.toContain(d.data.basics.email)
+  })
+})

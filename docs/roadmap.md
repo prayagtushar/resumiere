@@ -9,6 +9,7 @@
 - Reuse bullets from your other resumes.
 - Hints on the bullet you're writing.
 - Applications: a copy per job, status, follow-up reminders and keyword match.
+- Cover letters written in a form, saved with the resume and in its design.
 - Version history and word-by-word compare.
 - Plain text, Markdown, JSON Resume and web page export; JSON Resume import.
 

@@ -3,6 +3,9 @@ import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { letterOutline, newLetter, renderLetter } from '../src/shared/resume/letter'
+import { sampleFor } from '../src/shared/resume/samples'
+import type { ResumeDoc } from '../src/shared/resume/types'
 import { runTectonic, type TectonicPaths } from './helpers/tectonic'
 
 const root = resolve(__dirname, '..')
@@ -48,6 +51,12 @@ describe('bundled templates', () => {
     it(`${id} compiles offline to exactly one page`, async () => {
       const source = readFileSync(join(templatesDir, id, 'main.tex'), 'utf8')
       const r = await runTectonic(paths, { source, workDir: mkdtempSync(join(tmpdir(), `t-${id}-`)) })
+      expect(r.status, JSON.stringify(r.status === 'cancelled' ? r : r.diagnostics)).toBe('ok')
+      if (r.status === 'ok') expect(pageCount(r.pdf)).toBe(1)
+    })
+    it(`${id} makes a one-page cover letter`, async () => {
+      const doc: ResumeDoc = { format: 'resume-builder', version: 1, template: id, font: null, data: sampleFor(id), letter: { ...newLetter(`${letterOutline()}\n\n- One & two\n- **Three** 🎉`), to: 'Ana Ruiz\nAcme' } }
+      const r = await runTectonic(paths, { source: renderLetter(doc), workDir: mkdtempSync(join(tmpdir(), `l-${id}-`)) })
       expect(r.status, JSON.stringify(r.status === 'cancelled' ? r : r.diagnostics)).toBe('ok')
       if (r.status === 'ok') expect(pageCount(r.pdf)).toBe(1)
     })

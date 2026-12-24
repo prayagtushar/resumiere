@@ -49,7 +49,9 @@ fn hash(source: &str) -> u64 {
 #[derive(Default)]
 pub struct CompileState(Mutex<HashMap<String, Slot>>);
 
-const KEEP_DOCS: usize = 4;
+/// One open resume uses four: its page, fit trials, template pictures and letter.
+/// Room for two, so the open one is never dropped while it can still be exported.
+const KEEP_DOCS: usize = 8;
 
 pub fn clear_work_dirs<R: Runtime>(app: &AppHandle<R>) {
     let data = paths::data(app);

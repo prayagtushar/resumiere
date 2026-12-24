@@ -1,4 +1,5 @@
 import { clean, visible } from './templates/common'
+import { redactContacts } from './redact'
 import { prettyUrl } from './tex'
 import { newId, type ResumeData, type Section } from './types'
 
@@ -56,7 +57,8 @@ export function toMarkdown(raw: ResumeData): string {
 }
 
 /** What the AI reads: dates and structure included, email and phone left out. */
-export const aiText = (data: ResumeData): string => toMarkdown({ ...data, basics: { ...data.basics, email: '', phone: '' } })
+export const aiText = (data: ResumeData): string =>
+  redactContacts(toMarkdown({ ...data, basics: { ...data.basics, email: '', phone: '' } }), [data.basics.email, data.basics.phone]).text
 /** Goes with aiText, so nothing is marked down for what was held back. */
 export const aiNote = (now = new Date()): string =>
   `Today is ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}. The email address and phone number were left out for privacy; do not mention them as missing.`

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { runTectonic, type TectonicPaths } from './helpers/tectonic'
 import { renderers, renderResume } from '../src/shared/resume/templates'
-import { renderCoverLetter } from '../src/shared/resume/coverLetter'
+import { newLetter, renderLetter } from '../src/shared/resume/letter'
 import { samples } from '../src/shared/resume/samples'
 import type { ResumeData } from '../src/shared/resume/types'
 import { cases } from './helpers/edgeCases'
@@ -65,9 +65,10 @@ describe('cover letters compile in every template', () => {
   for (const template of Object.keys(renderers)) {
     it(template, async () => {
       for (const data of [samples[template], cases['special characters everywhere'], cases.empty]) {
-        const doc = { format: 'resume-builder', version: 1, template, font: null, data } as const
+        const letter = { ...newLetter('For the C# Developer job at Acme & Co 株式会社, 100% & more_or_less #1 {x} ~ ^ \\ $5'), to: 'Ms. Ωmega' }
+        const doc = { format: 'resume-builder', version: 1, template, font: null, data, letter } as const
         // A recipient in a script the resume does not use still needs the fallback font.
-        const source = renderCoverLetter(doc, { company: 'Acme & Co 株式会社', role: 'C# Developer', to: 'Ms. Ωmega' })
+        const source = renderLetter(doc)
         const r = await runTectonic(paths, { source, workDir: mkdtempSync(join(tmpdir(), `letter-${template}-`)) })
         expect(r.status, JSON.stringify(r.status === 'error' ? r.diagnostics : '')).toBe('ok')
       }

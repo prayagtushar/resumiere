@@ -26,6 +26,7 @@ import { CompareDialog, type CompareWith } from './components/CompareDialog'
 import { applicationName, emptyJob, isApplication } from '../../shared/resume/job'
 import { hasAccent } from '../../shared/resume/accent'
 import { toWebPage } from '../../shared/resume/webpage'
+import { redactContacts } from '../../shared/resume/redact'
 import { aiText, toJsonResume, toMarkdown, toPlainText } from '../../shared/resume/exports'
 import { flushSync } from 'react-dom'
 import { keepCaret } from './lib/undoFocus'
@@ -76,12 +77,14 @@ import {
   PanelLeftOpen,
   MessageSquareText,
   ScanSearch,
-  Globe
+  Globe,
+  Mail
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
 import type { FileNode, ImportFile, MenuCommand, OpenedFile, Settings, TemplateInfo, Workspace, WorkspaceOp } from '../../shared/ipc'
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
-import { renderCoverLetter } from '../../shared/resume/coverLetter'
+import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
+import { LetterPane } from './components/LetterPane'
 import { FIT_STEPS, renderResume, renderers } from '../../shared/resume/templates'
 import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyResumeEdit, applyTextEdit, type EditResult } from '../../shared/resume/applyEdit'
@@ -151,7 +154,7 @@ const LatexEditor = lazy(() => import('./components/LatexEditor').then((m) => ({
 type Mode = 'form' | 'latex'
 
 /** What the left side is for. The resume itself is always on the right. */
-type Pane = 'write' | 'design' | 'review'
+type Pane = 'write' | 'design' | 'review' | 'letter'
 
 interface Toast {
   msg: string
@@ -193,6 +196,11 @@ export default function App(): React.JSX.Element {
   const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | 'application' | 'compare' | null>(null)
   const [pane, setPane] = useState<Pane>('write')
   const [reviewTab, setReviewTab] = useState<ReviewTab>(() => stored('rb-review-tab', ['score', 'job', 'ats', 'ask'], 'score'))
+  const openLetter = (): void => {
+    if (!resume) return notify(doc ? 'Cover letters go with resumes made in the form.' : 'Open a resume first.')
+    setView('doc')
+    setPane('letter')
+  }
   const openReview = (tab: ReviewTab): void => {
     setView('doc')
     setReviewTab(tab)
@@ -225,6 +233,13 @@ export default function App(): React.JSX.Element {
   const snapshot = doc?.mode === 'form' ? JSON.stringify(resume) : tex
   const dirty = !!doc && snapshot !== saved
   const { pdf, pdfSource, diagnostics, status } = useCompile(doc?.key ?? null, source, settings?.compileDelayMs ?? 1000)
+  // The letter compiles under its own id, so it never stands in for the resume's PDF.
+  const letterOn = pane === 'letter' && !!resume?.letter
+  const letterKey = letterOn && doc ? `${doc.key}-letter` : null
+  const letterTex = useMemo(() => (letterOn && printed ? renderLetter(printed) : ''), [letterOn, printed])
+  const letterPdf = useCompile(letterKey, letterTex, settings?.compileDelayMs ?? 1000)
+  const [letterLayout, setLetterLayout] = useState<PdfLayout | null>(null)
+  useEffect(() => setLetterLayout(null), [letterKey])
   const [layout, setLayout] = useState<PdfLayout | null>(null)
   const jdKey = `rb-jd:${doc?.path ?? 'unsaved'}`
   const [localJd, setJdState] = useState('')
@@ -267,7 +282,8 @@ export default function App(): React.JSX.Element {
     }
   }
   const plainResume = useMemo(() => (printed ? resumeText(printed) : texText(tex)), [printed, tex])
-  const aiResume = useMemo(() => (printed ? aiText(printed.data) : plainResume), [printed, plainResume])
+  const aiResume = useMemo(() => (printed ? aiText(printed.data) : redactContacts(plainResume).text), [printed, plainResume])
+  const askTex = useMemo(() => redactContacts(tex), [tex])
   useEffect(() => setLayout(null), [doc?.key])
 
   const dismissToast = (t: { msg: string } | null): void => {
@@ -321,7 +337,7 @@ export default function App(): React.JSX.Element {
     const { job: _then, ...rest } = r
     const back: ResumeDoc = cur.job ? { ...rest, job: cur.job } : rest
     setToast((t) => (t?.action ? null : t))
-    keepCaret(document.querySelector('[data-form]') ?? document, () => flushSync(() => setResume(back)))
+    keepCaret(document.querySelector('[data-form]:not([hidden] *)') ?? document, () => flushSync(() => setResume(back)))
     return true
   }, [])
   const offerUndo = useCallback((what: string) => notify(`Deleted “${what.length > 40 ? `${what.slice(0, 40)}…` : what}”.`, false, { label: 'Undo', run: () => void stepHistory('undo') }), [notify, stepHistory])
@@ -360,6 +376,8 @@ export default function App(): React.JSX.Element {
 
   const loadTex = useCallback((content: string, path: string | null) => {
     setView('doc')
+    // Letters go with form resumes.
+    setPane((p) => (p === 'letter' ? 'write' : p))
     setDoc({ key: crypto.randomUUID(), path, mode: 'latex' })
     setResume(null)
     setTex(content)
@@ -442,7 +460,8 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      const to = ({ 1: 'write', 2: 'design', 3: 'review' } as const)[e.key as '1' | '2' | '3']
+      const to = ({ 1: 'write', 2: 'design', 3: 'review', 4: 'letter' } as const)[e.key as '1' | '2' | '3' | '4']
+      if (to === 'letter' && !resumeRef.current) return
       if (!to || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || !docKeyRef.current || dialogRef.current) return
       e.preventDefault()
       setView('doc')
@@ -467,6 +486,25 @@ export default function App(): React.JSX.Element {
     const el = document.activeElement
     if (el instanceof HTMLTextAreaElement && el.closest('[data-form]')) el.dispatchEvent(new CustomEvent('rb-format', { detail: mark }))
     else notify('Click into a bullet or paragraph first, then format it.')
+  }
+
+  const exportLetter = async (kind: 'pdf' | 'docx' | 'tex'): Promise<void> => {
+    if (!resume?.letter || !letterKey) return
+    if (kind === 'pdf' && (!letterPdf.pdf || letterPdf.status.kind !== 'ok')) return notify('The letter is still being drawn. Try again in a moment.')
+    if (!(await letterReady())) return
+    const input = kind === 'pdf' ? { docId: letterKey } : kind === 'tex' ? { text: letterTex } : { bytes: await (await import('./lib/docx')).letterToDocx(resume) }
+    const p = await window.api.exportFile(kind, input, `${name} – Cover letter`)
+    if (p) notify(`Exported ${basename(p)}`)
+  }
+  const letterReady = async (): Promise<boolean> => {
+    const gaps = letterGaps(resume?.letter?.body ?? '')
+    return !gaps.length || confirm(`The letter still has ${gaps.length === 1 ? 'a gap' : `${gaps.length} gaps`} to fill in.\n\n${gaps.slice(0, 3).map((g) => g.text).join('\n')}`, 'Use it anyway')
+  }
+  const copyLetter = async (): Promise<void> => {
+    if (!resume?.letter) return notify('This resume has no cover letter yet.')
+    if (!(await letterReady())) return
+    await navigator.clipboard.writeText(letterText(resume))
+    notify('Letter copied as plain text.')
   }
 
   const actions = useRef({} as Record<MenuCommand, () => Promise<void> | void>)
@@ -510,6 +548,7 @@ export default function App(): React.JSX.Element {
       setSaved(snapshot)
     },
     'export-pdf': async () => {
+      if (letterOn) return exportLetter('pdf')
       if (!pdf) return notify('Nothing to export yet. Fix the errors so the resume compiles first.')
       if (status.kind === 'error' && !(await confirm('The latest changes have errors.\n\nExport the last version that compiled?', 'Export', true))) return
       if (doc?.path) {
@@ -531,6 +570,7 @@ export default function App(): React.JSX.Element {
       if (p) notify(`Exported ${basename(p)}`)
     },
     'export-docx': async () => {
+      if (letterOn) return exportLetter('docx')
       const data = resume ?? formBackup?.resume
       if (!data) return notify('Word export needs a resume made with the form editor. LaTeX-only documents can be exported as PDF.')
       if (doc?.mode === 'latex') notify('Word export uses the form data, not your LaTeX edits.')
@@ -539,6 +579,7 @@ export default function App(): React.JSX.Element {
       if (p) notify(`Exported ${basename(p)}`)
     },
     'export-tex': async () => {
+      if (letterOn) return exportLetter('tex')
       const p = await window.api.exportFile('tex', { text: source }, name)
       if (p) notify(`Exported ${basename(p)}`)
     },
@@ -560,6 +601,7 @@ export default function App(): React.JSX.Element {
         }
       ])
     ),
+    letter: () => openLetter(),
     versions: () => openCompare('versions'),
     compare: () => openCompare('files'),
     applications: () => setView(view === 'applications' && doc ? 'doc' : 'applications'),
@@ -904,6 +946,21 @@ export default function App(): React.JSX.Element {
     }, 1200)
     return () => window.clearTimeout(t)
   }, [resume, doc?.mode, learned])
+  const [letterTypos, setLetterTypos] = useState<string[]>([])
+  const letterBody = pane === 'letter' ? (resume?.letter?.body ?? '') : ''
+  useEffect(() => {
+    if (!letterBody.trim() || !resumeRef.current) return setLetterTypos([])
+    const t = window.setTimeout(() => {
+      const known = `${job.company} ${job.role} ${resumeRef.current?.letter?.to ?? ''}`.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+      // Gaps, links and marks aren't prose.
+      const text = letterBody.replace(/\[[^\][]+\](?!\()/g, ' ').replace(/\]\([^)]*\)|https?:\S+|[*[]/g, ' ')
+      window.api
+        .spellCheck([text], [...ignoreList(resumeRef.current!, learned), ...known])
+        .then((found) => setLetterTypos([...new Set(found.map((m) => m.word))]))
+        .catch(() => setLetterTypos([]))
+    }, 1200)
+    return () => window.clearTimeout(t)
+  }, [letterBody, job.company, job.role, learned])
   const ignoreWord = (w: string): void => {
     const next = [...new Set([...learned, w])]
     setLearned(next)
@@ -943,8 +1000,9 @@ export default function App(): React.JSX.Element {
   }, [liveSpell])
   const uniqTypos = [...new Map(typos.map((t) => [t.word.toLowerCase(), t])).values()]
 
-  const errors = diagnostics.filter((d) => d.severity === 'error')
-  const notices = diagnostics.filter((d) => d.severity === 'warning' && d.line === null)
+  const shown = letterOn ? letterPdf.diagnostics : diagnostics
+  const errors = shown.filter((d) => d.severity === 'error')
+  const notices = shown.filter((d) => d.severity === 'warning' && d.line === null)
   const margin = diagnostics.filter((d) => d.severity === 'warning' && d.message.startsWith('Text runs'))
   const contentList = useMemo(() => (printed ? contentChecks(printed) : []), [printed])
   const atsWarnings = useMemo(() => (layout?.text ? analyzeAtsText(layout.text).checks.filter((c) => c.level === 'warning') : []), [layout])
@@ -1053,7 +1111,9 @@ export default function App(): React.JSX.Element {
       const from = input.base ?? doc?.path
       const rel = relOf(from)
       const { base: _base, ...details } = input
-      const made: ResumeDoc = { ...base, job: { ...emptyJob(), ...details } }
+      // A letter written for one company doesn't go along to the next.
+      const { letter, ...rest } = base
+      const made: ResumeDoc = { ...rest, ...(letter && !base.job?.company.trim() ? { letter } : {}), job: { ...emptyJob(), ...details } }
       const file = await wsOp('new-resume', rel?.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: applicationName(input.company, input.role), content: fileText(made) })
       if (!file) return
       setDialog(null)
@@ -1203,24 +1263,6 @@ export default function App(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey, doc?.key])
 
-  const coverLetter = async (): Promise<void> => {
-    const data = resume ?? formBackup?.resume
-    if (!data) return notify('Cover letters are made from a form resume. Open one first.')
-    if (!(await confirmDiscard())) return
-    setPane('write')
-    const content = renderCoverLetter(data, { company: job.company, role: job.role })
-    const rel = relOf(doc?.path)
-    if (rel) {
-      const made = await wsOp('new-tex', rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: `${stem(rel)} – Cover letter`, content })
-      if (made) {
-        loadTex(content, absOf(made))
-        return notify('Cover letter created next to your resume. Edit the text in LaTeX.')
-      }
-    }
-    loadTex(content, null)
-    notify('Cover letter ready. Edit the text, then Save.')
-  }
-
   const allCommands: Command[] = [
     { id: 'write', group: 'Go to', label: 'Write', hint: '⌘1', icon: <PenLine size={14} />, keywords: 'form edit text', run: () => setPane('write') },
     { id: 'design', group: 'Go to', label: 'Design: template, color, font, page', hint: '⌘2', icon: <LayoutTemplate size={14} />, keywords: 'template color colour accent paper spacing look style', run: () => setPane('design') },
@@ -1250,7 +1292,8 @@ export default function App(): React.JSX.Element {
     { id: 'import', group: 'File', label: 'Import resume (PDF or Word)…', hint: '⇧⌘I', icon: <FileInput size={14} />, keywords: 'upload docx pdf parse', run: () => actions.current.import() },
     { id: 'save', group: 'File', label: 'Save', hint: '⌘S', icon: <Save size={14} />, run: () => actions.current.save() },
     { id: 'duplicate-as', group: 'File', label: 'Duplicate as new version…', icon: <Copy size={14} />, keywords: 'job variant copy tailor', run: () => void duplicateAs() },
-    { id: 'cover-letter', group: 'File', label: 'New cover letter from this resume', icon: <FileText size={14} />, keywords: 'letter application', run: () => void coverLetter() },
+    { id: 'cover-letter', group: 'Go to', label: 'Cover letter', hint: '⌘4', icon: <FileText size={14} />, keywords: 'letter application', run: openLetter },
+    { id: 'copy-letter', group: 'Export', label: 'Copy the cover letter as text', icon: <FileText size={14} />, keywords: 'letter application', run: copyLetter },
     { id: 'sidebar', group: 'View', label: sidebar ? 'Hide files' : 'Show files', hint: '⌃⌘S', icon: <FolderOpen size={14} />, keywords: 'sidebar project tree workspace', run: () => setSidebar((v) => !v) },
     { id: 'workspace', group: 'File', label: ws ? 'Change workspace folder…' : 'Choose workspace folder…', icon: <FolderOpen size={14} />, keywords: 'project folder', run: () => void chooseFolder() },
     { id: 'save-as', group: 'File', label: 'Save as…', hint: '⇧⌘S', icon: <Save size={14} />, run: () => actions.current['save-as']() },
@@ -1278,7 +1321,7 @@ export default function App(): React.JSX.Element {
   const GROUPS = ['Recent', 'Go to', 'Export', 'File', 'Edit', 'Page', 'View', 'Templates', 'App']
   const NEEDS_DOC = new Set(['Go to', 'Export', 'View', 'Edit', 'Page'])
   const commands = allCommands
-    .filter((c) => doc || /^(sidebar|applications)$/.test(c.id) || !(NEEDS_DOC.has(c.group) || /^(save|save-as|duplicate-as|cover-letter|versions|compare)$/.test(c.id)))
+    .filter((c) => doc || /^(sidebar|applications)$/.test(c.id) || !(NEEDS_DOC.has(c.group) || /^(save|save-as|duplicate-as|cover-letter|copy-letter|versions|compare)$/.test(c.id)))
     .filter((c) => c.id !== 'spell-reset' || learned.length > 0)
     .sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group))
   const canToggle = doc?.mode === 'form' || !!formBackup
@@ -1354,7 +1397,8 @@ export default function App(): React.JSX.Element {
                     )}
                   </span>
                 )
-              }
+              },
+              ...(resume ? [{ value: 'letter' as const, label: 'Letter', title: 'Cover letter (⌘4)' }] : [])
             ]}
           />
         ) : (
@@ -1380,7 +1424,7 @@ export default function App(): React.JSX.Element {
                     ...(resume ? [{ label: 'Copy for a job…', icon: <Briefcase size={14} />, onSelect: startApplication }] : []),
                     { label: 'Version history…', icon: <HistoryIcon size={14} />, onSelect: () => openCompare('versions') },
                     { label: 'Compare with…', icon: <Columns2 size={14} />, onSelect: () => openCompare('files') },
-                    { label: 'New cover letter', icon: <FileText size={14} />, onSelect: () => coverLetter() }
+                    ...(resume ? [{ label: 'Cover letter', hint: '⌘4', icon: <Mail size={14} />, onSelect: openLetter }] : [])
                   ]
                 : []),
               { separator: true } as const,
@@ -1396,7 +1440,16 @@ export default function App(): React.JSX.Element {
                   Export <ChevronDown size={13} className="-mr-0.5 opacity-80" />
                 </>
               }
-              items={[
+              items={
+                letterOn
+                  ? [
+                      { label: 'Letter as PDF', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
+                      { label: 'Letter as Word (.docx)', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
+                      { label: 'Letter as LaTeX (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() },
+                      { separator: true },
+                      { label: 'Copy as plain text', icon: <Copy size={14} />, onSelect: () => runSafe(copyLetter) }
+                    ]
+                  : [
                 { label: 'PDF', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
                 { label: 'Word (.docx)', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
                 { label: 'LaTeX source (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() },
@@ -1405,7 +1458,8 @@ export default function App(): React.JSX.Element {
                 { label: 'Plain text, for web forms', icon: <FileText size={14} />, onSelect: () => actions.current['export-txt']() },
                 { label: 'Markdown', icon: <FileText size={14} />, onSelect: () => actions.current['export-md']() },
                 { label: 'JSON Resume', icon: <Braces size={14} />, onSelect: () => actions.current['export-json']() }
-              ]}
+              ]
+              }
             />
           )}
         </div>
@@ -1553,6 +1607,28 @@ export default function App(): React.JSX.Element {
                 )}
               </div>
             )}
+            {pane === 'letter' && resume && (
+              <div className="min-h-0 flex-1">
+                <LetterPane
+                  key={doc.key}
+                  doc={resume}
+                  job={job}
+                  settings={settings}
+                  pages={letterLayout?.pages ?? null}
+                  typos={letterTypos}
+                  onIgnoreWord={ignoreWord}
+                  onChange={(letter, step) => editResume({ ...(resumeRef.current ?? resume), letter }, step)}
+                  onRemove={() => {
+                    const { letter: _gone, ...rest } = resume
+                    editResume(rest, true)
+                    offerUndo('Cover letter')
+                  }}
+                  onJobChange={setJob}
+                  onPasteJob={() => openReview('job')}
+                  onOpenSettings={() => setDialog('settings')}
+                />
+              </div>
+            )}
             {(pane === 'review' || reviewed) && (
               <div hidden={pane !== 'review'} className="min-h-0 flex-1">
                 <ReviewPane
@@ -1575,8 +1651,8 @@ export default function App(): React.JSX.Element {
                   onOpenSettings={() => setDialog('settings')}
                   docKey={doc.key}
                   chatKey={doc.path ?? doc.key}
-                  askSource={doc.mode === 'latex' ? tex : undefined}
-                  onApplyEdit={applyEdit}
+                  askSource={doc.mode === 'latex' ? askTex.text : undefined}
+                  onApplyEdit={(e) => applyEdit(doc.mode === 'latex' ? { find: askTex.restore(e.find), replace: askTex.restore(e.replace) } : e)}
                   onShow={(at) => reveal({ at })}
                 />
               </div>
@@ -1612,6 +1688,18 @@ export default function App(): React.JSX.Element {
           </div>
         }
         right={
+          letterOn ? (
+            <PdfPreview
+              key="letter"
+              pdf={letterPdf.pdf}
+              docKey={letterKey!}
+              compiling={letterPdf.status.kind === 'compiling'}
+              failed={letterPdf.status.kind === 'error'}
+              onLayout={setLetterLayout}
+              handleRef={preview}
+              info={<PageInfo status={letterPdf.status} errorCount={errors.length} layout={letterLayout} />}
+            />
+          ) : (
           <PdfPreview
             pdf={pdf}
             docKey={doc.key}
@@ -1622,6 +1710,7 @@ export default function App(): React.JSX.Element {
             handleRef={preview}
             info={<PageInfo status={status} errorCount={errors.length} layout={layout} onFit={doc.mode === 'form' && resume && (resume.page?.fit ?? 0) < 3 ? fitOnePage : undefined} />}
           />
+          )
         }
       />
       )}

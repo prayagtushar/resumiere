@@ -1,0 +1,209 @@
+import { useEffect, useRef, useState } from 'react'
+import { CircleAlert, Mail, Sparkles, Target, Trash2 } from 'lucide-react'
+import type { Settings } from '../../../shared/ipc'
+import { newNumbers } from '../../../shared/resume/applyEdit'
+import { aiText } from '../../../shared/resume/exports'
+import { LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
+import type { JobInfo, Letter, ResumeDoc } from '../../../shared/resume/types'
+import { aiReady } from '../lib/ai'
+import { RichText } from './form/RichText'
+import { Spinner } from './ui'
+
+interface Props {
+  doc: ResumeDoc
+  job: JobInfo
+  settings: Settings | null
+  /** Pages the letter takes, once it's drawn. */
+  pages: number | null
+  /** Words a spell check didn't know. */
+  typos: string[]
+  onIgnoreWord(w: string): void
+  /** `step` makes it its own undo step. */
+  onChange(letter: Letter, step?: boolean): void
+  onRemove(): void
+  onJobChange(job: JobInfo): void
+  onPasteJob(): void
+  onOpenSettings(): void
+}
+
+export function LetterPane(p: Props) {
+  const { doc, job } = p
+  const letter = doc.letter
+  const ai = aiReady(p.settings)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [drafted, setDrafted] = useState<string | null>(null)
+  const request = useRef<string | null>(null)
+  const latest = useRef(p)
+  latest.current = p
+  const form = useRef<HTMLDivElement>(null)
+  // Leaving the letter (or closing the file) ends a draft nobody is waiting for.
+  useEffect(() => () => void (request.current && window.api.agentCancel(request.current).catch(() => {})), [])
+
+  const stop = (): void => {
+    if (request.current) void window.api.agentCancel(request.current).catch(() => {})
+    request.current = null
+    setBusy(false)
+  }
+  const draft = async (): Promise<void> => {
+    const rid = crypto.randomUUID()
+    request.current = rid
+    const before = letter?.body
+    setBusy(true)
+    setError(null)
+    try {
+      const { system, prompt } = letterPrompt(doc, job)
+      const r = await window.api.aiJson<{ body: string }>(system, prompt, LETTER_SCHEMA, rid)
+      if (request.current !== rid) return
+      const body = String(r.body ?? '').trim()
+      if (!body) throw 'The AI sent back an empty letter. Try again.'
+      const now = latest.current.doc.letter
+      if (now?.body !== before) return setError('You changed the letter while the draft was being written, so it was not replaced.')
+      latest.current.onChange({ ...(now ?? newLetter()), body }, true)
+      setDrafted(body)
+    } catch (e) {
+      if (request.current === rid) setError(String(e))
+    } finally {
+      if (request.current === rid) {
+        request.current = null
+        setBusy(false)
+      }
+    }
+  }
+  const start = (): void => {
+    p.onChange(newLetter(letterOutline(job)), true)
+    window.setTimeout(() => selectGap(0), 60)
+  }
+  const selectGap = (n: number): void => {
+    const el = form.current?.querySelector<HTMLTextAreaElement>('[data-letter-body] textarea')
+    const gap = el && letterGaps(el.value)[n]
+    if (!gap) return
+    el.focus()
+    el.setSelectionRange(gap.at, gap.at + gap.text.length)
+    el.scrollIntoView({ block: 'nearest' })
+  }
+
+  const jobFields = (
+    <div className="grid grid-cols-2 gap-3">
+      <label className="block">
+        <span className="label">Company</span>
+        <input className="field" placeholder="Who it’s for" value={job.company} onChange={(e) => p.onJobChange({ ...job, company: e.target.value })} />
+      </label>
+      <label className="block">
+        <span className="label">Role</span>
+        <input className="field" placeholder="Job title in the post" value={job.role} onChange={(e) => p.onJobChange({ ...job, role: e.target.value })} />
+      </label>
+    </div>
+  )
+  const draftButton = (main: boolean): React.ReactNode =>
+    busy ? (
+      <span className="flex items-center gap-2 text-[12.5px] text-fg-muted" role="status">
+        <Spinner size={12} /> Writing a draft…
+        <button className="btn h-7" onClick={stop}>
+          Stop
+        </button>
+      </span>
+    ) : (
+      <button className={`btn ${main ? 'btn-primary' : ''}`} onClick={() => (ai ? void draft() : p.onOpenSettings())} title={ai ? 'Uses your resume and the job post. ⌘Z brings the old text back' : 'Pick an AI agent in Settings first'}>
+        <Sparkles size={13} /> {letter?.body.trim() ? 'Redraft with AI' : 'Draft with AI'}
+      </button>
+    )
+  const postHint = !job.post.trim() && (
+    <button className="flex items-center gap-1.5 text-left text-[12px] text-accent hover:underline" onClick={p.onPasteJob}>
+      <Target size={12} className="shrink-0" /> Paste the job post for a letter that fits it
+    </button>
+  )
+
+  if (!letter)
+    return (
+      <div className="h-full overflow-auto" data-testid="letter-pane">
+        <div className="mx-auto flex max-w-md flex-col gap-5 px-6 pb-10 pt-[12vh]">
+          <div className="flex flex-col items-center gap-2 text-center">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+              <Mail size={20} />
+            </span>
+            <h2 className="text-[15px] font-semibold">Write a cover letter</h2>
+            <p className="text-[12.5px] leading-relaxed text-fg-muted">It’s saved with this resume and uses the same name, contact details, fonts and color.</p>
+          </div>
+          {jobFields}
+          {postHint}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {draftButton(true)}
+            {!busy && (
+              <button className="btn btn-outline" onClick={start}>
+                Start with an outline
+              </button>
+            )}
+          </div>
+          {error && <p className="anim-rise text-center text-xs text-danger [overflow-wrap:anywhere]">{error}</p>}
+        </div>
+      </div>
+    )
+
+  const set = (patch: Partial<Letter>): void => p.onChange({ ...letter, ...patch })
+  const gaps = letterGaps(letter.body)
+  const words = wordCount(letter.body)
+  const added = drafted ? newNumbers(aiText(doc.data) + job.post, letter.body) : []
+  const company = job.company.trim()
+  const tips: { text: string; action?: { label: string; run(): void } }[] = [
+    ...(gaps.length ? [{ text: gaps.length === 1 ? 'One gap left to fill in.' : `${gaps.length} gaps left to fill in.`, action: { label: 'Go to it', run: () => selectGap(0) } }] : []),
+    ...(p.pages && p.pages > 1 ? [{ text: 'It runs onto a second page. Aim for one.' }] : []),
+    ...(company && words > 40 && !`${letter.greeting} ${letter.to} ${letter.body}`.toLowerCase().includes(company.toLowerCase()) ? [{ text: `${company} isn’t mentioned anywhere in the letter.` }] : []),
+    ...(added.length ? [{ text: `Check ${added.join(', ')}: not in your resume or the job post.` }] : []),
+    ...p.typos.slice(0, 5).map((w) => ({ text: `Possible typo: “${w}”`, action: { label: 'Ignore', run: () => p.onIgnoreWord(w) } }))
+  ]
+  return (
+    <div className="flex h-full flex-col" data-testid="letter-pane">
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line bg-surface pl-4 pr-3">
+        <span className="min-w-0 flex-1 truncate text-[12.5px] text-fg-muted" aria-live="polite">
+          {words} {words === 1 ? 'word' : 'words'}
+        </span>
+        {draftButton(false)}
+        <button className="btn btn-icon text-fg-muted" onClick={p.onRemove} title="Delete this letter" aria-label="Delete this letter">
+          <Trash2 size={14} />
+        </button>
+      </div>
+      <div ref={form} data-form className="min-h-0 flex-1 overflow-auto">
+        <div className="mx-auto max-w-2xl space-y-4 px-6 py-5">
+          {error && <p className="anim-rise text-xs text-danger [overflow-wrap:anywhere]">{error}</p>}
+          {jobFields}
+          {postHint}
+          <label className="block">
+            <span className="label">Addressed to</span>
+            <textarea className="field block" rows={2} placeholder="Name, title, address (optional)" value={letter.to} onChange={(e) => set({ to: e.target.value })} />
+          </label>
+          <label className="block">
+            <span className="label">Greeting</span>
+            <input className="field" placeholder="Dear Hiring Manager," value={letter.greeting} onChange={(e) => set({ greeting: e.target.value })} />
+          </label>
+          <div data-letter-body>
+            <span className="label" aria-hidden>
+              Letter
+            </span>
+            <RichText label="Letter" rows={14} rewrite={false} value={letter.body} placeholder="Leave an empty line between paragraphs. Start a line with “- ” for a bullet." onChange={(body) => set({ body })} />
+          </div>
+          <label className="block">
+            <span className="label">Sign-off</span>
+            <input className="field" placeholder="Sincerely," value={letter.closing} onChange={(e) => set({ closing: e.target.value })} />
+          </label>
+          {tips.length > 0 && (
+            <ul className="space-y-1.5" data-testid="letter-tips">
+              {tips.map((t) => (
+                <li key={t.text} className="flex items-center gap-2 text-[12px] text-fg-muted">
+                  <CircleAlert size={13} className="shrink-0 text-warning" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{t.text}</span>
+                  {t.action && (
+                    <button className="shrink-0 rounded px-1 text-accent hover:underline" onClick={t.action.run}>
+                      {t.action.label}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-[11.5px] text-fg-faint">Dated {job.sent ? 'the day you marked it sent' : 'today, until you mark it sent in Job match'}.</p>
+        </div>
+      </div>
+    </div>
+  )
+}

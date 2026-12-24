@@ -23,6 +23,8 @@ interface Props {
   label: string
   target?: string
   placeholder?: string
+  /** The rewriting menu works on single lines, so longer texts leave it out. */
+  rewrite?: boolean
   onChange(v: string): void
   /** Runs before the box's own keys; call preventDefault to take the key over. */
   onKeyDown?(e: KeyboardEvent<HTMLTextAreaElement>): void
@@ -30,7 +32,7 @@ interface Props {
 }
 
 /** A text box that takes **bold**, *italic* and [links](…), with AI rewriting on the side. */
-export function RichText({ value, rows, label, target, placeholder, onChange, onKeyDown, onPaste }: Props) {
+export function RichText({ value, rows, label, target, placeholder, rewrite = true, onChange, onKeyDown, onPaste }: Props) {
   const jd = useContext(JobContext)
   const [menu, setMenu] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -114,7 +116,7 @@ export function RichText({ value, rows, label, target, placeholder, onChange, on
       <textarea
         ref={area}
         aria-label={label}
-        className={`field block pr-9 ${busy ? 'animate-pulse' : ''}`}
+        className={`field block ${rewrite ? 'pr-9' : ''} ${busy ? 'animate-pulse' : ''}`}
         rows={rows}
         style={{ minHeight: `${rows * 1.45 + 1.1}em` }}
         value={value}
@@ -142,7 +144,7 @@ export function RichText({ value, rows, label, target, placeholder, onChange, on
           onPaste?.(e)
         }}
       />
-      <button
+      {rewrite && <button
         title="Rewrite with AI"
         aria-label="Rewrite with AI"
         aria-haspopup="menu"
@@ -154,7 +156,7 @@ export function RichText({ value, rows, label, target, placeholder, onChange, on
         onClick={() => setMenu(!menu)}
       >
         {busy ? <Spinner size={11} /> : <PenLine size={13} />}
-      </button>
+      </button>}
       {menu && (
         <div role="menu" className="anim-menu absolute right-0 top-8 z-20 w-60 rounded-xl border border-line bg-surface p-1 shadow-pop">
           {[...AI_ACTIONS, ...(jd.trim() ? ([['tailor', 'Tailor to job', 'Use the job post’s wording', <Target key="t" size={13} />]] as typeof AI_ACTIONS) : [])].map(([a, name, hint, icon]) => (

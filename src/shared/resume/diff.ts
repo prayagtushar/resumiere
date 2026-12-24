@@ -154,6 +154,13 @@ export function diffResumes(a: ResumeDoc, b: ResumeDoc, templateName = (id: stri
       }
     }
   }
+  const [p, q] = [a.letter, b.letter]
+  if (p || q) {
+    field('Cover letter', 'To', p?.to ?? '', q?.to ?? '')
+    field('Cover letter', 'Greeting', p?.greeting ?? '', q?.greeting ?? '')
+    list('Cover letter', 'Paragraph', (p?.body ?? '').split(/\n\s*\n/), (q?.body ?? '').split(/\n\s*\n/))
+    field('Cover letter', 'Closing', p?.closing ?? '', q?.closing ?? '')
+  }
   return out
 }
 

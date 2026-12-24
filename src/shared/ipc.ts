@@ -138,6 +138,7 @@ export type MenuCommand =
   | 'zoom-reset'
   | 'write'
   | 'design'
+  | 'letter'
   | 'undo'
   | 'redo'
   | 'bold'

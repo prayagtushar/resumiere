@@ -10,7 +10,8 @@ import {
   TextRun,
   type ParagraphChild
 } from 'docx'
-import type { Entry, ResumeData } from '../../../shared/resume/types'
+import { letterBlocks, letterHead } from '../../../shared/resume/letter'
+import type { Entry, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { prettyUrl } from '../../../shared/resume/tex'
 import { clean, visible } from '../../../shared/resume/templates/common'
 
@@ -67,6 +68,28 @@ function entry(e: Entry): Paragraph[] {
     out.push(new Paragraph({ bullet: { level: 0 }, children: runs(b) }))
   out.push(new Paragraph({ spacing: { after: 60 }, children: [] }))
   return out
+}
+
+export async function letterToDocx(doc: ResumeDoc): Promise<Uint8Array> {
+  const h = letterHead(doc)
+  const l = doc.letter!
+  const para = (lines: ParagraphChild[][], after = 200): Paragraph =>
+    new Paragraph({ spacing: { after }, children: lines.flatMap((x, i) => (i ? [new TextRun({ text: '', break: 1 }), ...x] : x)) })
+  const children: Paragraph[] = [
+    new Paragraph({ spacing: { after: 40 }, children: [new TextRun({ text: h.name, bold: true, size: 36, font: FONT })] }),
+    ...(h.headline ? [new Paragraph({ spacing: { after: 40 }, children: [new TextRun({ text: h.headline, size: 23, font: FONT })] })] : []),
+    new Paragraph({ spacing: { after: 400 }, children: [new TextRun({ text: h.contact, size: 19, font: FONT })] }),
+    para([runs(h.date)]),
+    ...(h.to.length ? [para(h.to.map((x) => runs(x)))] : []),
+    ...(l.greeting.trim() ? [para([runs(l.greeting.trim())])] : []),
+    ...letterBlocks(l.body).flatMap((b) => ('list' in b ? b.list.map((t) => new Paragraph({ bullet: { level: 0 }, spacing: { after: 80 }, children: runs(t) })) : [para(b.lines.map((x) => runs(x)))])),
+    para([...(l.closing.trim() ? [runs(l.closing.trim())] : []), runs(''), runs(h.name)])
+  ]
+  const out = new Document({
+    styles: { default: { document: { run: { font: FONT, size: 22 } } } },
+    sections: [{ properties: { page: { margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } }, children }]
+  })
+  return new Uint8Array(await (await Packer.toBlob(out)).arrayBuffer())
 }
 
 export async function resumeToDocx(raw: ResumeData): Promise<Uint8Array> {

@@ -88,7 +88,18 @@ export interface ResumeDoc {
   page?: PageSetup
   /** The job this version is for. */
   job?: JobInfo
+  /** The cover letter that goes with it. */
+  letter?: Letter
   data: ResumeData
+}
+
+export interface Letter {
+  /** Who it goes to, a line each: name, title, company. */
+  to: string
+  greeting: string
+  /** Paragraphs with a blank line between; lines starting with "- " are bullets. */
+  body: string
+  closing: string
 }
 
 export type JobStatus = 'preparing' | 'sent' | 'interview' | 'offer' | 'closed'

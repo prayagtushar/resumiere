@@ -73,12 +73,11 @@ export function CompareDialog(p: Props) {
   const ready = other && other.key === picked
   const changes = useMemo((): Change[] | null => {
     if (!other) return null
-    if (!p.resume) return mode === 'versions' ? diffLines(other.content, p.tex) : diffLines(p.tex, other.content)
+    // Always from the other one to the open one, so what you wrote here reads as added.
+    if (!p.resume) return diffLines(other.content, p.tex)
     const them = parseResume(other.content, Object.keys(renderers))
-    if (!them) return null
-    const [a, b] = [shownResume(them), shownResume(p.resume)]
-    return mode === 'versions' ? diffResumes(a, b, p.templateName) : diffResumes(b, a, p.templateName)
-  }, [other, p.resume, p.tex, mode, p.templateName])
+    return them && diffResumes(shownResume(them), shownResume(p.resume), p.templateName)
+  }, [other, p.resume, p.tex, p.templateName])
   const label = mode === 'versions' ? whenLabel(versions?.find((v) => v.id === picked)?.at ?? 0) : (files.find((f) => f.abs === picked)?.node.name.replace(/\.resume$/, '') ?? '')
 
   return (
@@ -91,7 +90,7 @@ export function CompareDialog(p: Props) {
         picked && ready ? (
           <>
             <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">
-              {mode === 'versions' ? 'Restoring keeps what you have now in the history, and ⌘Z undoes it.' : 'Removed text is only in the open resume. Added text is only in the other one.'}
+              {mode === 'versions' ? 'Restoring keeps what you have now in the history, and ⌘Z undoes it.' : 'Green is only in the resume you have open. Crossed out is only in the other one.'}
             </span>
             {mode === 'versions' ? (
               <button className="btn btn-primary" disabled={changes?.length === 0} onClick={() => p.onRestore(other.content, label)}>
@@ -154,7 +153,7 @@ export function CompareDialog(p: Props) {
           ) : changes.length === 0 ? (
             <p className="py-10 text-center text-[13px] text-fg-muted">{mode === 'versions' ? 'Same as what you have now.' : 'No differences.'}</p>
           ) : (
-            <Changes changes={changes} title={mode === 'versions' ? `Changed since ${label.replace(/^Today|^Yesterday/, (d) => d.toLowerCase())}` : `This resume compared with ${label}`} mono={!p.resume} />
+            <Changes changes={changes} title={mode === 'versions' ? `Changed since ${label.replace(/^Today|^Yesterday/, (d) => d.toLowerCase())}` : `How this resume differs from ${label}`} mono={!p.resume} />
           )}
         </div>
       </div>

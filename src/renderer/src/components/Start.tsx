@@ -40,11 +40,15 @@ export function Start(p: Props) {
           </ul>
         )}
 
-        <h2 className="mb-3 mt-8 text-[14px] font-semibold">{p.recents.length ? 'Or start a new one' : 'How do you want to start?'}</h2>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="mb-3 mt-8 flex items-center justify-between gap-4">
+          <h2 className="text-[14px] font-semibold">{p.recents.length ? 'Or start a new one' : 'How do you want to start?'}</h2>
+          <button className="btn -mr-2.5 text-fg-muted" title="A .resume or .tex file (⌘O)" onClick={p.onOpen}>
+            <FolderOpen size={14} /> Open a file…
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
           <Choice icon={<FileInput size={18} />} title="Import mine" detail="A PDF or Word resume you already have" onClick={p.onImport} />
-          <Choice icon={<FilePlus2 size={18} />} title="Start blank" detail="Empty form, filled in step by step" onClick={p.onBlank} />
-          <Choice icon={<FolderOpen size={18} />} title="Open a file" detail="A .resume or .tex file" onClick={p.onOpen} />
+          <Choice icon={<FilePlus2 size={18} />} title="Start blank" detail="An empty form to fill in, step by step" onClick={p.onBlank} />
         </div>
 
         <div className="mb-3 mt-8 flex items-end justify-between gap-4">

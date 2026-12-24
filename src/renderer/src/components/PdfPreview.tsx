@@ -23,6 +23,8 @@ export interface PreviewHandle {
   runs(): TextRun[][]
   /** Scrolls to a spot and flashes a highlight over it. */
   show(spot: Omit<SyncSpot, 'exact'>): void
+  /** Brings a spot into view, and leaves the page alone when it already is. */
+  follow(spot: Omit<SyncSpot, 'exact'>): void
 }
 
 interface Props {
@@ -204,8 +206,23 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
 
   useEffect(() => {
     if (!handleRef) return
+    /** How far down the visible part of the preview a spot is. */
+    const offset = (spot: Omit<SyncSpot, 'exact'>, p: (typeof shown.current)[number], el: HTMLElement): number =>
+      p.canvas.getBoundingClientRect().top - el.getBoundingClientRect().top + spot.y * (p.canvas.clientWidth / p.w)
+    const scrollTo = (spot: Omit<SyncSpot, 'exact'>, p: (typeof shown.current)[number], el: HTMLElement): void => {
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      el.scrollTo({ top: Math.max(0, el.scrollTop + offset(spot, p, el) - el.clientHeight / 3), behavior: calm ? 'auto' : 'smooth' })
+    }
     handleRef.current = {
       runs: () => shown.current.map((p) => p.runs),
+      follow(spot) {
+        const p = shown.current[spot.page - 1]
+        const el = scroller.current
+        if (!p || !el) return
+        const y = offset(spot, p, el)
+        // The bar with the page count covers the last strip.
+        if (y < 0 || y + spot.h * (p.canvas.clientWidth / p.w) > el.clientHeight - 60) scrollTo(spot, p, el)
+      },
       show(spot) {
         const p = shown.current[spot.page - 1]
         const el = scroller.current
@@ -224,9 +241,7 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
         pages.current.querySelectorAll('.sync-mark').forEach((m) => m.remove())
         pages.current.appendChild(mark)
         window.setTimeout(() => mark.remove(), 1800)
-        const top = el.scrollTop + p.canvas.getBoundingClientRect().top - el.getBoundingClientRect().top + spot.y * scale - el.clientHeight / 3
-        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        el.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' })
+        scrollTo(spot, p, el)
       }
     }
   }, [handleRef])
@@ -290,7 +305,7 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
         )}
       </div>
 
-      <div className="absolute bottom-4 left-1/2 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-0.5 rounded-xl border border-line bg-surface/95 p-1 shadow-card">
+      <div className="absolute bottom-4 left-1/2 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-0.5 rounded-xl border border-line bg-surface p-1 shadow-card">
         {info && (
           <>
             <div className="flex min-w-0 items-center px-2 text-[12px]">{info}</div>
@@ -301,7 +316,7 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
           <Minus size={14} />
         </button>
         <button className="btn h-7 min-w-12 justify-center px-1 text-[11.5px] tabular-nums text-fg-muted" title="Fit to width" onClick={() => setZoom(1)}>
-          {zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`}
+          {Math.round(zoom * 100)}%
         </button>
         <button className="btn btn-icon h-7 w-7" title="Zoom in" aria-label="Zoom in" onClick={() => step(1)} disabled={zoom >= ZOOMS[ZOOMS.length - 1]}>
           <Plus size={14} />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Briefcase, FolderOpen, Plus } from 'lucide-react'
 import type { FileNode } from '../../../shared/ipc'
 import { daysSince, isApplication, needsFollowUp, STATUSES, withStatus } from '../../../shared/resume/job'
@@ -25,6 +25,8 @@ interface Props {
   onNew(): void
   onChooseFolder(): void
   onSetJob(abs: string, job: JobInfo): Promise<void>
+  /** A new status put a row in another group: say which, and offer to take it back. */
+  onMoved(text: string, undo: () => void): void
 }
 
 interface Row {
@@ -43,9 +45,16 @@ const GROUPS: { title: string; has(j: JobInfo): boolean }[] = [
   { title: 'Closed', has: (j) => j.status === 'closed' }
 ]
 
+const groupOf = (j: JobInfo): string => GROUPS.find((g) => g.has(j))!.title
+
 const rowOf = (abs: string, name: string, r: ResumeDoc): Row | null => {
   if (!isApplication(r.job)) return null
-  const m = r.job.post.trim() ? matchJob(r.job.post, resumeText(shownResume(r))) : null
+  let m: ReturnType<typeof matchJob> | null = null
+  try {
+    m = r.job.post.trim() ? matchJob(r.job.post, resumeText(shownResume(r))) : null
+  } catch {
+    // One post that can't be read must not empty the whole list.
+  }
   return { abs, file: name.replace(/\.resume$/, ''), job: r.job, match: m?.keywords.length ? m.score : null }
 }
 
@@ -82,10 +91,22 @@ export function Applications(p: Props) {
       .sort((a, b) => (b.job.sent || '9').localeCompare(a.job.sent || '9') || a.job.company.localeCompare(b.job.company))
   }, [disk, p.open])
 
-  const setStatus = async (r: Row, status: JobStatus): Promise<void> => {
-    const job = withStatus(r.job, status)
+  const put = (r: Row, job: JobInfo): void => {
     setDisk((d) => ({ ...d, [r.abs]: { ...r, job } }))
-    await p.onSetJob(r.abs, job)
+    void p.onSetJob(r.abs, job)
+  }
+  // The row is drawn anew in its other group; the keyboard goes along with it.
+  const list = useRef<HTMLDivElement>(null)
+  const went = useRef<string | null>(null)
+  useEffect(() => {
+    if (went.current) list.current?.querySelector<HTMLElement>(`[data-abs="${CSS.escape(went.current)}"] select`)?.focus()
+    went.current = null
+  })
+  const setStatus = (r: Row, status: JobStatus, el: HTMLElement): void => {
+    const job = withStatus(r.job, status)
+    if (document.activeElement === el) went.current = r.abs
+    put(r, job)
+    if (groupOf(job) !== groupOf(r.job)) p.onMoved(`${r.job.company || r.file} is now under “${groupOf(job)}”.`, () => put(r, r.job))
   }
 
   return (
@@ -117,7 +138,7 @@ export function Applications(p: Props) {
         ) : rows.length === 0 ? (
           <Blank icon={<Briefcase size={22} />} title="Keep track of where you’ve applied" text="Start with a company and a job post. You get a copy of your resume to tailor, a keyword match, and a reminder to follow up after a week." action="New application" onAction={p.onNew} />
         ) : (
-          <div className="space-y-6">
+          <div ref={list} className="space-y-6">
             {GROUPS.map((g) => {
               const list = rows.filter((r) => g.has(r.job))
               if (!list.length) return null
@@ -128,7 +149,7 @@ export function Applications(p: Props) {
                   </h2>
                   <ul className="panel divide-y divide-line">
                     {list.map((r) => (
-                      <li key={r.abs} data-application={r.job.company} className="flex items-center gap-4 pr-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-surface-2">
+                      <li key={r.abs} data-abs={r.abs} data-application={r.job.company} className="flex items-center gap-4 pr-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-surface-2">
                         <button className="min-w-0 flex-1 rounded-xl py-3 pl-4 text-left" onClick={() => p.onOpen(r.abs)} title={`Open ${r.file}`}>
                           <span className="block truncate text-[13.5px] font-medium">{r.job.company || r.file}</span>
                           <span className="block truncate text-xs text-fg-muted">{r.job.role || r.file}</span>
@@ -139,7 +160,7 @@ export function Applications(p: Props) {
                           </span>
                         )}
                         <span className="w-28 shrink-0 text-right text-xs text-fg-muted">{sentLabel(r.job)}</span>
-                        <select className="select w-32 shrink-0" aria-label={`Status of ${r.job.company || r.file}`} value={r.job.status} onChange={(e) => void setStatus(r, e.target.value as JobStatus)}>
+                        <select className="select w-32 shrink-0" aria-label={`Status of ${r.job.company || r.file}`} value={r.job.status} onChange={(e) => setStatus(r, e.target.value as JobStatus, e.target)}>
                           {STATUSES.map((s) => (
                             <option key={s.id} value={s.id}>
                               {s.label}

@@ -1,4 +1,5 @@
-import { memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Plus, Trash2, Undo2, X } from 'lucide-react'
 import { SIDE_COLUMN } from '../../../shared/resume/templates'
 import { emptyEntry } from '../../../shared/resume/blank'
@@ -40,13 +41,13 @@ function useEdit(doc: ResumeDoc, onChange: Props['onChange']): Edit {
   }, [])
 }
 
-const ADD: { label: string; hint: string; make(): Section }[] = [
+const ADD: { label: string; hint: string; first?: boolean; make(): Section }[] = [
   { label: 'Experience', hint: 'Jobs, with dates and bullets', make: () => ({ id: newId(), kind: 'entries', title: 'Experience', items: [emptyEntry()] }) },
-  { label: 'Projects', hint: 'What you built, with a link', make: () => ({ id: newId(), kind: 'entries', title: 'Projects', items: [emptyEntry()] }) },
+  { label: 'Projects', hint: 'Work to show, with a link', make: () => ({ id: newId(), kind: 'entries', title: 'Projects', items: [emptyEntry()] }) },
   { label: 'Education', hint: 'Degrees and schools', make: () => ({ id: newId(), kind: 'entries', title: 'Education', items: [emptyEntry()] }) },
-  { label: 'Skills', hint: 'Grouped, like “Languages”', make: () => ({ id: newId(), kind: 'skills', title: 'Skills', items: [{ id: newId(), label: '', value: '' }] }) },
-  { label: 'Summary', hint: 'A short paragraph', make: () => ({ id: newId(), kind: 'text', title: 'Summary', body: '' }) },
-  { label: 'List', hint: 'Certifications, awards, languages', make: () => ({ id: newId(), kind: 'list', title: 'Certifications', items: [{ id: newId(), text: '' }] }) }
+  { label: 'Skills', hint: 'Grouped, like “Software”', make: () => ({ id: newId(), kind: 'skills', title: 'Skills', items: [{ id: newId(), label: '', value: '' }] }) },
+  { label: 'Summary', hint: 'A short paragraph on top', first: true, make: () => ({ id: newId(), kind: 'text', title: 'Summary', body: '' }) },
+  { label: 'List', hint: 'Certifications, awards', make: () => ({ id: newId(), kind: 'list', title: 'Certifications', items: [{ id: newId(), text: '' }] }) }
 ]
 
 /** What an entry's fields are called depends on the section it is in. */
@@ -59,7 +60,7 @@ interface Words {
 }
 function wordsFor(title: string): Words {
   if (/educat|degree|school|course/i.test(title)) return { one: 'school', title: 'Degree', subtitle: 'School', date: '2017 – 2021', bullet: 'Honors, coursework or thesis (optional)' }
-  if (/project|portfolio|open.?source/i.test(title)) return { one: 'project', title: 'Project', subtitle: 'Built with', date: '2024', bullet: 'What it does and who uses it' }
+  if (/project|portfolio|open.?source/i.test(title)) return { one: 'project', title: 'Project', subtitle: 'Role or tools', date: '2024', bullet: 'What it was for and what came of it' }
   if (/experience|employ|work|career|intern|position|appoint/i.test(title)) return { one: 'job', title: 'Job title', subtitle: 'Company', date: 'Jan 2022 – Present', bullet: 'What you did and what changed because of it' }
   return { one: 'entry', title: 'Title', subtitle: 'Organization', date: 'Jan 2022 – Present', bullet: 'One result or detail' }
 }
@@ -96,6 +97,62 @@ const calm = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)'
 
 /** Where the form should go: the field that printed some text, or a named place (see places.ts). */
 export type RevealTarget = { text: string; nth: number } | { at: string }
+
+/** Goes to a field that an edit is about to add. */
+const revealNew = (at: string): void => void setTimeout(() => window.dispatchEvent(new CustomEvent<RevealTarget>('rb-reveal-field', { detail: { at } })), 0)
+
+const boxAt = (at: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-form] [data-at="${CSS.escape(at)}"]`)
+
+/** Puts the caret at the end of a field. */
+function enter(el: Element | null | undefined): void {
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return
+  el.focus()
+  el.setSelectionRange(el.value.length, el.value.length)
+}
+
+/** The field after this one, passing over what is folded away. */
+function nextField(el: HTMLElement): Element | undefined {
+  const all = [...el.closest('[data-form]')!.querySelectorAll('input.field, textarea.field, input.title-field')].filter((f) => !f.closest('[inert]'))
+  return all[all.indexOf(el) + 1]
+}
+
+const withKeys = (e: KeyboardEvent): boolean => e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.nativeEvent.isComposing
+
+/** Links and skill groups work like bullets: Return starts another row, or leaves the list from an
+ *  empty one, and Backspace takes an empty row out. */
+function rowKeys(e: KeyboardEvent<HTMLElement>, row: { empty: boolean; only: boolean; add(): void; remove(): void }): void {
+  const boxes = [...e.currentTarget.querySelectorAll<HTMLElement>('.field')]
+  const last = boxes.at(-1)!
+  if (!boxes.includes(e.target as HTMLElement) || withKeys(e) || (e.key !== 'Enter' && !(e.key === 'Backspace' && row.empty && !row.only))) return
+  e.preventDefault()
+  const { previousElementSibling: above, nextElementSibling: below } = e.currentTarget
+  const next = e.key === 'Enter' ? nextField(row.empty && !row.only ? last : (e.target as HTMLElement)) : null
+  if (!row.empty && e.target === last) return row.add()
+  if (row.empty && !row.only) flushSync(row.remove)
+  enter(next ?? [...(above?.querySelectorAll('.field') ?? [])].at(-1) ?? below?.querySelector('.field'))
+}
+
+/** A list of skills pasted a line each becomes one line; a wrapped line is joined back up. */
+const oneLine = (t: string): string => t.replace(/\s*\n\s*/g, t.includes(',') ? ' ' : ', ')
+
+/** Arrow keys run on from one bullet into the next, as if the list were one text. */
+function arrowKeys(e: KeyboardEvent, el: HTMLTextAreaElement): void {
+  const up = e.key === 'ArrowUp'
+  const { selectionStart: at, selectionEnd: end, value } = el
+  const fits = (t: HTMLTextAreaElement): boolean => {
+    const c = getComputedStyle(t)
+    return t.scrollHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) < parseFloat(c.lineHeight) * 1.5
+  }
+  // Inside a wrapped bullet the arrows still go line by line.
+  if (at !== end || (!fits(el) && at !== (up ? 0 : value.length))) return
+  const row = el.closest('[data-item]')
+  const to = (up ? row?.previousElementSibling : row?.nextElementSibling)?.querySelector('textarea')
+  if (!to) return
+  e.preventDefault()
+  const caret = Math.min(up ? (fits(el) && fits(to) ? at : Infinity) : fits(el) ? at : 0, to.value.length)
+  to.focus()
+  to.setSelectionRange(caret, caret)
+}
 
 export function ResumeForm({ doc, onChange, onRemoved, jd = '', tools }: Props) {
   const edit = useEdit(doc, onChange)
@@ -135,17 +192,52 @@ export function ResumeForm({ doc, onChange, onRemoved, jd = '', tools }: Props) 
     return () => window.removeEventListener('rb-reveal-field', reveal)
   }, [])
 
+  // What the arrow keys move keeps its place on screen, and the rest slides past it.
+  const held = useRef<{ grip: HTMLElement; top: number } | null>(null)
+  const onKeyDownCapture = (e: KeyboardEvent): void => {
+    const grip = e.target as HTMLElement
+    held.current = grip.matches('[data-grip]') && /^Arrow(Up|Down)$/.test(e.key) ? { grip, top: grip.getBoundingClientRect().top } : null
+  }
+  const onKeyDown = (e: KeyboardEvent): void => {
+    const el = e.target
+    if (held.current) scroller.current!.scrollTop += held.current.grip.getBoundingClientRect().top - held.current.top
+    else if (e.defaultPrevented || withKeys(e)) return
+    else if (e.key === 'Enter' && el instanceof HTMLInputElement) {
+      e.preventDefault()
+      enter(nextField(el))
+    } else if (/^Arrow(Up|Down)$/.test(e.key) && el instanceof HTMLTextAreaElement) arrowKeys(e, el)
+  }
+  /** Deleting from the keyboard takes the pressed button with it: go on from what is in its place. */
+  const onClick = (e: MouseEvent): void => {
+    const row = (e.target as HTMLElement).closest('[data-item], [data-section]')
+    const list = row?.parentElement
+    if (e.detail !== 0 || !row || !list) return
+    const i = [...list.children].indexOf(row)
+    setTimeout(() => {
+      if (row.isConnected) return
+      const place = list.children[i] ?? list.children[i - 1] ?? list.nextElementSibling
+      ;(place?.querySelector<HTMLElement>('input, textarea') ?? place?.querySelector<HTMLElement>('button') ?? (place as HTMLElement | null))?.focus()
+    }, 0)
+  }
+  const addLink = (i: number): void => {
+    const made = { id: newId(), label: '', url: '' }
+    flushSync(() => edit((d) => void d.data.basics.links.splice(i, 0, made), true))
+    enter(boxAt(place(made.id, 'url')))
+  }
+  const removeLink = (i: number): void => edit((d) => void d.data.basics.links.splice(i, 1), true)
+
   return (
     <JobContext.Provider value={jd}>
       <div className="flex h-full flex-col bg-bg t-colors" data-form>
         <SectionBar sections={sections} scroller={scroller} onMove={(from, to) => edit((d) => void (d.data.sections = moved(d.data.sections, from, to)), true)} tools={tools} />
-        <div className="min-h-0 flex-1 overflow-auto select-text" ref={scroller} data-testid="form-scroller">
-          <div className="mx-auto max-w-2xl space-y-7 px-6 pb-16 pt-5">
+        <div className="@container min-h-0 flex-1 overflow-auto select-text" ref={scroller} data-testid="form-scroller" onKeyDownCapture={onKeyDownCapture} onKeyDown={onKeyDown} onClick={onClick}>
+          <div className="mx-auto max-w-2xl space-y-7 px-6 pb-16 pt-5 @max-lg:px-3.5">
             <Block id="personal" title={<h2 className="px-1.5 text-[14px] font-semibold">Personal details</h2>}>
               <div className="panel p-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <Field at="basics.name" label="Full name" value={b.name} onChange={(v) => edit((d) => void (d.data.basics.name = v))} />
-                  <Field at="basics.headline" label="Headline" value={b.headline} placeholder="Product Designer" onChange={(v) => edit((d) => void (d.data.basics.headline = v))} />
+                {/* Too narrow for two long texts side by side: they get a row each. */}
+                <div className="grid grid-cols-2 gap-3 @max-md:grid-cols-[3fr_2fr]">
+                  <Field className="@max-md:col-span-2" at="basics.name" label="Full name" value={b.name} onChange={(v) => edit((d) => void (d.data.basics.name = v))} />
+                  <Field className="@max-md:col-span-2" at="basics.headline" label="Headline" value={b.headline} placeholder="Product Designer" onChange={(v) => edit((d) => void (d.data.basics.headline = v))} />
                   <Field at="basics.email" label="Email" value={b.email} onChange={(v) => edit((d) => void (d.data.basics.email = v))} />
                   <Field at="basics.phone" label="Phone" value={b.phone} onChange={(v) => edit((d) => void (d.data.basics.phone = v))} />
                   <div className="col-span-2">
@@ -156,7 +248,12 @@ export function ResumeForm({ doc, onChange, onRemoved, jd = '', tools }: Props) 
                   <span className="label">Links</span>
                   <div className="space-y-1.5">
                     {b.links.map((l, i) => (
-                      <div key={l.id} className="group/row relative flex items-start gap-1">
+                      <div
+                        key={l.id}
+                        data-item=""
+                        className="group/row relative flex items-start gap-1"
+                        onKeyDown={(e) => rowKeys(e, { empty: !l.url.trim(), only: b.links.length === 1, add: () => addLink(i + 1), remove: () => removeLink(i) })}
+                      >
                         <input
                           className="field flex-1"
                           data-at={place(l.id, 'url')}
@@ -166,14 +263,14 @@ export function ResumeForm({ doc, onChange, onRemoved, jd = '', tools }: Props) 
                           onChange={(e) => edit((d) => void (d.data.basics.links[i].url = e.target.value))}
                         />
                         <div className="row-tools">
-                          <button type="button" className="btn btn-icon tool" title="Delete link" aria-label={`Delete link ${i + 1}`} onClick={() => edit((d) => void d.data.basics.links.splice(i, 1), true)}>
+                          <button type="button" className="btn btn-icon tool" title="Delete link" aria-label={`Delete link ${i + 1}`} onClick={() => removeLink(i)}>
                             <X size={14} />
                           </button>
                         </div>
                       </div>
                     ))}
                   </div>
-                  <AddBtn onClick={() => edit((d) => void d.data.basics.links.push({ id: newId(), label: '', url: '' }), true)}>Add link</AddBtn>
+                  <AddBtn onClick={() => addLink(b.links.length)}>Add link</AddBtn>
                 </div>
               </div>
             </Block>
@@ -184,17 +281,16 @@ export function ResumeForm({ doc, onChange, onRemoved, jd = '', tools }: Props) 
 
             <div>
               <h2 className="mb-2 px-1.5 text-[14px] font-semibold">Add a section</h2>
-              <div className="grid grid-cols-2 gap-2 xl:grid-cols-3" data-at="add">
+              <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-3" data-at="add">
                 {ADD.map((a) => (
                   <button
                     key={a.label}
                     data-add-section={a.label}
-                    className="group rounded-xl border border-dashed border-line-strong px-3 py-2.5 text-left transition-colors duration-150 hover:border-accent hover:bg-accent-soft"
+                    className="group flex flex-col items-start rounded-xl border border-dashed border-line-strong px-3 py-2.5 text-left transition-colors duration-150 hover:border-accent hover:bg-accent-soft"
                     onClick={() => {
                       const made = a.make()
-                      edit((d) => void d.data.sections.push(made), true)
-                      const at = made.kind === 'entries' ? place(made.items[0].id, 'title') : made.kind === 'skills' ? place(made.items[0].id, 'label') : made.kind === 'list' ? bulletPlace(made.id, 0) : place(made.id, 'body')
-                      setTimeout(() => window.dispatchEvent(new CustomEvent<RevealTarget>('rb-reveal-field', { detail: { at } })), 0)
+                      edit((d) => void d.data.sections.splice(a.first ? 0 : d.data.sections.length, 0, made), true)
+                      revealNew(made.kind === 'entries' ? place(made.items[0].id, 'title') : made.kind === 'skills' ? place(made.items[0].id, 'label') : made.kind === 'list' ? bulletPlace(made.id, 0) : place(made.id, 'body'))
                     }}
                   >
                     <span className="flex items-center gap-1.5 text-[13px] font-medium">
@@ -232,18 +328,26 @@ function SectionBar({ sections, scroller, onMove, tools }: { sections: Section[]
     const el = scroller.current!
     const spy = (): void => {
       if (Date.now() < held.current) return
-      const top = el.getBoundingClientRect().top
+      const { top, bottom } = el.getBoundingClientRect()
       let now = 'personal'
       for (const id of idsRef.current) {
         const a = el.querySelector(`[data-anchor="${CSS.escape(id)}"]`)
         if (a && a.getBoundingClientRect().top - top < 90) now = id
       }
       if (el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2) now = idsRef.current.at(-1) ?? now
+      // The section being written in, for as long as its field is on screen.
+      const field = document.activeElement
+      const at = field && el.contains(field) ? field.getBoundingClientRect() : null
+      if (at && at.bottom > top && at.top < bottom) now = field!.closest<HTMLElement>('[data-anchor]')?.dataset.anchor ?? now
       setActive(now)
     }
     spy()
     el.addEventListener('scroll', spy, { passive: true })
-    return () => el.removeEventListener('scroll', spy)
+    el.addEventListener('focusin', spy)
+    return () => {
+      el.removeEventListener('scroll', spy)
+      el.removeEventListener('focusin', spy)
+    }
   }, [scroller])
 
   useEffect(() => {
@@ -323,6 +427,19 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
   const edit = useCallback((fn: (s: Section) => void, step?: boolean): void => editDoc((d) => fn(d.data.sections[index]), step), [editDoc, index])
   const words = wordsFor(s.title)
   const order = useReorder<HTMLDivElement>((from, to) => edit((x) => x.kind === 'entries' && void (x.items = moved(x.items, from, to)), true))
+  const addEntry = (at: number): void => {
+    const made = emptyEntry()
+    edit((x) => x.kind === 'entries' && void x.items.splice(at, 0, made), true)
+    revealNew(place(made.id, 'title'))
+  }
+  /** The section keeps its place on screen, so it can be moved again; the rest of the form slides past it. */
+  const shift = (e: MouseEvent<HTMLElement>, to: number): void => {
+    const button = e.currentTarget
+    const top = button.getBoundingClientRect().top
+    flushSync(() => editDoc((d) => void (d.data.sections = moved(d.data.sections, index, to)), true))
+    const form = button.closest('[data-testid="form-scroller"]')
+    if (form) form.scrollTop += button.getBoundingClientRect().top - top
+  }
 
   return (
     <Block
@@ -353,10 +470,15 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
             </select>
           )}
           <div className="tools-quiet flex">
-            <Tool title="Move section up" disabled={index === 0} onClick={() => editDoc((d) => void (d.data.sections = moved(d.data.sections, index, index - 1)), true)}>
+            {s.kind === 'entries' && (
+              <Tool title={`Add ${words.one} at the top`} onClick={() => addEntry(0)}>
+                <Plus size={14} />
+              </Tool>
+            )}
+            <Tool title="Move section up" disabled={index === 0} onClick={(e) => shift(e, index - 1)}>
               <ArrowUp size={14} />
             </Tool>
-            <Tool title="Move section down" disabled={last} onClick={() => editDoc((d) => void (d.data.sections = moved(d.data.sections, index, index + 1)), true)}>
+            <Tool title="Move section down" disabled={last} onClick={(e) => shift(e, index + 1)}>
               <ArrowDown size={14} />
             </Tool>
             <Tool title={s.hidden ? 'Show in resume' : 'Hide from resume (keeps the text)'} pressed={s.hidden} onClick={() => edit((x) => void (x.hidden = x.hidden ? undefined : true), true)}>
@@ -401,15 +523,7 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
               </div>
             ))}
           </div>
-          <AddBtn
-            onClick={() => {
-              const made = emptyEntry()
-              edit((x) => x.kind === 'entries' && void x.items.push(made), true)
-              setTimeout(() => window.dispatchEvent(new CustomEvent<RevealTarget>('rb-reveal-field', { detail: { at: place(made.id, 'title') } })), 0)
-            }}
-          >
-            Add {words.one}
-          </AddBtn>
+          <AddBtn onClick={() => addEntry(s.items.length)}>Add {words.one}</AddBtn>
         </>
       )}
 
@@ -424,7 +538,7 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
             onChange={(items, step) => edit((x) => x.kind === 'list' && void (x.items = items), step)}
             what="item"
             rows={1}
-            placeholder="AWS Certified Solutions Architect (2023)"
+            placeholder="First Aid and CPR, Red Cross (2024)"
             addLabel="Add item"
             at={(i) => bulletPlace(s.id, i)}
           />
@@ -436,32 +550,45 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
 
 function SkillRows({ section: s, edit }: { section: Section & { kind: 'skills' }; edit(fn: (s: Section) => void, step?: boolean): void }) {
   const order = useReorder<HTMLDivElement>((from, to) => edit((x) => x.kind === 'skills' && void (x.items = moved(x.items, from, to)), true))
+  const add = (i: number): void => {
+    const made = { id: newId(), label: '', value: '' }
+    flushSync(() => edit((x) => x.kind === 'skills' && void x.items.splice(i, 0, made), true))
+    enter(boxAt(place(made.id, 'label')))
+  }
+  const remove = (i: number): void => edit((x) => x.kind === 'skills' && void x.items.splice(i, 1), true)
   return (
     <div className="panel p-3">
       <div ref={order.list} className="space-y-1.5">
         {s.items.map((r, i) => (
-          <div key={r.id} data-item="" className="group/row relative flex items-start gap-1">
+          <div
+            key={r.id}
+            data-item=""
+            className="group/row relative flex items-start gap-1"
+            onKeyDown={(e) => rowKeys(e, { empty: !r.label.trim() && !r.value.trim(), only: s.items.length === 1, add: () => add(i + 1), remove: () => remove(i) })}
+          >
             <Grip order={order} index={i} count={s.items.length} what="skill group" dot />
             <div className="flex min-w-0 flex-1 gap-1.5">
               <input
-                className="field w-[34%] max-w-44"
+                className="field w-[34%] max-w-44 self-start"
                 data-at={place(r.id, 'label')}
                 aria-label={`Skill group ${i + 1} name`}
-                placeholder="Languages"
+                placeholder="Software"
                 value={r.label}
                 onChange={(e) => edit((x) => x.kind === 'skills' && void (x.items[i].label = e.target.value))}
               />
-              <input
+              <textarea
                 className="field flex-1"
+                rows={1}
                 data-at={place(r.id, 'value')}
+                data-plain
                 aria-label={`Skill group ${i + 1} skills`}
-                placeholder="Go, TypeScript, SQL"
+                placeholder="Excel, QuickBooks, Salesforce"
                 value={r.value}
-                onChange={(e) => edit((x) => x.kind === 'skills' && void (x.items[i].value = e.target.value))}
+                onChange={(e) => edit((x) => x.kind === 'skills' && void (x.items[i].value = oneLine(e.target.value)))}
               />
             </div>
             <div className="row-tools">
-              <button type="button" className="btn btn-icon tool" title="Delete group" aria-label={`Delete skill group ${i + 1}`} onClick={() => edit((x) => x.kind === 'skills' && void x.items.splice(i, 1), true)}>
+              <button type="button" className="btn btn-icon tool" title="Delete group" aria-label={`Delete skill group ${i + 1}`} onClick={() => remove(i)}>
                 <X size={14} />
               </button>
             </div>
@@ -469,7 +596,7 @@ function SkillRows({ section: s, edit }: { section: Section & { kind: 'skills' }
         ))}
       </div>
       <div className="pl-4">
-        <AddBtn onClick={() => edit((x) => x.kind === 'skills' && void x.items.push({ id: newId(), label: '', value: '' }), true)}>Add group</AddBtn>
+        <AddBtn onClick={() => add(s.items.length)}>Add group</AddBtn>
       </div>
     </div>
   )
@@ -484,6 +611,11 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
   const [showAside, setShowAside] = useState(false)
   const library = useContext(LibraryContext)
   const [browsing, setBrowsing] = useState(false)
+  // Few jobs or schools have a link to print, so the box waits until it is asked for, and then stays.
+  const [linking, setLinking] = useState(false)
+  const hasLink = !!(e.url.trim() || e.urlLabel.trim())
+  if (hasLink && !linking) setLinking(true)
+  const linked = linking || words.one === 'project'
   return (
     <div ref={ref} className="panel group/entry" data-entry={e.title} data-fold={shown ? 'open' : 'closed'}>
       <div className="flex h-10 items-center gap-0.5 pl-1 pr-1.5">
@@ -520,21 +652,19 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
       {!e.hidden && (
         <div className="collapsible" data-open={open} inert={!open}>
           <div>
-            <div className="px-4 pb-3 pt-1">
-              <div className="grid grid-cols-2 gap-2.5">
+            <div className="px-4 pb-3 pt-1 @max-md:px-3">
+              <div className="grid grid-cols-2 gap-2.5 @max-md:grid-cols-[3fr_2fr]">
                 {(
                   [
                     ['title', words.title, ''],
                     ['subtitle', words.subtitle, ''],
                     ['date', 'Dates', words.date],
                     ['location', 'Location', 'City or Remote'],
-                    ['url', 'Link', 'Optional'],
-                    ...(e.url.trim() || e.urlLabel.trim() ? [['urlLabel', 'Link text', 'Shows the address if empty']] : [])
+                    ...(linked ? [['url', 'Link', 'Optional']] : []),
+                    ...(hasLink ? [['urlLabel', 'Link text', 'Optional']] : [])
                   ] as ['title' | 'subtitle' | 'date' | 'location' | 'url' | 'urlLabel', string, string][]
                 ).map(([k, label, placeholder]) => (
-                  <div key={k} className={k === 'url' && !e.url.trim() && !e.urlLabel.trim() ? 'col-span-2' : ''}>
-                    <Field at={place(e.id, k)} label={label} placeholder={placeholder} value={e[k]} onChange={(v) => edit((x) => void (x[k] = v))} />
-                  </div>
+                  <Field key={k} at={place(e.id, k)} className={k === 'title' || k === 'subtitle' ? '@max-lg:col-span-2' : ''} label={label} placeholder={placeholder} value={e[k]} onChange={(v) => edit((x) => void (x[k] = v))} />
                 ))}
               </div>
               <div className="mt-3">
@@ -555,12 +685,25 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
                     onSetAside={(i) => edit((x) => void (x.aside = [...(x.aside ?? []), ...x.bullets.splice(i, 1)]), true)}
                   >
                     {library && (
-                      <button type="button" className="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg" title="Add bullets you wrote in your other resumes" onClick={() => setBrowsing(true)}>
+                      <button type="button" className={QUIET} title="Add bullets you wrote in your other resumes" onClick={() => setBrowsing(true)}>
                         Reuse…
                       </button>
                     )}
+                    {!linked && (
+                      <button
+                        type="button"
+                        className={QUIET}
+                        title={`A web address to print beside this ${words.one}`}
+                        onClick={() => {
+                          flushSync(() => setLinking(true))
+                          enter(boxAt(place(e.id, 'url')))
+                        }}
+                      >
+                        Add link
+                      </button>
+                    )}
                     {aside.length > 0 && (
-                      <button type="button" className="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg" aria-expanded={showAside} onClick={() => setShowAside(!showAside)}>
+                      <button type="button" className={QUIET} aria-expanded={showAside} onClick={() => setShowAside(!showAside)}>
                         {aside.length} set aside
                       </button>
                     )}
@@ -608,6 +751,8 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
   )
 }
 
+const QUIET = 'shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg'
+
 const HiddenTag = (): ReactNode => <span className="mr-1 shrink-0 rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-medium text-fg-muted">Not in resume</span>
 
 /** A titled part of the form: a heading row, then its content, which folds away. */
@@ -622,7 +767,6 @@ function Block({ id, title, tools, hidden, children, ...rest }: { id: string; ti
         </button>
         {title}
         {hidden && <HiddenTag />}
-        <span className="flex-1" />
         {tools}
       </div>
       <div className="collapsible" data-open={open} inert={!open}>
@@ -635,9 +779,9 @@ function Block({ id, title, tools, hidden, children, ...rest }: { id: string; ti
   )
 }
 
-function Field({ label, value, placeholder, at, onChange }: { label: string; value: string; placeholder?: string; at?: string; onChange(v: string): void }) {
+function Field({ label, value, placeholder, at, className = '', onChange }: { label: string; value: string; placeholder?: string; at?: string; className?: string; onChange(v: string): void }) {
   return (
-    <label className="block">
+    <label className={`block ${className}`}>
       <span className="label">{label}</span>
       <input className="field" data-at={at} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
     </label>

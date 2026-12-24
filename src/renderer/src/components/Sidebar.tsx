@@ -43,6 +43,8 @@ interface Props {
   applicationsOpen: boolean
   renaming: string | null
   onRenamingDone(): void
+  /** Return was pressed on the name of something just made. True when the focus goes on elsewhere from here. */
+  onNamed(): boolean
 }
 
 const EXPANDED_KEY = 'rb-tree-open'
@@ -72,6 +74,15 @@ const FILTER_FROM = 9
 const countFiles = (nodes: FileNode[]): number => nodes.reduce((n, x) => n + 1 + countFiles(x.children), 0)
 
 const parentOf = (p: string): string => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
+/** Resumes go by their name alone; other files keep their ending. */
+const shownName = (n: FileNode): string => (n.isDir ? n.name : n.name.replace(/\.resume$/, ''))
+const firstFile = (nodes: FileNode[]): FileNode | null => {
+  for (const n of nodes) {
+    const f = n.isDir ? firstFile(n.children) : n
+    if (f) return f
+  }
+  return null
+}
 
 const ago = (secs: number): string => {
   const d = Date.now() / 1000 - secs
@@ -96,6 +107,16 @@ export function Sidebar(p: Props) {
     setAnchor(path)
   }
   const treeRef = useRef<HTMLDivElement>(null)
+  const rowOf = (path: string): HTMLElement | null => treeRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`) ?? null
+  /** Naming something new, as opposed to renaming. */
+  const naming = useRef(false)
+  /** A row to go back to once the list shows it, a moment from now: after a rename its path is new. */
+  const returnTo = useRef<{ path: string; until: number } | null>(null)
+  useEffect(() => {
+    const row = returnTo.current && rowOf(returnTo.current.path)
+    if (row && returnTo.current!.until > Date.now()) row.focus()
+    if (row) returnTo.current = null
+  })
   const spring = useRef<{ path: string; timer: number } | null>(null)
 
   useEffect(() => {
@@ -107,6 +128,7 @@ export function Sidebar(p: Props) {
 
   useEffect(() => {
     if (!p.renaming) return
+    naming.current = true
     setRenaming(p.renaming)
     setSelected(p.renaming)
     const parent = parentOf(p.renaming)
@@ -120,6 +142,20 @@ export function Sidebar(p: Props) {
     const parts = p.activePath.split('/').slice(0, -1)
     if (parts.length) setExpanded((e) => new Set([...e, ...parts.map((_, i) => parts.slice(0, i + 1).join('/'))]))
   }, [p.activePath])
+
+  /** Return and Escape leave the name box from the keyboard, so the keyboard carries on from there. */
+  const finishName = (node: FileNode, name: string | null, byKey: boolean): void => {
+    setRenaming(null)
+    const shown = shownName(node)
+    const changed = !!name && name !== shown
+    const left = byKey && !!name && naming.current && p.onNamed()
+    if (byKey && !left) {
+      const path = changed ? [parentOf(node.path), name + node.name.slice(shown.length)].filter(Boolean).join('/') : node.path
+      returnTo.current = { path, until: Date.now() + 2000 }
+    }
+    naming.current = false
+    if (changed) p.onRename(node, name)
+  }
 
   const tree = useMemo(() => filterTree(p.ws?.tree ?? [], query.trim().toLowerCase()), [p.ws, query])
   const focusPath = [selected, p.activePath].find((x) => x && findNode(tree, x)) ?? tree[0]?.path
@@ -328,7 +364,7 @@ export function Sidebar(p: Props) {
           </span>
           <div className="text-[13px] font-medium">Keep your resumes together</div>
           <p className="text-xs leading-relaxed text-fg-muted">Choose a folder and every resume, version and cover letter in it appears here.</p>
-          <button className="btn btn-primary" onClick={p.onChoose} data-testid="choose-workspace">
+          <button className="btn btn-outline" onClick={p.onChoose} data-testid="choose-workspace">
             Choose folder…
           </button>
         </div>
@@ -382,7 +418,14 @@ export function Sidebar(p: Props) {
       <div className="px-2.5 pb-2" hidden={!query && countFiles(p.ws.tree) < FILTER_FROM}>
         <div className="relative">
           <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-fg-faint" />
-          <input className="field h-7 py-0 pl-6 text-[12px]" aria-label="Filter files" placeholder="Filter files" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="field h-7 py-0 pl-6 text-[12px]" aria-label="Filter files" placeholder="Filter files" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
+              const first = firstFile(tree)
+              if (e.key === 'Escape' && query) setQuery('')
+              else if (e.key === 'Enter' && query.trim() && first) p.onOpen(first)
+              else if (e.key === 'ArrowDown') (first && query.trim() ? rowOf(first.path) : treeRef.current?.querySelector<HTMLElement>('[data-path]'))?.focus()
+              else return
+              e.preventDefault()
+            }} />
           {query && (
             <button className="absolute right-0.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-fg-faint hover:text-fg" onClick={() => setQuery('')} aria-label="Clear filter">
               <X size={12} />
@@ -411,12 +454,19 @@ export function Sidebar(p: Props) {
         }}
       >
         {tree.length === 0 && (
-          <p className="px-3 py-6 text-center text-xs text-fg-faint">{query ? 'No matching files.' : 'This folder has no resumes yet. Use + to create one.'}</p>
+          <div className="flex flex-col items-center gap-2.5 px-3 py-6 text-center text-xs leading-relaxed text-fg-muted">
+            {query ? `No file here is called “${query.trim()}”.` : 'This folder has no resumes yet.'}
+            {!query && (
+              <button className="btn btn-outline" onClick={() => p.onNewResume('')}>
+                <FilePlus2 size={13} /> New resume
+              </button>
+            )}
+          </div>
         )}
         <Nodes
           nodes={tree}
           depth={0}
-          {...{ expanded, toggle, selection, setSelection, anchor, setAnchor, renaming, setRenaming, dropTarget, openMenu, forceOpen: !!query, focusPath: focusPath ?? undefined, targets, copy, paste, dirFor, startDrag, dragging: !!drag }}
+          {...{ expanded, toggle, selection, setSelection, anchor, setAnchor, renaming, setRenaming, finishName, dropTarget, openMenu, forceOpen: !!query, focusPath: focusPath ?? undefined, targets, copy, paste, dirFor, startDrag, dragging: !!drag }}
           props={p}
         />
       </div>
@@ -483,6 +533,7 @@ interface NodesProps {
   setAnchor(p: string | null): void
   renaming: string | null
   setRenaming(p: string | null): void
+  finishName(node: FileNode, name: string | null, byKey: boolean): void
   dropTarget: string | null
   openMenu(x: number, y: number, node: FileNode | null): Promise<void>
   forceOpen: boolean
@@ -644,12 +695,8 @@ function Nodes(n: NodesProps) {
               <Icon size={14} strokeWidth={1.75} className={`shrink-0 transition-colors duration-150 ${active ? '' : iconTone(node)}`} />
               {n.renaming === node.path ? (
                 <RenameInput
-                  initial={node.isDir || !node.name.endsWith('.resume') ? node.name : node.name.replace(/\.resume$/, '')}
-                  onDone={(name) => {
-                    n.setRenaming(null)
-                    const shown = node.isDir || !node.name.endsWith('.resume') ? node.name : node.name.replace(/\.resume$/, '')
-                    if (name && name !== shown) p.onRename(node, name)
-                  }}
+                  initial={shownName(node)}
+                  onDone={(name, byKey) => n.finishName(node, name, byKey)}
                 />
               ) : (
                 <span
@@ -661,7 +708,7 @@ function Nodes(n: NodesProps) {
                     n.setRenaming(node.path)
                   }}
                 >
-                  {node.isDir || node.name.endsWith('.resume') ? node.name.replace(/\.resume$/, '') : node.name}
+                  {shownName(node)}
                 </span>
               )}
               {active && p.dirty && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-warning" title="Unsaved changes" />}
@@ -678,7 +725,7 @@ function Nodes(n: NodesProps) {
   )
 }
 
-function RenameInput({ initial, onDone }: { initial: string; onDone(name: string | null): void }) {
+function RenameInput({ initial, onDone }: { initial: string; onDone(name: string | null, byKey: boolean): void }) {
   const ref = useRef<HTMLInputElement>(null)
   const done = useRef(false)
   useEffect(() => {
@@ -687,10 +734,10 @@ function RenameInput({ initial, onDone }: { initial: string; onDone(name: string
     const dot = initial.lastIndexOf('.')
     el.setSelectionRange(0, dot > 0 ? dot : initial.length)
   }, [initial])
-  const finish = (v: string | null): void => {
+  const finish = (v: string | null, byKey = false): void => {
     if (done.current) return
     done.current = true
-    onDone(v)
+    onDone(v, byKey)
   }
   return (
     <input
@@ -702,8 +749,8 @@ function RenameInput({ initial, onDone }: { initial: string; onDone(name: string
       onKeyDown={(e) => {
         e.stopPropagation()
         if (e.nativeEvent.isComposing || e.keyCode === 229) return
-        if (e.key === 'Enter') finish(e.currentTarget.value.trim() || null)
-        if (e.key === 'Escape') finish(null)
+        if (e.key === 'Enter') finish(e.currentTarget.value.trim() || null, true)
+        if (e.key === 'Escape') finish(null, true)
       }}
       onBlur={(e) => finish(e.currentTarget.value.trim() || null)}
     />

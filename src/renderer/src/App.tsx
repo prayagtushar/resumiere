@@ -7,7 +7,7 @@ import { ignoreList, spellTargets, texIgnoreList, texProse } from '../../shared/
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EditorHandle, Typos } from './components/LatexEditor'
 import { PdfPreview, type PdfClick, type PreviewHandle } from './components/PdfPreview'
-import { formTextAt, formTextFor, lineOfText, linesAt, narrowSpot, parseSynctex, placeLine, textLine } from '../../shared/resume/synctex'
+import { formTextAt, lineOfText, linesAt, narrowSpot, parseSynctex, placeLine, textLine } from '../../shared/resume/synctex'
 import { SplitPane } from './components/SplitPane'
 import { TemplatePicker } from './components/TemplatePicker'
 import { ResumeForm, type RevealTarget } from './components/ResumeForm'
@@ -88,6 +88,7 @@ import { LetterPane } from './components/LetterPane'
 import { FIT_STEPS, renderResume, renderers } from '../../shared/resume/templates'
 import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyResumeEdit, applyTextEdit, type EditResult } from '../../shared/resume/applyEdit'
+import { linesPrinting, movedPlace } from '../../shared/resume/places'
 import { SMALL_OVERFLOW_LINES, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
 import { sampleFor } from '../../shared/resume/samples'
 import { mainFontLine, replaceMainFont } from '../../shared/resume/fonts'
@@ -135,6 +136,12 @@ function ownPdfs(): string[] {
   } catch {
     return []
   }
+}
+/** Writes a document's PDF beside its file. Someone else's PDF of that name is left alone. */
+async function writeBeside(docKey: string, path: string): Promise<void> {
+  const target = path.replace(/\.[^./]+$/, '') + '.pdf'
+  await window.api.writePdfBeside(docKey, path, ownPdfs().includes(target))
+  markOwnPdf(target)
 }
 function setOwnPdfs(list: string[]): void {
   try {
@@ -338,7 +345,14 @@ export default function App(): React.JSX.Element {
     const { job: _then, ...rest } = r
     const back: ResumeDoc = cur.job ? { ...rest, job: cur.job } : rest
     setToast((t) => (t?.action ? null : t))
-    keepCaret(document.querySelector('[data-form]:not([hidden] *)') ?? document, () => flushSync(() => setResume(back)))
+    const form = document.querySelector('[data-form]:not([hidden] *)')
+    keepCaret(form ?? document, () => flushSync(() => setResume(back)))
+    // Nothing was retyped when a job or section only went back to its place: show where that is.
+    const went = form && movedPlace(cur.data, back.data)
+    if (!went) return true
+    const card = form.querySelector(`[data-at="${CSS.escape(went)}"]`)?.closest('[data-item], [data-section]')
+    if (card?.contains(document.activeElement)) document.activeElement!.scrollIntoView({ block: 'nearest' })
+    else window.dispatchEvent(new CustomEvent<RevealTarget>('rb-reveal-field', { detail: { at: went } }))
     return true
   }, [])
   const offerUndo = useCallback((what: string) => notify(`Deleted “${what.length > 40 ? `${what.slice(0, 40)}…` : what}”.`, false, { label: 'Undo', run: () => void stepHistory('undo') }), [notify, stepHistory])
@@ -390,6 +404,8 @@ export default function App(): React.JSX.Element {
   const docKeyRef = useRef<string | undefined>(undefined)
   docKeyRef.current = doc?.key
   const savedPaths = useRef(new Set<string>())
+  /** The last save whose PDF, kept beside the file, hasn't been written yet. */
+  const owedPdf = useRef<{ key: string; path: string; source: string } | null>(null)
   const lossy = useRef(new Map<string, string[]>())
   const loadFile = useCallback(
     (f: OpenedFile) => {
@@ -408,10 +424,19 @@ export default function App(): React.JSX.Element {
     [loadForm, loadTex, notify]
   )
 
-  const confirmDiscard = useCallback(
-    async () => !dirty || (await confirm('Discard unsaved changes?\n\nYour edits to this resume have not been saved.', 'Discard')),
-    [dirty]
-  )
+  const autosave = settings?.autosave ?? true
+  /** True once it is safe to open something else. Edits autosave hasn't got to yet are saved first, as when quitting. */
+  const confirmDiscard = async (): Promise<boolean> => {
+    if (!dirty) return true
+    if (doc?.path && autosave && !lossy.current.has(doc.path)) {
+      try {
+        await actions.current.save()
+        return true
+      } catch {
+      }
+    }
+    return confirm('Discard unsaved changes?\n\nYour edits to this resume have not been saved.', 'Discard')
+  }
 
   const startBlank = async (template = resume?.template ?? 'classic'): Promise<void> => {
     if (!(await confirmDiscard())) return
@@ -486,9 +511,55 @@ export default function App(): React.JSX.Element {
   }
   const format = (mark: FormatMark): void => {
     const el = document.activeElement
-    if (el instanceof HTMLTextAreaElement && el.closest('[data-form]')) el.dispatchEvent(new CustomEvent('rb-format', { detail: mark }))
+    if (el instanceof HTMLTextAreaElement && el.closest('[data-form]') && !('plain' in el.dataset)) el.dispatchEvent(new CustomEvent('rb-format', { detail: mark }))
     else notify('Click into a bullet or paragraph first, then format it.')
   }
+
+  type Box = HTMLInputElement | HTMLTextAreaElement
+  const boxes = (): Box[] => [...document.querySelectorAll<Box>('[data-form] input.field, [data-form] textarea.field, [data-form] input.title-field')]
+  /** The source line that prints a field. The same words can sit in two (a headline that is also the
+   *  current title): the field's place among them picks the copy. `sure` when no other text could be meant. */
+  const lineOf = (el: Box, lines: string[]): { line: number | null; sure: boolean } => {
+    const text = el.value.trim()
+    const same = boxes().filter((f) => f.value.trim() === text)
+    const copies = text && printed ? linesPrinting(printed.data, lines, el.value) : []
+    return { line: copies[Math.max(0, same.indexOf(el))] ?? copies[0] ?? null, sure: copies.length === same.length || text.split(/\s+/).length > 3 }
+  }
+  const spotOf = async (lines: string[], line: number, field: string): Promise<ReturnType<typeof placeLine>> => {
+    const map = await window.api.synctex(doc!.key).then((t) => (t ? parseSynctex(t) : null)).catch(() => null)
+    const runs = preview.current?.runs() ?? []
+    const found = placeLine(map, runs, lines, line)
+    return found && field ? narrowSpot(found, runs, field) : found
+  }
+  /** Scrolls the PDF to the field being written in, when it is out of view. One whose place isn't plain
+   *  (a one-word title that a bullet also uses, a new empty bullet) goes by the fields around it. */
+  const follow = useRef(async () => {})
+  follow.current = async () => {
+    const el = boxes().find((b) => b === document.activeElement)
+    if (!el || !doc || !pdfSource || letterOn) return
+    const lines = pdfSource.split('\n')
+    const near = el.closest('[data-entry], [data-anchor]')
+    for (const f of [el, ...boxes().filter((b) => near?.contains(b))]) {
+      const { line, sure } = lineOf(f, lines)
+      if (!line || !sure) continue
+      const spot = await spotOf(lines, line, f.value)
+      if (spot && document.activeElement === el) preview.current?.follow(spot)
+      return
+    }
+  }
+  useEffect(() => void (layout && follow.current()), [layout])
+  useEffect(() => {
+    let t = 0
+    const on = (): void => {
+      window.clearTimeout(t)
+      t = window.setTimeout(() => void follow.current(), 150)
+    }
+    window.addEventListener('focusin', on)
+    return () => {
+      window.clearTimeout(t)
+      window.removeEventListener('focusin', on)
+    }
+  }, [])
 
   const exportLetter = async (kind: 'pdf' | 'docx' | 'tex'): Promise<void> => {
     if (!resume?.letter || !letterKey) return
@@ -547,6 +618,7 @@ export default function App(): React.JSX.Element {
       if (docKeyRef.current !== doc.key) return
       savedPaths.current.add(doc.path)
       diskRef.current = content
+      if (autosave) owedPdf.current = { key: doc.key, path: doc.path, source }
       setSaved(snapshot)
     },
     'export-pdf': async () => {
@@ -577,7 +649,7 @@ export default function App(): React.JSX.Element {
       if (!data) return notify('Word export needs a resume made with the form editor. LaTeX-only documents can be exported as PDF.')
       if (doc?.mode === 'latex') notify('Word export uses the form data, not your LaTeX edits.')
       const { resumeToDocx } = await import('./lib/docx')
-      const p = await window.api.exportFile('docx', { bytes: await resumeToDocx(data.data, data.page) }, name)
+      const p = await window.api.exportFile('docx', { bytes: await resumeToDocx(data.data, data.page, layout?.pages) }, name)
       if (p) notify(`Exported ${basename(p)}`)
     },
     'export-tex': async () => {
@@ -606,7 +678,7 @@ export default function App(): React.JSX.Element {
     letter: () => openLetter(),
     versions: () => openCompare('versions'),
     compare: () => openCompare('files'),
-    applications: () => setView(view === 'applications' && doc ? 'doc' : 'applications'),
+    applications: () => setView(view === 'applications' ? 'doc' : 'applications'),
     fonts: () => setDialog('fonts'),
     settings: () => setDialog('settings'),
     'job-match': () => (view === 'doc' && pane === 'review' && reviewTab === 'job' ? setPane('write') : openReview('job')),
@@ -627,25 +699,13 @@ export default function App(): React.JSX.Element {
     'show-in-pdf': async () => {
       if (!doc || !pdf || !pdfSource) return notify('Nothing to show yet. The preview appears once the resume compiles.')
       const lines = pdfSource.split('\n')
-      let line: number | null = null
-      if (doc.mode === 'latex') line = editor.current?.cursorLine() ?? null
-      else {
-        const el = document.activeElement
-        const text = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value.trim() : ''
-        if (!text || !printed || !el?.closest('[data-form]')) return notify('Click into a field first, then choose Show in PDF.')
-        // The same words can sit in two fields (a headline that is also the current title):
-        // the focused field's place among them picks the printed copy.
-        const same = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-form] input.field, [data-form] textarea.field')].filter((f) => f.value.trim() === text)
-        const copies = lines.map((l, i) => (formTextFor(printed.data, l, text) === (el as HTMLInputElement).value ? i + 1 : 0)).filter(Boolean)
-        line = copies[Math.max(0, same.indexOf(el as HTMLInputElement))] ?? copies[0] ?? lineOfText(lines, text)
-      }
+      const el = doc.mode === 'form' ? boxes().find((b) => b === document.activeElement && b.value.trim()) : undefined
+      if (doc.mode === 'form' && !el) return notify('Click into a field first, then choose Show in PDF.')
+      const line = el ? (lineOf(el, lines).line ?? lineOfText(lines, el.value.trim())) : (editor.current?.cursorLine() ?? null)
       if (!line) return notify('That text isn’t printed in the PDF.')
-      const map = await window.api.synctex(doc.key).then((t) => (t ? parseSynctex(t) : null)).catch(() => null)
-      const runs = preview.current?.runs() ?? []
-      const found = placeLine(map, runs, lines, line)
+      const found = await spotOf(lines, line, el?.value ?? '')
       if (!found) return notify('Couldn’t find that line in the PDF. Lines that only set layout print nothing.')
-      const field = doc.mode === 'form' ? (document.activeElement as HTMLInputElement | null)?.value ?? '' : ''
-      preview.current?.show(field ? narrowSpot(found, runs, field) : found)
+      preview.current?.show(found)
     },
     'check-updates': async () => {
       try {
@@ -766,7 +826,6 @@ export default function App(): React.JSX.Element {
     })()
   }, [loadForm])
 
-  const autosave = settings?.autosave ?? true
   useEffect(() => {
     if (!autosave || !dirty || !doc?.path || lossy.current.has(doc.path)) return
     const t = window.setTimeout(() => void actions.current.save()?.catch?.(() => {}), 1500)
@@ -901,18 +960,28 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => {
     if (!doc?.path || dirty || status.kind !== 'ok' || !pdf || !settings?.autosave || !savedPaths.current.has(doc.path)) return
-    const path = doc.path
-    const target = path.replace(/\.[^./]+$/, '') + '.pdf'
+    const { key, path } = doc
     const t = window.setTimeout(
       () =>
-        void window.api
-          .writePdfBeside(doc.key, path, ownPdfs().includes(target))
-          .then(() => markOwnPdf(target))
+        void writeBeside(key, path)
+          .then(() => owedPdf.current?.source === pdfSource && (owedPdf.current = null))
           .catch(() => {}),
       400
     )
     return () => window.clearTimeout(t)
   }, [pdf, doc?.path, doc?.key, dirty, status.kind, settings?.autosave])
+  // Another file was opened before the last edit was drawn: finish that PDF in the background, so it
+  // never says less than the resume it sits beside.
+  useEffect(() => {
+    const owed = owedPdf.current
+    if (!owed || owed.key === doc?.key) return
+    owedPdf.current = null
+    void window.api
+      .compile(owed.key, owed.source)
+      // Open again already: then its own compile sees to it.
+      .then((r) => (r.status === 'ok' && diskState.current.path !== owed.path ? writeBeside(owed.key, owed.path) : undefined))
+      .catch(() => {})
+  }, [doc?.key])
 
   useEffect(() => {
     document.title = `${doc?.path ? basename(doc.path) : name}${dirty ? ' — Edited' : ''}`
@@ -1112,7 +1181,10 @@ export default function App(): React.JSX.Element {
     try {
       const base = input.base ? parseResume(await window.api.peekFile(input.base), Object.keys(renderers)) : resume
       if (!base) return notify('That resume can’t be read.', true)
-      if (!(await confirmDiscard())) return
+      // The original stays as it is, so one that was never saved gets its own file first.
+      if (resume && !doc?.path && dirty) {
+        if (!(await wsOp('new-resume', '', { name, content: fileText(resume) }))) return
+      } else if (!(await confirmDiscard())) return
       const from = input.base ?? doc?.path
       const rel = relOf(from)
       const { base: _base, ...details } = input
@@ -1128,15 +1200,25 @@ export default function App(): React.JSX.Element {
       notify(String(e), true)
     }
   }
-  const chooseFolder = async (): Promise<void> => {
+  const chooseFolder = async (): Promise<Workspace | null> => {
     try {
       const w = await window.api.chooseWorkspace()
       if (w) (setWs(w), setSidebar(true))
+      return w
     } catch (e) {
       notify(String(e), true)
+      return null
     }
   }
-  const startApplication = (): void => (ws && !ws.missing ? setDialog('application') : void chooseFolder())
+  /** Applications are files, so the first one needs a folder. Picked here, it doesn't open its last resume over this one. */
+  const startApplication = async (): Promise<void> => {
+    if (!ws || ws.missing) {
+      const w = await chooseFolder()
+      if (!w) return
+      wsRootRef.current = w.root
+    }
+    setDialog('application')
+  }
   const wsOp = async (op: WorkspaceOp, path: string, extra?: { name?: string; content?: string }): Promise<string | null> => {
     try {
       const r = await window.api.workspaceOp(op, path, extra?.name, extra?.content)
@@ -1151,6 +1233,9 @@ export default function App(): React.JSX.Element {
     if (absOf(node.path) === doc?.path) return setView('doc')
     if (/\.(pdf|docx)$/i.test(node.name)) {
       try {
+        // A PDF named like the resume beside it is that resume, printed: look at it, don't import it.
+        const bare = (p: string): string => p.replace(/\.[^./]+$/, '')
+        if (/\.pdf$/i.test(node.name) && resumeFiles.some((f) => bare(f.node.path) === bare(node.path))) return void (await window.api.workspaceOp('open-default', node.path))
         const file = await window.api.workspaceImport(node.path)
         await beginImport(file)
       } catch (e) {
@@ -1188,6 +1273,8 @@ export default function App(): React.JSX.Element {
     } catch {
     }
   }
+  /** The resume last made from the file list. */
+  const justMade = useRef('')
   const newInWorkspace = async (dir: string): Promise<void> => {
     if (!(await confirmDiscard())) return
     // An empty form, with your own details already in it when a resume is open.
@@ -1196,6 +1283,7 @@ export default function App(): React.JSX.Element {
     if (!rel) return
     setPane('write')
     loadForm(fresh, absOf(rel))
+    justMade.current = absOf(rel)
     setRenamingPath(rel)
   }
   const duplicateAs = async (): Promise<void> => {
@@ -1268,6 +1356,7 @@ export default function App(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey, doc?.key])
 
+  const lately = recents.filter((p) => p !== doc?.path).slice(0, 5)
   const allCommands: Command[] = [
     { id: 'write', group: 'Go to', label: 'Write', hint: '⌘1', icon: <PenLine size={14} />, keywords: 'form edit text', run: () => setPane('write') },
     { id: 'design', group: 'Go to', label: 'Design: template, color, font, page', hint: '⌘2', icon: <LayoutTemplate size={14} />, keywords: 'template color colour accent paper spacing look style', run: () => setPane('design') },
@@ -1320,10 +1409,13 @@ export default function App(): React.JSX.Element {
         if (await confirmDiscard()) loadForm(newResume(t.id), null)
       }
     })),
-    ...recents.filter((p) => p !== doc?.path).slice(0, 5).map((p) => ({ id: `recent-${p}`, group: 'Recent', label: basename(p), icon: <Clock size={14} />, keywords: p, run: () => void openRecent(p) }))
+    ...lately.map((p) => ({ id: `recent-${p}`, group: 'Recent', label: basename(p).replace(/\.resume$/, ''), icon: <Clock size={14} />, run: () => void openRecent(p) })),
+    ...resumeFiles
+      .filter((f) => f.abs !== doc?.path && !lately.includes(f.abs))
+      .map((f): Command => ({ id: `file-${f.abs}`, group: 'Files', searchOnly: true, where: f.node.path.split('/').slice(0, -1).join(' / '), label: f.node.name.replace(/\.resume$/, ''), icon: <FileText size={14} />, run: () => void openRecent(f.abs) }))
   ]
   // What people reach for first comes first; groups stay together.
-  const GROUPS = ['Recent', 'Go to', 'Export', 'File', 'Edit', 'Page', 'View', 'Templates', 'App']
+  const GROUPS = ['Recent', 'Files', 'Go to', 'Export', 'File', 'Edit', 'Page', 'View', 'Templates', 'App']
   const NEEDS_DOC = new Set(['Go to', 'Export', 'View', 'Edit', 'Page'])
   const commands = allCommands
     .filter((c) => doc || /^(sidebar|applications)$/.test(c.id) || !(NEEDS_DOC.has(c.group) || /^(save|save-as|duplicate-as|cover-letter|copy-letter|versions|compare)$/.test(c.id)))
@@ -1370,6 +1462,11 @@ export default function App(): React.JSX.Element {
               <span data-tauri-drag-region className="flex items-center gap-1 text-[11px] text-fg-muted">
                 {dirty && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
                 {savedLabel}
+                {!doc.path && (
+                  <button className="rounded px-1 font-medium text-accent hover:underline" title="Save it as a file (⌘S)" onClick={() => runSafe(() => actions.current.save())}>
+                    Save…
+                  </button>
+                )}
               </span>
             </div>
           )}
@@ -1387,7 +1484,7 @@ export default function App(): React.JSX.Element {
                 value: 'review',
                 title: 'Score, problems, job match and coach (⌘3)',
                 label: (
-                  <span className="flex items-center gap-1.5" data-testid="review-toggle">
+                  <span className="flex min-w-[66px] items-center justify-center gap-1.5" data-testid="review-toggle">
                     Review
                     {warnCount > 0 ? (
                       <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold text-warning-fg" data-testid="checks" aria-label={`${warnCount} to fix`}>
@@ -1525,6 +1622,12 @@ export default function App(): React.JSX.Element {
           onReveal={(n) => void wsOp('reveal', n.path)}
           renaming={renamingPath}
           onRenamingDone={() => setRenamingPath(null)}
+          onNamed={() => {
+            // A new resume has its name: on to the first thing to fill in.
+            const at = doc?.path === justMade.current ? boxes().find((b) => !b.value.trim())?.dataset.at : undefined
+            if (at) reveal({ at })
+            return !!at
+          }}
         />
         </div>
       )}
@@ -1534,12 +1637,13 @@ export default function App(): React.JSX.Element {
             files={onlyResumes}
             hasFolder={!!ws && !ws.missing}
             open={doc?.path && resume ? { abs: doc.path, resume } : null}
-            backTo={doc ? `Back to ${name}` : null}
+            backTo={doc ? `Back to ${name}` : 'Back to start'}
             onBack={() => setView('doc')}
             onOpen={(abs) => (abs === doc?.path ? setView('doc') : void openRecent(abs))}
             onNew={startApplication}
             onChooseFolder={() => void chooseFolder()}
             onSetJob={setJobIn}
+            onMoved={(text, undo) => notify(text, false, { label: 'Undo', run: undo })}
           />
         </main>
       )}

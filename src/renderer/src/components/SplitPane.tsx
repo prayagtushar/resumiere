@@ -43,7 +43,7 @@ export function SplitPane({ left, right }: { left: ReactNode; right: ReactNode }
 
   return (
     <div ref={box} className={`flex min-h-0 min-w-0 flex-1 ${dragging ? 'cursor-col-resize select-none' : ''}`}>
-      <div style={{ width: `${ratio * 100}%` }} className="min-w-0">
+      <div style={{ width: `${ratio * 100}%` }} className="min-w-80">
         {left}
       </div>
       <div
@@ -71,7 +71,7 @@ export function SplitPane({ left, right }: { left: ReactNode; right: ReactNode }
           }`}
         />
       </div>
-      <div className={`min-w-0 flex-1 ${dragging ? 'pointer-events-none' : ''}`}>{right}</div>
+      <div className={`min-w-80 flex-1 ${dragging ? 'pointer-events-none' : ''}`}>{right}</div>
     </div>
   )
 }

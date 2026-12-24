@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ResumeFile } from './Applications'
 import { applicationName, readPost } from '../../../shared/resume/job'
 import { Dialog, Spinner } from './ui'
@@ -27,12 +27,23 @@ export function NewApplication({ files, current, post = '', onCreate, onClose }:
   const [base, setBase] = useState(current ? '' : (others[0]?.abs ?? ''))
   const [v, setV] = useState({ ...readPost(post), link: '', post })
   const [busy, setBusy] = useState(false)
+  // What was typed stays. A company or role read from the post follows the post.
+  const typed = useRef({ company: false, role: false, link: true })
   const name = applicationName(v.company, v.role)
   const ok = !!name && (!!current || !!base) && !busy
   const field = (k: 'company' | 'role' | 'link', label: string, placeholder: string, auto = false): React.ReactNode => (
     <label className="block">
       <span className="label">{label}</span>
-      <input className="field" autoFocus={auto} placeholder={placeholder} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
+      <input
+        className="field"
+        autoFocus={auto}
+        placeholder={placeholder}
+        value={v[k]}
+        onChange={(e) => {
+          typed.current[k] = !!e.target.value.trim()
+          setV({ ...v, [k]: e.target.value })
+        }}
+      />
     </label>
   )
   const create = async (): Promise<void> => {
@@ -63,19 +74,23 @@ export function NewApplication({ files, current, post = '', onCreate, onClose }:
           e.preventDefault()
           void create()
         }}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || !e.metaKey) return
+          e.preventDefault()
+          void create()
+        }}
       >
         <div className="grid grid-cols-2 gap-3">
           {field('company', 'Company', 'Acme', true)}
-          {field('role', 'Role', 'Platform Engineer')}
+          {field('role', 'Role', 'Office Manager')}
         </div>
         {field('link', 'Link to the post', 'Optional')}
         <label className="block">
           <span className="label">Job post</span>
           <textarea className="field h-36 [field-sizing:fixed]" placeholder="Paste it to see which skills your resume is missing. Optional." value={v.post} onChange={(e) => {
               const next = e.target.value
-              // Fills what is still empty or was read from the post before; never what was typed.
-              const [was, now] = [readPost(v.post), readPost(next)]
-              const fill = (k: 'company' | 'role'): string => (!v[k] || v[k] === was[k] ? now[k] : v[k])
+              const now = readPost(next)
+              const fill = (k: 'company' | 'role'): string => (typed.current[k] ? v[k] : now[k] || (next.includes(v[k]) ? v[k] : ''))
               setV({ ...v, post: next, company: fill('company'), role: fill('role') })
             }} />
         </label>

@@ -362,7 +362,7 @@ body {
   }
 
   .row-tools .tool {
-    width: 22px;
+    width: 24px;
   }
 
   .grip {
@@ -547,13 +547,10 @@ body {
   overflow: hidden;
 }
 
+/* Starts and ends at the field's own look, so the ring of a field just entered never drops out. */
 @keyframes flash {
-  0%,
-  100% {
-    box-shadow: var(--shadow);
-  }
   30% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), var(--shadow);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent);
   }
 }
 .flash {

@@ -9,7 +9,24 @@ export interface Command {
   hint?: string
   icon?: ReactNode
   keywords?: string
+  /** Shown after the name in place of the group: the folder a file is in. */
+  where?: string
+  /** Left out until something is typed: every file in the folder would bury the rest. */
+  searchOnly?: boolean
   run(): void
+}
+
+const words = (t: string): string[] => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+
+/** A score from here up means the words typed are really there, not just their letters in that order. */
+const PLAIN = 12
+
+/** How well a command answers the query, or null. Its name can match loosely; the words about it have to start with what was typed. */
+function rank(c: Command, query: string): number | null {
+  const about = words(`${c.label} ${c.group} ${c.where ?? ''} ${c.keywords ?? ''}`)
+  const known = words(query).every((w) => about.some((a) => a.startsWith(w)))
+  const named = fuzzy(query, c.label)
+  return known ? Math.max(PLAIN, named ?? 0) : named
 }
 
 export function CommandPalette({ commands, onClose }: { commands: Command[]; onClose(): void }) {
@@ -25,13 +42,18 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
   }
 
   const results = useMemo(() => {
-    if (!query.trim()) return commands
-    return commands
-      .map((c) => ({ c, s: Math.max(fuzzy(query, c.label) ?? -Infinity, (fuzzy(query, `${c.group} ${c.keywords ?? ''}`) ?? -Infinity) - 2) }))
-      .filter((x) => x.s > -Infinity)
+    if (!query.trim()) return commands.filter((c) => !c.searchOnly)
+    const found = commands
+      .flatMap((c) => {
+        const s = rank(c, query)
+        return s === null ? [] : [{ c, s }]
+      })
       .sort((a, b) => b.s - a.s)
-      .map((x) => x.c)
+    // Long names hold almost any letters, so loose matches only help when there is nothing better.
+    return found.filter((x) => x.s >= PLAIN || found[0].s < PLAIN).map((x) => x.c)
   }, [commands, query])
+  // A list that opens or changes under a resting pointer moves nothing: only a real move picks a row.
+  const pointer = useRef('')
 
   useEffect(() => setActive(0), [query])
   useEffect(() => {
@@ -65,7 +87,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
             aria-controls="palette-list"
             aria-activedescendant={results.length ? `palette-${active}` : undefined}
             className="no-ring h-12 flex-1 bg-transparent text-[14px] outline-none placeholder:text-fg-faint"
-            placeholder="Search actions, templates, recent files…"
+            placeholder="Search your resumes and everything here…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -102,12 +124,16 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
                   tabIndex={-1}
                   aria-selected={i === active}
                   className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${i === active ? 'bg-accent text-accent-fg' : 'hover:bg-surface-2'}`}
-                  onMouseMove={() => setActive(i)}
+                  onMouseMove={(e) => {
+                    const at = `${e.clientX},${e.clientY}`
+                    if (pointer.current && pointer.current !== at) setActive(i)
+                    pointer.current = at
+                  }}
                   onClick={() => run(c)}
                 >
                   <span className={`flex w-4 justify-center ${i === active ? '' : 'text-fg-muted'}`}>{c.icon}</span>
                   <span className="truncate">{c.label}</span>
-                  {query.trim() && <span className={`text-[11px] ${i === active ? 'opacity-75' : 'text-fg-faint'}`}>{c.group}</span>}
+                  {query.trim() && <span className={`shrink-0 text-[11px] ${i === active ? 'opacity-75' : 'text-fg-faint'}`}>{c.where || c.group}</span>}
                   <span className={`ml-auto pl-3 text-[11px] ${i === active ? 'opacity-80' : 'text-fg-faint'}`}>
                     {i === active ? <CornerDownLeft size={13} /> : c.hint}
                   </span>

@@ -44,7 +44,6 @@ right-click it and choose **Open**. Updates install from inside the app (Résumi
 - **Fonts.** 11 built-in fonts that always work offline, every font installed on your Mac, your own
   font files (Add Font Files… or drag them onto the Fonts window), and the full Google Fonts
   catalog (about 2,000 families) downloaded on demand. Downloaded and added fonts keep working offline.
-- **Your own script.** Text in Arabic, Hebrew, Hindi, Bengali, Tamil, Thai, Chinese, Japanese, Korean, Cyrillic, Greek, Georgian and more prints with macOS's own fonts, with no setup.
 - **Cover letter.** Kept with the resume, in the same design. Start from an outline or an AI draft that marks what only you can fill in. Export it as PDF or Word, or copy it as text.
 - **Export.** PDF (⌘E), Word, LaTeX, plain text for web forms, Markdown, [JSON Resume](https://jsonresume.org), and a web page in one HTML file (without your phone number).
 - **Files.** `.resume` (form data, JSON) and `.tex`. Double-click either in Finder to open it.

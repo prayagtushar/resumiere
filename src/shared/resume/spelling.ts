@@ -96,7 +96,6 @@ const NO_PROSE = new Set(
   fontsize vspace hspace vskip hskip setlength addtolength setcounter color textcolor colorbox fcolorbox definecolor pagecolor
   newcommand renewcommand providecommand newenvironment renewenvironment newfontfamily setmainfont setsansfont setmonofont fontspec
   geometry hypersetup titleformat titlespacing setlist newlength settowidth raisebox makebox parbox rule selectfont rbfb rbemoji
-  rbArab rbHebr rbDeva rbBeng rbGuru rbGujr rbOrya rbTaml rbTelu rbKnda rbMlym rbSinh rbThai rbLaoo rbMymr rbKhmr rbEthi rbGeor rbArmn
   rbicon newsavebox sbox usebox columnratio setcolumnwidth DeclareMathOperator def let pgfmathsetmacro tikz node draw
   AddToHook AddToHookNext AtBeginShipout AtBeginDocument put`.split(/\s+/)
 )

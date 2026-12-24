@@ -86,9 +86,8 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
         other => return Err(format!("emoji/CJK: {other:?}")),
     }
     // A cover letter compiles beside its resume and must never stand in for it.
-    // Hindi and Arabic use fonts from two more macOS folders.
     let resume = files::export_bytes(&state, "pdf", Some("smoke-glyphs"), None, None)?;
-    let letter = "\\documentclass{article}\\usepackage{fontspec}\\newfontfamily\\deva{Kohinoor.ttc}[Path=/System/Library/Fonts/,Script=Devanagari]\\newfontfamily\\arab{Arial.ttf}[Path=/System/Library/Fonts/Supplemental/,Script=Arabic]\\TeXXeTstate=1\\begin{document}Dear {\\deva प्रिया}, {\\beginR\\arab أحمد\\endR}\\end{document}";
+    let letter = "\\documentclass{article}\\begin{document}Dear team,\\end{document}";
     match compile::compile_doc(app, &state, "smoke-glyphs-letter", letter).await? {
         compile::Outcome::Ok { diagnostics, .. } if diagnostics.is_empty() => {}
         other => return Err(format!("letter: {other:?}")),

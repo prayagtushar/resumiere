@@ -13,8 +13,7 @@ describe('form typing performance', () => {
     document.body.appendChild(host)
     const root = createRoot(host)
     let doc: ResumeDoc = { format: 'resume-builder', version: 1, template: 'compact', font: null, data: sampleFor('compact') }
-    const templates = [{ id: 'compact', name: 'Compact' }]
-    const render = (): void => root.render(<ResumeForm doc={doc} templates={templates} onChange={(d) => (doc = d)} onOpenFonts={() => undefined} />)
+    const render = (): void => root.render(<ResumeForm doc={doc} onChange={(d) => (doc = d)} />)
     await act(async () => render())
     const inputs = host.querySelectorAll('input, textarea').length
 

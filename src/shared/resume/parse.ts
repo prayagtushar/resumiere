@@ -19,13 +19,15 @@ function entry(v: unknown): Entry {
     location: str(e.location),
     url: str(e.url),
     urlLabel: str(e.urlLabel),
-    bullets: arr(e.bullets).map((b) => str(b))
+    bullets: arr(e.bullets).map((b) => str(b)),
+    ...(e.hidden === true ? { hidden: true } : {}),
+    ...(arr(e.aside).length ? { aside: arr(e.aside).map((b) => str(b)) } : {})
   }
 }
 
 function section(v: unknown): Section | null {
   const s = obj(v)
-  const base = { id: id(s.id), title: str(s.title, 200), ...(s.column === 'side' || s.column === 'main' ? { column: s.column as Column } : {}) }
+  const base = { id: id(s.id), title: str(s.title, 200), ...(s.column === 'side' || s.column === 'main' ? { column: s.column as Column } : {}), ...(s.hidden === true ? { hidden: true } : {}) }
   switch (s.kind) {
     case 'text':
       return { ...base, kind: 'text', body: str(s.body) }
@@ -93,6 +95,7 @@ export function parseResume(content: string, knownTemplates: readonly string[]):
     version: 1,
     template: typeof d.template === 'string' && knownTemplates.includes(d.template) ? d.template : knownTemplates[0],
     font: font(d.font),
+    ...(typeof d.accent === 'string' && /^[0-9A-F]{6}$/i.test(d.accent) ? { accent: d.accent.toUpperCase() } : {}),
     ...page(d.page),
     data: {
       basics: {
@@ -110,7 +113,7 @@ export function parseResume(content: string, knownTemplates: readonly string[]):
   }
 }
 
-const TOP_KEYS = new Set(['format', 'version', 'template', 'font', 'page', 'data'])
+const TOP_KEYS = new Set(['format', 'version', 'template', 'font', 'accent', 'page', 'data'])
 const KINDS = new Set(['text', 'entries', 'skills', 'list'])
 
 export function resumeLosses(content: string, knownTemplates: readonly string[]): string[] {

@@ -124,6 +124,11 @@ export type MenuCommand =
   | 'zoom-in'
   | 'zoom-out'
   | 'zoom-reset'
+  | 'write'
+  | 'design'
+  | 'bold'
+  | 'italic'
+  | 'link'
 
 export interface ExportPayload {
   docId?: string

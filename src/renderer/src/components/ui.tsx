@@ -94,8 +94,16 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
   const index = Math.max(0, options.findIndex((o) => o.value === value))
 
   useLayoutEffect(() => {
-    const btn = box.current?.querySelectorAll('button')[index] as HTMLElement | undefined
-    if (btn) setThumb({ x: btn.offsetLeft - 2, w: btn.offsetWidth })
+    const el = box.current!
+    const place = (): void => {
+      const btn = el.querySelectorAll('button')[index] as HTMLElement | undefined
+      if (btn) setThumb((t) => (t.x === btn.offsetLeft - 2 && t.w === btn.offsetWidth ? t : { x: btn.offsetLeft - 2, w: btn.offsetWidth }))
+    }
+    place()
+    // A label can change width (a count appears), which moves every segment.
+    const ro = new ResizeObserver(place)
+    ro.observe(el)
+    return () => ro.disconnect()
   }, [index, options.length])
 
   return (
@@ -115,6 +123,14 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
         </button>
       ))}
     </div>
+  )
+}
+
+export function Switch({ on, onChange, label }: { on: boolean; onChange(on: boolean): void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} className="switch" onClick={() => onChange(!on)}>
+      <span />
+    </button>
   )
 }
 

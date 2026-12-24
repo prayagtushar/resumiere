@@ -10,20 +10,26 @@ import { PdfPreview, type PdfClick, type PreviewHandle } from './components/PdfP
 import { formTextAt, formTextFor, lineOfText, linesAt, narrowSpot, parseSynctex, placeLine, textLine } from '../../shared/resume/synctex'
 import { SplitPane } from './components/SplitPane'
 import { TemplatePicker } from './components/TemplatePicker'
-import { ResumeForm } from './components/ResumeForm'
+import { ResumeForm, type RevealTarget } from './components/ResumeForm'
+import { DesignPane } from './components/DesignPane'
+import type { FormatMark } from './components/form/RichText'
 import { FontPanel } from './components/FontPanel'
 import { SettingsDialog } from './components/SettingsDialog'
-import { Inspector, type ReviewTab } from './components/Inspector'
+import { ReviewPane, type ReviewTab } from './components/ReviewPane'
 import { CommandPalette, type Command } from './components/CommandPalette'
 import { ImportDialog } from './components/ImportDialog'
-import { Welcome } from './components/Welcome'
+import { Start } from './components/Start'
+import { flushSync } from 'react-dom'
+import { keepCaret } from './lib/undoFocus'
+import { shownResume } from '../../shared/resume/shown'
+import { blankData } from '../../shared/resume/blank'
 import { offlineScore } from '../../shared/resume/score'
 import { analyzeAtsText } from '../../shared/resume/ats'
 import { resumeText, texText, type KeywordKind, type KeywordMatch } from '../../shared/resume/jd'
 import { newId } from '../../shared/resume/types'
 import { useCompile, type CompileStatus } from './hooks/useCompile'
 import { Segmented, Spinner, useExit } from './components/ui'
-import { useTheme, type ThemePref } from './lib/theme'
+import { useTheme } from './lib/theme'
 import {
   Check,
   Clock,
@@ -32,6 +38,7 @@ import {
   FileInput,
   Gauge,
   LayoutTemplate,
+  PenLine,
   Search,
   ShieldCheck,
   X,
@@ -45,11 +52,9 @@ import {
   FileType2,
   FolderOpen,
   Monitor,
-  Moon,
   Save,
   Settings2,
   Target,
-  Sun,
   TriangleAlert,
   Type,
   Copy,
@@ -132,6 +137,25 @@ const LatexEditor = lazy(() => import('./components/LatexEditor').then((m) => ({
 
 type Mode = 'form' | 'latex'
 
+/** What the left side is for. The resume itself is always on the right. */
+type Pane = 'write' | 'design' | 'review'
+
+interface Toast {
+  msg: string
+  error?: boolean
+  leaving?: boolean
+  action?: { label: string; run(): void }
+}
+
+const stored = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
+  try {
+    const v = localStorage.getItem(key) as T | null
+    return v && allowed.includes(v) ? v : fallback
+  } catch {
+    return fallback
+  }
+}
+
 interface Doc {
   key: string
   path: string | null
@@ -153,16 +177,17 @@ export default function App(): React.JSX.Element {
   const [formBackup, setFormBackup] = useState<{ resume: ResumeDoc; path: string | null; saved: string } | null>(null)
   const [templates, setTemplates] = useState<TemplateInfo[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
-  const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | 'welcome' | null>(null)
-  const [review, setReview] = useState<ReviewTab | null>(() => {
-    try {
-      return (localStorage.getItem('rb-review') as ReviewTab | null) ?? null
-    } catch {
-      return null
-    }
-  })
+  const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | null>(null)
+  const [pane, setPane] = useState<Pane>('write')
+  const [reviewTab, setReviewTab] = useState<ReviewTab>(() => stored('rb-review-tab', ['score', 'job', 'ats', 'ask'], 'score'))
+  const openReview = (tab: ReviewTab): void => {
+    setReviewTab(tab)
+    setPane('review')
+  }
+  /** False until the last file has been looked for, so the start screen never flashes up before it opens. */
+  const [ready, setReady] = useState(false)
   const [importing, setImporting] = useState<{ file: ImportFile; text: string } | null>(null)
-  const [toast, setToast] = useState<{ msg: string; error?: boolean; leaving?: boolean } | null>(null)
+  const [toast, setToast] = useState<Toast | null>(null)
   const [recents, setRecents] = useState<string[]>([])
   const [ws, setWs] = useState<Workspace | null>(null)
   const [sidebar, setSidebar] = useState(() => {
@@ -174,13 +199,16 @@ export default function App(): React.JSX.Element {
   })
   const [renamingPath, setRenamingPath] = useState<string | null>(null)
   const [themePref, setThemePref] = useTheme()
+  const dialogRef = useRef(dialog)
+  dialogRef.current = dialog
   const editor = useRef<EditorHandle | null>(null)
   const preview = useRef<PreviewHandle | null>(null)
 
   const source = useMemo(() => (doc?.mode === 'form' && resume ? renderResume(resume) : tex), [doc?.mode, resume, tex])
+  const printed = useMemo(() => (resume ? shownResume(resume) : null), [resume])
   const snapshot = doc?.mode === 'form' ? JSON.stringify(resume) : tex
   const dirty = !!doc && snapshot !== saved
-  const { pdf, pdfSource, diagnostics, status } = useCompile(doc?.key ?? 'none', source, settings?.compileDelayMs ?? 1000)
+  const { pdf, pdfSource, diagnostics, status } = useCompile(doc?.key ?? null, source, settings?.compileDelayMs ?? 1000)
   const [layout, setLayout] = useState<PdfLayout | null>(null)
   const jdKey = `rb-jd:${doc?.path ?? 'unsaved'}`
   const [jd, setJdState] = useState('')
@@ -205,7 +233,7 @@ export default function App(): React.JSX.Element {
     } catch {
     }
   }
-  const plainResume = useMemo(() => (resume ? resumeText(resume) : texText(tex)), [resume, tex])
+  const plainResume = useMemo(() => (printed ? resumeText(printed) : texText(tex)), [printed, tex])
   useEffect(() => setLayout(null), [doc?.key])
 
   const dismissToast = (t: { msg: string } | null): void => {
@@ -217,10 +245,10 @@ export default function App(): React.JSX.Element {
       .then(fn)
       .catch((e) => String(e) !== 'Error: cancelled' && notifyRef.current(String(e), true))
   const notifyRef = useRef<(m: string, e?: boolean) => void>(() => {})
-  const notify = useCallback((msg: string, error = false) => {
-    const t = { msg, error }
+  const notify = useCallback((msg: string, error = false, action?: Toast['action']) => {
+    const t: Toast = { msg, error, action }
     setToast(t)
-    if (!error) window.setTimeout(() => dismissToast(t), 3500)
+    if (!error) window.setTimeout(() => dismissToast(t), action ? 7000 : 3500)
   }, [])
   notifyRef.current = notify
   useEffect(() => {
@@ -236,51 +264,49 @@ export default function App(): React.JSX.Element {
   }, [sidebar])
   useEffect(() => {
     try {
-      if (review) localStorage.setItem('rb-review', review)
-      else localStorage.removeItem('rb-review')
+      localStorage.setItem('rb-review-tab', reviewTab)
     } catch {
     }
-  }, [review])
-  const lastPanel = useRef<'sidebar' | 'review'>('review')
-  const prevPanels = useRef({ sidebar, review: !!review })
-  useEffect(() => {
-    if (sidebar && !prevPanels.current.sidebar) lastPanel.current = 'sidebar'
-    if (review && !prevPanels.current.review) lastPanel.current = 'review'
-    prevPanels.current = { sidebar, review: !!review }
-    const fit = (): void => {
-      if (window.innerWidth >= 1200 || !sidebar || !review) return
-      if (lastPanel.current === 'sidebar') setReview(null)
-      else setSidebar(false)
-    }
-    fit()
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
-  }, [sidebar, review])
+  }, [reviewTab])
 
   const history = useRef(new History<ResumeDoc>())
   const resumeRef = useRef(resume)
   resumeRef.current = resume
-  const editResume = useCallback((r: ResumeDoc) => {
-    if (resumeRef.current) history.current.push(resumeRef.current)
+  const editResume = useCallback((r: ResumeDoc, step = false) => {
+    if (resumeRef.current) history.current.push(resumeRef.current, Date.now(), step)
     setResume(r)
+    // An offer to undo is about the change just before it; the next edit ends it.
+    setToast((t) => (t?.action ? null : t))
   }, [])
   const stepHistory = useCallback((dir: 'undo' | 'redo') => {
     const cur = resumeRef.current
     if (!cur) return false
     const r = dir === 'undo' ? history.current.undo(cur) : history.current.redo(cur)
-    if (r) setResume(r)
-    return !!r
+    if (!r) return false
+    setToast((t) => (t?.action ? null : t))
+    keepCaret(document.querySelector('[data-form]') ?? document, () => flushSync(() => setResume(r)))
+    return true
   }, [])
+  const offerUndo = useCallback((what: string) => notify(`Deleted “${what.length > 40 ? `${what.slice(0, 40)}…` : what}”.`, false, { label: 'Undo', run: () => void stepHistory('undo') }), [notify, stepHistory])
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (!e.metaKey || e.key.toLowerCase() !== 'z') return
       const t = e.target as HTMLElement | null
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest('.cm-editor'))) return
-      if (stepHistory(e.shiftKey ? 'redo' : 'undo')) e.preventDefault()
+      // The form's boxes share one history, so undo also brings back a split, a deleted or a moved bullet.
+      // Other text boxes (search, job post, LaTeX) keep their own.
+      if (t && !t.closest('[data-form]') && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest('.cm-editor'))) return
+      if (!resumeRef.current) return
+      e.preventDefault()
+      stepHistory(e.shiftKey ? 'redo' : 'undo')
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [stepHistory])
+  /** Shows the form and goes to a field in it. */
+  const reveal = (target: RevealTarget): void => {
+    flushSync(() => setPane('write'))
+    window.dispatchEvent(new CustomEvent<RevealTarget>('rb-reveal-field', { detail: target }))
+  }
 
   const loadForm = useCallback((r: ResumeDoc, path: string | null) => {
     history.current.clear()
@@ -326,6 +352,20 @@ export default function App(): React.JSX.Element {
     [dirty]
   )
 
+  const startBlank = async (): Promise<void> => {
+    if (!(await confirmDiscard())) return
+    setDialog(null)
+    const fresh: ResumeDoc = { ...newResume(resume?.template ?? 'classic'), data: blankData() }
+    loadForm(fresh, null)
+    reveal({ at: 'basics.name' })
+  }
+  const startFrom = async (template: string): Promise<void> => {
+    if (!(await confirmDiscard())) return
+    setDialog(null)
+    setPane('write')
+    loadForm(newResume(template), null)
+  }
+
   const person = (resume ?? formBackup?.resume)?.data.basics.name
   const name = doc?.path ? stem(doc.path) : person ? `${person} Resume` : 'Resume'
 
@@ -347,12 +387,31 @@ export default function App(): React.JSX.Element {
     const candidates = map ? linesAt(map, click.page, click.x, click.y) : []
     if (doc.mode === 'latex') {
       const line = textLine(lines, candidates, click.clicked)
-      if (line) editor.current?.goToLine(line, true)
-    } else if (resume) {
-      const field = formTextAt(resume.data, lines, candidates, click.clicked)
-      if (field) window.dispatchEvent(new CustomEvent('rb-reveal-field', { detail: field }))
+      if (line) {
+        flushSync(() => setPane('write'))
+        editor.current?.goToLine(line, true)
+      }
+    } else if (printed) {
+      const field = formTextAt(printed.data, lines, candidates, click.clicked)
+      if (field) reveal(field)
       else notify('That part of the page comes from the template, not a form field.')
     }
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const to = ({ 1: 'write', 2: 'design', 3: 'review' } as const)[e.key as '1' | '2' | '3']
+      if (!to || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || !docKeyRef.current || dialogRef.current) return
+      e.preventDefault()
+      setPane(to)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const format = (mark: FormatMark): void => {
+    const el = document.activeElement
+    if (el instanceof HTMLTextAreaElement && el.closest('[data-form]')) el.dispatchEvent(new CustomEvent('rb-format', { detail: mark }))
+    else notify('Click into a bullet or paragraph first, then format it.')
   }
 
   const actions = useRef({} as Record<MenuCommand, () => Promise<void> | void>)
@@ -430,8 +489,13 @@ export default function App(): React.JSX.Element {
     },
     fonts: () => setDialog('fonts'),
     settings: () => setDialog('settings'),
-    'job-match': () => setReview(review === 'job' ? null : 'job'),
-    review: () => setReview(review ? null : 'score'),
+    'job-match': () => (pane === 'review' && reviewTab === 'job' ? setPane('write') : openReview('job')),
+    review: () => setPane(pane === 'review' ? 'write' : 'review'),
+    write: () => setPane('write'),
+    design: () => setPane('design'),
+    bold: () => format('bold'),
+    italic: () => format('italic'),
+    link: () => format('link'),
     palette: () => setDialog(dialog === 'palette' ? null : 'palette'),
     sidebar: () => setSidebar((v) => !v),
     'zoom-in': () => void window.dispatchEvent(new CustomEvent('rb-zoom', { detail: 1 })),
@@ -445,11 +509,11 @@ export default function App(): React.JSX.Element {
       else {
         const el = document.activeElement
         const text = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value.trim() : ''
-        if (!text || !resume) return notify('Click into a field first, then choose Show in PDF.')
+        if (!text || !printed || !el?.closest('[data-form]')) return notify('Click into a field first, then choose Show in PDF.')
         // The same words can sit in two fields (a headline that is also the current title):
         // the focused field's place among them picks the printed copy.
-        const same = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input.field, textarea.field')].filter((f) => f.value.trim() === text)
-        const copies = lines.map((l, i) => (formTextFor(resume.data, l, text) === (el as HTMLInputElement).value ? i + 1 : 0)).filter(Boolean)
+        const same = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-form] input.field, [data-form] textarea.field')].filter((f) => f.value.trim() === text)
+        const copies = lines.map((l, i) => (formTextFor(printed.data, l, text) === (el as HTMLInputElement).value ? i + 1 : 0)).filter(Boolean)
         line = copies[Math.max(0, same.indexOf(el as HTMLInputElement))] ?? copies[0] ?? lineOfText(lines, text)
       }
       if (!line) return notify('That text isn’t printed in the PDF.')
@@ -524,8 +588,6 @@ export default function App(): React.JSX.Element {
     if (await confirmDiscard()) loadFile(f)
   }
   useEffect(() => window.api.onOpenRequest((f) => openRef.current(f)), [])
-  const dialogRef = useRef(dialog)
-  dialogRef.current = dialog
   useEffect(
     () =>
       window.api.onDropPaths(async (paths, x, y) => {
@@ -557,7 +619,6 @@ export default function App(): React.JSX.Element {
       // Quietly use the agent the user is already signed in to; Settings shows which.
       setSettings(await window.api.setSettings({ aiProvider: found.id }))
     })
-    loadForm(newResume('classic'), null)
     const recovering = (() => {
       try {
         return !!localStorage.getItem('rb-recovery')
@@ -570,17 +631,11 @@ export default function App(): React.JSX.Element {
       setWs(w)
       wsRootRef.current = w?.root ?? null
       await window.api.listRecents().then(setRecents).catch(() => {})
-      if (recovering) return
+      if (recovering) return setReady(true)
       const last = lastFile(w?.root ?? null)
       if (last && !(w?.missing && last.startsWith(w.root + '/'))) await window.api.openPath(last).then(loadFile).catch(() => forgetLast(last))
+      setReady(true)
     })()
-    try {
-      if (!localStorage.getItem('rb-welcomed')) {
-        localStorage.setItem('rb-welcomed', '1')
-        setDialog('welcome')
-      }
-    } catch {
-    }
   }, [loadForm])
 
   const autosave = settings?.autosave ?? true
@@ -757,7 +812,7 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (doc?.mode !== 'form' || !resume) return setTypos([])
     const t = window.setTimeout(() => {
-      const targets = spellTargets(resume)
+      const targets = spellTargets(shownResume(resume))
       window.api
         .spellCheck(targets.map((x) => x.text), ignoreList(resume, learned))
         .then((found) => setTypos(found.map((m) => ({ word: m.word, where: targets[m.text].where }))))
@@ -807,7 +862,7 @@ export default function App(): React.JSX.Element {
   const errors = diagnostics.filter((d) => d.severity === 'error')
   const notices = diagnostics.filter((d) => d.severity === 'warning' && d.line === null)
   const margin = diagnostics.filter((d) => d.severity === 'warning' && d.message.startsWith('Text runs'))
-  const contentList = useMemo(() => (resume ? contentChecks(resume) : []), [resume])
+  const contentList = useMemo(() => (printed ? contentChecks(printed) : []), [printed])
   const atsWarnings = useMemo(() => (layout?.text ? analyzeAtsText(layout.text).checks.filter((c) => c.level === 'warning') : []), [layout])
   const checks: ResumeCheck[] = [
     ...layoutChecks(layout),
@@ -840,8 +895,7 @@ export default function App(): React.JSX.Element {
       : []),
     ...atsWarnings
   ]
-  const overflow = layout && layout.pages > 1 ? layout : null
-  const score = useMemo(() => (resume ? offlineScore(resume, layout).total : null), [resume, layout])
+  const score = useMemo(() => (printed ? offlineScore(printed, layout).total : null), [printed, layout])
   const warnCount = checks.filter((c) => c.level === 'warning').length
 
   const openRecent = async (p: string): Promise<void> => {
@@ -854,7 +908,6 @@ export default function App(): React.JSX.Element {
   }
 
   const sideExit = useExit(sidebar && true, 180)
-  const reviewExit = useExit(review, 180)
   const refreshWs = useCallback(async () => setWs(await window.api.workspace()), [])
   useEffect(() => {
     if (!ws) return
@@ -973,7 +1026,7 @@ export default function App(): React.JSX.Element {
     fitAnnounce.current = true
     setPage({ onePage: true })
   }
-  const fitKey = resume?.page?.onePage && doc?.mode === 'form' ? JSON.stringify([resume.data, resume.template, resume.font, resume.page.paper]) : null
+  const fitKey = resume?.page?.onePage && doc?.mode === 'form' ? JSON.stringify([printed?.data, resume.template, resume.font, resume.page.paper]) : null
   useEffect(() => {
     if (!fitKey || !doc) return
     const run = ++fitRun.current
@@ -1018,13 +1071,18 @@ export default function App(): React.JSX.Element {
     notify('Cover letter ready. Edit the text, then Save.')
   }
 
-  const commands: Command[] = [
+  const allCommands: Command[] = [
+    { id: 'write', group: 'Go to', label: 'Write', hint: '⌘1', icon: <PenLine size={14} />, keywords: 'form edit text', run: () => setPane('write') },
+    { id: 'design', group: 'Go to', label: 'Design: template, color, font, page', hint: '⌘2', icon: <LayoutTemplate size={14} />, keywords: 'template color colour accent paper spacing look style', run: () => setPane('design') },
+    { id: 'review-score', group: 'Go to', label: 'Review: score and what to fix', hint: '⌘3', icon: <Gauge size={14} />, keywords: 'rating grade warnings overflow problems checks spelling', run: () => openReview('score') },
+    { id: 'review-job', group: 'Go to', label: 'Match a job description', hint: '⌘J', icon: <Target size={14} />, keywords: 'jd keywords', run: () => openReview('job') },
+    { id: 'review-ats', group: 'Go to', label: 'ATS parser view', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking parse', run: () => openReview('ats') },
+    { id: 'ask', group: 'Go to', label: 'Ask the resume coach', icon: <MessageSquareText size={14} />, keywords: 'chat ai assistant question help coach', run: () => openReview('ask') },
     { id: 'live-spell', group: 'Edit', label: liveSpell ? 'Turn off spelling underlines while typing' : 'Underline spelling while typing (macOS)', icon: <ListChecks size={14} />, keywords: 'spell check typo dictionary', run: () => setLiveSpell((v) => !v) },
     { id: 'spell-reset', group: 'Edit', label: `Forget ignored spellings (${learned.length})`, icon: <ListChecks size={14} />, keywords: 'spell dictionary', run: () => { setLearned([]); try { localStorage.removeItem('rb-spell-ignore') } catch {} } },
     { id: 'check-updates', group: 'App', label: 'Check for updates…', icon: <Download size={14} />, keywords: 'update version upgrade', run: () => actions.current['check-updates']() },
     { id: 'undo-form', group: 'Edit', label: 'Undo form change', hint: '⌘Z', icon: <Undo2 size={14} />, keywords: 'back revert', run: () => void (stepHistory('undo') || notify('Nothing to undo.')) },
     { id: 'redo-form', group: 'Edit', label: 'Redo form change', hint: '⇧⌘Z', icon: <Redo2 size={14} />, run: () => void (stepHistory('redo') || notify('Nothing to redo.')) },
-    { id: 'cover-letter', group: 'File', label: 'New cover letter from this resume', icon: <FileText size={14} />, keywords: 'letter application', run: () => void coverLetter() },
     { id: 'fit', group: 'Page', label: 'Fit to one page', icon: <Gauge size={14} />, keywords: 'shrink margins overflow squeeze', run: fitOnePage },
     { id: 'fit-reset', group: 'Page', label: 'Reset page fit', icon: <Gauge size={14} />, keywords: 'margins default one page off', run: () => setPage({ fit: 0, onePage: false }) },
     { id: 'paper-a4', group: 'Page', label: `Paper size: A4${resume?.page?.paper === 'a4' ? ' (current)' : ''}`, icon: <FileText size={14} />, keywords: 'europe india paper', run: () => setPage({ paper: 'a4' }) },
@@ -1034,17 +1092,13 @@ export default function App(): React.JSX.Element {
     { id: 'import', group: 'File', label: 'Import resume (PDF or Word)…', hint: '⇧⌘I', icon: <FileInput size={14} />, keywords: 'upload docx pdf parse', run: () => actions.current.import() },
     { id: 'save', group: 'File', label: 'Save', hint: '⌘S', icon: <Save size={14} />, run: () => actions.current.save() },
     { id: 'duplicate-as', group: 'File', label: 'Duplicate as new version…', icon: <Copy size={14} />, keywords: 'job variant copy tailor', run: () => void duplicateAs() },
-    { id: 'ask', group: 'View', label: 'Ask the resume coach', icon: <MessageSquareText size={14} />, keywords: 'chat ai assistant question help coach', run: () => setReview('ask') },
+    { id: 'cover-letter', group: 'File', label: 'New cover letter from this resume', icon: <FileText size={14} />, keywords: 'letter application', run: () => void coverLetter() },
     { id: 'sidebar', group: 'View', label: sidebar ? 'Hide files' : 'Show files', hint: '⌃⌘S', icon: <FolderOpen size={14} />, keywords: 'sidebar project tree workspace', run: () => setSidebar((v) => !v) },
     { id: 'workspace', group: 'File', label: ws ? 'Change workspace folder…' : 'Choose workspace folder…', icon: <FolderOpen size={14} />, keywords: 'project folder', run: () => void window.api.chooseWorkspace().then((w) => w && (setWs(w), setSidebar(true))).catch((e) => notify(String(e), true)) },
     { id: 'save-as', group: 'File', label: 'Save as…', hint: '⇧⌘S', icon: <Save size={14} />, run: () => actions.current['save-as']() },
     { id: 'export-pdf', group: 'Export', label: 'Export PDF', hint: '⌘E', icon: <FileText size={14} />, run: () => actions.current['export-pdf']() },
     { id: 'export-docx', group: 'Export', label: 'Export Word (.docx)', icon: <FileType2 size={14} />, run: () => actions.current['export-docx']() },
     { id: 'export-tex', group: 'Export', label: 'Export LaTeX (.tex)', icon: <FileCode2 size={14} />, run: () => actions.current['export-tex']() },
-    { id: 'review-score', group: 'Review', label: 'Show score', hint: '⌘R', icon: <Gauge size={14} />, keywords: 'rating grade', run: () => setReview('score') },
-    { id: 'review-checks', group: 'Review', label: 'Show checks', icon: <ListChecks size={14} />, keywords: 'warnings overflow page', run: () => setReview('checks') },
-    { id: 'review-ats', group: 'Review', label: 'ATS parser view', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking parse', run: () => setReview('ats') },
-    { id: 'review-job', group: 'Review', label: 'Match a job description', hint: '⌘J', icon: <Target size={14} />, keywords: 'jd keywords', run: () => setReview('job') },
     { id: 'show-in-pdf', group: 'View', label: 'Show in PDF', hint: '⇧⌘J', icon: <ScanSearch size={14} />, keywords: 'synctex jump find locate preview line field forward search', run: () => actions.current['show-in-pdf']() },
     { id: 'toggle-mode', group: 'Edit', label: doc?.mode === 'latex' ? 'Switch to form' : 'Switch to LaTeX', hint: '⌘L', icon: <Code2 size={14} />, run: () => actions.current['toggle-mode']() },
     { id: 'fonts', group: 'Edit', label: 'Fonts…', hint: '⌘T', icon: <Type size={14} />, run: () => actions.current.fonts() },
@@ -1060,118 +1114,136 @@ export default function App(): React.JSX.Element {
         if (await confirmDiscard()) loadForm(newResume(t.id), null)
       }
     })),
-    ...recents.slice(0, 8).map((p) => ({ id: `recent-${p}`, group: 'Recent', label: basename(p), icon: <Clock size={14} />, keywords: p, run: () => void openRecent(p) }))
+    ...recents.filter((p) => p !== doc?.path).slice(0, 5).map((p) => ({ id: `recent-${p}`, group: 'Recent', label: basename(p), icon: <Clock size={14} />, keywords: p, run: () => void openRecent(p) }))
   ]
+  // What people reach for first comes first; groups stay together.
+  const GROUPS = ['Recent', 'Go to', 'Export', 'File', 'Edit', 'Page', 'View', 'Templates', 'App']
+  const NEEDS_DOC = new Set(['Go to', 'Export', 'View', 'Edit', 'Page'])
+  const commands = allCommands
+    .filter((c) => doc || c.id === 'sidebar' || !(NEEDS_DOC.has(c.group) || /^(save|save-as|duplicate-as|cover-letter)$/.test(c.id)))
+    .filter((c) => c.id !== 'spell-reset' || learned.length > 0)
+    .sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group))
   const canToggle = doc?.mode === 'form' || !!formBackup
+
+  // Review keeps its chat, results and scroll place once opened.
+  const reviewedRef = useRef(false)
+  if (pane === 'review') reviewedRef.current = true
+  const reviewed = reviewedRef.current
+  const modeButton = (
+    <button
+      className="btn shrink-0 text-fg-muted"
+      onClick={() => runSafe(() => actions.current['toggle-mode']())}
+      title={doc?.mode === 'latex' ? 'Back to the form (⌘L)' : 'Edit the LaTeX source (⌘L)'}
+      data-testid="toggle-mode"
+    >
+      {doc?.mode === 'latex' ? <PenLine size={13} /> : <Code2 size={13} />} {doc?.mode === 'latex' ? 'Form' : 'LaTeX'}
+    </button>
+  )
 
   const savedLabel = !doc?.path ? 'Not saved yet' : dirty ? 'Edited' : 'Saved'
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg text-fg">
-      <header data-tauri-drag-region className="t-colors flex h-[52px] shrink-0 items-center gap-2 border-b border-line bg-surface pl-[78px] pr-3">
-        <button
-          className={`btn btn-icon ${sidebar ? 'text-fg' : ''}`}
-          onClick={() => setSidebar((v) => !v)}
-          title={sidebar ? 'Hide files (⌃⌘S)' : 'Show files (⌃⌘S)'}
-          aria-label={sidebar ? 'Hide files' : 'Show files'}
-          aria-pressed={sidebar}
-          data-testid="toggle-sidebar"
-        >
-          {sidebar ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
-        </button>
-        <div data-tauri-drag-region className="flex min-w-0 max-w-[260px] flex-col leading-tight">
-          <span data-tauri-drag-region className="truncate text-[13px] font-semibold" data-testid="doc-title">
-            {doc?.path ? basename(doc.path) : name}
-          </span>
-          <span data-tauri-drag-region className="flex items-center gap-1 text-[11px] text-fg-faint">
-            {dirty && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
-            {savedLabel}
-          </span>
+      <header data-tauri-drag-region className="t-colors grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-surface pl-[78px] pr-3">
+        <div data-tauri-drag-region className="flex min-w-0 items-center gap-2">
+          <button
+            className="btn btn-icon"
+            onClick={() => setSidebar((v) => !v)}
+            title={sidebar ? 'Hide files (⌃⌘S)' : 'Show files (⌃⌘S)'}
+            aria-label={sidebar ? 'Hide files' : 'Show files'}
+            aria-pressed={sidebar}
+            data-testid="toggle-sidebar"
+          >
+            {sidebar ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+          </button>
+          {doc && (
+            <div data-tauri-drag-region className="flex min-w-0 flex-col leading-tight" title={doc.path ?? undefined}>
+              <span data-tauri-drag-region className="truncate text-[13px] font-semibold" data-testid="doc-title">
+                {doc.path ? basename(doc.path).replace(/\.resume$/, '') : name}
+              </span>
+              <span data-tauri-drag-region className="flex items-center gap-1 text-[11px] text-fg-muted">
+                {dirty && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
+                {savedLabel}
+              </span>
+            </div>
+          )}
         </div>
 
-        <div className="ml-3">
-          <Segmented
-            label="Editing mode"
-            value={doc?.mode ?? 'form'}
-            onChange={() => actions.current['toggle-mode']()}
+        {doc ? (
+          <Segmented<Pane>
+            label="Step"
+            value={pane}
+            onChange={setPane}
             options={[
-              { value: 'form', label: 'Form', title: canToggle ? 'Edit with a form (⌘L)' : 'This file was opened as LaTeX, so there is no form data', disabled: !canToggle && doc?.mode !== 'form' },
-              { value: 'latex', label: 'LaTeX', title: 'Edit the LaTeX source (⌘L)' }
+              { value: 'write', label: 'Write', title: 'Write (⌘1)' },
+              { value: 'design', label: 'Design', title: 'Template, color, font and page (⌘2)' },
+              {
+                value: 'review',
+                title: 'Score, problems, job match and coach (⌘3)',
+                label: (
+                  <span className="flex items-center gap-1.5" data-testid="review-toggle">
+                    Review
+                    {warnCount > 0 ? (
+                      <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold text-warning-fg" data-testid="checks" aria-label={`${warnCount} to fix`}>
+                        {warnCount}
+                      </span>
+                    ) : (
+                      score !== null && (
+                        <span className={`text-[11px] font-semibold tabular-nums ${score >= 75 ? 'text-success' : score >= 50 ? 'text-warning' : 'text-danger'}`} data-testid="score-badge" aria-label={`Score ${score}`}>
+                          {score}
+                        </span>
+                      )
+                    )}
+                  </span>
+                )
+              }
             ]}
           />
+        ) : (
+          <span />
+        )}
+
+        <div data-tauri-drag-region className="flex items-center justify-end gap-1.5">
+          <button className="btn btn-icon" onClick={() => actions.current.palette()} title="Search everything (⌘K)" aria-label="Search commands" data-testid="open-palette">
+            <Search size={15} />
+          </button>
+          <Menu
+            label="More"
+            icon
+            trigger={<Ellipsis size={17} />}
+            items={[
+              { label: 'New…', hint: '⌘N', icon: <FilePlus2 size={14} />, onSelect: () => actions.current.new() },
+              { label: 'Open…', hint: '⌘O', icon: <FolderOpen size={14} />, onSelect: () => actions.current.open() },
+              { label: 'Import PDF or Word…', hint: '⇧⌘I', icon: <FileInput size={14} />, onSelect: () => actions.current.import() },
+              ...(doc
+                ? [
+                    { separator: true } as const,
+                    { label: 'Save', hint: '⌘S', icon: <Save size={14} />, onSelect: () => actions.current.save() },
+                    ...(relOf(doc.path) ? [{ label: 'Duplicate for another job', icon: <Copy size={14} />, onSelect: () => duplicateAs() }] : []),
+                    { label: 'New cover letter', icon: <FileText size={14} />, onSelect: () => coverLetter() }
+                  ]
+                : []),
+              { separator: true } as const,
+              { label: 'Settings…', hint: '⌘,', icon: <Settings2 size={14} />, onSelect: () => actions.current.settings() }
+            ]}
+          />
+          {doc && (
+            <Menu
+              label="Export"
+              primary
+              trigger={
+                <>
+                  Export <ChevronDown size={13} className="-mr-0.5 opacity-80" />
+                </>
+              }
+              items={[
+                { label: 'PDF', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
+                { label: 'Word (.docx)', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
+                { label: 'LaTeX source (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() }
+              ]}
+            />
+          )}
         </div>
-
-        <div data-tauri-drag-region className="min-w-4 flex-1 self-stretch" />
-
-        <button
-          className="flex h-7 w-52 items-center gap-2 rounded-lg border border-line bg-bg/70 px-2.5 text-[12px] text-fg-faint transition-colors hover:border-line-strong hover:text-fg-muted"
-          onClick={() => actions.current.palette()}
-          data-testid="open-palette"
-        >
-          <Search size={13} /> Search commands
-          <span className="kbd ml-auto">⌘K</span>
-        </button>
-
-        <div data-tauri-drag-region className="min-w-4 flex-1 self-stretch" />
-
-        <StatusPill status={status} errorCount={errors.length} />
-
-        <button
-          className={`btn gap-1.5 ${review ? 'bg-surface-3' : ''}`}
-          onClick={() => actions.current.review()}
-          title="Score, checks, ATS and job match (⌘R)"
-          aria-pressed={!!review}
-          data-testid="review-toggle"
-        >
-          <Gauge size={15} />
-          Review
-          {score !== null && (
-            <span className={`rounded-md px-1.5 text-[11px] font-semibold tabular-nums ${score >= 75 ? 'bg-success/15 text-success' : score >= 50 ? 'bg-warning-soft text-warning' : 'bg-danger-soft text-danger'}`} data-testid="score-badge">
-              {score}
-            </span>
-          )}
-          {warnCount > 0 && (
-            <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold text-warning-fg" data-testid="checks">
-              {warnCount}
-            </span>
-          )}
-        </button>
-
-        <Menu
-          label="Export"
-          primary
-          trigger={
-            <>
-              <Download size={15} /> Export <ChevronDown size={13} className="opacity-80" />
-            </>
-          }
-          items={[
-            { label: 'PDF', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
-            { label: 'Word (.docx)', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
-            { label: 'LaTeX source (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() }
-          ]}
-        />
-        <Menu
-          label="More"
-          icon
-          trigger={<Ellipsis size={17} />}
-          items={[
-            { label: 'New from template…', hint: '⌘N', icon: <FilePlus2 size={14} />, onSelect: () => actions.current.new() },
-            { label: 'Open…', hint: '⌘O', icon: <FolderOpen size={14} />, onSelect: () => actions.current.open() },
-            { label: 'Import PDF or Word…', hint: '⇧⌘I', icon: <FileInput size={14} />, onSelect: () => actions.current.import() },
-            { label: 'Save', hint: '⌘S', icon: <Save size={14} />, onSelect: () => actions.current.save() },
-            ...(recents.length ? [{ separator: true } as const, { heading: 'Recent' } as const] : []),
-            ...recents.slice(0, 6).map((p) => ({
-              label: basename(p),
-              icon: p.endsWith('.tex') ? <FileCode2 size={14} /> : <FileText size={14} />,
-              onSelect: () => void openRecent(p)
-            })),
-            { separator: true } as const,
-            { label: 'Fonts…', hint: '⌘T', icon: <Type size={14} />, onSelect: () => actions.current.fonts() },
-            { label: 'Settings…', hint: '⌘,', icon: <Settings2 size={14} />, onSelect: () => actions.current.settings() }
-          ]}
-        />
-        <ThemeButton pref={themePref} onChange={setThemePref} />
       </header>
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -1232,25 +1304,98 @@ export default function App(): React.JSX.Element {
           }}
           notify={notify}
           onReveal={(n) => void wsOp('reveal', n.path)}
-          onHide={() => setSidebar(false)}
           renaming={renamingPath}
           onRenamingDone={() => setRenamingPath(null)}
         />
         </div>
       )}
+      {!doc ? (
+        <main className="min-w-0 flex-1">
+          {ready && (
+            <Start
+              recents={recents}
+              templates={templates}
+              onImport={() => void actions.current.import()}
+              onBlank={() => void startBlank()}
+              onOpen={() => runSafe(() => actions.current.open())}
+              onTemplate={(id) => void startFrom(id)}
+              onRecent={(p) => void openRecent(p)}
+            />
+          )}
+        </main>
+      ) : (
       <SplitPane
         left={
           <div className="flex h-full flex-col bg-bg">
-            <div key={doc?.mode} className="anim-swap min-h-0 flex-1">
-              {doc?.mode === 'form' && resume && (
-                <ResumeForm doc={resume} jd={jd} templates={templates} onChange={editResume} onOpenFonts={() => setDialog('fonts')} />
-              )}
-              {doc?.mode === 'latex' && (
-                <Suspense fallback={<div className="flex h-full items-center justify-center gap-2 text-fg-faint"><Spinner /> Loading editor…</div>}>
-                  <LatexEditor docKey={doc.key} initialValue={tex} diagnostics={diagnostics} onChange={setTex} handleRef={editor} typos={texTypos} onIgnoreWord={ignoreWord} />
-                </Suspense>
+            {/* The writing pane stays mounted, so its place and folded cards survive a look at Design or Review. */}
+            <div key={doc.mode} hidden={pane !== 'write'} className="min-h-0 flex-1">
+              {doc.mode === 'form' && resume && <ResumeForm doc={resume} jd={jd} onChange={editResume} onRemoved={offerUndo} tools={modeButton} />}
+              {doc.mode === 'latex' && (
+                <div className="flex h-full flex-col">
+                  <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface pl-4 pr-3">
+                    <span className="min-w-0 flex-1 truncate text-[12.5px] text-fg-muted">Editing the LaTeX source</span>
+                    <button className="btn" onClick={() => actions.current.fonts()}>
+                      <Type size={13} className="text-fg-muted" /> Font
+                    </button>
+                    {canToggle && modeButton}
+                  </div>
+                  <div className="min-h-0 flex-1">
+                    <Suspense fallback={<div className="flex h-full items-center justify-center gap-2 text-fg-muted"><Spinner /> Loading editor…</div>}>
+                      <LatexEditor docKey={doc.key} initialValue={tex} diagnostics={diagnostics} onChange={setTex} handleRef={editor} typos={texTypos} onIgnoreWord={ignoreWord} />
+                    </Suspense>
+                  </div>
+                </div>
               )}
             </div>
+            {pane === 'design' && (
+              <div className="min-h-0 flex-1">
+                {doc.mode === 'form' && resume ? (
+                  <DesignPane doc={resume} docKey={doc.key} active templates={templates} onChange={editResume} onOpenFonts={() => setDialog('fonts')} />
+                ) : (
+                  <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
+                    <FileCode2 size={24} className="text-fg-faint" />
+                    <div className="text-[14px] font-semibold">This one is designed in LaTeX</div>
+                    <p className="max-w-80 text-[12.5px] leading-relaxed text-fg-muted">
+                      {canToggle ? 'Templates, colors and spacing work on the form version. Switch back to use them.' : 'Templates, colors and spacing only work on resumes made with the form. Change the look in the source instead.'}
+                    </p>
+                    <div className="flex gap-2">
+                      {canToggle && (
+                        <button className="btn btn-primary" onClick={() => runSafe(() => actions.current['toggle-mode']())}>
+                          Back to the form
+                        </button>
+                      )}
+                      <button className="btn btn-outline" onClick={() => setDialog('fonts')}>
+                        Change font…
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+            {(pane === 'review' || reviewed) && (
+              <div hidden={pane !== 'review'} className="min-h-0 flex-1">
+                <ReviewPane
+                  tab={reviewTab}
+                  onTab={setReviewTab}
+                  resume={doc.mode === 'form' ? printed : null}
+                  plainResume={plainResume}
+                  layout={layout}
+                  checks={checks}
+                  jd={jd}
+                  onJdChange={setJd}
+                  onAddSkill={doc.mode === 'form' && resume ? (k) => editResume(addSkill(resume, k), true) : undefined}
+                  onUseAtsLayout={doc.mode === 'form' && resume ? () => editResume({ ...resume, template: ATS_TEMPLATE, font: null }, true) : undefined}
+                  atsLayout={resume?.template === ATS_TEMPLATE && !resume.font}
+                  settings={settings}
+                  onOpenSettings={() => setDialog('settings')}
+                  docKey={doc.key}
+                  chatKey={doc.path ?? doc.key}
+                  askSource={doc.mode === 'latex' ? tex : undefined}
+                  onApplyEdit={applyEdit}
+                  onShow={(at) => reveal({ at })}
+                />
+              </div>
+            )}
             {notices.length > 0 && errors.length === 0 && (
               <ul className="anim-rise max-h-24 shrink-0 overflow-auto border-t border-line bg-warning-soft text-xs text-warning select-text">
                 {notices.map((d, i) => (
@@ -1282,63 +1427,29 @@ export default function App(): React.JSX.Element {
           </div>
         }
         right={
-          <div className="relative h-full">
-            <PdfPreview pdf={pdf} docKey={doc?.key} compiling={status.kind === 'compiling'} failed={status.kind === 'error'} onLayout={setLayout} onLocate={(c) => void locate(c)} handleRef={preview} />
-            {overflow && (
-              <div
-                key={overflow.pages}
-                role="status"
-                data-testid="overflow-badge"
-                className="anim-rise pointer-events-none absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-warning/30 bg-warning-soft/95 px-3 py-1 text-[12px] font-medium text-warning shadow-card backdrop-blur"
-              >
-                <TriangleAlert size={13} />
-                {overflow.pages === 2 ? 'Runs onto page 2' : `${overflow.pages} pages`}
-                {overflow.pages === 2 && overflow.lastPageLines <= SMALL_OVERFLOW_LINES && (
-                  <span className="font-normal opacity-80">· about {overflow.lastPageLines} line{overflow.lastPageLines === 1 ? '' : 's'} over</span>
-                )}
-                {doc?.mode === 'form' && resume && (resume.page?.fit ?? 0) < 3 && (
-                  <button className="pointer-events-auto ml-1 rounded-full bg-warning px-2 py-0.5 text-[11px] font-semibold text-warning-fg hover:opacity-90" onClick={fitOnePage} data-testid="fit-page">
-                    Fit to one page
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+          <PdfPreview
+            pdf={pdf}
+            docKey={doc.key}
+            compiling={status.kind === 'compiling'}
+            failed={status.kind === 'error'}
+            onLayout={setLayout}
+            onLocate={(c) => void locate(c)}
+            handleRef={preview}
+            info={<PageInfo status={status} errorCount={errors.length} layout={layout} onFit={doc.mode === 'form' && resume && (resume.page?.fit ?? 0) < 3 ? fitOnePage : undefined} />}
+          />
         }
       />
-      {reviewExit.shown && (
-        <div className="panel-exit-right flex h-full shrink-0" data-leaving={reviewExit.leaving || undefined}>
-        <Inspector
-          tab={reviewExit.shown}
-          onTab={setReview}
-          onClose={() => setReview(null)}
-          resume={doc?.mode === 'form' ? resume : null}
-          plainResume={plainResume}
-          layout={layout}
-          checks={checks}
-          jd={jd}
-          onJdChange={setJd}
-          onAddSkill={doc?.mode === 'form' && resume ? (k) => editResume(addSkill(resume, k)) : undefined}
-          onUseAtsLayout={doc?.mode === 'form' && resume ? () => editResume({ ...resume, template: ATS_TEMPLATE, font: null }) : undefined}
-          atsLayout={resume?.template === ATS_TEMPLATE && !resume.font}
-          settings={settings}
-          onOpenSettings={() => setDialog('settings')}
-          docKey={doc?.key}
-          chatKey={doc?.path ?? doc?.key}
-          askSource={doc?.mode === 'latex' ? tex : undefined}
-          onApplyEdit={applyEdit}
-        />
-        </div>
       )}
       </div>
 
       {dialog === 'templates' && (
         <TemplatePicker
           onClose={() => setDialog(null)}
-          onPick={async (id) => {
-            if (!(await confirmDiscard())) return
+          onPick={(id) => void startFrom(id)}
+          onBlank={() => void startBlank()}
+          onImport={() => {
             setDialog(null)
-            loadForm(newResume(id), null)
+            void actions.current.import()
           }}
         />
       )}
@@ -1347,20 +1458,6 @@ export default function App(): React.JSX.Element {
       )}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
-      {dialog === 'welcome' && (
-        <Welcome
-          onClose={() => setDialog(null)}
-          onTemplate={() => setDialog('templates')}
-          onImport={() => {
-            setDialog(null)
-            void actions.current.import()
-          }}
-          onOpen={() => {
-            setDialog(null)
-            void actions.current.open()
-          }}
-        />
-      )}
       {dialog === 'import' && importing && (
         <ImportDialog
           key={importing.file.name + importing.text.length}
@@ -1387,6 +1484,18 @@ export default function App(): React.JSX.Element {
         >
           {toast.error ? <CircleAlert size={14} className="shrink-0 text-red-400" /> : <Check size={14} className="shrink-0 text-emerald-400" />}
           <span className="min-w-0 select-text [overflow-wrap:anywhere]">{toast.msg}</span>
+          {toast.action && (
+            <button
+              className="ml-1 shrink-0 rounded-md bg-white/15 px-2 py-0.5 font-medium hover:bg-white/25"
+              onClick={() => {
+                const { run } = toast.action!
+                dismissToast(null)
+                run()
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
           <button className="-mr-1 ml-1 flex h-6 w-6 items-center justify-center rounded text-white/60 hover:text-white" onClick={() => dismissToast(null)} aria-label="Dismiss">
             <X size={13} />
           </button>
@@ -1492,36 +1601,26 @@ function Menu({ label, trigger, items, primary, icon }: { label: string; trigger
   )
 }
 
-function ThemeButton({ pref, onChange }: { pref: ThemePref; onChange(p: ThemePref): void }) {
-  const next: Record<ThemePref, ThemePref> = { system: 'light', light: 'dark', dark: 'system' }
-  const label = { system: 'Theme: System', light: 'Theme: Light', dark: 'Theme: Dark' }[pref]
-  const Icon = pref === 'system' ? Monitor : pref === 'light' ? Sun : Moon
-  return (
-    <button className="btn btn-icon" title={`${label} (click to change)`} aria-label={label} onClick={() => onChange(next[pref])}>
-      <Icon key={pref} size={16} className="anim-rise" />
-    </button>
-  )
-}
-
-function StatusPill({ status, errorCount }: { status: CompileStatus; errorCount: number }) {
-  const base = 'flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors'
-  if (status.kind === 'compiling')
-    return (
-      <span className={`${base} text-fg-muted`} data-testid="status">
-        <Spinner size={11} /> Updating preview
-      </span>
-    )
+/** How the page stands: how many there are, and one press to pull a second one in. */
+function PageInfo({ status, errorCount, layout, onFit }: { status: CompileStatus; errorCount: number; layout: PdfLayout | null; onFit?(): void }) {
   if (status.kind === 'error')
     return (
-      <span className={`${base} bg-danger-soft text-danger`} data-testid="status">
-        <CircleAlert size={13} /> {errorCount || 1} error{errorCount === 1 ? '' : 's'}
+      <span className="flex items-center gap-1.5 whitespace-nowrap font-medium text-danger" data-testid="status">
+        <CircleAlert size={13} /> {errorCount || 1} error{errorCount > 1 ? 's' : ''}
       </span>
     )
-  if (status.kind === 'ok')
-    return (
-      <span className={`${base} text-fg-muted`} title={`Compiled in ${Math.round(status.ms)} ms`} data-testid="status">
-        <span className="h-1.5 w-1.5 rounded-full bg-success" /> Up to date
+  if (!layout) return <span className="whitespace-nowrap text-fg-muted" data-testid="status">Updating…</span>
+  const spill = layout.pages === 2 && layout.lastPageLines <= SMALL_OVERFLOW_LINES
+  return (
+    <span className="flex items-center gap-2 whitespace-nowrap" data-testid="status" data-state={status.kind} role="status">
+      <span className={layout.pages > 1 ? 'font-medium text-warning' : 'text-fg-muted'} data-testid={layout.pages > 1 ? 'overflow-badge' : undefined}>
+        {layout.pages === 1 ? '1 page' : spill ? `${layout.lastPageLines} line${layout.lastPageLines === 1 ? '' : 's'} over` : `${layout.pages} pages`}
       </span>
-    )
-  return null
+      {layout.pages > 1 && onFit && (
+        <button className="rounded-md bg-warning px-2 py-0.5 text-[11.5px] font-semibold text-warning-fg hover:opacity-90" onClick={onFit} data-testid="fit-page">
+          Fit to one page
+        </button>
+      )}
+    </span>
+  )
 }

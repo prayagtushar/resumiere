@@ -38,7 +38,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         "File",
         true,
         &[
-            &item("new", "New from Template…", Some("CmdOrCtrl+N"))?,
+            &item("new", "New…", Some("CmdOrCtrl+N"))?,
             &item("open", "Open…", Some("CmdOrCtrl+O"))?,
             &item(
                 "import",
@@ -73,12 +73,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         "Format",
         true,
         &[
+            &item("bold", "Bold", Some("CmdOrCtrl+B"))?,
+            &item("italic", "Italic", Some("CmdOrCtrl+I"))?,
+            &item("link", "Add Link", Some("CmdOrCtrl+Shift+K"))?,
+            &PredefinedMenuItem::separator(app)?,
             &item("fonts", "Fonts…", Some("CmdOrCtrl+T"))?,
             &item("toggle-mode", "Switch Form / LaTeX", Some("CmdOrCtrl+L"))?,
-            &item("sidebar", "Show/Hide Files", Some("Ctrl+Cmd+S"))?,
-            &item("review", "Review Panel", Some("CmdOrCtrl+R"))?,
-            &item("job-match", "ATS Check & Job Match", Some("CmdOrCtrl+J"))?,
-            &item("palette", "Command Palette…", Some("CmdOrCtrl+K"))?,
         ],
     )?;
     let view = Submenu::with_items(
@@ -86,6 +86,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         "View",
         true,
         &[
+            &item("write", "Write", Some("CmdOrCtrl+1"))?,
+            &item("design", "Design", Some("CmdOrCtrl+2"))?,
+            &item("review", "Review", Some("CmdOrCtrl+R"))?,
+            &item("job-match", "Job Match", Some("CmdOrCtrl+J"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("sidebar", "Show/Hide Files", Some("Ctrl+Cmd+S"))?,
+            &item("palette", "Search Commands…", Some("CmdOrCtrl+K"))?,
+            &PredefinedMenuItem::separator(app)?,
             &item("zoom-in", "Zoom In", Some("CmdOrCtrl+="))?,
             &item("zoom-out", "Zoom Out", Some("CmdOrCtrl+-"))?,
             &item("zoom-reset", "Fit to Width", Some("CmdOrCtrl+0"))?,

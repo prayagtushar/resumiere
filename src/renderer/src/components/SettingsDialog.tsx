@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
 import { useTheme, type ThemePref } from '../lib/theme'
-import { Dialog, Segmented } from './ui'
+import { Dialog, Segmented, Switch } from './ui'
 
 export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(s: Settings): void }) {
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -73,21 +73,13 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
 
           <Section title="Saving">
             <Row label="Save automatically" hint="Saves a resume a moment after each edit, and keeps an up-to-date PDF next to it.">
-              <Segmented<string>
-                label="Autosave"
-                value={settings.autosave ? 'on' : 'off'}
-                onChange={(v) => save({ autosave: v === 'on' })}
-                options={[
-                  { value: 'on', label: 'On' },
-                  { value: 'off', label: 'Off' }
-                ]}
-              />
+              <Switch label="Save automatically" on={settings.autosave} onChange={(autosave) => save({ autosave })} />
             </Row>
           </Section>
 
           <Section title="AI" badge="Optional">
             <p className="text-xs leading-relaxed text-fg-muted">
-              Powers the pen-icon rewrite help next to text fields, the Ask coach, the deep review and import clean-up, using a coding agent you're already signed in to. Nothing is sent until you use one of those. Everything else works fully offline.
+              Powers the pen-icon rewrite help next to text fields, the coach, the deep review and import clean-up, using a coding agent you’re already signed in to. Nothing is sent until you use one of those. Everything else works fully offline.
             </p>
             <AiProviders settings={settings} save={save} />
             {status && <p key={status} className="anim-rise text-xs text-danger">{status}</p>}

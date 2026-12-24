@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useState } from 'react'
-import { Check, ClipboardCopy, CornerDownRight, Plus, X } from 'lucide-react'
+import { Check, ClipboardCopy, Plus, X } from 'lucide-react'
 import { Ring } from './ui'
 import { matchJob, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
 
@@ -38,6 +38,7 @@ export function JobMatch({ jd, onJdChange, resume, onAddSkill }: Props) {
         <div className="flex flex-col p-4 pb-2">
           <textarea
             data-testid="jd-input"
+            aria-label="Job post"
             className="field h-36 resize-y font-[inherit] text-[12.5px] [field-sizing:fixed]"
             placeholder={'Paste the full job post here, including the requirements and "nice to have" sections.'}
             value={jd}
@@ -53,9 +54,9 @@ export function JobMatch({ jd, onJdChange, resume, onAddSkill }: Props) {
 
         <div className="p-4 pt-2" data-testid="jd-results">
           {!m && (
-            <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-xs text-fg-faint">
-              <CornerDownRight size={20} />
-              Your keyword checklist will appear here.
+            <div className="panel mt-1 p-4 text-[12.5px] leading-relaxed text-fg-muted">
+              <div className="mb-1 text-[13px] font-semibold text-fg">See how well you match a job</div>
+              Paste the job post above. You get the skills it asks for, which ones your resume already shows, and which are missing. The post is saved with this resume and never leaves your Mac.
             </div>
           )}
           {m && m.keywords.length === 0 && <p className="text-xs text-fg-muted">No skills or repeated terms found yet. Paste more of the post.</p>}

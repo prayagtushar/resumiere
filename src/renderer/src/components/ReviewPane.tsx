@@ -3,16 +3,12 @@ import { aiLabel, aiReady } from '../lib/ai'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Check,
-  ChevronRight,
-  CircleCheck,
   GitBranch,
   Info,
   Lightbulb,
   ShieldCheck,
-  MessageSquareText,
   ClipboardCheck,
-  TriangleAlert,
-  X
+  TriangleAlert
 } from 'lucide-react'
 import type { GithubSignals, Settings } from '../../../shared/ipc'
 import type { Check as ResumeCheck, PdfLayout } from '../../../shared/resume/checks'
@@ -24,12 +20,11 @@ import type { ResumeDoc } from '../../../shared/resume/types'
 import { JobMatch } from './JobMatch'
 import { Ring, Segmented, Spinner } from './ui'
 
-export type ReviewTab = 'score' | 'checks' | 'ats' | 'job' | 'ask'
+export type ReviewTab = 'score' | 'ats' | 'job' | 'ask'
 
 interface Props {
   tab: ReviewTab
   onTab(t: ReviewTab): void
-  onClose(): void
   resume: ResumeDoc | null
   plainResume: string
   layout: PdfLayout | null
@@ -45,67 +40,49 @@ interface Props {
   chatKey?: string
   askSource?: string
   onApplyEdit(edit: Edit): 'applied' | 'missing' | 'ambiguous'
+  /** Go to a field in the form (see places.ts). */
+  onShow(at: string): void
 }
 
-export function Inspector(p: Props) {
-  const warnings = p.checks.filter((c) => c.level === 'warning').length
+export function ReviewPane(p: Props) {
   const [visited, setVisited] = useState(() => new Set<ReviewTab>([p.tab]))
   if (!visited.has(p.tab)) setVisited(new Set([...visited, p.tab]))
   return (
-    <aside className="anim-panel flex h-full w-[380px] shrink-0 flex-col border-l border-line bg-surface t-colors" aria-label="Review" data-testid="inspector">
-      <div className="flex items-center gap-2 px-3 pb-2 pt-3">
+    <div className="flex h-full flex-col bg-bg t-colors" data-testid="review-pane">
+      <div className="flex h-11 shrink-0 items-center border-b border-line bg-surface px-4">
         <Segmented<ReviewTab>
           label="Review"
           value={p.tab}
           onChange={p.onTab}
           options={[
-            { value: 'score', label: 'Score' },
-            {
-              value: 'checks',
-              label: (
-                <span className="flex items-center gap-1">
-                  Checks
-                  {warnings > 0 && <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold text-warning-fg">{warnings}</span>}
-                </span>
-              )
-            },
-            { value: 'ats', label: 'ATS' },
-            { value: 'job', label: 'Job' },
-            { value: 'ask', label: <span className="flex items-center gap-1"><MessageSquareText size={11} />Ask</span> }
+            { value: 'score', label: 'Overview' },
+            { value: 'job', label: 'Job match', title: 'Compare with a job post (⌘J)' },
+            { value: 'ats', label: 'ATS view', title: 'What an applicant tracking system reads' },
+            { value: 'ask', label: 'Coach', title: 'Ask questions about this resume' }
           ]}
         />
-        <button className="btn btn-icon ml-auto" onClick={p.onClose} title="Close (⌘R)" aria-label="Close review panel">
-          <X size={15} />
-        </button>
       </div>
-      <div className="min-h-0 flex-1 select-text overflow-auto border-t border-line">
-        {visited.has('score') && (
-          <div hidden={p.tab !== 'score'} className="anim-rise">
-            <ScoreTab {...p} />
-          </div>
-        )}
-        {p.tab === 'checks' && (
-          <div className="anim-rise">
-            <ChecksTab checks={p.checks} />
-          </div>
-        )}
-        {p.tab === 'ats' && (
-          <div className="anim-rise">
-            <AtsTab text={p.layout?.text ?? null} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />
-          </div>
-        )}
-        {visited.has('ask') && (
-          <div hidden={p.tab !== 'ask'} className="anim-rise h-full">
-            <AskTab resume={p.askSource ?? p.plainResume} latex={p.askSource !== undefined} jd={p.jd} settings={p.settings} docKey={p.docKey} chatKey={p.chatKey} onOpenSettings={p.onOpenSettings} onApply={p.onApplyEdit} />
-          </div>
-        )}
-        {visited.has('job') && (
-          <div hidden={p.tab !== 'job'} className="anim-rise">
-            <JobMatch jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} />
-          </div>
-        )}
+      <div className="min-h-0 flex-1 select-text overflow-auto">
+        <div className="mx-auto h-full max-w-2xl px-2">
+          {visited.has('score') && (
+            <div hidden={p.tab !== 'score'}>
+              <Overview {...p} />
+            </div>
+          )}
+          {p.tab === 'ats' && <AtsTab text={p.layout?.text ?? null} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />}
+          {visited.has('ask') && (
+            <div hidden={p.tab !== 'ask'} className="h-full">
+              <AskTab resume={p.askSource ?? p.plainResume} latex={p.askSource !== undefined} jd={p.jd} settings={p.settings} docKey={p.docKey} chatKey={p.chatKey} onOpenSettings={p.onOpenSettings} onApply={p.onApplyEdit} />
+            </div>
+          )}
+          {visited.has('job') && (
+            <div hidden={p.tab !== 'job'}>
+              <JobMatch jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} />
+            </div>
+          )}
+        </div>
       </div>
-    </aside>
+    </div>
   )
 }
 
@@ -124,87 +101,134 @@ function Bar({ value, max }: { value: number; max: number }) {
 function Section({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
   return (
     <section className="px-4 py-3.5">
-      <h3 className="mb-2 flex items-center gap-2 text-[12px] font-semibold text-fg-muted">
+      <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold">
         {title}
-        {right && <span className="ml-auto normal-case tracking-normal">{right}</span>}
+        {right && <span className="ml-auto font-normal">{right}</span>}
       </h3>
       {children}
     </section>
   )
 }
 
-function ScoreTab(p: Props) {
+interface Fix {
+  key: string
+  level: 'warning' | 'tip' | 'info'
+  title: string
+  detail?: string
+  at?: string[]
+  gain?: number
+  actions?: ResumeCheck['actions']
+}
+
+function Overview(p: Props) {
   const score = useMemo(() => (p.resume ? offlineScore(p.resume, p.layout) : null), [p.resume, p.layout])
-  const [open, setOpen] = useState<string | null>(null)
-
-  if (!score)
-    return (
-      <div className="space-y-4 p-4">
-        <p className="text-xs leading-relaxed text-fg-muted">The instant score reads the form data. In LaTeX mode, the AI review below still works on your text.</p>
-        <AiReview {...p} />
-      </div>
+  const fixes = useMemo((): Fix[] => {
+    const tips = (score?.categories ?? []).flatMap((c) =>
+      // Page length is already covered, in more detail, by the layout checks.
+      c.key === 'length' && p.checks.some((x) => x.id === 'overflow' || x.id === 'underfill')
+        ? []
+        : c.tips.map((t, i): Fix => ({ key: t, level: 'tip', title: t, at: c.where[t], gain: i === 0 && c.max > c.score ? c.max - c.score : undefined }))
     )
+    const checks = p.checks
+      .filter((c) => !(c.id === 'long-bullets' && tips.some((t) => t.title.includes('240 characters'))))
+      .map((c): Fix => ({ key: c.id, level: c.level, title: c.title, detail: c.detail, at: c.at, actions: c.actions }))
+    return [...checks.filter((c) => c.level === 'warning'), ...tips.sort((a, b) => (b.gain ?? 0) - (a.gain ?? 0)), ...checks.filter((c) => c.level === 'info')]
+  }, [score, p.checks])
+  const problems = fixes.filter((f) => f.level === 'warning').length
 
-  const lowest = [...score.categories].sort((a, b) => a.score / a.max - b.score / b.max)[0]
   return (
-    <div className="divide-y divide-line">
-      <div className="flex items-center gap-4 px-4 py-4">
-        <Ring value={score.total} className={tone(score.total / 100)} size={68} label={`Resume score ${score.total} of 100`} />
-        <div className="min-w-0">
-          <div className="text-[15px] font-semibold" data-testid="score-total">
-            {score.total}
-            <span className="text-fg-faint"> / 100</span>
-          </div>
-          <div className="mt-0.5 text-xs leading-relaxed text-fg-muted">
-            {score.total >= 85 ? 'Strong. Polish the details below.' : `Biggest gain: ${lowest.label.toLowerCase()}.`} Instant and offline; updates as you type.
+    <div className="pb-10 pt-2">
+      {score && (
+        <div className="flex items-center gap-4 px-4 pb-3 pt-4">
+          <Ring value={score.total} className={tone(score.total / 100)} size={72} label={`Resume score ${score.total} of 100`} />
+          <div className="min-w-0">
+            <div className="text-[17px] font-semibold tracking-tight" data-testid="score-total">
+              {score.total < 50 ? 'Let’s build this up' : problems ? `${problems} thing${problems === 1 ? '' : 's'} to fix before you send it` : fixes.length === 0 ? 'Ready to send' : score.total >= 85 ? 'Strong, with a few ideas left' : 'Good start, room to improve'}
+            </div>
+            <div className="mt-0.5 text-[12.5px] text-fg-muted">Checked on your Mac, as you type.</div>
           </div>
         </div>
-      </div>
+      )}
 
-      <Section title="Breakdown">
-        <ul className="-mx-2 space-y-0.5">
-          {score.categories.map((c) => {
-            const expanded = open === c.key
-            return (
-              <li key={c.key} data-category={c.key}>
-                <button className="w-full rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-2" onClick={() => setOpen(expanded ? null : c.key)} aria-expanded={expanded}>
-                  <div className="mb-1.5 flex items-center gap-2 text-[13px]">
-                    <ChevronRight size={13} className={`text-fg-faint transition-transform duration-200 ${expanded ? 'rotate-90' : ''}`} />
-                    {c.label}
-                    <span className="ml-auto tabular-nums text-fg-muted">
-                      {c.score}/{c.max}
-                    </span>
-                  </div>
-                  <div className="pl-5">
-                    <Bar value={c.score} max={c.max} />
-                  </div>
-                </button>
-                <div className="collapsible" data-open={expanded} inert={!expanded}>
-                  <div>
-                    <ul className="space-y-1.5 pb-2 pl-7 pr-2 pt-0.5">
-                      {c.tips.length === 0 && (
-                        <li className="flex gap-1.5 text-xs text-success">
-                          <CircleCheck size={13} className="mt-px shrink-0" /> Nothing to fix here.
-                        </li>
-                      )}
-                      {c.tips.map((t) => (
-                        <li key={t} className="flex gap-1.5 text-xs leading-relaxed text-fg-muted">
-                          <Lightbulb size={13} className="mt-px shrink-0 text-warning" /> {t}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+      <Section title={fixes.length ? 'What to do next' : 'Checks'}>
+        {fixes.length === 0 ? (
+          <div className="panel flex items-center gap-3 px-4 py-3.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
+              <ShieldCheck size={18} />
+            </span>
+            <div>
+              <div className="text-[13px] font-medium">Nothing to fix</div>
+              <p className="text-xs text-fg-muted">Layout, contact details, spelling and ATS parsing all look good.</p>
+            </div>
+          </div>
+        ) : (
+          <ul className="panel divide-y divide-line" data-testid="checks-list">
+            {fixes.map((f) => (
+              <FixRow key={f.key} fix={f} onShow={p.resume ? p.onShow : undefined} />
+            ))}
+          </ul>
+        )}
       </Section>
+
+      {score && (
+        <Section title="Score">
+          <ul className="grid grid-cols-2 gap-x-6 gap-y-3.5">
+            {score.categories.map((c) => (
+              <li key={c.key} data-category={c.key}>
+                <div className="mb-1.5 flex text-[12.5px]">
+                  {c.label}
+                  <span className="ml-auto tabular-nums text-fg-muted">
+                    {c.score}/{c.max}
+                  </span>
+                </div>
+                <Bar value={c.score} max={c.max} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       <div className="p-4">
         <AiReview {...p} />
       </div>
     </div>
+  )
+}
+
+function FixRow({ fix: f, onShow }: { fix: Fix; onShow?(at: string): void }) {
+  // Several fields can share one problem: each press goes to the next.
+  const [n, setN] = useState(0)
+  const places = f.at ?? []
+  const Icon = f.level === 'warning' ? TriangleAlert : f.level === 'tip' ? Lightbulb : Info
+  return (
+    <li data-check={f.key} className="flex gap-3 px-4 py-3">
+      <Icon size={16} className={`mt-px shrink-0 ${f.level === 'warning' ? 'text-warning' : f.level === 'tip' ? 'text-accent' : 'text-fg-faint'}`} />
+      <div className="min-w-0 flex-1">
+        <div className={`text-[13px] leading-snug ${f.level === 'tip' ? '' : 'font-medium'}`}>{f.title}</div>
+        {f.detail && <div className="mt-0.5 text-xs leading-relaxed text-fg-muted">{f.detail}</div>}
+        {f.actions && f.actions.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {f.actions.map((a) => (
+              <button key={a.label} className="rounded-md border border-line px-1.5 py-0.5 text-[11.5px] text-fg-muted transition-colors hover:border-accent hover:text-accent" onClick={a.run}>
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {f.gain !== undefined && <span className="mt-px shrink-0 text-[11.5px] tabular-nums text-fg-muted" title="Points this could add to your score">+{f.gain}</span>}
+      {onShow && places.length > 0 && (
+        <button
+          className="btn btn-outline -my-0.5 h-6 shrink-0 px-2 text-[12px]"
+          onClick={() => {
+            onShow(places[n % places.length])
+            setN(n + 1)
+          }}
+        >
+          {places.length === 1 ? 'Show' : `Show ${(n % places.length) + 1} of ${places.length}`}
+        </button>
+      )}
+    </li>
   )
 }
 
@@ -282,7 +306,7 @@ function AiReview(p: Props) {
   }
 
   return (
-    <div className="rounded-xl border border-line bg-bg/50 p-3.5" data-testid="ai-review">
+    <div className="panel p-4" data-testid="ai-review">
       <div className="flex items-center gap-2">
         <ClipboardCheck size={15} className="text-accent" />
         <div className="text-[13px] font-semibold">Deep review</div>
@@ -292,7 +316,7 @@ function AiReview(p: Props) {
 
       <label className="mt-3 block">
         <span className="label">Rubric</span>
-        <select className="field" value={roleId} disabled={busy} onChange={(e) => setRoleId(e.target.value)}>
+        <select className="select h-9 w-full" value={roleId} disabled={busy} onChange={(e) => setRoleId(e.target.value)}>
           {ROLES.map((r) => (
             <option key={r.id} value={r.id}>
               {r.name}
@@ -408,48 +432,13 @@ function AiReview(p: Props) {
   )
 }
 
-function ChecksTab({ checks }: { checks: ResumeCheck[] }) {
-  if (!checks.length)
-    return (
-      <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
-        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-success/15 text-success">
-          <ShieldCheck size={20} />
-        </span>
-        <div className="text-[13px] font-medium">All checks pass</div>
-        <p className="text-xs text-fg-muted">Layout, contact details, ATS parsing and sample text all look good.</p>
-      </div>
-    )
-  return (
-    <ul className="space-y-1.5 p-3" data-testid="checks-list">
-      {checks.map((c) => (
-        <li key={c.id} data-check={c.id} className="flex gap-2.5 rounded-lg bg-surface-2/60 px-3 py-2.5">
-          {c.level === 'warning' ? <TriangleAlert size={15} className="mt-px shrink-0 text-warning" /> : <Info size={15} className="mt-px shrink-0 text-fg-faint" />}
-          <div>
-            <div className="text-[13px] font-medium">{c.title}</div>
-            {c.detail && <div className="mt-0.5 text-xs leading-relaxed text-fg-muted">{c.detail}</div>}
-            {c.actions && c.actions.length > 0 && (
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                {c.actions.map((a) => (
-                  <button key={a.label} className="rounded-md border border-line px-1.5 py-0.5 text-[11px] text-fg-muted transition-colors hover:border-accent hover:text-accent" onClick={a.run}>
-                    {a.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 function AtsTab({ text, onUseAtsLayout, atsLayout }: { text: string | null; onUseAtsLayout?(): void; atsLayout: boolean }) {
   const report = useMemo(() => (text ? analyzeAtsText(text) : null), [text])
   const [showText, setShowText] = useState(false)
   if (!text || !report) return <p className="p-4 text-xs text-fg-muted">The parser view appears once the preview has compiled.</p>
   const warnings = report.checks.filter((c) => c.level === 'warning').length
   return (
-    <div className="divide-y divide-line" data-testid="ats-checks">
+    <div className="pb-10 pt-2" data-testid="ats-checks">
       <div className="flex items-center gap-3 px-4 py-4">
         <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${warnings ? 'bg-warning-soft text-warning' : 'bg-success/15 text-success'}`}>
           {warnings ? <TriangleAlert size={18} /> : <ShieldCheck size={18} />}
@@ -474,7 +463,7 @@ function AtsTab({ text, onUseAtsLayout, atsLayout }: { text: string | null; onUs
         <Section title="Problems">
           <div className="space-y-1.5">
             {report.checks.map((c) => (
-              <div key={c.id} data-check={c.id} className="flex gap-2.5 rounded-lg bg-surface-2/60 px-3 py-2">
+              <div key={c.id} data-check={c.id} className="flex gap-2.5 rounded-lg border border-line bg-surface px-3 py-2">
                 {c.level === 'warning' ? <TriangleAlert size={15} className="mt-px shrink-0 text-warning" /> : <Info size={15} className="mt-px shrink-0 text-fg-faint" />}
                 <div>
                   <div className="text-[13px] font-medium">{c.title}</div>
@@ -511,7 +500,7 @@ function AtsTab({ text, onUseAtsLayout, atsLayout }: { text: string | null; onUs
       >
         <div className="collapsible" data-open={showText} inert={!showText}>
           <div>
-            <pre data-testid="ats-text" className="max-h-[420px] overflow-auto whitespace-pre-wrap rounded-lg bg-bg p-3 font-mono text-[11px] leading-relaxed text-fg-muted select-text">
+            <pre data-testid="ats-text" className="max-h-[420px] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-surface p-3 font-mono text-[11px] leading-relaxed text-fg-muted select-text">
               {text.replace(/\n\f\n/g, '\n\n──── next page ────\n\n')}
             </pre>
           </div>

@@ -1,3 +1,4 @@
+import { bulletPlace, place } from './places'
 import type { ResumeDoc } from './types'
 
 export type CheckLevel = 'warning' | 'info'
@@ -8,6 +9,8 @@ export interface Check {
   title: string
   detail?: string
   actions?: { label: string; run(): void }[]
+  /** The fields it is about (see places.ts), in reading order. */
+  at?: string[]
 }
 
 export interface PdfLayout {
@@ -76,43 +79,52 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
   if (!doc) return []
   const out: Check[] = []
   const b = doc.data.basics
-  if (!b.name.trim()) out.push({ id: 'name', level: 'warning', title: 'Your name is empty', detail: 'Add it under Personal details.' })
+  if (!b.name.trim()) out.push({ id: 'name', level: 'warning', title: 'Your name is empty', detail: 'Add it under Personal details.', at: ['basics.name'] })
   if (!b.email.trim() && !b.phone.trim())
-    out.push({ id: 'contact', level: 'warning', title: 'No email or phone number', detail: 'Recruiters need a way to reach you.' })
+    out.push({ id: 'contact', level: 'warning', title: 'No email or phone number', detail: 'Recruiters need a way to reach you.', at: ['basics.email'] })
   const sampleUrl = (u: string): boolean => /^(https?:\/\/)?(www\.)?example\.(com|org|net)\b/i.test(u.trim())
-  const entryUrls = doc.data.sections.flatMap((s) => (s.kind === 'entries' ? s.items.map((e) => e.url) : []))
-  if (SAMPLE_EMAIL.test(b.email.trim()) || [...b.links.map((l) => l.url), ...entryUrls].some(sampleUrl))
+  const samples = [
+    ...(SAMPLE_EMAIL.test(b.email.trim()) ? ['basics.email'] : []),
+    ...b.links.filter((l) => sampleUrl(l.url)).map((l) => place(l.id, 'url')),
+    ...doc.data.sections.flatMap((s) => (s.kind === 'entries' ? s.items.filter((e) => sampleUrl(e.url)).map((e) => place(e.id, 'url')) : []))
+  ]
+  if (samples.length)
     out.push({
       id: 'sample',
       level: 'warning',
       title: 'Sample details are still in place',
-      detail: 'Replace the example.com email and links (including project links) with your own.'
+      detail: 'Replace the example.com email and links (including project links) with your own.',
+      at: samples
     })
   // Emoji print through the bundled Noto Emoji, in black and white. Symbols such as
   // ✓ ★ → are ordinary text and are not flagged.
   const emoji = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F/u
   const withEmoji: string[] = []
+  const emojiAt: string[] = []
   if ([b.name, b.headline, b.email, b.phone, b.location, ...b.links.map((l) => l.url)].some((t) => emoji.test(t ?? '')))
-    withEmoji.push('Personal details')
-  for (const s of doc.data.sections) if (emoji.test(JSON.stringify(s))) withEmoji.push(s.title || 'Untitled section')
+    (withEmoji.push('Personal details'), emojiAt.push('basics.name'))
+  for (const s of doc.data.sections) if (emoji.test(JSON.stringify(s))) (withEmoji.push(s.title || 'Untitled section'), emojiAt.push(place(s.id, 'title')))
   if (withEmoji.length)
     out.push({
       id: 'emoji',
       level: 'info',
       title: 'Emoji print in black and white',
-      detail: `In ${withEmoji.slice(0, 3).join(', ')}. Many applicant tracking systems drop them, so don’t let one carry meaning on its own.`
+      detail: `In ${withEmoji.slice(0, 3).join(', ')}. Many applicant tracking systems drop them, so don’t let one carry meaning on its own.`,
+      at: emojiAt
     })
   const long: string[] = []
+  const longAt: string[] = []
   for (const s of doc.data.sections) {
     if (s.kind !== 'entries') continue
-    for (const e of s.items) for (const bl of e.bullets) if (bl.length > LONG_BULLET) long.push(e.title || s.title)
+    for (const e of s.items) for (const [i, bl] of e.bullets.entries()) if (bl.length > LONG_BULLET) (long.push(e.title || s.title), longAt.push(bulletPlace(e.id, i)))
   }
   if (long.length)
     out.push({
       id: 'long-bullets',
       level: 'info',
       title: `${long.length} long bullet point${long.length === 1 ? '' : 's'}`,
-      detail: `In ${[...new Set(long)].slice(0, 3).join(', ')}. Bullets over two lines are often skipped; aim for one strong result each.`
+      detail: `In ${[...new Set(long)].slice(0, 3).join(', ')}. Bullets over two lines are often skipped; aim for one strong result each.`,
+      at: longAt
     })
   return out
 }

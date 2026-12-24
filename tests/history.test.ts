@@ -25,3 +25,22 @@ describe('form history', () => {
     expect(n).toBe(3)
   })
 })
+
+describe('undo steps', () => {
+  it('keeps a structural change apart from the typing around it', () => {
+    const h = new History<string>(10, 500)
+    h.push('a', 1000)
+    h.push('ab', 1100, true)
+    h.push('ab|', 1200)
+    expect(h.undo('ab|c')).toBe('ab|')
+    expect(h.undo('ab|')).toBe('ab')
+    expect(h.undo('ab')).toBe('a')
+  })
+  it('breaks up a long run of typing', () => {
+    const h = new History<number>(100, 600, 4000)
+    for (let i = 0; i <= 100; i++) h.push(i, 1000 + i * 100)
+    expect(h.undo(101)).toBe(82)
+    expect(h.undo(82)).toBe(41)
+    expect(h.undo(41)).toBe(0)
+  })
+})

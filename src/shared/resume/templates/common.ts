@@ -1,4 +1,5 @@
 import type { Basics, Entry, ResumeData, Section, SkillRow } from '../types'
+import { shownData } from '../shown'
 import { esc, escUrl, inline, nonEmpty, prettyUrl } from '../tex'
 
 export interface RenderInput {
@@ -72,8 +73,9 @@ export function skillText(r: SkillRow, bold = (s: string): string => `\\textbf{$
 const blankEntry = (e: Entry): boolean =>
   ![e.title, e.subtitle, e.date, e.location, e.url].some(nonEmpty) && !e.bullets.some(nonEmpty)
 
-/** Drops blank bullets, rows, list items and entries before any template sees them. */
-export function clean(data: ResumeData): ResumeData {
+/** Drops what is hidden, and blank bullets, rows, list items and entries, before any template sees them. */
+export function clean(raw: ResumeData): ResumeData {
+  const data = shownData(raw)
   return {
     basics: { ...data.basics, links: data.basics.links.filter((l) => nonEmpty(l.url)) },
     sections: data.sections.map((s): Section => {

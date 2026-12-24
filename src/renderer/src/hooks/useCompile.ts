@@ -7,7 +7,8 @@ export type CompileStatus =
   | { kind: 'ok'; ms: number }
   | { kind: 'error'; ms: number }
 
-export function useCompile(docId: string, source: string, delayMs = 1000) {
+/** Compiles `source` a moment after it changes. A null `docId` means nothing is open. */
+export function useCompile(docId: string | null, source: string, delayMs = 1000) {
   const [pdf, setPdf] = useState<Uint8Array | null>(null)
   /** The source `pdf` was compiled from, for mapping clicks in it back to lines. */
   const [pdfSource, setPdfSource] = useState('')
@@ -24,6 +25,7 @@ export function useCompile(docId: string, source: string, delayMs = 1000) {
   }, [docId])
 
   useEffect(() => {
+    if (docId === null) return setStatus({ kind: 'idle' })
     let stale = false
     const delay = first.current ? 0 : delayMs
     first.current = false

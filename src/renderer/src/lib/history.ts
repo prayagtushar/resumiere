@@ -4,15 +4,20 @@ export class History<T> {
   private last = 0
   constructor(
     private limit = 100,
-    private mergeMs = 600
+    private mergeMs = 600,
+    /** A long run of typing still breaks into steps this far apart. */
+    private spanMs = 4000
   ) {}
+  private began = 0
 
-  push(prev: T, now = Date.now()): void {
-    if (now - this.last > this.mergeMs || !this.past.length) {
+  /** Remembers `prev`. Quick edits merge into one step, unless `step` asks for its own. */
+  push(prev: T, now = Date.now(), step = false): void {
+    if (step || now - this.last > this.mergeMs || now - this.began > this.spanMs || !this.past.length) {
       this.past.push(prev)
+      this.began = now
       if (this.past.length > this.limit) this.past.shift()
     }
-    this.last = now
+    this.last = step ? 0 : now
     this.future = []
   }
   undo(current: T): T | null {

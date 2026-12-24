@@ -1,6 +1,7 @@
 import { SKILLS } from './jd'
 import { SMALL_OVERFLOW_LINES, UNDERFILL, type PdfLayout } from './checks'
-import type { ResumeDoc } from './types'
+import { bulletPlace, place } from './places'
+import type { Entry, ResumeDoc } from './types'
 
 export interface ScoreCategory {
   key: string
@@ -8,6 +9,8 @@ export interface ScoreCategory {
   score: number
   max: number
   tips: string[]
+  /** For a tip about particular fields: where they are (see places.ts), in reading order. */
+  where: Record<string, string[]>
 }
 
 export interface OfflineScore {
@@ -72,6 +75,12 @@ function text(doc: ResumeDoc): string {
 
 
 export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineScore {
+  const where: Record<string, string[]> = {}
+  /** Remembers where a tip points, and passes the tip through. */
+  const at = (tip: string, places: string[]): string => ((where[tip] = places), tip)
+  const entriesOf = (keep: (title: string) => boolean): Entry[] => doc.data.sections.flatMap((s) => (s.kind === 'entries' && keep(s.title) ? s.items : []))
+  const placesOf = (entries: Entry[], bad: (b: string) => boolean): string[] => entries.flatMap((e) => e.bullets.flatMap((b, i) => (b.trim() && bad(b) ? [bulletPlace(e.id, i)] : [])))
+  const scored = entriesOf((t) => !NOT_RESULTS.test(t))
   const bullets = allBullets(doc)
   // Academic CVs list appointments without bullets; that is the convention, not a gap.
   const academic = doc.data.sections.some((s) => /publications/i.test(s.title))
@@ -85,13 +94,14 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const qShare = pct(quantified, bullets.length)
   cats.push({
     key: 'impact',
+    where,
     label: 'Measurable impact',
     max: 25,
     score: noBullets ? 25 : clamp(bullets.length ? qShare * 25 / 0.6 : 0, 25),
     tips: [
-      ...(bullets.length === 0 && !noBullets ? ['Add bullet points under each job or project.'] : []),
+      ...(bullets.length === 0 && !noBullets ? [at('Add bullet points under each job or project.', scored.slice(0, 1).map((e) => bulletPlace(e.id, 0)))] : []),
       ...(qShare < 0.6 && bullets.length
-        ? [`${quantified} of ${bullets.length} bullets have a number. Aim for 60%+: users, %, time saved, money, scale.`]
+        ? [at(`${quantified} of ${bullets.length} bullets have a number. Aim for 60%+: users, %, time saved, money, scale.`, placesOf(scored, (x) => !NUMBER.test(x)))]
         : [])
     ]
   })
@@ -99,30 +109,28 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const firstWord = (x: string): string => x.replace(/^[*\s]+/, '').split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g, '') ?? ''
   // A project is often introduced by what it is ("Raft implementation in Go"); the
   // action-verb rule is for roles.
-  const roleBullets = doc.data.sections
-    .filter((s) => s.kind === 'entries' && !NOT_RESULTS.test(s.title) && !/project|portfolio|publication|talk/i.test(s.title))
-    .flatMap((s) => (s.kind === 'entries' ? s.items.flatMap((e) => e.bullets.filter((b) => b.trim())) : []))
+  const roles = entriesOf((t) => !NOT_RESULTS.test(t) && !/project|portfolio|publication|talk/i.test(t))
+  const roleBullets = roles.flatMap((e) => e.bullets.filter((b) => b.trim()))
   const noVerb = roleBullets.filter((x) => !isAction(firstWord(x)))
   const strong = bullets.length - noVerb.length
   const weak = bullets.filter((x) => WEAK.test(x.replace(/^[*\s]+/, ''))).length
   const long = bullets.filter((x) => x.length > 240).length
   // Short lines are normal under Education or Awards; only flag them where results belong.
-  const short = doc.data.sections
-    .filter((s) => s.kind === 'entries' && WORK_SECTION.test(s.title))
-    .flatMap((s) => (s.kind === 'entries' ? s.items.flatMap((e) => e.bullets) : []))
-    .filter((x) => x.trim() && x.length < 35).length
+  const shortAt = placesOf(entriesOf((t) => WORK_SECTION.test(t)), (x) => x.length < 35)
+  const short = shortAt.length
   cats.push({
     key: 'clarity',
+    where,
     label: 'Clear, strong bullets',
     max: 15,
     score: noBullets ? 15 : clamp(bullets.length ? 15 * pct(strong, bullets.length) / 0.8 - weak * 2 - long - short : 0, 15),
     tips: [
-      ...(weak ? [`${weak} bullet${weak === 1 ? '' : 's'} start with “responsible for”, “worked on” or “helped”. Lead with what you did: Built, Cut, Led…`] : []),
+      ...(weak ? [at(`${weak} bullet${weak === 1 ? ' starts' : 's start'} with “responsible for”, “worked on” or “helped”. Lead with what you did: Built, Cut, Led…`, placesOf(scored, (x) => WEAK.test(x.replace(/^[*\s]+/, ''))))] : []),
       ...(roleBullets.length && pct(noVerb.length, roleBullets.length) > 0.2
-        ? [`${noVerb.length} of ${roleBullets.length} bullets in your roles don’t open with an action verb, such as “${noVerb[0].replace(/^[*\s]+/, '').split(/\s+/).slice(0, 4).join(' ')}…”. Lead with Led, Built, Cut (or Lead, Build for your current role).`]
+        ? [at(`${noVerb.length} of ${roleBullets.length} bullets in your roles don’t open with an action verb, such as “${noVerb[0].replace(/^[*\s]+/, '').split(/\s+/).slice(0, 4).join(' ')}…”. Lead with Led, Built, Cut (or Lead, Build for your current role).`, placesOf(roles, (x) => !isAction(firstWord(x))))]
         : []),
-      ...(long ? [`${long} bullet${long === 1 ? ' is' : 's are'} over 240 characters; split or trim.`] : []),
-      ...(short ? [`${short} bullet${short === 1 ? ' is' : 's are'} very short; add what changed because of it.`] : [])
+      ...(long ? [at(`${long} bullet${long === 1 ? ' is' : 's are'} over 240 characters; split or trim.`, placesOf(scored, (x) => x.length > 240))] : []),
+      ...(short ? [at(`${short} bullet${short === 1 ? ' is' : 's are'} very short; add what changed because of it.`, shortAt)] : [])
     ]
   })
 
@@ -134,14 +142,15 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const technical = /\b(engineer|developer|programmer|data scientist|devops|sre)\b/i.test(`${b.headline} ${all}`)
   cats.push({
     key: 'evidence',
+    where,
     label: 'Links & evidence',
     max: 15,
     // Any professional profile counts; GitHub is only expected for technical roles.
     score: clamp((projects.length ? 7 * pct(linked, projects.length) : 5) + (hasLinkedin || hasGithub || hasSite ? 6 : 0) + (technical ? (hasGithub ? 2 : 0) : 2), 15),
     tips: [
-      ...(projects.length && linked < projects.length ? [`${projects.length - linked} project${projects.length - linked === 1 ? ' has' : 's have'} no link. A link to the code or a demo lets reviewers check the work.`] : []),
-      ...(!hasLinkedin && !hasGithub && !hasSite ? ['Add a LinkedIn profile or portfolio link.'] : []),
-      ...(technical && !hasGithub ? ['For technical roles, a GitHub link shows real code.'] : [])
+      ...(projects.length && linked < projects.length ? [at(`${projects.length - linked} project${projects.length - linked === 1 ? ' has' : 's have'} no link. A link to the code or a demo lets reviewers check the work.`, projects.filter((e) => !e.url.trim()).map((e) => place(e.id, 'url')))] : []),
+      ...(!hasLinkedin && !hasGithub && !hasSite ? [at('Add a LinkedIn profile or portfolio link.', ['basics.links'])] : []),
+      ...(technical && !hasGithub ? [at('For technical roles, a GitHub link shows real code.', ['basics.links'])] : [])
     ]
   })
 
@@ -155,14 +164,15 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const contact = [b.name.trim(), b.email.trim(), b.phone.trim(), b.location.trim()].filter(Boolean).length
   cats.push({
     key: 'structure',
+    where,
     label: 'Structure & contact',
     max: 15,
     score: clamp(15 - missingSections.length * 4 - (4 - contact) * 1.5, 15),
     tips: [
-      ...missingSections.map((m) => `Add a standard “${m}” section.`),
-      ...(!b.email.trim() ? ['Add your email.'] : []),
-      ...(!b.phone.trim() ? ['Add a phone number.'] : []),
-      ...(!b.location.trim() ? ['Add a city (or “Remote”).'] : [])
+      ...missingSections.map((m) => at(`Add a standard “${m}” section.`, ['add'])),
+      ...(!b.email.trim() ? [at('Add your email.', ['basics.email'])] : []),
+      ...(!b.phone.trim() ? [at('Add a phone number.', ['basics.phone'])] : []),
+      ...(!b.location.trim() ? [at('Add a city (or “Remote”).', ['basics.location'])] : [])
     ]
   })
 
@@ -170,6 +180,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const fit = !layout ? 10 : layout.pages > 1 ? (spill ? 8 : 12) : layout.lastPageFill >= 0.75 ? 15 : layout.lastPageFill >= UNDERFILL ? 12 : 7
   cats.push({
     key: 'length',
+    where,
     label: 'Length & fit',
     max: 15,
     score: clamp(fit, 15),
@@ -187,6 +198,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const found = SKILLS.filter((s) => [s.name, ...(s.aliases ?? [])].some((n) => n.length > 2 && new RegExp(`(?<![\\w+#.])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w+#])`, 'i').test(all))).length
   cats.push({
     key: 'skills',
+    where,
     label: 'Skill coverage',
     max: 15,
     // Only technical roles are measured by named tools; others are not penalised.

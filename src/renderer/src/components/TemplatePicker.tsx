@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
+import { FileInput, FilePlus2 } from 'lucide-react'
 import type { TemplateInfo } from '../../../shared/ipc'
 import { Dialog } from './ui'
 
 interface Props {
   onPick(id: string): void
+  onBlank(): void
+  onImport(): void
   onClose(): void
 }
 
-export function TemplatePicker({ onPick, onClose }: Props) {
+export function TemplatePicker({ onPick, onBlank, onImport, onClose }: Props) {
   const [templates, setTemplates] = useState<TemplateInfo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -19,8 +22,23 @@ export function TemplatePicker({ onPick, onClose }: Props) {
   }, [])
 
   return (
-    <Dialog title="Choose a template" subtitle="Each one starts with sample content you can replace." onClose={onClose} width="max-w-5xl" tall>
+    <Dialog title="New resume" onClose={onClose} width="max-w-5xl" tall>
       {error && <p className="px-6 pb-6 text-xs text-danger">Could not load templates: {error}</p>}
+      <div className="grid grid-cols-2 gap-3 px-8 pb-5">
+        {[
+          { icon: <FilePlus2 size={17} />, title: 'Start blank', detail: 'An empty form to fill in', run: onBlank },
+          { icon: <FileInput size={17} />, title: 'Import mine', detail: 'From a PDF or Word file', run: onImport }
+        ].map((c) => (
+          <button key={c.title} onClick={c.run} className="flex items-center gap-3 rounded-xl border border-line p-3 text-left transition-colors hover:border-accent hover:bg-accent-soft">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-soft text-accent">{c.icon}</span>
+            <span>
+              <span className="block text-[13px] font-semibold">{c.title}</span>
+              <span className="block text-xs text-fg-muted">{c.detail}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <h3 className="px-8 pb-2 text-[13px] font-semibold">Or start from an example</h3>
       <div hidden={!!error} className="grid grid-cols-3 gap-5 px-6 pb-6 pt-1">
         {(templates ?? Array.from({ length: 6 }, () => null)).map((t, i) =>
           t ? (

@@ -1,0 +1,73 @@
+import type { ReactNode } from 'react'
+import { ArrowRight, FileCode2, FileInput, FilePlus2, FileText, FolderOpen } from 'lucide-react'
+import type { TemplateInfo } from '../../../shared/ipc'
+
+interface Props {
+  recents: string[]
+  templates: TemplateInfo[]
+  onImport(): void
+  onBlank(): void
+  onOpen(): void
+  onTemplate(id: string): void
+  onRecent(path: string): void
+}
+
+const nameOf = (p: string): string => (p.split('/').pop() ?? p).replace(/\.resume$/, '')
+const folderOf = (p: string): string => p.split('/').at(-2) ?? ''
+
+/** What you see with nothing open. */
+export function Start(p: Props) {
+  return (
+    <div className="h-full overflow-auto bg-bg" data-testid="start">
+      <div className="mx-auto max-w-3xl px-8 py-[7vh]">
+        <h1 className="text-[26px] font-semibold tracking-tight">{p.recents.length ? 'Pick up where you left off' : 'Let’s write your resume'}</h1>
+        <p className="mt-1 text-[14px] text-fg-muted">Everything stays on your Mac. No account, no internet needed.</p>
+
+        {p.recents.length > 0 && (
+          <ul className="panel mt-6 divide-y divide-line overflow-hidden">
+            {p.recents.slice(0, 5).map((r) => (
+              <li key={r}>
+                <button className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2" title={r} onClick={() => p.onRecent(r)}>
+                  {r.endsWith('.tex') ? <FileCode2 size={16} className="text-fg-muted" /> : <FileText size={16} className="text-accent" />}
+                  <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{nameOf(r)}</span>
+                  <span className="max-w-40 truncate text-xs text-fg-muted">{folderOf(r)}</span>
+                  <ArrowRight size={14} className="text-fg-faint opacity-0 transition-opacity group-hover:opacity-100" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <h2 className="mb-3 mt-8 text-[14px] font-semibold">{p.recents.length ? 'Or start a new one' : 'How do you want to start?'}</h2>
+        <div className="grid grid-cols-3 gap-3">
+          <Choice icon={<FileInput size={18} />} title="Import mine" detail="A PDF or Word resume you already have" onClick={p.onImport} />
+          <Choice icon={<FilePlus2 size={18} />} title="Start blank" detail="Empty form, filled in step by step" onClick={p.onBlank} />
+          <Choice icon={<FolderOpen size={18} />} title="Open a file" detail="A .resume or .tex file" onClick={p.onOpen} />
+        </div>
+
+        <h2 className="mb-1 mt-8 text-[14px] font-semibold">Start from an example</h2>
+        <p className="mb-3 text-xs text-fg-muted">Comes with sample text to write over. You can change the look at any time.</p>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-4 gap-y-5">
+          {p.templates.map((t) => (
+            <button key={t.id} data-template={t.id} title={t.description} className="group text-left" onClick={() => p.onTemplate(t.id)}>
+              <span className="block aspect-[8.5/11] overflow-hidden rounded-lg bg-white shadow-[0_0_0_1px_var(--line-strong)] transition-shadow duration-150 group-hover:shadow-[0_0_0_2px_var(--accent)]">
+                {t.thumbnail && <img src={t.thumbnail} alt="" draggable={false} className="h-full w-full object-cover object-top" />}
+              </span>
+              <span className="mt-2 block text-[12.5px] font-medium">{t.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Choice({ icon, title, detail, onClick }: { icon: ReactNode; title: string; detail: string; onClick(): void }) {
+  return (
+    <button onClick={onClick} className="panel group flex flex-col items-start p-4 text-left transition-[border-color,box-shadow] duration-150 hover:border-accent hover:shadow-card">
+      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-soft text-accent">{icon}</span>
+      <span className="mt-3 block text-[13.5px] font-semibold">{title}</span>
+      <span className="mt-0.5 block text-xs leading-relaxed text-fg-muted">{detail}</span>
+    </button>
+  )
+}

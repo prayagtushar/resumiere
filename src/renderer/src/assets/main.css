@@ -275,6 +275,142 @@ body {
     box-shadow: var(--shadow);
   }
 
+  /* One flat surface: sections group by heading and space, not by boxes in boxes. */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+
+  .select {
+    appearance: none;
+    height: 30px;
+    padding: 0 26px 0 9px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    font-size: 12.5px;
+    color: var(--fg);
+    background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E") no-repeat right 8px center;
+  }
+  .select:hover {
+    border-color: var(--line-strong);
+  }
+
+  .switch {
+    position: relative;
+    width: 36px;
+    height: 22px;
+    flex-shrink: 0;
+    border-radius: 99px;
+    background: var(--line-strong);
+    transition: background-color 160ms ease;
+  }
+  .switch > span {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 99px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+    transition: transform 180ms var(--ease-out);
+  }
+  .switch[aria-checked='true'] {
+    background: var(--accent);
+  }
+  .switch[aria-checked='true'] > span {
+    transform: translateX(14px);
+  }
+
+  .key {
+    padding: 1px 5px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--surface);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    color: var(--fg);
+  }
+
+  .tool {
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+  }
+  /* Row actions stay faintly visible, so they can be found without hovering. */
+  .tools-quiet {
+    opacity: 0.45;
+    transition: opacity 150ms ease;
+  }
+  .group\/block > :hover > .tools-quiet,
+  .group\/entry > :hover > .tools-quiet,
+  .tools-quiet:hover,
+  .tools-quiet:focus-within {
+    opacity: 1;
+  }
+  .row-tools {
+    display: flex;
+    flex-shrink: 0;
+    padding-top: 4px;
+    opacity: 0.35;
+    transition: opacity 150ms ease;
+  }
+  .group\/row:hover > .row-tools,
+  .group\/row:focus-within > .row-tools {
+    opacity: 1;
+  }
+
+  .row-tools .tool {
+    width: 22px;
+  }
+
+  .grip {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 26px;
+    flex-shrink: 0;
+    border-radius: 5px;
+    color: var(--fg-faint);
+    cursor: grab;
+    touch-action: none;
+  }
+  .grip:disabled {
+    cursor: default;
+  }
+  .grip:disabled svg {
+    visibility: hidden;
+  }
+  .grip:not(:disabled):hover {
+    color: var(--fg);
+    background: var(--surface-3);
+  }
+  .grip-dot {
+    margin-top: 5px;
+  }
+  .grip-dot svg {
+    opacity: 0;
+  }
+  .grip-dot::before {
+    content: '';
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 9px;
+    background: var(--fg-faint);
+  }
+  .group\/row:hover > .grip-dot:not(:disabled) svg,
+  .grip-dot:not(:disabled):focus-visible svg {
+    opacity: 1;
+  }
+  .group\/row:hover > .grip-dot:not(:disabled)::before,
+  .grip-dot:not(:disabled):focus-visible::before {
+    opacity: 0;
+  }
+
   .kbd {
     font-size: 10.5px;
     color: var(--fg-faint);
@@ -617,4 +753,38 @@ svg.lucide {
 .palette-backdrop[data-leaving],
 .palette-backdrop[data-leaving] .anim-dialog {
   animation: fade-out 80ms ease forwards;
+}
+
+/* Drag to reorder. */
+.reordering,
+.reordering * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+/* A lifted card may leave its section; folding would clip it there. */
+.reordering .collapsible[data-open='true'] > * {
+  overflow: visible;
+}
+[data-dragging] {
+  position: relative;
+  z-index: 5;
+}
+[data-dragging] > .panel,
+[data-item][data-dragging].group\/row {
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Fades the side of a scroller that has more to show. */
+.scroll-fade {
+  --l: 0px;
+  --r: 0px;
+  mask-image: linear-gradient(to right, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent);
+}
+.scroll-fade[data-l] {
+  --l: 28px;
+}
+.scroll-fade[data-r] {
+  --r: 28px;
 }

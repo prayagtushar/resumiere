@@ -1,0 +1,69 @@
+/** Text editing helpers for the form's text boxes: formatting marks and pasted lists. */
+
+export interface Edited {
+  text: string
+  start: number
+  end: number
+}
+
+/** Wraps the selection in `mark` (`**` or `*`), or removes the marks when they are already there. */
+export function toggleMark(text: string, start: number, end: number, mark: '**' | '*'): Edited {
+  const n = mark.length
+  // Marks hug the words: a double-click on macOS can take the space after them too.
+  while (start < end && /\s/.test(text[start])) start++
+  while (end > start && /\s/.test(text[end - 1])) end--
+  const sel = text.slice(start, end)
+  /** How many stars touch the selection, inside or outside it: 1 italic, 2 bold, 3 both. */
+  const run = (s: string, from: number, step: 1 | -1): number => {
+    let c = 0
+    while (s[from + c * step] === '*') c++
+    return c
+  }
+  const has = (stars: number): boolean => (mark === '*' ? stars % 2 === 1 : stars >= 2)
+  const outside = Math.min(run(text, start - 1, -1), run(text, end, 1))
+  if (has(outside)) return { text: text.slice(0, start - n) + sel + text.slice(end + n), start: start - n, end: end - n }
+  const inside = Math.min(run(sel, 0, 1), run(sel, sel.length - 1, -1))
+  if (sel.length > 2 * inside && has(inside)) return { text: text.slice(0, start) + sel.slice(n, -n) + text.slice(end), start, end: end - 2 * n }
+  return { text: text.slice(0, start) + mark + sel + mark + text.slice(end), start: start + n, end: end + n }
+}
+
+const URL_ONLY = /^(https?:\/\/|mailto:|www\.)\S+$/i
+
+export const isUrl = (s: string): boolean => URL_ONLY.test(s.trim())
+
+/** Turns the selection into `[words](url)`. Without a url, the caret lands where it goes. */
+export function makeLink(text: string, start: number, end: number, url = ''): Edited {
+  const sel = text.slice(start, end)
+  const label = sel || 'link text'
+  const href = url.trim().replace(/^www\./i, 'https://www.')
+  const out = `[${label}](${href || 'https://'})`
+  const next = text.slice(0, start) + out + text.slice(end)
+  if (!sel) return { text: next, start: start + 1, end: start + 1 + label.length }
+  if (href) return { text: next, start: start + out.length, end: start + out.length }
+  const at = start + out.length - 1
+  return { text: next, start: at, end: at }
+}
+
+const GLYPH = /^\s*(?:[•●▪◦‣⁃∙·■□➢➤►▸*–—-]|\(?\d{1,2}[.)])\s+/
+
+/** Splits pasted text into one string per bullet. Lines a PDF or email wrapped are joined back up. */
+export function splitBullets(pasted: string): string[] {
+  const lines = pasted.replace(/\r\n?/g, '\n').split('\n')
+  const marked = lines.some((l) => GLYPH.test(l))
+  const out: string[] = []
+  let gap = true
+  for (const raw of lines) {
+    const line = raw.trim()
+    if (!line) {
+      gap = true
+      continue
+    }
+    const starts = GLYPH.test(raw)
+    const continues = out.length > 0 && !starts && !gap && (marked || /^[a-z(&,;]/.test(line))
+    const text = starts ? raw.replace(GLYPH, '').trim() : line
+    if (continues) out[out.length - 1] += ` ${text}`
+    else out.push(text)
+    gap = false
+  }
+  return out
+}

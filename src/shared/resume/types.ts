@@ -22,6 +22,10 @@ export interface Entry {
   url: string
   urlLabel: string
   bullets: string[]
+  /** Kept in the file but left out of the resume. */
+  hidden?: boolean
+  /** Bullets set aside for this version; they stay with the entry to put back. */
+  aside?: string[]
 }
 
 export interface SkillRow {
@@ -41,6 +45,8 @@ interface SectionBase {
   id: string
   title: string
   column?: Column
+  /** Kept in the file but left out of the resume. */
+  hidden?: boolean
 }
 
 export type Section =
@@ -77,6 +83,8 @@ export interface ResumeDoc {
   version: 1
   template: string
   font: FontChoice | null
+  /** Accent color as RRGGBB, for templates that use one. Unset keeps the template's own. */
+  accent?: string
   page?: PageSetup
   data: ResumeData
 }

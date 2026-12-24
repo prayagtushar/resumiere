@@ -13,7 +13,6 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
-  PanelLeftClose,
   Pencil,
   Search,
   SquareArrowOutUpRight,
@@ -39,7 +38,6 @@ interface Props {
   /** Copy files from anywhere on disk (Finder drop, Paste) into `dir`. */
   onBringIn(dir: string, paths: string[]): void
   notify(text: string, error?: boolean): void
-  onHide(): void
   renaming: string | null
   onRenamingDone(): void
 }
@@ -65,6 +63,10 @@ function filterTree(nodes: FileNode[], q: string): FileNode[] {
   }
   return out
 }
+
+/** A short list is quicker to read than to filter. */
+const FILTER_FROM = 9
+const countFiles = (nodes: FileNode[]): number => nodes.reduce((n, x) => n + 1 + countFiles(x.children), 0)
 
 const parentOf = (p: string): string => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 
@@ -315,7 +317,7 @@ export function Sidebar(p: Props) {
 
   if (!p.ws)
     return (
-      <Shell onHide={p.onHide}>
+      <Shell>
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 text-center">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-2 text-fg-muted">
             <FolderOpen size={20} />
@@ -331,7 +333,7 @@ export function Sidebar(p: Props) {
 
   if (p.ws.missing)
     return (
-      <Shell onHide={p.onHide}>
+      <Shell>
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 text-center" role="status">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-warning-soft text-warning">
             <FolderOpen size={20} />
@@ -349,7 +351,6 @@ export function Sidebar(p: Props) {
 
   return (
     <Shell
-      onHide={p.onHide}
       title={
         <button className="truncate text-left text-[12.5px] font-semibold hover:text-accent" title={`${p.ws.root}\nClick to choose another folder`} onClick={p.onChoose}>
           {p.ws.name}
@@ -366,7 +367,7 @@ export function Sidebar(p: Props) {
         </>
       }
     >
-      <div className="px-2.5 pb-2">
+      <div className="px-2.5 pb-2" hidden={!query && countFiles(p.ws.tree) < FILTER_FROM}>
         <div className="relative">
           <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-fg-faint" />
           <input className="field h-7 py-0 pl-6 text-[12px]" aria-label="Filter files" placeholder="Filter files" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -447,15 +448,12 @@ function findNode(nodes: FileNode[], path: string): FileNode | null {
   return null
 }
 
-function Shell({ children, title, actions, onHide }: { children: ReactNode; title?: ReactNode; actions?: ReactNode; onHide(): void }) {
+function Shell({ children, title, actions }: { children: ReactNode; title?: ReactNode; actions?: ReactNode }) {
   return (
-    <aside className="anim-panel-left flex h-full w-[248px] shrink-0 flex-col border-r border-line bg-surface/60 t-colors" aria-label="Files" data-testid="sidebar">
-      <div className="flex h-10 items-center gap-1 pl-3 pr-1.5">
+    <aside className="anim-panel-left flex h-full w-[232px] shrink-0 flex-col border-r border-line bg-surface t-colors" aria-label="Files" data-testid="sidebar">
+      <div className="flex h-11 items-center gap-0.5 pl-3 pr-2">
         <div className="min-w-0 flex-1">{title ?? <span className="text-[12px] font-semibold text-fg-muted">Files</span>}</div>
         {actions}
-        <button className="btn btn-icon h-6 w-6" title="Hide files (⌃⌘S)" aria-label="Hide files" onClick={onHide}>
-          <PanelLeftClose size={14} />
-        </button>
       </div>
       {children}
     </aside>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import { Minus, Plus, Scan } from 'lucide-react'
+import { Minus, Plus } from 'lucide-react'
 import { Spinner } from './ui'
 import type { PdfLayout } from '../../../shared/resume/checks'
 import { pdfItemsText } from '../../../shared/resume/importer'
@@ -31,6 +31,8 @@ interface Props {
   handleRef?: React.MutableRefObject<PreviewHandle | null>
   docKey?: string
   compiling?: boolean
+  /** Shown in the bar under the page, beside the zoom buttons. */
+  info?: React.ReactNode
   failed?: boolean
   onLayout?(layout: PdfLayout): void
 }
@@ -56,7 +58,7 @@ async function measure(page: pdfjs.PDFPageProxy): Promise<Measured> {
 
 const ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
 
-export function PdfPreview({ pdf, docKey, compiling, failed, onLayout, onLocate, handleRef }: Props) {
+export function PdfPreview({ pdf, docKey, compiling, info, failed, onLayout, onLocate, handleRef }: Props) {
   const onLayoutRef = useRef(onLayout)
   onLayoutRef.current = onLayout
   /** Per rendered page: its canvas, size in points and text runs. */
@@ -260,7 +262,7 @@ export function PdfPreview({ pdf, docKey, compiling, failed, onLayout, onLocate,
           <div className="progress-bar h-full w-2/5 rounded-full bg-accent" />
         </div>
       )}
-      <div ref={scroller} className="h-full overflow-auto py-6 outline-none" data-testid="preview" tabIndex={0} role="region" aria-label="PDF preview">
+      <div ref={scroller} className="h-full overflow-auto pb-16 pt-6 outline-none" data-testid="preview" tabIndex={0} role="region" aria-label="PDF preview">
         <div
           ref={pages}
           onDoubleClick={onDoubleClick}
@@ -271,7 +273,7 @@ export function PdfPreview({ pdf, docKey, compiling, failed, onLayout, onLocate,
             {renderError ? (
               <span className="max-w-64 text-center leading-relaxed">The preview couldn't be drawn. Export the PDF to check it, or make another edit to try again.</span>
             ) : failed && !compiling ? (
-              <span className="max-w-64 text-center leading-relaxed">No preview yet. Fix the errors on the left and it will appear here.</span>
+              <span className="max-w-64 text-center leading-relaxed">No preview yet. Fix the errors on the left and it will show up here.</span>
             ) : (
               <>
                 <Spinner size={18} />
@@ -282,12 +284,18 @@ export function PdfPreview({ pdf, docKey, compiling, failed, onLayout, onLocate,
         )}
       </div>
 
-      <div className="absolute bottom-4 right-4 flex items-center gap-0.5 rounded-xl border border-line bg-surface/90 p-1 shadow-card backdrop-blur">
+      <div className="absolute bottom-4 left-1/2 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-0.5 rounded-xl border border-line bg-surface/95 p-1 shadow-card">
+        {info && (
+          <>
+            <div className="flex min-w-0 items-center px-2 text-[12px]">{info}</div>
+            <span className="mx-1 h-4 w-px bg-line" />
+          </>
+        )}
         <button className="btn btn-icon h-7 w-7" title="Zoom out" aria-label="Zoom out" onClick={() => step(-1)} disabled={zoom <= ZOOMS[0]}>
           <Minus size={14} />
         </button>
         <button className="btn h-7 min-w-12 justify-center px-1 text-[11.5px] tabular-nums text-fg-muted" title="Fit to width" onClick={() => setZoom(1)}>
-          {zoom === 1 ? <Scan size={14} /> : `${Math.round(zoom * 100)}%`}
+          {zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`}
         </button>
         <button className="btn btn-icon h-7 w-7" title="Zoom in" aria-label="Zoom in" onClick={() => step(1)} disabled={zoom >= ZOOMS[ZOOMS.length - 1]}>
           <Plus size={14} />

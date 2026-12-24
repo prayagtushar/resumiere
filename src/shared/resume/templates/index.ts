@@ -1,4 +1,5 @@
 import type { PageSetup, ResumeDoc } from '../types'
+import { accentTex } from '../accent'
 import { mainFontLine } from '../fonts'
 import { FALLBACK_PREAMBLE, EMOJI_PREAMBLE } from '../tex'
 import { clean, type TemplateRenderer } from './common'
@@ -36,7 +37,8 @@ const stretchy = (tex: string): string =>
 
 export function renderResume(doc: ResumeDoc): string {
   const r = renderers[doc.template] ?? classic
-  return applyPage(withFallback(stretchy(r.render({ data: clean(doc.data), fontLine: mainFontLine(doc.font) }))), doc.page)
+  const tex = accentTex(r.render({ data: clean(doc.data), fontLine: mainFontLine(doc.font) }), r.id, doc.accent)
+  return applyPage(withFallback(stretchy(tex)), doc.page)
 }
 
 export const FIT_STEPS = ['Template default', 'Smaller margins', 'Smaller margins, tighter lines', 'Smaller margins, tighter lines, smaller text'] as const

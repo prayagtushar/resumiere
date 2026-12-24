@@ -1,29 +1,40 @@
 import type { Entry, ResumeData, Section } from './types'
+import { opensWithAction } from './score'
 import { newId } from './types'
 
-type Kind = 'summary' | 'experience' | 'education' | 'projects' | 'skills' | 'list'
+type Kind = 'summary' | 'experience' | 'education' | 'projects' | 'skills' | 'list' | 'contact'
 
 const HEADINGS: [RegExp, Kind, string][] = [
-  [/^(professional |career )?(summary|profile|objective|about( me)?)$/i, 'summary', 'Summary'],
+  [/^(personal |professional |career |executive )?(summary|profile|objective|statement|overview|about( me)?)( of qualifications)?$/i, 'summary', 'Summary'],
+  [/^(contact|contact (me|info|information|details)|personal (details|info|information)|get in touch)$/i, 'contact', 'Contact'],
   [/^research interests$/i, 'summary', 'Research Interests'],
   [/^(academic |faculty |research )?appointments$|^teaching( experience)?$|^research experience$/i, 'experience', ''],
-  [/^(work |professional |relevant )?(experience|employment( history)?|work history|career history|internships?)$/i, 'experience', 'Experience'],
-  [/^education( (and|&) .*)?$|^academics?$/i, 'education', 'Education'],
+  [/^(work |professional |relevant |industry |clinical |career |other |additional )?(experience|employment( history)?|work history|career history|internships?)$/i, 'experience', 'Experience'],
+  [/^education( (and|&) .*)?$|^academics?$|^academic (background|history|qualifications)$/i, 'education', 'Education'],
   [/^(personal |selected |side |academic |key )?projects?$|^open[ -]source( contributions)?$/i, 'projects', 'Projects'],
-  [/^(technical |core |key )?skills( (and|&) .*)?$|^technologies$|^tech(nical)? stack$|^tools$/i, 'skills', 'Skills'],
-  [/^(certifications?|licenses?|awards?( (and|&) honou?rs)?|honou?rs|achievements|publications|talks|languages|interests|activities|volunteer(ing)?( experience)?|leadership|extracurriculars?|courses|coursework|(invited )?talks|speaking( (and|&) .*)?|presentations|grants( (and|&) awards)?|(selected )?publications|service|patents|memberships|affiliations|references)$/i, 'list', '']
+  [/^(technical |core |key |professional |relevant |hard |soft )?skills( (and|&) .*)?$|^technologies$|^tech(nical)? stack$|^tools$/i, 'skills', 'Skills'],
+  [/^(professional|work|career) background$/i, 'experience', 'Experience'],
+  [/^(core |key |technical )?(competenc(ies|e)|strengths|proficiencies)$|^areas? of expertise$|^expertise$/i, 'skills', ''],
+  [/^(certifications?|licenses?|awards?( (and|&) honou?rs)?|honou?rs|achievements|publications|talks|languages|interests|activities|volunteer(ing)?( experience)?|leadership|extracurriculars?|(career |key |selected )?(highlights|accomplishments)|volunteer work|hobbies|training|professional development|community( involvement| service)?|courses|coursework|(invited )?talks|speaking( (and|&) .*)?|presentations|grants( (and|&) awards)?|(selected )?publications|service|patents|memberships|affiliations|references)$/i, 'list', '']
 ]
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
-const PHONE = /(?:\+?\d{1,3}[\s.\u2010-\u2012-]?)?\(?\d{2,4}\)?[\s.\u2010-\u2012-]?\d{3,4}[\s.\u2010-\u2012-]?\d{3,4}/
+const PHONE = /\+\d{1,3}(?:[\s.\u2010-\u2012-]?\(?\d{2,4}\)?){3,5}|(?:\+?\d{1,3}[\s.\u2010-\u2012-]?)?\(?\d{2,4}\)?[\s.\u2010-\u2012-]?\d{3,4}[\s.\u2010-\u2012-]?\d{3,4}/
 const URL = /\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|io|dev|org|net|me|app|co|ai|in|xyz|tech|site)(?:\/[^\s|,]*)?/gi
 // Whole month names or their abbreviations: "mar[a-z]*" would read "Marketing 2013" as a date.
 const MONTH = '\\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|spring|summer|fall|autumn|winter)\\b\\.?'
-const DATE = new RegExp(`(?:${MONTH}\\s*)?(?:19|20)\\d{2}\\s*(?:[-\\u2010-\\u2014–]|to)\\s*(?:(?:${MONTH}\\s*)?(?:19|20)\\d{2}|present|current|now|today)|(?:${MONTH}\\s+)(?:19|20)\\d{2}|\\b(?:19|20)\\d{2}\\b`, 'i')
+// "March 2021", "Summers 2022" or "03/2021".
+const WHEN = `(?:(?:${MONTH.replace('spring|summer|fall', 'springs?|summers?|falls?')}\\s*|\\b(?:0?[1-9]|1[0-2])[/.])?(?:19|20)\\d{2})`
+const DATE = new RegExp(`(?:\\b(?:expected|graduating|class of)\\s+)?${WHEN}(?:\\s*(?:[-\\u2010-\\u2014–]|to)\\s*(?:${WHEN}|present|current|now|today|ongoing))?`, 'i')
+const ENDS_IN_RANGE = new RegExp(`${WHEN}\\s*(?:[-\\u2010-\\u2014–]|to)\\s*(?:${WHEN}|present|current|now|today|ongoing)\\)?$`, 'i')
 const BULLET = /^[•·▪●◦○■□▶►▸➤✓✔\-*–]\s*/
+
+/** Ends a line in capitals that isn't set like the headings, such as a job title. */
+const NOT_HEADING = '\u2060'
 
 const clean = (s: string): string =>
   s
+    .replaceAll(NOT_HEADING, '')
     .replace(/[\u2010-\u2012]/g, '-')
     .replace(/(^|\s)[\u00C0-\u00FF\u0180-\u024F\u0370-\u04FF\uE000-\uF8FF](?=\s|$|[A-Z0-9+(])/g, '$1')
     .replace(/\s+/g, ' ')
@@ -31,8 +42,11 @@ const clean = (s: string): string =>
 
 function headingKind(line: string, allowGeneric = true): [Kind, string] | null {
   const l = line.replace(/[:|]+$/, '').trim()
-  if (l.length > 40 || /[.@]/.test(l)) return null
+  if (l.length > 40 || /[.@]/.test(l) || l.endsWith(NOT_HEADING)) return null
   for (const [re, kind, title] of HEADINGS) if (re.test(l)) return [kind, title || titleCase(l)]
+  // "Licenses & Certifications", "Awards and Recognition": a pair counts when one half is known.
+  const halves = l.split(/\s+(?:&|and|\/)\s+/i)
+  if (halves.length === 2 && l.split(/\s+/).length <= 5 && /^\p{Lu}/u.test(l)) for (const h of halves) for (const [re, kind] of HEADINGS) if (kind === 'list' && re.test(h)) return [kind, l === l.toUpperCase() ? titleCase(l) : l]
   if (allowGeneric && /^[A-Z][A-Z &/+-]{2,}$/.test(l) && l.split(/\s+/).length <= 5) return ['list', titleCase(l)]
   return null
 }
@@ -43,7 +57,7 @@ function splitLocation(part: string): [string, string] {
   return m ? [m[1], m[2]] : [part, '']
 }
 
-const titleCase = (s: string): string => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
+const titleCase = (s: string): string => s.toLowerCase().replace(/(?<![\p{L}'’])\p{L}+/gu, (w, i: number) => (i && /^(and|or|of|in|the|for|to|with|at)$/.test(w) ? w : w[0].toUpperCase() + w.slice(1)))
 
 function linkLabel(url: string): string {
   if (/github\.com/i.test(url)) return 'GitHub'
@@ -66,13 +80,16 @@ function placeAfterTab(line: string): string {
   return first.length <= 40 && first.split(/\s+/).length <= 5 && !/[.!?:;]$/.test(first) && /\p{L}/u.test(first) && !LINK_WORD.test(first) ? first : ''
 }
 
+const ROLE = /\b(engineer|developer|manager|director|analyst|designer|nurse|consultant|assistant|associate|coordinator|specialist|administrator|architect|scientist|researcher|teacher|tutor|instructor|lecturer|professor|accountant|officer|lead|head of|supervisor|technician|representative|intern|internship|editor|writer|producer|chef|cashier|clerk|driver|president|founder|owner|partner|advis[eo]r|trainer|therapist|pharmacist|physician|attorney|lawyer|paralegal|agent|strategist|marketer|recruiter|programmer|operator|mechanic|electrician)\b/i
+const SCHOOL = /\b(university|college|institute|school|academy|polytechnic|universit\p{L}+)\b/iu
+
 function entryFrom(rows: string[], body: string[]): Entry {
   // Company and place first, then the role and its dates (Executive): the dated line is the title.
   const header = rows.length >= 2 && !DATE.test(rows[0]) && DATE.test(rows[1]) && !BULLET.test(rows[1]) ? [rows[1], rows[0], ...rows.slice(2)] : rows
   const joined = header.join(' | ')
   const date = joined.match(DATE)?.[0] ?? ''
   const urls = joined.match(URL) ?? []
-  const rest = joined.replace(date, '|').replace(URL, '|')
+  const rest = joined.replace(`(${date})`, '|').replace(date, '|').replace(URL, '|')
   // A tab separates what a line sets left and right (company | place, title | link).
   const lines = rest.split(/\s*\|\s*|\t/).map(clean).filter((p) => p && !/^[-|]+$/.test(p) && !LINK_WORD.test(p))
   // The first line is the title and its date; a place sits right of a later line.
@@ -92,6 +109,14 @@ function entryFrom(rows: string[], body: string[]): Entry {
   // "Title, Company" on one line (Compact): one comma, two short names.
   const pair = named.length === 1 ? named[0].split(', ') : []
   if (pair.length === 2 && pair.every((p) => p.length > 2 && p.split(/\s+/).length <= 5) && !/[;!?]/.test(named[0])) named = pair
+  // "Associate of Science, Culinary Arts, Oregon Institute": the school is the last part.
+  const school = named.length === 1 ? named[0].match(/^(.+?),\s+([^,]+)$/) : null
+  if (school && SCHOOL.test(school[2]) && !SCHOOL.test(school[1])) named = [school[1], school[2]]
+  // "Product Designer at Freightline".
+  const at = named.length === 1 ? named[0].match(/^(.{3,60}?)\s+(?:at|@)\s+(\p{Lu}.{1,60})$/u) : null
+  if (at) named = [at[1], at[2]]
+  // The form wants what you did first, then where: put them that way round when it's plain which is which.
+  if (named.length >= 2 && ((ROLE.test(named[1]) && !ROLE.test(named[0])) || (SCHOOL.test(named[0]) && !SCHOOL.test(named[1])))) named = [named[1], named[0], ...named.slice(2)]
   return {
     id: newId(),
     title: named[0] ?? '',
@@ -108,12 +133,21 @@ function entries(lines: string[]): Entry[] {
   const out: Entry[] = []
   let header: string[] = []
   let body: string[] = []
+  /** The employer that heads a run of jobs, for the ones after the first. */
+  let employer: { name: string; place: string } | null = null
   const flush = (): void => {
-    if (header.length || body.length) out.push(entryFrom(header, body))
+    if (header.length || body.length) {
+      const e = entryFrom(header, body)
+      const line = header.length === 1 ? clean(header[0].replace(DATE, '').replace(/\t.*$/, '')) : ''
+      if (header.length >= 2 && !DATE.test(header[0]) && DATE.test(header[1]) && e.subtitle) employer = { name: e.subtitle, place: e.location }
+      else if (employer && line && DATE.test(header[0]) && ROLE.test(line)) Object.assign(e, { title: line, subtitle: employer.name, location: e.location || employer.place })
+      else employer = null
+      out.push(e)
+    }
     header = []
     body = []
   }
-  for (const raw of lines) {
+  for (const [i, raw] of lines.entries()) {
     const isBullet = BULLET.test(raw)
     if (isBullet) {
       body.push(raw)
@@ -124,7 +158,10 @@ function entries(lines: string[]): Entry[] {
     // (a lowercase project name with a link, date or " · " separator).
     const looksLikeHeader = raw.match(URL) || DATE.test(raw) || /\s[·∙•|]\s/.test(raw)
     // Word text never wraps; a tab there separates an entry's title from its date.
-    if (body.length && !raw.includes('\t') && (!/[.!?)]$/.test(body[body.length - 1].trim()) || (/^[a-z(]/.test(raw) && !looksLikeHeader))) {
+    // "Employer | Title | 2017 – 2020", or a name with its dates alone on the next line, starts the next one.
+    const next = lines[i + 1] ?? ''
+    const newEntry = (/\s[|·•]\s/.test(raw) && DATE.test(raw)) || (/^\p{Lu}/u.test(raw) && raw.length < 100 && ENDS_IN_RANGE.test(raw)) || (/^\p{Lu}/u.test(raw) && raw.length < 90 && DATE.test(next) && !/[\p{L}\d]/u.test(next.replace(DATE, '')))
+    if (body.length && !newEntry && !raw.includes('\t') && (!/[.!?)]$/.test(body[body.length - 1].trim()) || (/^[a-z(]/.test(raw) && !looksLikeHeader))) {
       body[body.length - 1] += ` ${raw}`
       continue
     }
@@ -162,6 +199,7 @@ function splitHeading(line: string): string[] {
 }
 
 interface PdfItem {
+  fontName?: string
   str?: string
   hasEOL?: boolean
   transform?: number[]
@@ -194,6 +232,106 @@ export function pdfItemsText(items: readonly unknown[]): string {
   return out
 }
 
+interface Row {
+  text: string
+  x: number
+  end: number
+  size: number
+  font: string
+}
+
+/** The same lines as pdfItemsText, with where each one sits. */
+function rows(items: readonly unknown[]): Row[] {
+  const out: Row[] = []
+  let line: PdfItem[] = []
+  const close = (): void => {
+    const seen = line.filter((t) => t.str?.trim() && t.transform)
+    const text = pdfItemsText(line.map((t) => ({ ...t, hasEOL: false }))).trim()
+    if (text && seen.length) out.push({ text, x: seen[0].transform![4], end: Math.max(...seen.map((t) => t.transform![4] + (t.width ?? 0))), size: Math.max(...seen.map((t) => t.height || Math.abs(t.transform![0]) || 0)), font: seen[0].fontName ?? '' })
+    line = []
+  }
+  for (const t of items as PdfItem[]) {
+    line.push(t)
+    if (t.hasEOL) close()
+  }
+  close()
+  return out
+}
+
+const HEADING_WORDS = 'about academic activities additional affiliations and areas awards background career certifications clinical community competencies contact core development education employment executive experience expertise history honors industry information interests involvement key languages leadership licenses me memberships objective of organizations other patents personal presentations professional proficiencies profile projects publications qualifications recognition references relevant research selected service skills statement strengths summary teaching technical technologies tools training volunteer volunteering work'
+  .split(' ')
+  .sort((a, b) => b.length - a.length)
+
+/** "P R O F I L E" as "PROFILE". The gaps between words are lost too, so known heading words put them back. */
+function closeUp(line: string): string {
+  if (!/^(?:\S ){3,}\S$/.test(line)) return line
+  const joined = line.replace(/ /g, '')
+  let rest = joined.toLowerCase()
+  const words: string[] = []
+  while (rest) {
+    const w = rest[0] === '&' ? '&' : HEADING_WORDS.find((x) => rest.startsWith(x))
+    if (!w) return joined
+    words.push(w)
+    rest = rest.slice(w.length)
+  }
+  return joined === joined.toUpperCase() ? words.join(' ').toUpperCase() : titleCase(words.join(' '))
+}
+
+/** Bullets drawn as shapes leave no character behind, only an indent. */
+function markBullets(all: Row[]): string[] {
+  if (all.some((r) => BULLET.test(r.text))) return all.map((r) => r.text)
+  const near = (a: number, b: number): boolean => Math.abs(a - b) < 1.5
+  const margin = (x: number): boolean => all.filter((r) => near(r.x, x)).length >= 3
+  /** How far the text of this column reaches. */
+  const right = (x: number): number => Math.max(...all.filter((r) => Math.abs(r.x - x) < 50).map((r) => r.end))
+  /** Its first word would have fitted on the line before, or opens like a bullet: started on purpose. */
+  const fresh = (prev: Row, r: Row): boolean => prev.text.includes('\t') || opensWithAction(r.text) || prev.end + ((r.end - r.x) / r.text.length) * (r.text.split(' ')[0].length + 1) < right(prev.x) - 1
+  let indent: number | null = null
+  return all.map((r, i) => {
+    const prev = all[i - 1]
+    if (!prev) return r.text
+    if (indent !== null && near(r.x, indent)) return fresh(prev, r) ? `• ${r.text}` : r.text
+    const step = r.x - prev.x
+    indent = step > 6 && step < 45 && margin(prev.x) && fresh(prev, r) ? r.x : null
+    return indent === null ? r.text : `• ${r.text}`
+  })
+}
+
+/** Headings share one look. Where some are known by name, the rest set the same way are headings
+ *  too ("Professional Background"); capitals tell the parser so. */
+function styleHeadings(all: Row[]): Row[] {
+  const styleOf = (r: Row): string => `${r.font} ${r.size.toFixed(1)}`
+  const count = new Map<string, number>()
+  for (const r of all) count.set(r.size.toFixed(1), (count.get(r.size.toFixed(1)) ?? 0) + 1)
+  const bodySize = Number([...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0)
+  const headings = new Set<string>()
+  for (const style of new Set(all.map(styleOf))) {
+    const set = all.filter((r) => styleOf(r) === style)
+    const known = set.filter((r) => headingKind(r.text, false)).length
+    const plain = set.every((r) => r.text.length <= 40 && !/[\t@.]/.test(r.text) && !DATE.test(r.text) && !BULLET.test(r.text))
+    if (known && plain && (set[0].size > bodySize + 0.4 || known / set.length > 0.5)) headings.add(style)
+  }
+  return all.map((r) => (headings.has(styleOf(r)) ? { ...r, text: r.text.toUpperCase() } : headings.size && r.text === r.text.toUpperCase() && /\p{L}/u.test(r.text) ? { ...r, text: r.text + NOT_HEADING } : r))
+}
+
+/** A whole PDF as text to import: like pdfItemsText, plus what only the layout tells. */
+export function pdfResumeText(pages: readonly (readonly unknown[])[]): string {
+  // Judged over the whole file: page two may have a single heading.
+  const lines = pages.map((items) => rows(items).map((r) => ({ ...r, text: closeUp(r.text) })))
+  const flat = styleHeadings(lines.flat())
+  const styled = lines.map((_, n) => flat.splice(0, lines[n].length))
+  return styled
+    .map((_, n) => {
+      const all = styled[n]
+      const text = markBullets(all)
+      // A side column read first puts the name in the middle: start from the name instead.
+      const top = n === 0 ? all.reduce((best, r, i) => (r.size > all[best].size * 1.15 ? i : best), 0) : 0
+      const column = top > 1 && !!headingKind(all[0].text) && all[top].x > all[0].x + 60
+      return (column ? [...text.slice(top), ...text.slice(0, top)] : text).join('\n')
+    })
+    .join('\n')
+}
+
 /** Lines that read as roles: some unbulleted, dated header lines, each followed by bullets. */
 function looksLikeEntries(ls: string[]): boolean {
   let headers = 0
@@ -217,31 +355,40 @@ function joinWrappedDates(lines: string[]): string[] {
 
 export function parseResumeText(input: string): ResumeData {
   const lines = joinWrappedDates(input.split(/\r?\n/).map((l) => l.replace(/\f/g, '').trim()).filter(Boolean)).flatMap((l, i) => (i ? splitHeading(l) : [l]))
-  const firstHeading = lines.findIndex((l, i) => i > 0 && headingKind(l, false))
-  const top = lines.slice(0, firstHeading < 0 ? Math.min(lines.length, 6) : firstHeading)
-  const topText = top.join(' | ')
+  const found = lines.findIndex((l, i) => i > 0 && headingKind(l, false))
+  const firstHeading = found < 0 ? Math.min(lines.length, 6) : found
+  const top = lines.slice(0, firstHeading)
+  // Contact details with a heading of their own (a side column) belong with the ones at the top.
+  const contactAt = lines.findIndex((l) => headingKind(l, false)?.[0] === 'contact')
+  const contactEnd = contactAt < 0 ? -1 : lines.findIndex((l, i) => i > contactAt && headingKind(l))
+  const contactLines = contactAt < 0 ? [] : lines.slice(contactAt + 1, contactEnd < 0 ? undefined : contactEnd)
+  const topText = [...top, ...contactLines].join(' | ')
 
-  const urls = [...new Set((topText.match(URL) ?? []).filter((u) => !EMAIL.test(u) && !u.includes('@')))]
+  // An email's domain is not a website.
+  const urls = [...new Set(topText.replace(new RegExp(EMAIL, 'g'), ' ').match(URL) ?? [])]
   const email = topText.match(EMAIL)?.[0] ?? ''
   const phone = clean(topText.replace(EMAIL, ' ').match(PHONE)?.[0] ?? '')
   let name = clean(top[0]?.replace(EMAIL, '').split(/\s*[|•·]\s*/)[0] ?? '')
-  let headline = top[1] && !EMAIL.test(top[1]) && !PHONE.test(top[1]) && top[1].length < 80 ? clean(top[1]) : ''
+  let headline = top[1] && !EMAIL.test(top[1]) && !PHONE.test(top[1]) && top[1].length < 80 && !/[.!?]$/.test(top[1]) ? clean(top[1]) : ''
   const words = name.split(' ')
-  if (words.length > 4 && !headline) {
+  if (words.length > 4 && !headline && !/,/.test(name)) {
     headline = words.slice(2).join(' ')
     name = words.slice(0, 2).join(' ')
   }
-  const location =
-    topText
-      .split(/\s*[|•·]\s*/)
-      .map(clean)
-      .find((p) => /^[A-Z][a-zA-Z .]+,\s*[A-Z][A-Za-z .]+$/.test(p) && !EMAIL.test(p)) ?? ''
+  const place = topText
+    .split(/\s*[|•·]\s*/)
+    .map(clean)
+    .find((p) => /^\p{Lu}[\p{L} .'’-]+,\s*\p{Lu}[\p{L} .]+(?:\s\d{5}(?:-\d{4})?)?$/u.test(p) && !EMAIL.test(p) && p !== headline && p !== name)
+  const location = place ?? ''
+  // Sentences under the name with no heading: a summary. Better there than lost.
+  const loose = top.slice(1).filter((l, i) => !(i === 0 && headline) && !EMAIL.test(l) && !PHONE.test(l) && !(l.match(URL) && l.length < 90) && clean(l) !== place && clean(l) !== name)
 
-  const sections: Section[] = []
+  const sections: Section[] = loose.join(' ').length > 40 ? [{ id: newId(), kind: 'text', title: 'Summary', body: clean(loose.join(' ')) }] : []
   let current: { kind: Kind; title: string; lines: string[] } | null = null
   const push = (): void => {
     if (!current || !current.lines.length) return
     const { kind, title, lines: ls } = current
+    if (kind === 'contact') return
     if (kind === 'summary') sections.push({ id: newId(), kind: 'text', title, body: clean(ls.join(' ')) })
     else if (kind === 'skills')
       sections.push({
@@ -263,6 +410,11 @@ export function parseResumeText(input: string): ResumeData {
             }
             return [row]
           })
+          // One skill to a line, as web builders set them: a single row, comma separated.
+          .flatMap((row, i, all) => {
+            const chips = all.length >= 3 && all.every((r) => !r.label && !r.value.includes(',') && r.value.split(' ').length <= 4)
+            return !chips ? [row] : i ? [] : [{ ...row, value: all.map((r) => r.value).join(', ') }]
+          })
       })
     // Leadership or Volunteering set as roles (a dated header over bullets) stay entries.
     else if (kind === 'list' && !looksLikeEntries(ls)) sections.push({ id: newId(), kind: 'list', title, items: ls.map((l) => ({ id: newId(), text: clean(l.replace(BULLET, '')) })) })
@@ -270,6 +422,11 @@ export function parseResumeText(input: string): ResumeData {
   }
   // Headings keep one style through a resume. Once they are in capitals, a
   // Title Case "Languages" is a skill label, not a new section.
+  // With no heading anywhere, the rest still has to land somewhere it can be seen.
+  if (found < 0 && lines.length > top.length) {
+    const rest = lines.slice(top.length)
+    current = looksLikeEntries(rest) ? { kind: 'experience', title: 'Experience', lines: [] } : { kind: 'list', title: 'Imported text', lines: [] }
+  }
   let capsHeadings: boolean | null = null
   const caps = (l: string): boolean => l === l.toUpperCase() && /[A-Z]/.test(l)
   for (const l of lines.slice(top.length)) {
@@ -340,13 +497,14 @@ const tokens = (s: string): string[] => (s.toLowerCase().normalize('NFKC').match
 
 // Headings and link labels may be renamed (Profile → Summary); only content must survive.
 const LABELS = new Set(
-  'profile summary about contact selected technical professional relevant key core experience employment work history education skills projects certifications awards honors publications languages interests links portfolio website github linkedin https http www'.split(' ')
+  'career objective executive employment technologies stack personal details information profile summary about contact selected technical professional relevant key core experience employment work history education skills projects certifications awards honors publications languages interests links portfolio website github linkedin https http www'.split(' ')
 )
 
 function contentText(d: ResumeData): string {
   const b = d.basics
   const parts = [b.name, b.headline, b.email, b.phone, b.location, ...b.links.map((l) => l.url)]
   for (const s of d.sections) {
+    parts.push(s.title)
     if (s.kind === 'text') parts.push(s.body)
     if (s.kind === 'entries') for (const e of s.items) parts.push(e.title, e.subtitle, e.date, e.location, e.url, ...e.bullets)
     if (s.kind === 'skills') for (const r of s.items) parts.push(r.label, r.value)

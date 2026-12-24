@@ -43,6 +43,9 @@ const PRESENT = new Set([...VERBS].flatMap((v) => (v.endsWith('ied') ? [v.slice(
 for (const v of 'care treat assess educate advise counsel supervise schedule audit instruct deliver drive grow write win cut set hold sell serve handle'.split(' ')) PRESENT.add(v)
 const isAction = (w: string): boolean => VERBS.has(w) || PRESENT.has(w) || (w.length > 4 && w.endsWith('ed') && !NOT_ACTION.has(w))
 
+/** "Led a team…", "Reduced…": reads as the start of a bullet. */
+export const opensWithAction = (t: string): boolean => /^\p{Lu}/u.test(t) && isAction(t.split(/[\s,]/)[0].toLowerCase())
+
 const WEAK = /^(responsible for|worked on|helped|assisted|involved in|participated in|tasked with|duties included)\b/i
 const NUMBER = /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|dozens?|hundreds?|thousands?|millions?|billions?)\b/i
 

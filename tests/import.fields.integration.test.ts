@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { runTectonic } from './helpers/tectonic'
 import { renderers, renderResume } from '../src/shared/resume/templates'
-import { parseResumeText, pdfItemsText } from '../src/shared/resume/importer'
+import { parseResumeText, pdfResumeText } from '../src/shared/resume/importer'
 import { samples } from '../src/shared/resume/samples'
 import { cases } from './helpers/edgeCases'
 const root = resolve(__dirname, '..')
@@ -24,7 +24,9 @@ it('importing a PDF from every template keeps entry fields apart', async () => {
     if (r.status !== 'ok') continue
     const doc = await getDocument({ data: r.pdf }).promise
     let text = ''
-    for (let i = 1; i <= doc.numPages; i++) text += pdfItemsText((await (await doc.getPage(i)).getTextContent()).items) + '\n'
+    const pages: unknown[][] = []
+    for (let i = 1; i <= doc.numPages; i++) pages.push((await (await doc.getPage(i)).getTextContent()).items)
+    text = pdfResumeText(pages)
     const p = parseResumeText(text)
     const flat = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
     const got = p.sections.flatMap((s) => (s.kind === 'entries' ? s.items : []))

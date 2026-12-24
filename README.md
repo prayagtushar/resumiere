@@ -131,7 +131,7 @@ compiled PDF in `PdfPreview.tsx`.
 
 ## Import (⇧⌘I)
 
-Open a PDF, Word or JSON Resume file as editable form data. Parsing is offline and rule-based (`src/shared/resume/importer.ts`): it finds headings, contact details, entries split at date lines, wrapped bullets, and skill rows. It's tested by round-tripping the templates through PDF. An optional AI pass sorts what the rules miss without changing your wording.
+Open a PDF, Word or JSON Resume file as editable form data. Parsing is offline and rule-based (`src/shared/resume/importer.ts`): it finds headings, contact details, entries split at date lines, wrapped bullets, and skill rows. It also uses the layout: headings by their style, bullets drawn as shapes by their indent, and side columns. It's tested by round-tripping the templates through PDF and on resumes in other styles (`tests/fixtures/import`). If any words don't fit anywhere, the dialog lists them. An optional AI pass sorts what the rules miss without changing your wording.
 
 ## Keyboard
 

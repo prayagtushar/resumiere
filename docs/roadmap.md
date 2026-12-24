@@ -12,6 +12,7 @@
 - Cover letters written in a form, saved with the resume and in its design.
 - Names and text in Arabic, Hebrew, Hindi, Bengali, Tamil, Thai, Georgian and other scripts print in macOS's own fonts.
 - A new resume can start from any design, empty, with first steps to follow until there's enough to score.
+- Import that reads resumes made elsewhere: any heading style, drawn bullets, side columns, several jobs at one employer.
 - Version history and word-by-word compare.
 - Plain text, Markdown, JSON Resume and web page export; JSON Resume import.
 

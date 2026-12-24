@@ -6,20 +6,19 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { runTectonic } from './helpers/tectonic'
 import { renderResume } from '../src/shared/resume/templates'
 import { samples } from '../src/shared/resume/samples'
-import { importDrift, parseResumeText, pdfItemsText } from '../src/shared/resume/importer'
+import { importDrift, parseResumeText, pdfItemsText, pdfResumeText } from '../src/shared/resume/importer'
 import { analyzeAtsText } from '../src/shared/resume/ats'
 import type { ResumeDoc } from '../src/shared/resume/types'
 
 const root = resolve(__dirname, '..')
 const paths = { binary: join(root, 'src-tauri/binaries/tectonic-aarch64-apple-darwin'), cacheDir: join(root, 'resources/tex-cache') }
 
-async function pdfText(pdf: Uint8Array): Promise<string> {
+/** `raw` is what a parser reads; `text` is what import works from. */
+async function pdfText(pdf: Uint8Array): Promise<{ raw: string; text: string }> {
   const doc = await getDocument({ data: pdf }).promise
-  let out = ''
-  for (let i = 1; i <= doc.numPages; i++) {
-    out += pdfItemsText((await (await doc.getPage(i)).getTextContent()).items) + '\n'
-  }
-  return out
+  const pages: unknown[][] = []
+  for (let i = 1; i <= doc.numPages; i++) pages.push((await (await doc.getPage(i)).getTextContent()).items)
+  return { raw: pages.map(pdfItemsText).join('\n') + '\n', text: pdfResumeText(pages) }
 }
 
 const bulletCount = (d: ResumeDoc['data']): number =>
@@ -32,9 +31,9 @@ describe('importing a PDF resume', () => {
       const doc: ResumeDoc = { format: 'resume-builder', version: 1, template: id, font: null, data }
       const r = await runTectonic(paths, { source: renderResume(doc), workDir: mkdtempSync(join(tmpdir(), `rb-import-${id}-`)) })
       expect(r.status).toBe('ok')
-      const text = await pdfText((r as { pdf: Uint8Array }).pdf)
+      const { raw, text } = await pdfText((r as { pdf: Uint8Array }).pdf)
       // The PDF reads cleanly for applicant tracking systems: no warnings on a good resume.
-      expect(analyzeAtsText(text).checks.map((c) => `${c.level}: ${c.title}`)).toEqual([])
+      expect(analyzeAtsText(raw).checks.map((c) => `${c.level}: ${c.title}`)).toEqual([])
       const parsed = parseResumeText(text)
       // A faithful parse passes the drift check that guards AI cleanup.
       const drift = importDrift(text, parsed)

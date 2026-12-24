@@ -1,15 +1,13 @@
-import { pdfItemsText } from '../../../shared/resume/importer'
+import { pdfResumeText } from '../../../shared/resume/importer'
 
 export async function pdfText(bytes: Uint8Array): Promise<string> {
   const pdfjs = await import('pdfjs-dist')
   const task = pdfjs.getDocument({ data: bytes })
   const doc = await task.promise
-  let out = ''
-  for (let i = 1; i <= doc.numPages; i++) {
-    out += pdfItemsText((await (await doc.getPage(i)).getTextContent()).items) + '\n'
-  }
+  const pages: unknown[][] = []
+  for (let i = 1; i <= doc.numPages; i++) pages.push((await (await doc.getPage(i)).getTextContent()).items)
   void task.destroy()
-  return out
+  return pdfResumeText(pages)
 }
 
 export async function pdfPageCount(bytes: Uint8Array): Promise<number> {

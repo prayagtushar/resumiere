@@ -25,6 +25,7 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
   const [error, setError] = useState<string | null>(null)
   const [cleaned, setCleaned] = useState(false)
   const drift = useMemo(() => (cleaned ? importDrift(text, data) : null), [cleaned, text, data])
+  const lost = useMemo(() => (json || cleaned ? [] : importDrift(text, ruleBased).missing), [json, cleaned, text, ruleBased])
   const aiOk = aiReady(settings) && !json
 
   const entries = data.sections.reduce((n, s) => n + (s.kind === 'entries' ? s.items.length : 0), 0)
@@ -35,7 +36,7 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
     setBusy(true)
     setError(null)
     try {
-      setData(fromAiParse(await window.api.aiJson(AI_PARSE_SYSTEM, `Resume text:\n\n${text}`, aiParseSchema())))
+      setData(fromAiParse(await window.api.aiJson(AI_PARSE_SYSTEM, `Resume text:\n\n${text.replaceAll('\u2060', '')}`, aiParseSchema())))
       setCleaned(true)
     } catch (e) {
       setError(String(e))
@@ -106,11 +107,11 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
                     <span className="w-28 shrink-0 truncate text-fg-muted">{s.title}</span>
                     <span className="truncate">
                       {s.kind === 'entries'
-                        ? s.items.map((e) => e.title).filter(Boolean).join(' · ') || `${s.items.length} entries`
+                        ? s.items.map((e) => e.title).filter(Boolean).join(' · ') || `${s.items.length} ${s.items.length === 1 ? 'entry' : 'entries'}`
                         : s.kind === 'skills'
-                          ? `${s.items.length} skill rows`
+                          ? `${s.items.length} skill row${s.items.length === 1 ? '' : 's'}`
                           : s.kind === 'list'
-                            ? `${s.items.length} items`
+                            ? `${s.items.length} item${s.items.length === 1 ? '' : 's'}`
                             : `${s.body.slice(0, 70)}…`}
                     </span>
                   </li>
@@ -126,7 +127,9 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
                     ? 'Cleaned up by AI. Every word matches your file; check the layout before you send it anywhere.'
                     : json
                       ? 'Read from a JSON Resume file, field by field.'
-                    : 'Read offline from the text in your file. If sections or dates landed in the wrong place, AI can sort them without changing your wording.'}
+                    : lost.length > 5
+                      ? `Read offline, but some text didn’t fit anywhere: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ` and ${lost.length - 8} more words` : ''}. ${aiOk ? 'AI can sort it, or add it yourself after opening.' : 'Add it yourself after opening.'}`
+                      : 'Read offline from the text in your file. If sections or dates landed in the wrong place, AI can sort them without changing your wording.'}
               </p>
               {drift && !drift.ok && (
                 <button

@@ -280,7 +280,7 @@ function SectionBar({ sections, scroller, onMove, tools }: { sections: Section[]
   }
   const pill = (id: string, title: string, hidden?: boolean): ReactNode => (
     <button
-      className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors ${active === id ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg'}`}
+      className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12px] @max-2xl:px-2 @max-xl:px-1.5 font-medium transition-colors ${active === id ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg'}`}
       aria-current={active === id ? 'location' : undefined}
       onClick={() => !order.dragged() && jump(id)}
     >
@@ -289,7 +289,7 @@ function SectionBar({ sections, scroller, onMove, tools }: { sections: Section[]
     </button>
   )
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface pl-3 pr-3">
+    <div className="@container flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface pl-3 pr-3">
       <nav aria-label="Sections" className="flex min-w-0 flex-1 items-center">
         {pill('personal', 'Personal')}
         <div ref={bar} className="scroll-fade flex min-w-0 items-center overflow-x-auto [scrollbar-width:none]" data-l={edges.l || undefined} data-r={edges.r || undefined}>
@@ -299,6 +299,11 @@ function SectionBar({ sections, scroller, onMove, tools }: { sections: Section[]
             </div>
           ))}
         </div>
+        {edges.r && (
+          <button className="btn btn-icon tool shrink-0" title="More sections" aria-label="More sections" onClick={() => bar.current?.scrollBy({ left: bar.current.clientWidth * 0.8, behavior: calm() ? 'auto' : 'smooth' })}>
+            <ChevronRight size={14} />
+          </button>
+        )}
       </nav>
       {tools}
     </div>

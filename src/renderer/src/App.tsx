@@ -1342,7 +1342,7 @@ export default function App(): React.JSX.Element {
       title={doc?.mode === 'latex' ? 'Back to the form (⌘L)' : 'Edit the LaTeX source (⌘L)'}
       data-testid="toggle-mode"
     >
-      {doc?.mode === 'latex' ? <PenLine size={13} /> : <Code2 size={13} />} {doc?.mode === 'latex' ? 'Form' : 'LaTeX'}
+      {doc?.mode === 'latex' ? <PenLine size={13} /> : <Code2 size={13} />} <span className={doc?.mode === 'latex' ? '' : '@max-2xl:sr-only'}>{doc?.mode === 'latex' ? 'Form' : 'LaTeX'}</span>
     </button>
   )
 

@@ -141,8 +141,10 @@ export const EMOJI_PREAMBLE = `\\IfFileExists{NotoEmoji.ttf}{\\newfontfamily\\rb
 \\newcommand\\rbemoji[1]{{\\rbemojifont#1}}
 `
 
+/** An address safe inside \\href. TeX reads ^^5c as a backslash even there, so ^ and
+ *  everything else no address may hold is percent-encoded, not passed on. */
 export function escUrl(url: string): string {
-  return url.replace(/[\\{}%#]/g, (c) => '\\' + c).replace(/\s/g, '%20')
+  return url.replace(/[%#\s\\{}^\x00-\x1f\x7f]/g, (c) => (c === '%' || c === '#' ? `\\${c}` : encodeURIComponent(c).replace(/%/g, '\\%')))
 }
 
 /** A URL typed into running text: clickable, and allowed to wrap after / . - _ ? & =

@@ -252,7 +252,7 @@ export interface PdfLink {
 
 /** The web and mail links among a page's annotations. */
 export const pdfLinks = (annotations: readonly unknown[]): PdfLink[] =>
-  (annotations as { url?: string; rect?: number[] }[]).flatMap((a) => (a.url && a.rect && /^(https?|mailto):/i.test(a.url) ? [{ url: a.url, rect: a.rect }] : []))
+  (annotations as { url?: string; rect?: number[] }[]).flatMap((a) => (a.url && a.url.length <= 2048 && a.rect && /^(https?|mailto):/i.test(a.url) ? [{ url: a.url, rect: a.rect }] : []))
 
 // Words that only stand for an address. The Word reader (importer.rs, LINK_LABEL) has the same list.
 const LINK_LABEL =
@@ -262,8 +262,11 @@ const PROFILE = /^https?:\/\/(?:[\w-]+\.)?(?:linkedin\.com\/in|github\.com|gitla
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const address = (url: string): string => (/^mailto:/i.test(url) ? decodeURIComponent(url.slice(7).split('?')[0]) : url.replace(/^(https?:\/\/[^/]+|.*linkedin\.com\/in\/[^/]+)\/$/, '$1'))
 
+/** How many more addresses may be put into the text, so a small file can't grow into a huge one. */
+type Room = { left: number }
+
 /** A line with the addresses its link labels stand for: "LinkedIn | Code" reads as two addresses. */
-function showLinks(text: string, items: PdfItem[], links: readonly PdfLink[]): string {
+function showLinks(text: string, items: PdfItem[], links: readonly PdfLink[], room: Room): string {
   const seen = items.filter((t) => t.str?.trim() && t.transform)
   const y = seen[0]?.transform?.[5] ?? 0
   const here = links.filter((l) => y >= l.rect[1] - 2 && y <= l.rect[3])
@@ -286,19 +289,19 @@ function showLinks(text: string, items: PdfItem[], links: readonly PdfLink[]): s
       const middle = (from + to) / 2
       // A link much wider than the label belongs to more than the label: "Website Redesign".
       if (middle < rect[0] || middle > rect[2] || rect[2] - rect[0] > (to - from) * 1.5 + 15) continue
-      if (!edits.some((e) => m.index < e.end && m.index + m[0].length > e.at)) edits.push({ at: m.index, end: m.index + m[0].length, url: address(url) })
+      if (room.left > 0 && !edits.some((e) => m.index < e.end && m.index + m[0].length > e.at)) edits.push({ at: m.index, end: m.index + m[0].length, url: address(url) }) && room.left--
     }
   }
   return edits.sort((a, b) => b.at - a.at).reduce((t, e) => t.slice(0, e.at) + e.url + t.slice(e.end), text)
 }
 
 /** The same lines as pdfItemsText, with where each one sits. */
-function rows(items: readonly unknown[], links: readonly PdfLink[] = []): Row[] {
+function rows(items: readonly unknown[], links: readonly PdfLink[], room: Room): Row[] {
   const out: Row[] = []
   let line: PdfItem[] = []
   const close = (): void => {
     const seen = line.filter((t) => t.str?.trim() && t.transform)
-    const text = showLinks(pdfItemsText(line.map((t) => ({ ...t, hasEOL: false }))).trim(), line, links)
+    const text = showLinks(pdfItemsText(line.map((t) => ({ ...t, hasEOL: false }))).trim(), line, links, room)
     if (text && seen.length) out.push({ text, x: seen[0].transform![4], y: seen[0].transform![5], end: Math.max(...seen.map((t) => t.transform![4] + (t.width ?? 0))), size: Math.max(...seen.map((t) => t.height || Math.abs(t.transform![0]) || 0)), font: seen[0].fontName ?? '' })
     line = []
   }
@@ -399,8 +402,9 @@ function addIconLinks(page: Row[], links: readonly PdfLink[]): void {
 /** A whole PDF as text to import: like pdfItemsText, plus what only the layout tells. */
 export function pdfResumeText(pages: readonly (readonly unknown[])[], links: readonly (readonly PdfLink[])[] = []): string {
   // Judged over the whole file: page two may have a single heading.
-  const lines = pages.map((items, n) => placeDates(rows(items, links[n]).map((r) => ({ ...r, text: closeUp(r.text) }))))
-  addIconLinks(lines[0] ?? [], links[0] ?? [])
+  const room: Room = { left: 500 }
+  const lines = pages.map((items, n) => placeDates(rows(items, links[n] ?? [], room).map((r) => ({ ...r, text: closeUp(r.text) }))))
+  addIconLinks(lines[0] ?? [], (links[0] ?? []).slice(0, 50))
   const flat = styleHeadings(lines.flat())
   const styled = lines.map((_, n) => flat.splice(0, lines[n].length))
   return styled

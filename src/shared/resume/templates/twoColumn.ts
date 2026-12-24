@@ -2,7 +2,7 @@ import type { Entry, Link } from '../types'
 import type { TemplateRenderer } from './common'
 import { RNEED, bullets, esc, font, href, inline, linkLabel, nonEmpty, skillText, visible } from './common'
 import type { Section } from '../types'
-import { prettyUrl } from '../tex'
+import { escUrl, prettyUrl } from '../tex'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.42in,bottom=0.38in,left=0.48in,right=0.48in]{geometry}
@@ -73,7 +73,7 @@ function renderSection(s: Section): string {
     s.items.forEach((e, i) => {
       if (i) out.push('\\entrygap\n')
       if (nonEmpty(e.url)) {
-        out.push(`\\job{\\textbf{${esc(e.title)}}\\hfill\\lnk{${e.url.replace(/[\\{}%#]/g, (c) => '\\' + c)}}{\\small${/github/i.test(e.url) ? '\\icGithub' : '\\icLink'}\\ ${linkLabel(e)}}}\n`)
+        out.push(`\\job{\\textbf{${esc(e.title)}}\\hfill\\lnk{${escUrl(e.url)}}{\\small${/github/i.test(e.url) ? '\\icGithub' : '\\icLink'}\\ ${linkLabel(e)}}}\n`)
         if (nonEmpty(e.subtitle)) out.push(`\\stack{${esc(e.subtitle)}}\n`)
         out.push(meta(e))
       } else {

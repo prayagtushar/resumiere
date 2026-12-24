@@ -57,6 +57,67 @@ describe('Word export', () => {
   })
 })
 
+/** Another part of the file, such as its properties or where its links go. */
+function part(bytes: Uint8Array, name: string): string {
+  const file = join(mkdtempSync(join(tmpdir(), 'docx-')), 'r.docx')
+  writeFileSync(file, bytes)
+  return execFileSync('unzip', ['-p', file, name]).toString('utf8')
+}
+
+describe('Word export, opened by someone else', () => {
+  it('has links that work, typed the way the form suggests', async () => {
+    const data = structuredClone(samples.classic)
+    data.basics.links = ['linkedin.com/in/you', 'https://a.example/50% off', 'javascript:alert(1)', 'not an address'].map((url, i) => ({ id: String(i), label: '', url }))
+    data.basics.email = 'sam@example.com'
+    const rels = part(await resumeToDocx(data), 'word/_rels/document.xml.rels')
+    expect(rels).toContain('Target="https://linkedin.com/in/you"')
+    expect(rels).toContain('Target="mailto:sam@example.com"')
+    expect(rels).toContain('Target="https://a.example/50%25%20off"')
+    expect(rels).not.toMatch(/javascript|Target="linkedin/)
+  })
+
+  it('names the person, never this app or computer, and a font every computer has', async () => {
+    const bytes = await resumeToDocx(samples.classic)
+    const props = part(bytes, 'docProps/core.xml')
+    expect(props).toContain(`<dc:creator>${samples.classic.basics.name}</dc:creator>`)
+    expect(props).toContain(`<cp:lastModifiedBy>${samples.classic.basics.name}</cp:lastModifiedBy>`)
+    expect(props).toContain(`<dc:title>${samples.classic.basics.name} – Resume</dc:title>`)
+    expect(part(bytes, 'word/styles.xml')).toMatch(/w:ascii="Arial"[\s\S]*w:val="en-US"/)
+    expect(part(await resumeToDocx(samples.classic, { paper: 'a4', fit: 0 }), 'word/styles.xml')).toContain('w:val="en-GB"')
+  })
+
+  it('stays a file Word will open, whatever was pasted in', async () => {
+    const data = structuredClone(samples.classic)
+    const junk = '\u0000\u0007\u000b\ufffe\uffff\ud83d'
+    data.basics.name = `Sam ${junk}Rivera`
+    data.basics.headline = `Cook${junk}`
+    const bytes = await resumeToDocx(data)
+    for (const name of ['word/document.xml', 'docProps/core.xml']) expect(part(bytes, name)).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|&#x?0;/)
+    expect(docxText(bytes).text).toContain('Sam Rivera')
+  })
+
+  it('sets text closer when the PDF is one page, and not when it is two', async () => {
+    const margin = async (pages?: number): Promise<number> => Number(docxText(await resumeToDocx(samples.compact, undefined, pages)).xml.match(/w:pgMar[^>]*w:top="(\d+)"/)![1])
+    expect(await margin(1)).toBeLessThan(720)
+    expect(await margin(2)).toBe(720)
+    expect(await margin()).toBe(720)
+  })
+
+  it('keeps a date whole beside a long title', async () => {
+    const data = structuredClone(samples.classic)
+    data.sections = [
+      {
+        id: 'x',
+        kind: 'entries',
+        title: 'Experience',
+        items: [{ id: 'e', title: 'Assistant Director of Undergraduate Admissions and International Student Recruitment', subtitle: 'Larkspur State University', date: 'September 2019 – December 2023', location: 'Reno, NV', url: '', urlLabel: '', bullets: ['Read 900 applications a year'] }]
+      }
+    ]
+    // On a line of its own, still against the right margin.
+    expect(docxText(await resumeToDocx(data)).xml).toMatch(/Recruitment<\/w:t>[\s\S]{0,120}<w:br\/><w:tab\/>[\s\S]{0,120}September 2019/)
+  })
+})
+
 /** The text src-tauri/src/importer.rs (docx_text) hands the parser: one line per
  *  paragraph, tabs kept, list paragraphs marked with a bullet. */
 function importedText(xml: string): string {

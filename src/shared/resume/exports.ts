@@ -3,12 +3,37 @@ import { redactContacts } from './redact'
 import { prettyUrl } from './tex'
 import { newId, type ResumeData, type Section } from './types'
 
+/** What the form writes inside a text: **bold**, *italic*, [text](url) and bare links. The PDF reads the same (tex.ts, inline). */
+export const MARKS = /\*\*(.+?)\*\*|\*(.+?)\*|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/g
+
 /** **bold**, *italic* and [text](url) as plain words. */
 export const unmark = (t: string): string =>
   t
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, url: string) => (label === url || prettyUrl(url) === label ? label : `${label} (${prettyUrl(url)})`))
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/\*(.+?)\*/g, '$1')
+
+/** Where a link goes, or null when it isn't one to follow. The form asks for "linkedin.com/in/you":
+ *  without https:// that names a file next to the document. */
+export function href(url: string): string | null {
+  const u = url.trim()
+  const to = /^(https?:\/\/|mailto:|tel:)/i.test(u) ? u : /^[^\s@/:]+@[^\s@/]+\.[^\s@/]+$/.test(u) ? `mailto:${u}` : /^[a-z][a-z\d+.-]*:/i.test(u) || !/^[^\s/]+\.[^\s]+$/.test(u) ? '' : `https://${u}`
+  try {
+    // A space or a stray % is encoded: some readers refuse a whole file over one bad address.
+    const safe = encodeURI(to).replace(/%25(?=[\da-f]{2})/gi, '%')
+    return new URL(safe) && safe
+  } catch {
+    return null
+  }
+}
+
+/** A longer text as paragraphs. A line break stays, unless it only wraps a pasted sentence: the PDF runs on there too. */
+export const paragraphs = (t: string): string[] =>
+  t
+    .replace(/\r\n?|[\v\f\u0085\u2028\u2029]/g, '\n')
+    .split(/\n\s*\n/)
+    .map((p) => p.trim().replace(/[ \t]*\n[ \t]*/g, '\n').replace(/(?<=[^\n]{50}[^.!?:;\n])\n|\n(?=\p{Ll})/gu, ' '))
+    .filter(Boolean)
 
 const line = (...parts: string[]): string => parts.map((p) => p.trim()).filter(Boolean).join(' | ')
 

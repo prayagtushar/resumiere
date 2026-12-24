@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogFont, InstalledFont } from '../../../shared/fonts'
 import type { FontChoice } from '../../../shared/resume/types'
 import { BUNDLED_FONTS } from '../../../shared/resume/fonts'
-import { previewCatalog, previewInstalled } from '../lib/fontPreview'
+import { previewBundled, previewCatalog, previewInstalled } from '../lib/fontPreview'
 import { confirm } from '../lib/confirm'
 import { Check, Download, FolderPlus, Search, Trash2, Upload } from 'lucide-react'
 import { Dialog, Segmented, Spinner } from './ui'
@@ -175,6 +175,7 @@ export function FontPanel({ current, onUse, onClose }: Props) {
                 <Row
                   key={f.family}
                   name={f.family}
+                  preview={previewBundled(f.files.regular)}
                   detail={f.category}
                   active={isCurrent(f.family)}
                   onUse={() => onUse({ family: f.family, source: 'bundled', files: f.files })}

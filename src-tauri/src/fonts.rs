@@ -518,6 +518,30 @@ pub async fn font_bytes<R: Runtime>(
         .map_err(|e| e.to_string())
 }
 
+/// A font file that ships with the app, by its bare name.
+fn bundled_file(cache: &Path, file: &str) -> Option<PathBuf> {
+    let (stem, ext) = file.rsplit_once('.')?;
+    if !paths::safe_component(stem) || !matches!(ext, "otf" | "ttf") {
+        return None;
+    }
+    // One folder per TeX bundle, named by its hash.
+    std::fs::read_dir(cache.join("bundles/data"))
+        .ok()?
+        .flatten()
+        .map(|d| d.path().join(file))
+        .find(|p| p.is_file())
+}
+
+/// Lets the Fonts window show the built-in fonts as they look.
+#[tauri::command]
+pub async fn bundled_font<R: Runtime>(app: AppHandle<R>, file: String) -> Result<Response, String> {
+    let path = bundled_file(&paths::tex_cache(&app), &file).ok_or("No such built-in font.")?;
+    tokio::fs::read(path)
+        .await
+        .map(Response::new)
+        .map_err(|e| e.to_string())
+}
+
 /// Fonts that draw symbols, not text: a resume set in them is unreadable.
 const SYMBOL_FONTS: &[&str] = &[
     "Webdings",
@@ -571,6 +595,23 @@ mod tests {
             "Apple Color Emoji",
         ] {
             assert!(!list.iter().any(|f| f == symbols), "{symbols}");
+        }
+    }
+
+    #[test]
+    fn finds_only_bundled_font_files() {
+        let cache = Path::new(env!("CARGO_MANIFEST_DIR")).join("../resources/tex-cache");
+        assert!(bundled_file(&cache, "Lato-Regular.ttf").is_some());
+        assert!(bundled_file(&cache, "texgyreheros-regular.otf").is_some());
+        for bad in [
+            "../Lato-Regular.ttf",
+            "fontspec.sty",
+            "/etc/passwd",
+            "a/b.otf",
+            ".otf",
+            "",
+        ] {
+            assert!(bundled_file(&cache, bad).is_none(), "{bad}");
         }
     }
 

@@ -19,6 +19,16 @@ export function previewInstalled(font: InstalledFont): Promise<string> {
   return loaded.get(key)!
 }
 
+export function previewBundled(file: string): Promise<string> {
+  const key = `rb-bundled-${file.replace(/\W/g, '-')}`
+  if (!loaded.has(key))
+    loaded.set(
+      key,
+      window.api.bundledFont(file).then((bytes) => load(key, bytes.slice().buffer))
+    )
+  return loaded.get(key)!
+}
+
 export function previewCatalog(font: CatalogFont): Promise<string> {
   const key = `rb-catalog-${font.id}`
   if (!loaded.has(key)) {

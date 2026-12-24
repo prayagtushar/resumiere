@@ -176,6 +176,8 @@ export interface RendererApi {
   installCatalogFont(font: CatalogFont): Promise<InstalledFont>
   removeFont(dir: string): Promise<void>
   fontBytes(dir: string, file: string): Promise<Uint8Array>
+  /** A font file that ships with the app. */
+  bundledFont(file: string): Promise<Uint8Array>
   systemFonts(): Promise<string[]>
   onDropPaths(cb: (paths: string[], x: number, y: number) => void): () => void
   onFileDrag(cb: (e: FileDrag) => void): () => void

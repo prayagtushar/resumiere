@@ -57,6 +57,7 @@ export const api: RendererApi = {
   fontCatalog: (refresh) => invoke('font_catalog', { refresh: !!refresh }),
   installCatalogFont: (font) => invoke('install_catalog_font', { font }),
   removeFont: (dir) => invoke('remove_font', { dir }),
+  bundledFont: async (file) => new Uint8Array(await invoke<ArrayBuffer>('bundled_font', { file })),
   fontBytes: async (dir, file) => new Uint8Array(await invoke<ArrayBuffer>('font_bytes', { dir, file })),
   systemFonts: () => invoke('system_fonts'),
   getSettings: () => invoke('get_settings'),

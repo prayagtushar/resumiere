@@ -279,6 +279,7 @@ pub fn run() {
             fonts::install_catalog_font,
             fonts::remove_font,
             fonts::font_bytes,
+            fonts::bundled_font,
             fonts::system_fonts,
             settings::get_settings,
             settings::set_settings,

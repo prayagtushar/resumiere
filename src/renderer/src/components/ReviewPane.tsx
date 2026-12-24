@@ -103,10 +103,10 @@ function Bar({ value, max }: { value: number; max: number }) {
 function Section({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
   return (
     <section className="px-4 py-3.5">
-      <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold">
+      <h2 className="mb-2 flex items-center gap-2 text-[14px] font-semibold">
         {title}
         {right && <span className="ml-auto font-normal">{right}</span>}
-      </h3>
+      </h2>
       {children}
     </section>
   )

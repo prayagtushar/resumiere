@@ -11,9 +11,9 @@
   --line-strong: #d2d2cc;
   --fg: #1c1c1a;
   --fg-muted: #62625d;
-  --fg-faint: #767670;
-  --accent: #2a64f0;
-  --accent-hover: #2457d6;
+  --fg-faint: #696963;
+  --accent: #2459dc;
+  --accent-hover: #1e4cbf;
   --accent-soft: #e9efff;
   --accent-fg: #ffffff;
   --success: #117a43;
@@ -46,9 +46,9 @@
   --line-strong: #3c3c3c;
   --fg: #ececea;
   --fg-muted: #a3a3a0;
-  --fg-faint: #8f8f8a;
-  --accent: #5b8cff;
-  --accent-hover: #7aa2ff;
+  --fg-faint: #979792;
+  --accent: #6b98ff;
+  --accent-hover: #86abff;
   --accent-soft: #1d2a4a;
   --accent-fg: #0f1a33;
   --success: #3fcf85;
@@ -377,6 +377,9 @@ body {
     color: var(--fg-faint);
     cursor: grab;
     touch-action: none;
+  }
+  .grip:not(.grip-dot) {
+    width: 24px;
   }
   .grip:disabled {
     cursor: default;

@@ -208,3 +208,20 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
 
   return { total: cats.reduce((s, c) => s + c.score, 0), categories: cats }
 }
+
+const openingWord = (x: string): string => x.replace(/^[*\s]+/, '').split(/\s+/)[0]?.replace(/[^\p{L}-]/gu, '') ?? ''
+
+/** One short suggestion for the bullet being written, or null when it is fine. `all`: the bullets of the same entry. */
+export function bulletHint(text: string, all: string[], sectionTitle: string): string | null {
+  const t = text.trim()
+  if (t.length < 25 || !WORK_SECTION.test(sectionTitle) || NOT_RESULTS.test(sectionTitle)) return null
+  const weak = t.replace(/^[*\s]+/, '').match(WEAK)?.[0]
+  if (weak) return 'Say what you did: Led, Built, Cut…'
+  const first = openingWord(t)
+  const verb = isAction(first.toLowerCase())
+  if (!verb && !/project|portfolio|publication|talk/i.test(sectionTitle)) return 'Start with a verb: Led, Built, Cut, Wrote…'
+  if (t.length > 240) return 'Too long to skim. Split or trim it.'
+  if (verb && all.filter((b) => openingWord(b.trim()).toLowerCase() === first.toLowerCase()).length > 2) return `“${first}” starts several of these.`
+  if (!NUMBER.test(t)) return 'Add a number? How many, how much…'
+  return null
+}

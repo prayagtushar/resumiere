@@ -133,7 +133,7 @@ export function CompareDialog(p: Props) {
             ))}
           </ul>
         </div>
-        <div className="min-w-0 flex-1 select-text overflow-auto bg-bg px-5 py-4" data-testid="changes">
+        <div className="min-w-0 flex-1 select-text overflow-auto bg-bg px-5 py-4" data-testid="changes" tabIndex={0} role="region" aria-label="Changes">
           {error ? (
             <p className="text-xs text-danger">{error}</p>
           ) : !picked ? (

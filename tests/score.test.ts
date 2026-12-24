@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { offlineScore } from '../src/shared/resume/score'
+import { bulletHint, offlineScore } from '../src/shared/resume/score'
 import { ROLES, normalizeScore, scorePrompt, scoreSchema } from '../src/shared/resume/roles'
 import { samples } from '../src/shared/resume/samples'
 import type { ResumeDoc } from '../src/shared/resume/types'
@@ -110,5 +110,26 @@ describe('command palette search', () => {
     expect(fuzzy('ats', 'ATS parser view')!).toBeGreaterThan(fuzzy('ats', 'Use template: Classic')!)
     expect(fuzzy('exp pdf', 'Export PDF')).not.toBeNull()
     expect(fuzzy('xyz', 'Export PDF')).toBeNull()
+  })
+})
+
+describe('bulletHint', () => {
+  const hint = (t: string, all: string[] = [t], s = 'Experience'): string | null => bulletHint(t, all, s)
+  it('says the most useful thing first', () => {
+    expect(hint('Responsible for the billing platform and its 4 services')).toMatch(/Say what you did/)
+    expect(hint('The billing platform used by 4 teams every day')).toMatch(/Start with a verb/)
+    expect(hint('Built the billing platform for all our teams')).toMatch(/Add a number/)
+    expect(hint(`Built the billing platform for 4 teams ${'and more '.repeat(30)}`)).toMatch(/Split or trim/)
+  })
+  it('notices a verb used again and again', () => {
+    const all = ['Built A for 3 teams in one quarter', 'Built B for 5 teams in one quarter', 'built C for 9 teams in one quarter']
+    expect(hint(all[0], all)).toMatch(/“Built” starts several/)
+    expect(hint(all[0], all.slice(0, 2))).toBeNull()
+  })
+  it('stays quiet when there is nothing to say', () => {
+    expect(hint('Cut API latency 40% by redesigning the caching layer')).toBeNull()
+    expect(hint('Built')).toBeNull()
+    expect(hint('Dissertation on clinical language models', undefined, 'Education')).toBeNull()
+    expect(hint('Open-source dashboard for 30 contributors', undefined, 'Projects')).toBeNull()
   })
 })

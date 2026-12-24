@@ -233,7 +233,7 @@ function AgentCard({
         active
           ? 'border-accent bg-accent-soft shadow-card'
           : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2'
-      } ${agent.installed ? '' : 'opacity-60'}`}
+      } ${agent.installed ? '' : 'border-dashed bg-transparent font-normal text-fg-muted'}`}
     >
       <span
         className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors duration-150 ${active ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-muted group-hover:text-fg'}`}

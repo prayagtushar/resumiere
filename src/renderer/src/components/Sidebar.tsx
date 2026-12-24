@@ -505,7 +505,7 @@ function Nodes(n: NodesProps) {
     [...(from.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].filter((el) => !el.closest('[inert]'))
 
   return (
-    <ul role={n.depth ? 'group' : undefined}>
+    <ul role={n.depth ? 'group' : 'none'}>
       {n.nodes.map((node) => {
         const open = node.isDir && (n.expanded.has(node.path) || n.forceOpen)
         const active = node.path === p.activePath

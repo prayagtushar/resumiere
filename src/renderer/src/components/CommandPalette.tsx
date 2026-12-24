@@ -59,6 +59,11 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
           <input
             autoFocus
             data-testid="palette-input"
+            role="combobox"
+            aria-label="Search commands"
+            aria-expanded
+            aria-controls="palette-list"
+            aria-activedescendant={results.length ? `palette-${active}` : undefined}
             className="no-ring h-12 flex-1 bg-transparent text-[14px] outline-none placeholder:text-fg-faint"
             placeholder="Search actions, templates, recent files…"
             value={query}
@@ -81,7 +86,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
           />
           <span className="kbd">esc</span>
         </div>
-        <div ref={list} className="min-h-0 flex-1 overflow-auto p-1.5" role="listbox">
+        <div ref={list} className="min-h-0 flex-1 overflow-auto p-1.5" role="listbox" id="palette-list" aria-label="Commands">
           {results.length === 0 && <div className="px-3 py-8 text-center text-xs text-fg-faint">No matches for “{query}”.</div>}
           {results.map((c, i) => {
             const heading = !query.trim() && c.group !== lastGroup ? c.group : null
@@ -93,6 +98,8 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
                   data-index={i}
                   data-command={c.id}
                   role="option"
+                  id={`palette-${i}`}
+                  tabIndex={-1}
                   aria-selected={i === active}
                   className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${i === active ? 'bg-accent text-accent-fg' : 'hover:bg-surface-2'}`}
                   onMouseMove={() => setActive(i)}

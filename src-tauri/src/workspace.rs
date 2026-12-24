@@ -519,7 +519,8 @@ fn workspace_op_sync<R: Runtime>(
             .map(Some),
         "new-folder" => w.create_folder(&path, &name).map(Some),
         "rename" | "move" => {
-            let from = w.root.join(&path);
+            // The same checked path the operation itself uses.
+            let from = w.resolve(&path)?;
             let to = if op == "rename" {
                 w.rename(&path, &name)?
             } else {

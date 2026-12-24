@@ -1279,9 +1279,9 @@ export default function App(): React.JSX.Element {
           </button>
           {doc && view === 'doc' && (
             <div data-tauri-drag-region className="flex min-w-0 flex-col leading-tight" title={doc.path ?? undefined}>
-              <span data-tauri-drag-region className="truncate text-[13px] font-semibold" data-testid="doc-title">
+              <h1 data-tauri-drag-region className="truncate text-[13px] font-semibold" data-testid="doc-title">
                 {doc.path ? basename(doc.path).replace(/\.resume$/, '') : name}
-              </span>
+              </h1>
               <span data-tauri-drag-region className="flex items-center gap-1 text-[11px] text-fg-muted">
                 {dirty && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
                 {savedLabel}
@@ -1447,9 +1447,9 @@ export default function App(): React.JSX.Element {
         </main>
       )}
       {/* Hidden, not removed, so the editor keeps its place and undo history. */}
-      <div className={view === 'doc' ? 'flex min-w-0 flex-1' : 'hidden'}>
+      <main className={view === 'doc' ? 'flex min-w-0 flex-1' : 'hidden'}>
       {!doc ? (
-        <main className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1">
           {ready && (
             <Start
               recents={recents}
@@ -1461,7 +1461,7 @@ export default function App(): React.JSX.Element {
               onRecent={(p) => void openRecent(p)}
             />
           )}
-        </main>
+        </div>
       ) : (
       <SplitPane
         left={
@@ -1581,7 +1581,7 @@ export default function App(): React.JSX.Element {
         }
       />
       )}
-      </div>
+      </main>
       </div>
 
       {dialog === 'templates' && (

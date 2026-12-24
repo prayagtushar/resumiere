@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Plus, Trash2, Undo2, X }
 import { SIDE_COLUMN } from '../../../shared/resume/templates'
 import { emptyEntry } from '../../../shared/resume/blank'
 import { bulletPlace, place } from '../../../shared/resume/places'
+import { bulletHint } from '../../../shared/resume/score'
 import { newId, type Entry, type ResumeDoc, type Section } from '../../../shared/resume/types'
 import { Lines, moved } from './form/Lines'
 import { Grip, useReorder } from './form/reorder'
@@ -382,6 +383,7 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
               <div key={e.id} data-item="">
                 <EntryCard
                   entry={e}
+                  section={s.title}
                   words={words}
                   grip={<Grip order={order} index={i} count={s.items.length} what={words.one} />}
                   edit={(fn, step) => edit((x) => x.kind === 'entries' && fn(x.items[i]), step)}
@@ -467,7 +469,7 @@ function SkillRows({ section: s, edit }: { section: Section & { kind: 'skills' }
   )
 }
 
-function EntryCard({ entry: e, words, grip, edit, onRemove }: { entry: Entry; words: Words; grip: ReactNode; edit(fn: (e: Entry) => void, step?: boolean): void; onRemove(): void }) {
+function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: Entry; section: string; words: Words; grip: ReactNode; edit(fn: (e: Entry) => void, step?: boolean): void; onRemove(): void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useFold(e.id, ref)
   const shown = open && !e.hidden
@@ -538,10 +540,11 @@ function EntryCard({ entry: e, words, grip, edit, onRemove }: { entry: Entry; wo
                     placeholder={words.bullet}
                     addLabel="Add bullet"
                     at={(i) => bulletPlace(e.id, i)}
+                    hint={(t) => bulletHint(t, e.bullets, section)}
                     onSetAside={(i) => edit((x) => void (x.aside = [...(x.aside ?? []), ...x.bullets.splice(i, 1)]), true)}
                   >
                     {aside.length > 0 && (
-                      <button type="button" className="rounded-md px-1.5 py-1 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg" aria-expanded={showAside} onClick={() => setShowAside(!showAside)}>
+                      <button type="button" className="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg" aria-expanded={showAside} onClick={() => setShowAside(!showAside)}>
                         {aside.length} set aside
                       </button>
                     )}

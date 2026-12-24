@@ -33,6 +33,8 @@ interface Props {
   compiling?: boolean
   /** Shown in the bar under the page, beside the zoom buttons. */
   info?: React.ReactNode
+  /** Nothing is filled in yet: say what the white page is for. */
+  empty?: boolean
   failed?: boolean
   onLayout?(layout: PdfLayout): void
 }
@@ -58,7 +60,7 @@ async function measure(page: pdfjs.PDFPageProxy): Promise<Measured> {
 
 const ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
 
-export function PdfPreview({ pdf, docKey, compiling, info, failed, onLayout, onLocate, handleRef }: Props) {
+export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayout, onLocate, handleRef }: Props) {
   const onLayoutRef = useRef(onLayout)
   onLayoutRef.current = onLayout
   /** Per rendered page: its canvas, size in points and text runs. */
@@ -268,6 +270,10 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, onLayout, onL
           onDoubleClick={onDoubleClick}
           className={`relative transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`}
         />
+        {ready && empty && (
+          // On the paper, which is white in both themes.
+          <p className="pointer-events-none absolute inset-x-0 top-[22%] mx-auto max-w-56 text-balance text-center text-[13px] leading-relaxed text-neutral-500">Your resume appears here as you type.</p>
+        )}
         {!ready && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] text-fg-faint">
             {renderError ? (

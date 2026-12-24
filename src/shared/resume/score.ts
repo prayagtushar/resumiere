@@ -77,6 +77,12 @@ function text(doc: ResumeDoc): string {
   return parts.join('\n').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '')
 }
 
+/** Nothing of theirs to print yet; empty sections don't count. */
+export function isBlank(doc: ResumeDoc): boolean {
+  const { basics: b, sections } = clean(doc.data)
+  return ![b.name, b.headline, b.email, b.phone, b.location].some((t) => t.trim()) && !b.links.length && !visible(sections).length
+}
+
 /** Too little written yet for a score, or for comparing layouts, to mean anything. */
 export const isDraft = (doc: ResumeDoc): boolean => (text({ ...doc, data: clean(doc.data) }).match(/[\p{L}\p{N}]+/gu)?.length ?? 0) < 40
 

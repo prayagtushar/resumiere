@@ -32,7 +32,7 @@ import { flushSync } from 'react-dom'
 import { keepCaret } from './lib/undoFocus'
 import { shownResume } from '../../shared/resume/shown'
 import { blankData } from '../../shared/resume/blank'
-import { isDraft, offlineScore } from '../../shared/resume/score'
+import { isBlank, isDraft, offlineScore } from '../../shared/resume/score'
 import { analyzeAtsText } from '../../shared/resume/ats'
 import { resumeText, texText, type KeywordKind, type KeywordMatch } from '../../shared/resume/jd'
 import { newId } from '../../shared/resume/types'
@@ -1708,6 +1708,7 @@ export default function App(): React.JSX.Element {
           <PdfPreview
             pdf={pdf}
             docKey={doc.key}
+            empty={doc.mode === 'form' && !!printed && isBlank(printed)}
             compiling={status.kind === 'compiling'}
             failed={status.kind === 'error'}
             onLayout={setLayout}

@@ -126,7 +126,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
           {!m && (
             <div className="panel mt-1 p-4 text-[12.5px] leading-relaxed text-fg-muted">
               <div className="mb-1 text-[13px] font-semibold text-fg">See how well you match a job</div>
-              Paste the job post above. You get the skills it asks for, which ones your resume already shows, and which are missing. The post is saved with this resume and never leaves your Mac.
+              Paste the job post above. You get the skills it asks for, which ones your resume already shows, and which are missing. This happens on your Mac, and the post is saved with this resume. It’s sent to an AI only if you use one, such as the coach.
             </div>
           )}
           {m && m.keywords.length === 0 && <p className="text-xs text-fg-muted">No skills or repeated terms found yet. Paste more of the post.</p>}

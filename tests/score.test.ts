@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blankData } from '../src/shared/resume/blank'
 import { renderers } from '../src/shared/resume/templates'
-import { bulletHint, firstSteps, isDraft, offlineScore } from '../src/shared/resume/score'
+import { bulletHint, firstSteps, isBlank, isDraft, offlineScore } from '../src/shared/resume/score'
 import { ROLES, normalizeScore, scorePrompt, scoreSchema } from '../src/shared/resume/roles'
 import { sampleFor, samples } from '../src/shared/resume/samples'
 import type { ResumeDoc } from '../src/shared/resume/types'
@@ -165,4 +165,12 @@ describe('a resume just started', () => {
     const s = offlineScore(doc, null).categories.find((c) => c.key === 'structure')!
     expect(s.tips.join()).toContain('still empty')
   })
+})
+
+it('knows a resume with nothing filled in, whatever empty sections it has', () => {
+  expect(isBlank(doc(blankData()))).toBe(true)
+  const named = blankData()
+  named.basics.name = 'A'
+  expect(isBlank(doc(named))).toBe(false)
+  expect(isBlank(doc())).toBe(false)
 })

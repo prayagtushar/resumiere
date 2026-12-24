@@ -23,7 +23,7 @@ export function Start(p: Props) {
     <div className="h-full overflow-auto bg-bg" data-testid="start">
       <div className="mx-auto max-w-3xl px-8 py-[7vh]">
         <h1 className="text-[26px] font-semibold tracking-tight">{p.recents.length ? 'Pick up where you left off' : 'Let’s write your resume'}</h1>
-        <p className="mt-1 text-[14px] text-fg-muted">Everything stays on your Mac. No account, no internet needed.</p>
+        <p className="mt-1 text-[14px] text-fg-muted">Your files stay on your Mac. No account, no internet needed.</p>
 
         {p.recents.length > 0 && (
           <ul className="panel mt-6 divide-y divide-line overflow-hidden">

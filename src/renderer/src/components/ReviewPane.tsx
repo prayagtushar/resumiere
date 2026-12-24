@@ -518,7 +518,7 @@ function AtsTab({ text, onUseAtsLayout, atsLayout }: { text: string | null; onUs
 
       {onUseAtsLayout && (
         <Section title="ATS-safe layout">
-          <p className="text-xs leading-relaxed text-fg-muted">Single column, standard headings, no icons or colour, and a font whose text extracts as plain ASCII. Your content stays the same.</p>
+          <p className="text-xs leading-relaxed text-fg-muted">Single column, standard headings, no icons or color, and a font that software reads without mistakes. Your words stay the same.</p>
           <button data-testid="use-ats-layout" className="btn btn-primary mt-2.5" disabled={atsLayout} onClick={onUseAtsLayout}>
             {atsLayout ? (
               <>

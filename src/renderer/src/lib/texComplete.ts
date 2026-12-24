@@ -19,7 +19,7 @@ const COMMANDS: [string, string, string][] = [
   ['subsection', 'subsection{${}}', 'Subheading'],
   ['item', 'item ${}', 'List item'],
   ['begin', 'begin{${}}', 'Start an environment'],
-  ['textcolor', 'textcolor{${colour}}{${text}}', 'Coloured text'],
+  ['textcolor', 'textcolor{${colour}}{${text}}', 'Colored text'],
   ['color', 'color{${}}', 'Colour from here on'],
   ['fontsize', 'fontsize{${size}}{${leading}}\\selectfont', 'Font size and line spacing'],
   ['vspace', 'vspace{${4pt}}', 'Vertical space'],

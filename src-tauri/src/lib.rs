@@ -85,6 +85,21 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
         compile::Outcome::Ok { diagnostics, .. } if diagnostics.is_empty() => {}
         other => return Err(format!("emoji/CJK: {other:?}")),
     }
+    // A cover letter compiles beside its resume and must never stand in for it.
+    // Hindi and Arabic use fonts from two more macOS folders.
+    let resume = files::export_bytes(&state, "pdf", Some("smoke-glyphs"), None, None)?;
+    let letter = "\\documentclass{article}\\usepackage{fontspec}\\newfontfamily\\deva{Kohinoor.ttc}[Path=/System/Library/Fonts/,Script=Devanagari]\\newfontfamily\\arab{Arial.ttf}[Path=/System/Library/Fonts/Supplemental/,Script=Arabic]\\TeXXeTstate=1\\begin{document}Dear {\\deva प्रिया}, {\\beginR\\arab أحمد\\endR}\\end{document}";
+    match compile::compile_doc(app, &state, "smoke-glyphs-letter", letter).await? {
+        compile::Outcome::Ok { diagnostics, .. } if diagnostics.is_empty() => {}
+        other => return Err(format!("letter: {other:?}")),
+    }
+    let sent = files::export_bytes(&state, "pdf", Some("smoke-glyphs-letter"), None, None)?;
+    if !sent.starts_with(b"%PDF-") || sent == resume {
+        return Err("the letter didn't export as its own PDF".into());
+    }
+    if files::export_bytes(&state, "pdf", Some("smoke-glyphs"), None, None)? != resume {
+        return Err("the letter replaced the resume's PDF".into());
+    }
     let dir = std::env::temp_dir().join(format!("rb-smoke-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join("Résumé – test.resume");
@@ -99,16 +114,14 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
     }
     let pdf =
         files::write_pdf_beside(granted, state.clone(), "smoke-glyphs".into(), p, false).await?;
-    let pdf_ok = std::fs::read(&pdf)
-        .map(|b| b.starts_with(b"%PDF-"))
-        .unwrap_or(false);
+    let pdf_ok = std::fs::read(&pdf).is_ok_and(|b| b == resume);
     let export = files::export_bytes(&state, "pdf", Some("smoke-glyphs"), None, None)?;
     let _ = std::fs::remove_dir_all(&dir);
     if !pdf_ok || !export.starts_with(b"%PDF-") {
         return Err("PDF beside the file or export is not a PDF".into());
     }
     Ok(format!(
-        "{compiled} templates, emoji/CJK, save, reopen, PDF beside, export"
+        "{compiled} templates, emoji/CJK, letter, save, reopen, PDF beside, export"
     ))
 }
 

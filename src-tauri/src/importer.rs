@@ -9,6 +9,10 @@ use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::DialogExt;
 
 const MAX_IMPORT_BYTES: u64 = 20 * 1024 * 1024;
+/// Per part of a Word file, unzipped.
+const MAX_PART_BYTES: u64 = 20 * 1024 * 1024;
+/// Labels replaced by their address, so a small file can't grow into a huge text.
+const MAX_LINKS: usize = 500;
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -19,7 +23,7 @@ pub enum ImportFile {
 }
 
 /// A tag, or the text up to the next one.
-static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>|[^<]+").unwrap());
+static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^<>]*>|[^<]+").unwrap());
 static ATTR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"([\w:]+)="([^"]*)""#).unwrap());
 static ENTITY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"&#(x?)([0-9a-fA-F]+);").unwrap());
 
@@ -91,23 +95,33 @@ struct Para {
     level: Option<u8>,
 }
 
-/// A link that reads "LinkedIn" or "Portfolio" keeps its address only outside the text.
-fn link_text(label: &str, target: Option<&String>) -> Option<String> {
-    let url = target.filter(|t| t.starts_with("http"))?;
-    let short = label.trim();
-    let hidden = !short.is_empty() && short.len() <= 24 && !short.contains(['.', '/', '@']);
-    let named = [
-        "linkedin",
-        "github",
-        "gitlab",
-        "portfolio",
-        "website",
-        "site",
-        "web",
-        "blog",
-    ];
-    let is_name = named.iter().any(|n| short.to_lowercase().contains(n));
-    (hidden && is_name).then(|| url.clone())
+/// Words that only stand for an address (importer.ts, LINK_LABEL, has the same list).
+static LINK_LABEL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:(?:my|view|visit|personal|project|live|source) )?(?:linked ?in|github|gitlab|behance|dribbble|portfolio|web ?site|web ?page|home ?page|site|web|blog|demo|code|repo(?:sitory)?|source|case study|app store|play store|docs|paper|slides|video|link|preprint|pdf|e-?mail)(?: (?:profile|page|link|site|repo|code|demo|me))?$").unwrap()
+});
+/// The person's own page: its last part is their handle.
+static PROFILE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^https?://(?:[\w-]+\.)?(?:linkedin\.com/in|github\.com|gitlab\.com)/([^/?#]+)/?(?:[?#].*)?$").unwrap()
+});
+
+/// A link that reads "LinkedIn", "Code" or the person's handle keeps its address only
+/// outside the text. `before` is the text in front: inside a sentence the word stays.
+fn link_text(before: &str, label: &str, target: Option<&String>) -> Option<String> {
+    let url = target.filter(|t| t.len() <= 2048)?;
+    let address = match url.strip_prefix("mailto:") {
+        Some(to) => to.split('?').next().unwrap_or(to),
+        None if url.starts_with("http") => url,
+        None => return None,
+    };
+    let last = before.split_whitespace().last().unwrap_or("");
+    if before.ends_with(' ') && !last.is_empty() && last.chars().all(char::is_lowercase) {
+        return None;
+    }
+    let label = label.trim();
+    let handle = PROFILE
+        .captures(url)
+        .is_some_and(|c| c[1].eq_ignore_ascii_case(label.trim_start_matches(['@', '/'])));
+    (handle || LINK_LABEL.is_match(label)).then(|| address.to_string())
 }
 
 /// One part of the document (the body, or a page header) as paragraphs in reading order.
@@ -120,6 +134,7 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
     let mut in_text = false;
     // Word stores a text box twice, the second time for old versions.
     let mut fallback = 0;
+    let mut replaced = 0;
     for token in TOKEN.find_iter(xml).map(|m| m.as_str()) {
         if !token.starts_with('<') {
             if in_text && fallback == 0 {
@@ -155,6 +170,8 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
                 }
             }
             ("w:t", _) => in_text = !closes && !empty,
+            // No resume nests tables this deep; a file made to stall the import might.
+            ("w:tr", false) if rows.len() >= 32 => return out,
             ("w:tr", false) => rows.push(Vec::new()),
             ("w:tc", false) => {
                 if let Some(r) = rows.last_mut() {
@@ -174,11 +191,12 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
             }
             ("w:hyperlink", true) => {
                 if let (Some((from, id)), Some(p)) = (link.take(), open.last_mut()) {
-                    if let Some(url) = p
+                    let url = p
                         .text
-                        .get(from..)
-                        .and_then(|label| link_text(label, links.get(&id)))
-                    {
+                        .split_at_checked(from)
+                        .and_then(|(before, label)| link_text(before, label, links.get(&id)));
+                    if let Some(url) = url.filter(|_| replaced < MAX_LINKS) {
+                        replaced += 1;
                         p.text.truncate(from);
                         p.text.push_str(&url);
                     }
@@ -250,7 +268,7 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
         let mut xml = String::new();
         zip.by_name(name)
             .ok()?
-            .take(50 * 1024 * 1024)
+            .take(MAX_PART_BYTES)
             .read_to_string(&mut xml)
             .ok()?;
         Some(xml)
@@ -274,13 +292,13 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
 
     // Templates often keep the name and contact details in the page header.
     let mut all: Vec<Para> = Vec::new();
+    let mut known: HashSet<String> = main.iter().map(|p| p.text.clone()).collect();
     for (i, l) in header_links.iter().enumerate() {
         let Some(xml) = part(&format!("word/header{}.xml", i + 1)) else {
             continue;
         };
         for p in paragraphs(&xml, &styles, l) {
-            let known = all.iter().chain(&main).any(|q| q.text == p.text);
-            if !known && p.text.chars().any(char::is_alphabetic) {
+            if p.text.chars().any(char::is_alphabetic) && known.insert(p.text.clone()) {
                 all.push(p);
             }
         }
@@ -487,11 +505,57 @@ mod tests {
                 if std::env::var_os("RB_UPDATE").is_some() {
                     std::fs::write(f.with_extension("txt"), &text).unwrap();
                 }
-                assert_eq!(text, std::fs::read_to_string(f.with_extension("txt")).unwrap(), "{}", f.display());
+                assert_eq!(
+                    text,
+                    std::fs::read_to_string(f.with_extension("txt")).unwrap(),
+                    "{}",
+                    f.display()
+                );
                 seen += 1;
             }
         }
         assert_eq!(seen, 7);
+    }
+
+    #[test]
+    fn only_link_labels_become_addresses() {
+        let to =
+            |before: &str, label: &str, url: &str| link_text(before, label, Some(&url.to_string()));
+        let site = "https://example.com/a";
+        assert_eq!(to("Leeds | ", "Portfolio", site).as_deref(), Some(site));
+        assert_eq!(
+            to("", "Email", "mailto:a@example.com?subject=Hi").as_deref(),
+            Some("a@example.com")
+        );
+        assert_eq!(
+            to("", "@owenc", "https://github.com/owenc").as_deref(),
+            Some("https://github.com/owenc")
+        );
+        // A title that holds such a word, and one in a sentence, keep their text.
+        assert_eq!(to("", "Website Redesign", site), None);
+        assert_eq!(to("Rebuilt the ", "docs", site), None);
+        assert_eq!(
+            to("", "redesign", "https://github.com/owenc/redesign"),
+            None
+        );
+        assert_eq!(to("", "Link", "javascript:alert(1)"), None);
+        assert_eq!(
+            to("", "Link", &format!("https://{}", "a".repeat(5000))),
+            None
+        );
+    }
+
+    #[test]
+    fn broken_markup_does_not_stall() {
+        let started = std::time::Instant::now();
+        let none = HashMap::new();
+        paragraphs(&"<".repeat(3_000_000), &Styles::default(), &none);
+        paragraphs(
+            &"<w:p><w:tr><w:tc>".repeat(100_000),
+            &Styles::default(),
+            &none,
+        );
+        assert!(started.elapsed().as_secs() < 10);
     }
 
     #[test]

@@ -26,6 +26,8 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
   const [cleaned, setCleaned] = useState(false)
   const drift = useMemo(() => (cleaned ? importDrift(text, data) : null), [cleaned, text, data])
   const lost = useMemo(() => (json || cleaned ? [] : importDrift(text, ruleBased).missing), [json, cleaned, text, ruleBased])
+  // One lost word is noise; one lost address isn't. An entry holds a single link.
+  const lostLinks = lost.filter((w) => text.toLowerCase().includes(`://${w}`))
   const aiOk = aiReady(settings) && !json
 
   const entries = data.sections.reduce((n, s) => n + (s.kind === 'entries' ? s.items.length : 0), 0)
@@ -100,7 +102,7 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
               <ul className="max-h-64 divide-y divide-line overflow-auto text-[13px]" data-testid="import-sections">
                 <li className="flex gap-2 px-3 py-2">
                   <span className="w-28 shrink-0 text-fg-muted">Contact</span>
-                  <span className="truncate">{[data.basics.email, data.basics.phone, data.basics.location].filter(Boolean).join(' · ') || 'not found'}</span>
+                  <span className="truncate">{[data.basics.email, data.basics.phone, data.basics.location, ...data.basics.links.map((l) => l.url.replace(/^https?:\/\/(www\.)?/, ''))].filter(Boolean).join(' · ') || 'not found'}</span>
                 </li>
                 {data.sections.map((s) => (
                   <li key={s.id} className="flex gap-2 px-3 py-2">
@@ -129,7 +131,9 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
                       ? 'Read from a JSON Resume file, field by field.'
                     : lost.length > 5
                       ? `Read offline, but some text didn’t fit anywhere: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ` and ${lost.length - 8} more words` : ''}. ${aiOk ? 'AI can sort it, or add it yourself after opening.' : 'Add it yourself after opening.'}`
-                      : 'Read offline from the text in your file. If sections or dates landed in the wrong place, AI can sort them without changing your wording.'}
+                      : lostLinks.length
+                        ? `Read offline, except ${lostLinks.join(', ')}: each entry keeps one link. Add it to a bullet after opening if you need it.`
+                        : 'Read offline from the text in your file. If sections or dates landed in the wrong place, AI can sort them without changing your wording.'}
               </p>
               {drift && !drift.ok && (
                 <button

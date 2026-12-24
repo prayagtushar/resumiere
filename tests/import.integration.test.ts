@@ -6,7 +6,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { runTectonic } from './helpers/tectonic'
 import { renderResume } from '../src/shared/resume/templates'
 import { samples } from '../src/shared/resume/samples'
-import { importDrift, parseResumeText, pdfItemsText, pdfResumeText } from '../src/shared/resume/importer'
+import { importDrift, parseResumeText, pdfItemsText, pdfLinks, pdfResumeText, type PdfLink } from '../src/shared/resume/importer'
 import { analyzeAtsText } from '../src/shared/resume/ats'
 import type { ResumeDoc } from '../src/shared/resume/types'
 
@@ -17,8 +17,13 @@ const paths = { binary: join(root, 'src-tauri/binaries/tectonic-aarch64-apple-da
 async function pdfText(pdf: Uint8Array): Promise<{ raw: string; text: string }> {
   const doc = await getDocument({ data: pdf }).promise
   const pages: unknown[][] = []
-  for (let i = 1; i <= doc.numPages; i++) pages.push((await (await doc.getPage(i)).getTextContent()).items)
-  return { raw: pages.map(pdfItemsText).join('\n') + '\n', text: pdfResumeText(pages) }
+  const links: PdfLink[][] = []
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i)
+    pages.push((await page.getTextContent()).items)
+    links.push(pdfLinks(await page.getAnnotations()))
+  }
+  return { raw: pages.map(pdfItemsText).join('\n') + '\n', text: pdfResumeText(pages, links) }
 }
 
 const bulletCount = (d: ResumeDoc['data']): number =>

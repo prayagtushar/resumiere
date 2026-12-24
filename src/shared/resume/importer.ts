@@ -20,7 +20,8 @@ const HEADINGS: [RegExp, Kind, string][] = [
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
 const PHONE = /\+\d{1,3}(?:[\s.\u2010-\u2012-]?\(?\d{2,4}\)?){3,5}|(?:\+?\d{1,3}[\s.\u2010-\u2012-]?)?\(?\d{2,4}\)?[\s.\u2010-\u2012-]?\d{3,4}[\s.\u2010-\u2012-]?\d{3,4}/
-const URL = /\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|io|dev|org|net|me|app|co|ai|in|xyz|tech|site)(?:\/[^\s|,]*)?/gi
+// A written-out https address counts whatever it ends in.
+const URL = /\bhttps?:\/\/[^\s|,()]+|\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|io|dev|org|net|me|app|co|ai|in|xyz|tech|site)(?:\/[^\s|,]*)?/gi
 // Whole month names or their abbreviations: "mar[a-z]*" would read "Marketing 2013" as a date.
 const MONTH = '\\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|spring|summer|fall|autumn|winter)\\b\\.?'
 // "March 2021", "Summers 2022" or "03/2021".
@@ -238,18 +239,67 @@ interface Row {
   text: string
   x: number
   end: number
+  y: number
   size: number
   font: string
 }
 
+/** A link on a PDF page: the address, and the box it covers. */
+export interface PdfLink {
+  url: string
+  rect: number[]
+}
+
+/** The web and mail links among a page's annotations. */
+export const pdfLinks = (annotations: readonly unknown[]): PdfLink[] =>
+  (annotations as { url?: string; rect?: number[] }[]).flatMap((a) => (a.url && a.rect && /^(https?|mailto):/i.test(a.url) ? [{ url: a.url, rect: a.rect }] : []))
+
+// Words that only stand for an address. The Word reader (importer.rs, LINK_LABEL) has the same list.
+const LINK_LABEL =
+  /(?<![\p{L}\p{N}@./-])(?:(?:my|view|visit|personal|project|live|source) )?(?:linked ?in|github|gitlab|behance|dribbble|portfolio|web ?site|web ?page|home ?page|site|web|blog|demo|code|repo(?:sitory)?|source|case study|app store|play store|docs|paper|slides|video|link|preprint|pdf|e-?mail)(?: (?:profile|page|link|site|repo|code|demo|me))?(?![\p{L}\p{N}@/-]|\.\p{L})/giu
+/** The person's own page, not a project's or an employer's: its last part is their handle. */
+const PROFILE = /^https?:\/\/(?:[\w-]+\.)?(?:linkedin\.com\/in|github\.com|gitlab\.com)\/([^/?#]+)\/?(?:[?#].*)?$/i
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const address = (url: string): string => (/^mailto:/i.test(url) ? decodeURIComponent(url.slice(7).split('?')[0]) : url.replace(/^(https?:\/\/[^/]+|.*linkedin\.com\/in\/[^/]+)\/$/, '$1'))
+
+/** A line with the addresses its link labels stand for: "LinkedIn | Code" reads as two addresses. */
+function showLinks(text: string, items: PdfItem[], links: readonly PdfLink[]): string {
+  const seen = items.filter((t) => t.str?.trim() && t.transform)
+  const y = seen[0]?.transform?.[5] ?? 0
+  const here = links.filter((l) => y >= l.rect[1] - 2 && y <= l.rect[3])
+  if (!here.length || BULLET.test(text)) return text
+  // Where each letter sits; `text` holds the same letters, only its spaces differ.
+  const xs = seen.flatMap((t) => [...t.str!].flatMap((c, i, all) => (c.trim() ? [t.transform![4] + ((i + 0.5) / all.length) * (t.width ?? 0)] : [])))
+  const letters = (s: string): number => [...s.replace(/\s/g, '')].length
+  const edits: { at: number; end: number; url: string }[] = []
+  for (const { url, rect } of here) {
+    const handle = url.match(PROFILE)?.[1]
+    const words = [...text.matchAll(LINK_LABEL)]
+    if (handle) words.push(...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}./-])(?:in/|[@/])?${escapeRe(handle)}(?![\\p{L}\\p{N}/-])`, 'giu')))
+    for (const m of words) {
+      const before = text.slice(0, m.index)
+      const after = text.slice(m.index + m[0].length)
+      // Inside a sentence the word is part of what it says.
+      if (/(?:^|\s)\p{Ll}+ $/u.test(before) || /^ \p{Ll}/u.test(after)) continue
+      const from = xs[letters(before)] ?? 0
+      const to = xs[letters(before) + letters(m[0]) - 1] ?? 0
+      const middle = (from + to) / 2
+      // A link much wider than the label belongs to more than the label: "Website Redesign".
+      if (middle < rect[0] || middle > rect[2] || rect[2] - rect[0] > (to - from) * 1.5 + 15) continue
+      if (!edits.some((e) => m.index < e.end && m.index + m[0].length > e.at)) edits.push({ at: m.index, end: m.index + m[0].length, url: address(url) })
+    }
+  }
+  return edits.sort((a, b) => b.at - a.at).reduce((t, e) => t.slice(0, e.at) + e.url + t.slice(e.end), text)
+}
+
 /** The same lines as pdfItemsText, with where each one sits. */
-function rows(items: readonly unknown[]): Row[] {
+function rows(items: readonly unknown[], links: readonly PdfLink[] = []): Row[] {
   const out: Row[] = []
   let line: PdfItem[] = []
   const close = (): void => {
     const seen = line.filter((t) => t.str?.trim() && t.transform)
-    const text = pdfItemsText(line.map((t) => ({ ...t, hasEOL: false }))).trim()
-    if (text && seen.length) out.push({ text, x: seen[0].transform![4], end: Math.max(...seen.map((t) => t.transform![4] + (t.width ?? 0))), size: Math.max(...seen.map((t) => t.height || Math.abs(t.transform![0]) || 0)), font: seen[0].fontName ?? '' })
+    const text = showLinks(pdfItemsText(line.map((t) => ({ ...t, hasEOL: false }))).trim(), line, links)
+    if (text && seen.length) out.push({ text, x: seen[0].transform![4], y: seen[0].transform![5], end: Math.max(...seen.map((t) => t.transform![4] + (t.width ?? 0))), size: Math.max(...seen.map((t) => t.height || Math.abs(t.transform![0]) || 0)), font: seen[0].fontName ?? '' })
     line = []
   }
   for (const t of items as PdfItem[]) {
@@ -316,10 +366,41 @@ function styleHeadings(all: Row[]): Row[] {
   return all.map((r) => (headings.has(styleOf(r)) ? { ...r, text: r.text.toUpperCase() } : headings.size && r.text === r.text.toUpperCase() && /\p{L}/u.test(r.text) ? { ...r, text: r.text + NOT_HEADING } : r))
 }
 
+/** Dates set on the right are sometimes drawn before everything else: back beside the line they share. */
+function placeDates(page: Row[]): Row[] {
+  const lone = (r: Row): boolean => DATE.test(r.text) && !/[\p{L}\p{N}]/u.test(r.text.replace(DATE, ''))
+  const moved = new Set<Row>()
+  page.forEach((r, i) => {
+    if (!lone(r)) return
+    // Part of a column of its own: the line before or after sits right above or below it.
+    if ([page[i - 1], page[i + 1]].some((n) => n && !lone(n) && Math.abs(n.x - r.x) < 2 && Math.abs(n.y - r.y) < r.size * 4)) return
+    const beside = page.filter((o) => o !== r && !lone(o) && Math.abs(o.y - r.y) < 3 && o.end < r.x).sort((a, b) => b.end - a.end)[0]
+    if (!beside) return
+    beside.text += `\t${r.text}`
+    beside.end = r.end
+    moved.add(r)
+  })
+  return page.filter((r) => !moved.has(r))
+}
+
+/** A profile or email linked only from an icon goes with the line beside it. */
+function addIconLinks(page: Row[], links: readonly PdfLink[]): void {
+  const all = page.map((r) => r.text).join('\n').toLowerCase()
+  for (const { url, rect } of links) {
+    const to = address(url)
+    const mark = url.match(PROFILE)?.[1] ?? (url.startsWith('mailto:') ? to : '')
+    if (!mark || all.includes(mark.toLowerCase())) continue
+    const middle = (rect[1] + rect[3]) / 2
+    const near = page.filter((r) => !BULLET.test(r.text) && !headingKind(r.text)).sort((a, b) => Math.abs(a.y - middle) - Math.abs(b.y - middle))[0]
+    if (near && Math.abs(near.y - middle) < near.size * 2) near.text += ` | ${to}`
+  }
+}
+
 /** A whole PDF as text to import: like pdfItemsText, plus what only the layout tells. */
-export function pdfResumeText(pages: readonly (readonly unknown[])[]): string {
+export function pdfResumeText(pages: readonly (readonly unknown[])[], links: readonly (readonly PdfLink[])[] = []): string {
   // Judged over the whole file: page two may have a single heading.
-  const lines = pages.map((items) => rows(items).map((r) => ({ ...r, text: closeUp(r.text) })))
+  const lines = pages.map((items, n) => placeDates(rows(items, links[n]).map((r) => ({ ...r, text: closeUp(r.text) }))))
+  addIconLinks(lines[0] ?? [], links[0] ?? [])
   const flat = styleHeadings(lines.flat())
   const styled = lines.map((_, n) => flat.splice(0, lines[n].length))
   return styled

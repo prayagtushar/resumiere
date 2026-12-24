@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { importDrift, parseResumeText, pdfResumeText } from '../src/shared/resume/importer'
+import { importDrift, parseResumeText, pdfLinks, pdfResumeText, type PdfLink } from '../src/shared/resume/importer'
 import type { ResumeData } from '../src/shared/resume/types'
 
 /** Resumes made elsewhere (fixtures/import; the people are invented): PDFs saved from a browser, and
@@ -15,8 +15,13 @@ async function read(name: string, from: string): Promise<{ text: string; data: R
   }
   const doc = await getDocument({ data: new Uint8Array(readFileSync(`${file}.pdf`)), verbosity: 0 }).promise
   const pages: unknown[][] = []
-  for (let i = 1; i <= doc.numPages; i++) pages.push((await (await doc.getPage(i)).getTextContent()).items)
-  const text = pdfResumeText(pages)
+  const links: PdfLink[][] = []
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i)
+    pages.push((await page.getTextContent()).items)
+    links.push(pdfLinks(await page.getAnnotations()))
+  }
+  const text = pdfResumeText(pages, links)
   return { text, data: parseResumeText(text) }
 }
 
@@ -197,6 +202,37 @@ describe.each(['PDF', 'Word'])('resumes made outside the app: %s', (from) => {
       'Atlanta Community Food Bank, weekly since 2018'
     ])
     expect(importDrift(text, data).ok).toBe(true)
+  })
+})
+
+describe('links behind words', () => {
+  it('reads the addresses, and dates drawn before the text', async () => {
+    const { data } = await read('links', 'PDF')
+    expect(contact(data)).toBe('Owen Castellan /  / owen.castellan@example.com /  / Leeds, UK / https://www.linkedin.com/in/owencastellan / https://github.com/ocastellan / https://castellan.design')
+    expect(outline(data)).toEqual([
+      '# Experience',
+      'Front-End Developer @ Millbrook Digital | 2020 – Present |  (2)',
+      '# Projects',
+      'Website Redesign @  |  |  (1)',
+      '# Education',
+      'BSc Computer Science @ University of Leeds | 2016 – 2019 |  (0)'
+    ])
+    const [job, project] = data.sections.flatMap((s) => (s.kind === 'entries' ? s.items : []))
+    expect(job.bullets[0]).toBe('Rebuilt the docs so new hires ship in their first week')
+    expect(project.url).toBe('https://github.com/ocastellan/redesign')
+  })
+
+  const line = (str: string, x: number, y: number, size = 10): object => ({ str, hasEOL: true, transform: [size, 0, 0, size, x, y], width: str.length * size * 0.5, height: size, fontName: 'f' })
+  it('puts a profile linked from an icon beside the contact line', () => {
+    const page = [line('Ana Ruiz', 50, 750, 20), line('ana@example.com', 50, 725), line('Education', 50, 700), line('MA Education, PUCP', 50, 685)]
+    const icon = { url: 'https://www.linkedin.com/in/anaruiz/', rect: [140, 722, 150, 732] }
+    expect(pdfResumeText([page], [[icon]])).toContain('ana@example.com | https://www.linkedin.com/in/anaruiz')
+    // An employer's page is not hers.
+    expect(pdfResumeText([page], [[{ ...icon, url: 'https://www.linkedin.com/company/pucp' }]])).not.toContain('linkedin')
+  })
+  it('leaves dates in a column of their own', () => {
+    const page = [line('Clerk, City Hall', 50, 700), line('Filed the archive', 50, 685), line('BA History', 400, 700), line('2010 – 2014', 400, 688)]
+    expect(pdfResumeText([page]).split('\n')).toContain('2010 – 2014')
   })
 })
 

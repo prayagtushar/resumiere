@@ -247,7 +247,7 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tool
             onReplaced?.(count)
           }}
         />
-        <div className="@container relative min-h-0 flex-1 overflow-auto select-text" ref={scroller} data-testid="form-scroller" onKeyDownCapture={onKeyDownCapture} onKeyDown={onKeyDown} onClick={onClick}>
+        <div className="@container relative min-h-0 flex-1 overflow-auto" ref={scroller} data-testid="form-scroller" onKeyDownCapture={onKeyDownCapture} onKeyDown={onKeyDown} onClick={onClick}>
           <div className="mx-auto max-w-2xl space-y-7 px-6 pb-16 pt-5 @max-lg:px-3.5">
             <Block id="personal" title={<h2 className="px-1.5 text-[14px] font-semibold">Personal details</h2>}>
               <div className="panel p-4">

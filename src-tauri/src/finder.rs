@@ -112,7 +112,7 @@ mod mac {
     use objc2_app_kit::{
         NSApplication, NSDragOperation, NSDraggingContext, NSDraggingItem, NSDraggingSession,
         NSDraggingSource, NSEvent, NSEventModifierFlags, NSEventType, NSPasteboard,
-        NSPasteboardWriting, NSView, NSWorkspace,
+        NSPasteboardWriting, NSView, NSWindow, NSWorkspace,
     };
     use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSString, NSURL};
     use std::cell::RefCell;
@@ -133,11 +133,40 @@ mod mac {
                 // take it out of the workspace.
                 NSDragOperation::Copy
             }
+
+            #[unsafe(method(draggingSession:endedAtPoint:operation:))]
+            fn ended(&self, _s: &NSDraggingSession, _at: NSPoint, _op: NSDragOperation) {
+                // macOS keeps the release of the button to itself. Until the page hears of one, it takes the
+                // next press for a part of this one, and every second drag would do nothing.
+                if let Some(window) = WINDOW.with(|w| w.borrow_mut().take()) {
+                    if let Some(up) = mouse(NSEventType::LeftMouseUp, &window) {
+                        window.sendEvent(&up);
+                    }
+                }
+            }
         }
     );
 
     thread_local! {
         static SOURCE: RefCell<Option<Retained<DragSource>>> = const { RefCell::new(None) };
+        /// The window a drag began in, while it goes on.
+        static WINDOW: RefCell<Option<Retained<NSWindow>>> = const { RefCell::new(None) };
+    }
+
+    /// An event of the left button, for where the pointer is.
+    fn mouse(kind: NSEventType, window: &NSWindow) -> Option<Retained<NSEvent>> {
+        let now = NSApplication::sharedApplication(window.mtm()).currentEvent();
+        NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            kind,
+            window.mouseLocationOutsideOfEventStream(),
+            NSEventModifierFlags::empty(),
+            now.map_or(0.0, |e| e.timestamp()),
+            window.windowNumber(),
+            None,
+            0,
+            1,
+            if kind == NSEventType::LeftMouseUp { 0.0 } else { 1.0 },
+        )
     }
 
     fn url(p: &std::path::Path) -> Retained<NSURL> {
@@ -156,23 +185,11 @@ mod mac {
             return;
         };
         // The last event is often one of the trackpad's own (how hard it is pressed), and no drag starts
-        // from that. So it gets one of its own, for where the pointer is.
-        let at = window.mouseLocationOutsideOfEventStream();
-        let last = NSApplication::sharedApplication(mtm).currentEvent();
-        let Some(event) = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
-            NSEventType::LeftMouseDragged,
-            at,
-            NSEventModifierFlags::empty(),
-            last.map_or(0.0, |e| e.timestamp()),
-            window.windowNumber(),
-            None,
-            0,
-            1,
-            1.0,
-        ) else {
+        // from that. So it gets one of its own.
+        let Some(event) = mouse(NSEventType::LeftMouseDragged, &window) else {
             return;
         };
-        let at = view.convertPoint_fromView(at, None);
+        let at = view.convertPoint_fromView(event.locationInWindow(), None);
         let ws = NSWorkspace::sharedWorkspace();
         let items: Vec<Retained<NSDraggingItem>> = files
             .iter()
@@ -200,6 +217,7 @@ mod mac {
                 .clone()
         });
         let source = ProtocolObject::<dyn NSDraggingSource>::from_ref(&*source);
+        WINDOW.with(|w| *w.borrow_mut() = Some(window.clone()));
         view.beginDraggingSessionWithItems_event_source(
             &NSArray::from_retained_slice(&items),
             &event,

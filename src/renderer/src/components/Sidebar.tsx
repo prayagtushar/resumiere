@@ -588,7 +588,8 @@ const DRAG_SLOP = 4
 
 function Nodes(n: NodesProps) {
   const p = n.props
-  const press = useRef<{ x: number; y: number; node: FileNode; started: boolean } | null>(null)
+  /** The press that is going on became a drag, so the click at its end isn't one. */
+  const dragged = useRef(false)
   const visibleRows = (from: Element): HTMLElement[] =>
     [...(from.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].filter((el) => !el.closest('[inert]'))
 
@@ -604,6 +605,29 @@ function Nodes(n: NodesProps) {
           n.setSelection(new Set(only ? [node.path] : [...n.selection, node.path]))
           n.setAnchor(node.path)
         }
+        /** Follows the pointer anywhere in the window: a quick pull leaves the row before it moves in it. */
+        const press = (e: React.PointerEvent, what: FileNode): void => {
+          if (e.button !== 0 || n.renaming === node.path) return
+          dragged.current = false
+          const from = { x: e.clientX, y: e.clientY }
+          const move = (m: PointerEvent): void => {
+            if (m.buttons & 1 && Math.hypot(m.clientX - from.x, m.clientY - from.y) < DRAG_SLOP) return
+            done()
+            if (!(m.buttons & 1)) return
+            dragged.current = true
+            const items = n.targets(what)
+            if (!n.selection.has(node.path)) select(true)
+            n.startDrag(items, m.clientX, m.clientY)
+          }
+          const done = (): void => {
+            window.removeEventListener('pointermove', move)
+            window.removeEventListener('pointerup', done)
+            window.removeEventListener('pointercancel', done)
+          }
+          window.addEventListener('pointermove', move)
+          window.addEventListener('pointerup', done)
+          window.addEventListener('pointercancel', done)
+        }
         return (
           <li key={node.path} role="treeitem" aria-expanded={node.isDir ? open : undefined} aria-selected={picked}>
             <div
@@ -614,26 +638,13 @@ function Nodes(n: NodesProps) {
                 active ? 'bg-accent-soft font-medium text-accent' : picked ? 'bg-surface-3' : 'hover:bg-surface-2'
               } ${n.dropTarget === node.path ? 'ring-2 ring-accent ring-inset' : ''} ${!node.isDir && !isDoc ? 'text-fg-muted' : ''}`}
               style={{ paddingLeft: 6 + n.depth * 14 }}
-              onPointerDown={(e) => {
-                if (e.button !== 0 || n.renaming === node.path) return
-                press.current = { x: e.clientX, y: e.clientY, node, started: false }
-              }}
-              onPointerMove={(e) => {
-                const d = press.current
-                if (!d || d.started || !(e.buttons & 1)) return
-                if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_SLOP) return
-                d.started = true
-                const items = n.targets(d.node)
-                if (!n.selection.has(node.path)) select(true)
-                n.startDrag(items, e.clientX, e.clientY)
-              }}
-              onPointerUp={() => {
-                press.current = null
-              }}
+              // The app does the dragging. Without the mark, though, WebKit selects the text of every field that the row
+              // is dragged across, and carries that along the next time.
+              draggable={n.renaming !== node.path}
+              onDragStart={(e) => e.preventDefault()}
+              onPointerDown={(e) => press(e, node)}
               onClick={(e) => {
-                const wasDrag = press.current?.started
-                press.current = null
-                if (wasDrag) return
+                if (dragged.current) return
                 if (e.metaKey) {
                   const next = new Set(n.selection)
                   if (next.has(node.path)) next.delete(node.path)
@@ -756,13 +767,11 @@ function Nodes(n: NodesProps) {
                   aria-label={`Open the PDF of ${shownName(node)}`}
                   onPointerDown={(e) => {
                     e.stopPropagation()
-                    if (e.button === 0) press.current = { x: e.clientX, y: e.clientY, node: node.pdf!, started: false }
+                    press(e, node.pdf!)
                   }}
                   onClick={(e) => {
                     e.stopPropagation()
-                    const wasDrag = press.current?.started
-                    press.current = null
-                    if (!wasDrag) openPdf(node.pdf!)
+                    if (!dragged.current) openPdf(node.pdf!)
                   }}
                 >
                   PDF

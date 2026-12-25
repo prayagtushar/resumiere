@@ -71,7 +71,8 @@ export function spellTargets(doc: ResumeDoc): SpellTarget[] {
   const clean = (s: string): string => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|\*/g, '').replace(/https?:\/\/\S+|\S+@\S+|\S+_\S+|\b[\w-]+\.(?:com|org|net|edu|gov|io|dev|co|me|ai|app)\b\S*/gi, '')
   const out: SpellTarget[] = []
   const add = (where: string, text: string): void => {
-    if (text.trim()) out.push({ where, text: clean(text) })
+    const prose = clean(text)
+    if (prose.trim()) out.push({ where, text: prose })
   }
   add('Headline', doc.data.basics.headline)
   for (const s of doc.data.sections) {

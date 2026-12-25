@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, Mail, Sparkles, Target, Trash2 } from 'lucide-react'
+import { CircleAlert, Mail, Sparkles, Target, Trash2, UserRound } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
 import { newNumbers } from '../../../shared/resume/applyEdit'
 import { aiText } from '../../../shared/resume/exports'
@@ -156,7 +156,6 @@ export function LetterPane(p: Props) {
   const hello = greetingFor(letter)
   const tips: { text: string; action?: { label: string; run(): void } }[] = [
     ...(gaps.length ? [{ text: gaps.length === 1 ? 'One gap left to fill in.' : `${gaps.length} gaps left to fill in.`, action: { label: 'Go to it', run: () => selectGap(0) } }] : []),
-    ...(hello ? [{ text: `It’s addressed to someone by name, and greets “Hiring Manager”.`, action: { label: `Use “${hello}”`, run: () => p.onChange({ ...letter, greeting: hello }, true) } }] : []),
     ...(p.pages && p.pages > 1 ? [{ text: 'It runs onto a second page. Aim for one.' }] : []),
     ...(company && words > 40 && !`${letter.greeting} ${letter.to} ${letter.body}`.toLowerCase().includes(company.toLowerCase()) ? [{ text: `${company} isn’t mentioned anywhere in the letter.` }] : []),
     ...(added.length ? [{ text: `Check ${added.join(', ')}: not in your resume or the job post.` }] : []),
@@ -182,10 +181,17 @@ export function LetterPane(p: Props) {
             <span className="label">Addressed to</span>
             <textarea className="field block" rows={2} placeholder="Name, title, address (optional)" value={letter.to} onChange={(e) => set({ to: e.target.value })} />
           </label>
-          <label className="block">
-            <span className="label">Greeting</span>
-            <input className="field" placeholder="Dear Hiring Manager," value={letter.greeting} onChange={(e) => set({ greeting: e.target.value })} />
-          </label>
+          <div>
+            <label className="block">
+              <span className="label">Greeting</span>
+              <input className="field" placeholder="Dear Hiring Manager," value={letter.greeting} onChange={(e) => set({ greeting: e.target.value })} />
+            </label>
+            {hello && (
+              <button className="mt-1.5 flex items-center gap-1.5 text-left text-[12px] text-accent hover:underline" onClick={() => p.onChange({ ...letter, greeting: hello }, true)}>
+                <UserRound size={12} className="shrink-0" /> Greet them by name: “{hello}”
+              </button>
+            )}
+          </div>
           <div data-letter-body>
             <span className="label" aria-hidden>
               Letter

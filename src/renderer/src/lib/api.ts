@@ -49,6 +49,7 @@ export const api: RendererApi = {
       base64: payload.bytes ? toBase64(payload.bytes) : null
     }),
   printPdf: (docId, title) => invoke('print_pdf', { docId, title }),
+  sharePdf: (docId, name, at) => invoke('share_pdf', { docId, name, at }),
   loadTemplate: (id) => invoke('load_template', { id }),
   listTemplates: () => invoke('list_templates'),
   listRecents: () => invoke('list_recents'),

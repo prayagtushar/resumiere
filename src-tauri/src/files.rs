@@ -145,17 +145,40 @@ pub fn read_recents<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
     list
 }
 
-fn add_recent<R: Runtime>(app: &AppHandle<R>, path: &str) {
-    let mut list: Vec<String> = read_recents(app)
-        .into_iter()
-        .filter(|p| p != path)
-        .collect();
-    list.insert(0, path.to_string());
-    list.truncate(MAX_RECENTS);
+pub fn write_recents<R: Runtime>(app: &AppHandle<R>, list: &[String]) {
     let _ = std::fs::write(
         recents_file(app),
-        serde_json::to_string(&list).unwrap_or_default(),
+        serde_json::to_string(list).unwrap_or_default(),
     );
+    crate::menu::show_recents(app, list);
+}
+
+fn add_recent<R: Runtime>(app: &AppHandle<R>, path: &str) {
+    let was = read_recents(app);
+    // Every autosave comes by here; only another file changes the list.
+    if was.first().is_some_and(|p| p == path) {
+        return;
+    }
+    let mut list: Vec<String> = was.into_iter().filter(|p| p != path).collect();
+    list.insert(0, path.to_string());
+    list.truncate(MAX_RECENTS);
+    write_recents(app, &list);
+    crate::menu::note_recent(app, path);
+}
+
+/// Says in plain words why a file won't open, and forgets one that is gone.
+fn cannot_open<R: Runtime>(app: &AppHandle<R>, path: &Path, e: std::io::Error) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    if e.kind() != std::io::ErrorKind::NotFound {
+        return format!("Could not open {name}: {e}");
+    }
+    let gone = path.to_string_lossy();
+    let list = read_recents(app);
+    if list.iter().any(|p| *p == gone) {
+        let left: Vec<String> = list.into_iter().filter(|p| *p != gone).collect();
+        write_recents(app, &left);
+    }
+    format!("{name} isn’t there any more. It was moved, renamed or deleted.")
 }
 
 pub fn open_path_impl<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<OpenedFile, String> {
@@ -163,7 +186,7 @@ pub fn open_path_impl<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<Ope
         return Err(format!("{} is not a .resume or .tex file.", path.display()));
     }
     let size = std::fs::metadata(path)
-        .map_err(|e| format!("Could not open {}: {e}", path.display()))?
+        .map_err(|e| cannot_open(app, path, e))?
         .len();
     if size > MAX_DOC_BYTES {
         return Err(format!(
@@ -172,8 +195,7 @@ pub fn open_path_impl<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<Ope
             size / 1024 / 1024
         ));
     }
-    let bytes =
-        std::fs::read(path).map_err(|e| format!("Could not open {}: {e}", path.display()))?;
+    let bytes = std::fs::read(path).map_err(|e| cannot_open(app, path, e))?;
     let content = decode(bytes);
     app.state::<Granted>().grant(path);
     let path = path.to_string_lossy().to_string();

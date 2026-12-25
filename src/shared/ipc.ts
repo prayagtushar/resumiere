@@ -117,7 +117,11 @@ export type MenuCommand =
   | 'open'
   | 'save'
   | 'save-as'
+  /** A file picked from File > Open Recent. */
+  | `recent:${string}`
+  | 'clear-recents'
   | 'print'
+  | 'share'
   | 'find'
   | 'replace'
   | 'find-next'
@@ -176,6 +180,8 @@ export interface RendererApi {
   exportFile(kind: ExportKind, payload: ExportPayload, suggestedName: string): Promise<string | null>
   /** Opens the Mac's print window with the last PDF compiled for this document. */
   printPdf(docId: string, title: string): Promise<void>
+  /** Opens the Mac's Share menu under a button (left, top, width, height) with that PDF, called `name`. */
+  sharePdf(docId: string, name: string, at: number[]): Promise<void>
   loadTemplate(name: string): Promise<string>
   listTemplates(): Promise<TemplateInfo[]>
   listRecents(): Promise<string[]>

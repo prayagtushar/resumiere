@@ -1,10 +1,87 @@
+use std::path::Path;
 use tauri::menu::{
     AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
 };
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_opener::OpenerExt;
 
 const HOME: &str = "https://github.com/prayagtushar/resumiere";
+
+/// File > Open Recent, whose items change while the app runs.
+struct Recent<R: Runtime>(Submenu<R>);
+
+/// Fills File > Open Recent. Files that aren't there are left out; ones with the same name say which folder they are in.
+pub fn show_recents<R: Runtime>(app: &AppHandle<R>, list: &[String]) {
+    let Some(recent) = app.try_state::<Recent<R>>() else {
+        return;
+    };
+    let menu = &recent.0;
+    let name = |p: &str| {
+        let name = Path::new(p).file_name().unwrap_or_default();
+        let name = name.to_string_lossy();
+        name.strip_suffix(".resume").unwrap_or(&name).to_string()
+    };
+    let there: Vec<&String> = list.iter().filter(|p| Path::new(p).exists()).collect();
+    let fill = || -> tauri::Result<()> {
+        while !menu.items()?.is_empty() {
+            menu.remove_at(0)?;
+        }
+        for p in &there {
+            let same = there.iter().filter(|q| name(q) == name(p)).count() > 1;
+            let folder = Path::new(p.as_str()).parent().and_then(Path::file_name);
+            let label = match folder {
+                Some(f) if same => format!("{} – {}", name(p), f.to_string_lossy()),
+                _ => name(p),
+            };
+            menu.append(&MenuItem::with_id(
+                app,
+                format!("recent:{p}"),
+                label,
+                true,
+                None::<&str>,
+            )?)?;
+        }
+        if !there.is_empty() {
+            menu.append(&PredefinedMenuItem::separator(app)?)?;
+        }
+        menu.append(&MenuItem::with_id(
+            app,
+            "clear-recents",
+            "Clear Menu",
+            !there.is_empty(),
+            None::<&str>,
+        )?)
+    };
+    let _ = fill();
+}
+
+/// The names File > Open Recent holds now (the self-test looks).
+pub fn recents_shown<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
+    let items = app
+        .try_state::<Recent<R>>()
+        .and_then(|r| r.0.items().ok())
+        .unwrap_or_default();
+    items
+        .iter()
+        .filter_map(|i| i.as_menuitem()?.text().ok())
+        .collect()
+}
+
+/// The Mac's own lists of recent files: the Dock icon's menu, and Recent Items.
+pub fn note_recent<R: Runtime>(app: &AppHandle<R>, path: &str) {
+    if Path::new(path).starts_with(std::env::temp_dir()) {
+        return;
+    }
+    let path = path.to_string();
+    let _ = app.run_on_main_thread(move || {
+        use objc2_app_kit::NSDocumentController;
+        use objc2_foundation::{NSString, NSURL};
+        if let Some(main) = objc2::MainThreadMarker::new() {
+            let url = NSURL::fileURLWithPath(&NSString::from_str(&path));
+            NSDocumentController::sharedDocumentController(main).noteNewRecentDocumentURL(&url);
+        }
+    });
+}
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let item =
@@ -43,6 +120,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("export-json", "JSON Resume (.json)…", None)?,
         ],
     )?;
+    let recent = Submenu::new(app, "Open Recent", true)?;
+    app.manage(Recent(recent.clone()));
     let file = Submenu::with_items(
         app,
         "File",
@@ -50,12 +129,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         &[
             &item("new", "New…", Some("CmdOrCtrl+N"))?,
             &item("open", "Open…", Some("CmdOrCtrl+O"))?,
+            &recent,
             &item("import", "Import Resume…", Some("CmdOrCtrl+Shift+I"))?,
             &PredefinedMenuItem::separator(app)?,
             &item("save", "Save", Some("CmdOrCtrl+S"))?,
             &item("save-as", "Save As…", Some("CmdOrCtrl+Shift+S"))?,
             &PredefinedMenuItem::separator(app)?,
             &export,
+            &item("share", "Share…", None)?,
             &PredefinedMenuItem::separator(app)?,
             &item("versions", "Version History…", None)?,
             &item("compare", "Compare With…", None)?,
@@ -105,7 +186,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         &[
             &item("write", "Write", Some("CmdOrCtrl+1"))?,
             &item("design", "Design", Some("CmdOrCtrl+2"))?,
-            &item("review", "Review", Some("CmdOrCtrl+R"))?,
+            &item("review", "Review", Some("CmdOrCtrl+3"))?,
             &item("letter", "Cover Letter", Some("CmdOrCtrl+4"))?,
             &item("job-match", "Job Match", Some("CmdOrCtrl+J"))?,
             &PredefinedMenuItem::separator(app)?,
@@ -167,6 +248,9 @@ pub fn forward<R: Runtime>(app: &AppHandle<R>, id: &str) {
     if let Some(url) = page(id) {
         let _ = app.opener().open_url(url, None::<&str>);
         return;
+    }
+    if id == "clear-recents" {
+        crate::files::write_recents(app, &[]);
     }
     let _ = app.emit("menu-command", id);
 }

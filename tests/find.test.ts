@@ -38,6 +38,14 @@ describe('replace all', () => {
     // What already read that way isn't counted.
     expect(count).toBe(4)
   })
+  it('leaves an entry that is not in the resume as it is, and changes a section that is not', () => {
+    const [work, skills] = data.sections
+    const hidden = { ...data, sections: [{ ...work, items: [{ ...work.items[0], hidden: true }] }, { ...skills, hidden: true }] }
+    const { value, count } = replaceAll(hidden, 'javascript', 'JS')
+    expect(value.sections[0].items).toEqual(hidden.sections[0].items)
+    expect((value.sections[1].items[0] as { value: string }).value).toBe('JS, CSS')
+    expect(count).toBe(4)
+  })
   it('leaves names of things and set-aside bullets alone', () => {
     const { value } = replaceAll(data, 'javascript', 'X')
     expect(value.basics.links[0].id).toBe('javascript')

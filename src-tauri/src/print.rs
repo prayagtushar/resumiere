@@ -60,7 +60,8 @@ mod mac {
     pub fn print(pdf: &[u8], title: &str, to: To) -> Result<(), String> {
         let _main = MainThreadMarker::new().ok_or("Printing needs the main thread.")?;
         // Loaded on first use: starting the app doesn't need it.
-        let kit = NSBundle::bundleWithPath(ns_string!("/System/Library/Frameworks/PDFKit.framework"));
+        let kit =
+            NSBundle::bundleWithPath(ns_string!("/System/Library/Frameworks/PDFKit.framework"));
         if !kit.is_some_and(|k| unsafe { k.load() }) {
             return Err("macOS couldn’t load its PDF printing.".into());
         }
@@ -86,7 +87,9 @@ mod mac {
         op.setJobTitle(Some(&NSString::from_str(title)));
         match to {
             To::Window(over) => unsafe {
-                let over = (over as *const NSWindow).as_ref().ok_or("The window is gone.")?;
+                let over = (over as *const NSWindow)
+                    .as_ref()
+                    .ok_or("The window is gone.")?;
                 op.runOperationModalForWindow_delegate_didRunSelector_contextInfo(
                     over,
                     None,

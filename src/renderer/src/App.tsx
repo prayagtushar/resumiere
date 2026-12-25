@@ -56,6 +56,7 @@ import {
   PenLine,
   Printer,
   Search,
+  Share,
   ShieldCheck,
   X,
   ChevronDown,
@@ -547,7 +548,8 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      const to = ({ 1: 'write', 2: 'design', 3: 'review', 4: 'letter' } as const)[e.key as '1' | '2' | '3' | '4']
+      // ⌘R was Review's key once.
+      const to = ({ 1: 'write', 2: 'design', 3: 'review', r: 'review', 4: 'letter' } as const)[e.key as '1' | '2' | '3' | 'r' | '4']
       if (to === 'letter' && !resumeRef.current) return
       if (!to || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || !docKeyRef.current || dialogRef.current) return
       e.preventDefault()
@@ -556,6 +558,17 @@ export default function App(): React.JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  useEffect(() => {
+    // The Mac's menu for text belongs in text boxes and on words picked out. Anywhere else it is the
+    // web view's own, which offers to reload the page.
+    const on = (e: MouseEvent): void => {
+      const el = e.target as HTMLElement
+      const picked = window.getSelection()
+      if (!el.closest('textarea, .cm-content, input:not([type=checkbox], [type=radio])') && !(picked && !picked.isCollapsed && picked.containsNode(el, true))) e.preventDefault()
+    }
+    window.addEventListener('contextmenu', on)
+    return () => window.removeEventListener('contextmenu', on)
   }, [])
   const undoFrom = (dir: 'undo' | 'redo'): void => {
     const el = document.activeElement as HTMLElement | null
@@ -637,12 +650,18 @@ export default function App(): React.JSX.Element {
     if (p) notify(`Exported ${basename(p)}`)
   }
   /** Waits until the PDF shows the last edit. False when there is none to use, or an older one isn't wanted. */
-  const drawnNow = async (finish: typeof finishPdf, verb: 'Export' | 'Print' = 'Export'): Promise<boolean> => {
+  const drawnNow = async (finish: typeof finishPdf, verb: 'Export' | 'Print' | 'Share' = 'Export'): Promise<boolean> => {
     const key = docKeyRef.current
     const made = await finish()
     if (docKeyRef.current !== key) return false
     if (made === 'none') notify(`Nothing to ${verb.toLowerCase()} yet. Fix the errors so it compiles first.`)
     return made === 'latest' || (made === 'older' && (await confirm(`The latest changes have errors.\n\n${verb} the last version that compiled?`, verb, true)))
+  }
+  /** Gives the page on screen, resume or letter, to the Mac once it is drawn. */
+  const handOver = async (verb: 'Print' | 'Share', give: (docId: string) => Promise<void>): Promise<void> => {
+    const id = letterOn ? letterKey : doc?.key
+    if (!id || view !== 'doc' || (letterOn && !(await letterReady()))) return
+    if (await drawnNow(letterOn ? letterPdf.finish : finishPdf, verb)) await give(id)
   }
   const letterReady = async (): Promise<boolean> => {
     const gaps = letterGaps(resume?.letter?.body ?? '')
@@ -668,6 +687,7 @@ export default function App(): React.JSX.Element {
       const f = await window.api.openFile()
       if (f) loadFile(f)
     },
+    'clear-recents': () => setRecents([]),
     'save-as': async () => {
       if (!doc) return
       const kind = doc.mode === 'form' ? 'resume' : 'tex'
@@ -730,10 +750,14 @@ export default function App(): React.JSX.Element {
       const p = await window.api.exportFile('pdf', { docId: doc.key }, name)
       if (p) notify(`Exported ${basename(p)}`)
     },
-    print: async () => {
-      if (letterOn ? !letterKey || !(await letterReady()) : !doc) return
-      if (await drawnNow(letterOn ? letterPdf.finish : finishPdf, 'Print')) await window.api.printPdf(letterOn ? letterKey! : doc!.key, letterOn ? `${name} – Cover letter` : name)
-    },
+    print: () => handOver('Print', (id) => window.api.printPdf(id, letterOn ? `${name} – Cover letter` : name)),
+    // What lands in someone's mail is called after the person, not after the file it was made from.
+    share: () =>
+      handOver('Share', (id) => {
+        const called = resumeFileName(person ?? '') ?? name
+        const { left, top, width, height } = document.querySelector('header [aria-label="Export"]')!.getBoundingClientRect()
+        return window.api.sharePdf(id, letterOn ? `${called.replace(/ Resume$/, '')} Cover Letter` : called, [left, top, width, height])
+      }),
     'export-docx': async () => {
       if (letterOn) return exportLetter('docx')
       const data = resume ?? formBackup?.resume
@@ -863,7 +887,8 @@ export default function App(): React.JSX.Element {
     }
   })
 
-  useEffect(() => window.api.onMenuCommand((cmd) => runSafe(() => actions.current[cmd]?.())), [])
+  const recentRef = useRef<(p: string) => unknown>(() => undefined)
+  useEffect(() => window.api.onMenuCommand((cmd) => runSafe(() => (cmd.startsWith('recent:') ? recentRef.current(cmd.slice(7)) : actions.current[cmd]?.()))), [])
   const openRef = useRef<(f: OpenedFile) => void>(() => undefined)
   openRef.current = async (f) => {
     if (await confirmDiscard()) loadFile(f)
@@ -1306,8 +1331,10 @@ export default function App(): React.JSX.Element {
       loadFile(await window.api.openPath(p))
     } catch (e) {
       notify(String(e), true)
+      window.api.listRecents().then(setRecents).catch(() => {})
     }
   }
+  recentRef.current = openRecent
 
   const sideExit = useExit(sidebar && true, 180)
   const refreshWs = useCallback(async () => setWs(await window.api.workspace()), [])
@@ -1565,8 +1592,14 @@ export default function App(): React.JSX.Element {
     { id: 'new-application', group: 'File', label: 'New application: copy this resume for a job…', icon: <Briefcase size={14} />, keywords: 'job company tailor variant apply', run: startApplication },
     { id: 'versions', group: 'File', label: 'Version history…', icon: <HistoryIcon size={14} />, keywords: 'restore earlier previous backup', run: () => openCompare('versions') },
     { id: 'compare', group: 'File', label: 'Compare with another resume…', icon: <Columns2 size={14} />, keywords: 'diff difference side by side', run: () => openCompare('files') },
-    { id: 'export-html', group: 'Export', label: 'Export a web page', icon: <Globe size={14} />, keywords: 'html website portfolio site online', run: () => actions.current['export-html']() },
+    { id: 'export-pdf', group: 'Export', label: 'Export PDF', hint: '⌘E', icon: <FileText size={14} />, run: () => actions.current['export-pdf']() },
+    { id: 'export-docx', group: 'Export', label: 'Export Word (.docx)', icon: <FileType2 size={14} />, run: () => actions.current['export-docx']() },
+    { id: 'share', group: 'Export', label: 'Share by mail, message or AirDrop…', icon: <Share size={14} />, keywords: 'send email attach pdf', run: () => actions.current.share() },
+    { id: 'print', group: 'Export', label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, keywords: 'paper printer', run: () => actions.current.print() },
     { id: 'export-txt', group: 'Export', label: 'Export plain text, for web forms', icon: <FileText size={14} />, keywords: 'txt portal workday copy', run: () => actions.current['export-txt']() },
+    { id: 'copy-letter', group: 'Export', label: 'Copy the cover letter as text', icon: <FileText size={14} />, keywords: 'letter application', run: copyLetter },
+    { id: 'export-html', group: 'Export', label: 'Export a web page', icon: <Globe size={14} />, keywords: 'html website portfolio site online', run: () => actions.current['export-html']() },
+    { id: 'export-tex', group: 'Export', label: 'Export LaTeX (.tex)', icon: <FileCode2 size={14} />, run: () => actions.current['export-tex']() },
     { id: 'export-md', group: 'Export', label: 'Export Markdown', icon: <FileText size={14} />, keywords: 'md', run: () => actions.current['export-md']() },
     { id: 'export-json', group: 'Export', label: 'Export JSON Resume', icon: <Braces size={14} />, keywords: 'json standard', run: () => actions.current['export-json']() },
     { id: 'applications', group: 'Go to', label: 'Applications', hint: '⇧⌘A', icon: <Briefcase size={14} />, keywords: 'jobs tracker applied status follow up', run: () => setView('applications') },
@@ -1576,14 +1609,9 @@ export default function App(): React.JSX.Element {
     { id: 'save', group: 'File', label: 'Save', hint: '⌘S', icon: <Save size={14} />, run: () => actions.current.save() },
     { id: 'duplicate-as', group: 'File', label: 'Duplicate as new version…', icon: <Copy size={14} />, keywords: 'job variant copy tailor', run: () => void duplicateAs() },
     { id: 'cover-letter', group: 'Go to', label: 'Cover letter', hint: '⌘4', icon: <FileText size={14} />, keywords: 'letter application', run: openLetter },
-    { id: 'copy-letter', group: 'Export', label: 'Copy the cover letter as text', icon: <FileText size={14} />, keywords: 'letter application', run: copyLetter },
     { id: 'sidebar', group: 'View', label: sidebar ? 'Hide files' : 'Show files', hint: '⌃⌘S', icon: <FolderOpen size={14} />, keywords: 'sidebar project tree workspace', run: () => setSidebar((v) => !v) },
     { id: 'workspace', group: 'File', label: ws ? 'Change workspace folder…' : 'Choose workspace folder…', icon: <FolderOpen size={14} />, keywords: 'project folder', run: () => void chooseFolder() },
     { id: 'save-as', group: 'File', label: 'Save as…', hint: '⇧⌘S', icon: <Save size={14} />, run: () => actions.current['save-as']() },
-    { id: 'export-pdf', group: 'Export', label: 'Export PDF', hint: '⌘E', icon: <FileText size={14} />, run: () => actions.current['export-pdf']() },
-    { id: 'print', group: 'Export', label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, keywords: 'paper printer', run: () => actions.current.print() },
-    { id: 'export-docx', group: 'Export', label: 'Export Word (.docx)', icon: <FileType2 size={14} />, run: () => actions.current['export-docx']() },
-    { id: 'export-tex', group: 'Export', label: 'Export LaTeX (.tex)', icon: <FileCode2 size={14} />, run: () => actions.current['export-tex']() },
     { id: 'show-in-pdf', group: 'View', label: 'Show in PDF', hint: '⇧⌘J', icon: <ScanSearch size={14} />, keywords: 'synctex jump find locate preview line field forward search', run: () => actions.current['show-in-pdf']() },
     { id: 'toggle-mode', group: 'Edit', label: doc?.mode === 'latex' ? 'Switch to form' : 'Switch to LaTeX', hint: '⌘L', icon: <Code2 size={14} />, run: () => actions.current['toggle-mode']() },
     { id: 'fonts', group: 'Edit', label: 'Fonts…', hint: '⌘T', icon: <Type size={14} />, run: () => actions.current.fonts() },
@@ -1744,6 +1772,7 @@ export default function App(): React.JSX.Element {
                       { label: 'Letter as LaTeX (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() },
                       { separator: true },
                       { label: 'Copy as plain text', icon: <Copy size={14} />, onSelect: () => runSafe(copyLetter) },
+                      { label: 'Share…', icon: <Share size={14} />, onSelect: () => actions.current.share() },
                       { label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, onSelect: () => actions.current.print() }
                     ]
                   : [
@@ -1756,6 +1785,7 @@ export default function App(): React.JSX.Element {
                 { label: 'Markdown', icon: <FileText size={14} />, onSelect: () => actions.current['export-md']() },
                 { label: 'JSON Resume', icon: <Braces size={14} />, onSelect: () => actions.current['export-json']() },
                 { separator: true },
+                { label: 'Share…', icon: <Share size={14} />, onSelect: () => actions.current.share() },
                 { label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, onSelect: () => actions.current.print() }
               ]
               }

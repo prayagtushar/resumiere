@@ -13,6 +13,7 @@ mod paths;
 mod pdf_text;
 mod print;
 mod settings;
+mod share;
 mod spell;
 mod updates;
 mod versions;
@@ -115,9 +116,15 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
         None,
     )
     .await?;
-    let opened = files::open_path_impl(app, &path)?;
-    if opened.content != content {
+    let recents = files::read_recents(app);
+    let opened = files::open_path_impl(app, &path);
+    let listed = menu::recents_shown(app);
+    files::write_recents(app, &recents);
+    if opened?.content != content {
         return Err("reopened file differs".into());
+    }
+    if listed.first().map(String::as_str) != Some("Résumé – test") {
+        return Err(format!("File > Open Recent shows {listed:?}"));
     }
     let pdf =
         files::write_pdf_beside(granted, state.clone(), "smoke-glyphs".into(), p, false).await?;
@@ -130,6 +137,10 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
     let _ = std::fs::remove_dir_all(&dir);
     if !print_ok {
         return Err("printing made no pages".into());
+    }
+    match files::open_path_impl(app, &path) {
+        Err(e) if e.contains("isn’t there any more") => {}
+        other => return Err(format!("a file that is gone: {other:?}")),
     }
     if !pdf_ok || !export.starts_with(b"%PDF-") {
         return Err("PDF beside the file or export is not a PDF".into());
@@ -253,6 +264,7 @@ pub fn run() {
         .on_menu_event(|app, event| menu::forward(app, event.id().as_ref()))
         .setup(|app| {
             compile::clear_work_dirs(app.handle());
+            menu::show_recents(app.handle(), &files::read_recents(app.handle()));
             let handle = app.handle().clone();
             std::thread::spawn(move || versions::prune(&handle));
             if std::env::var("RB_SMOKE").as_deref() == Ok("1") {
@@ -284,6 +296,7 @@ pub fn run() {
             files::save_file_as,
             files::export_file,
             print::print_pdf,
+            share::share_pdf,
             files::load_template,
             files::list_templates,
             files::list_recents,

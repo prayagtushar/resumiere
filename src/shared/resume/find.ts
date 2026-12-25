@@ -12,8 +12,9 @@ export function findIn(text: string, query: string): [number, number][] {
   return found
 }
 
-/** What the form doesn't show as text: names of things, and bullets set aside. */
+/** What the form doesn't show as text: names of things, and bullets set aside. An entry left out of the resume shows none. */
 const NOT_TEXT = new Set(['id', 'kind', 'column', 'aside'])
+const shut = (v: object): boolean => 'bullets' in v && 'hidden' in v && !!v.hidden
 
 /** A copy of a resume's data, or a letter, with `query` written as `by` everywhere, and how many times that changed something. */
 export function replaceAll<T>(value: T, query: string, by: string): { value: T; count: number } {
@@ -28,7 +29,11 @@ export function replaceAll<T>(value: T, query: string, by: string): { value: T; 
     }
     return out + text.slice(at)
   }
-  const walk = (v: unknown): unknown =>
-    typeof v === 'string' ? swap(v) : Array.isArray(v) ? v.map(walk) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, NOT_TEXT.has(k) ? x : walk(x)])) : v
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return swap(v)
+    if (Array.isArray(v)) return v.map(walk)
+    if (!v || typeof v !== 'object' || shut(v)) return v
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, NOT_TEXT.has(k) ? x : walk(x)]))
+  }
   return { value: walk(value) as T, count }
 }

@@ -45,9 +45,13 @@ pub struct Workspace {
     root: String,
     name: String,
     tree: Vec<Node>,
+    /// The folder can't be read.
     missing: bool,
+    /// It is there, but closed to the app: the user told macOS not to let it in.
+    blocked: bool,
 }
 
+const BAD_NAME: &str = "A name can’t have a slash or a colon in it, start with a dot or be longer than 120 characters.";
 pub fn valid_name(name: &str) -> bool {
     let n = name.trim();
     !n.is_empty()
@@ -80,13 +84,13 @@ impl Ws {
             self.root.join(rel)
         };
         if p != self.root && !inside(&self.root, &p) {
-            return Err("That path is outside your workspace.".into());
+            return Err("That path is outside your folder.".into());
         }
 
         if let (Ok(real), Ok(root)) = (std::fs::canonicalize(&p), std::fs::canonicalize(&self.root))
         {
             if real != root && !real.starts_with(&root) {
-                return Err("That path is outside your workspace.".into());
+                return Err("That path is outside your folder.".into());
             }
         }
         Ok(p)
@@ -205,7 +209,7 @@ impl Ws {
         content: &str,
     ) -> Result<String, String> {
         if !valid_name(name) || !["resume", "tex"].contains(&ext) {
-            return Err("Choose a name without slashes or a leading dot.".into());
+            return Err(BAD_NAME.into());
         }
         let d = self.resolve(dir)?;
         let stem = name.trim().trim_end_matches(&format!(".{ext}")).to_string();
@@ -216,7 +220,7 @@ impl Ws {
 
     pub fn create_folder(&self, dir: &str, name: &str) -> Result<String, String> {
         if !valid_name(name) {
-            return Err("Choose a folder name without slashes or a leading dot.".into());
+            return Err(BAD_NAME.into());
         }
         let p = self.unique(&self.resolve(dir)?, name.trim(), None);
         std::fs::create_dir(&p).map_err(|e| e.to_string())?;
@@ -225,11 +229,11 @@ impl Ws {
 
     pub fn rename(&self, rel: &str, name: &str) -> Result<String, String> {
         if !valid_name(name) {
-            return Err("Choose a name without slashes or a leading dot.".into());
+            return Err(BAD_NAME.into());
         }
         let from = self.resolve(rel)?;
         if from == self.root {
-            return Err("The workspace itself can't be renamed here.".into());
+            return Err("The folder itself can't be renamed here.".into());
         }
 
         let mut name = name.trim().to_string();
@@ -284,7 +288,7 @@ impl Ws {
     pub fn duplicate(&self, rel: &str) -> Result<String, String> {
         let from = self.resolve(rel)?;
         if from == self.root {
-            return Err("The workspace itself can't be duplicated here.".into());
+            return Err("The folder itself can't be duplicated here.".into());
         }
         let to = self.free_name(from.parent().unwrap_or(&self.root), &from, " copy");
         copy_tree(&from, &to, &mut Budget::default())?;
@@ -352,7 +356,7 @@ impl Ws {
     pub fn trash(&self, rel: &str) -> Result<(), String> {
         let p = self.resolve(rel)?;
         if p == self.root {
-            return Err("The workspace itself can't be deleted here.".into());
+            return Err("The folder itself can't be deleted here.".into());
         }
         trash::delete(&p).map_err(|e| format!("Could not move to Trash: {e}"))
     }
@@ -390,7 +394,7 @@ fn copy_tree(from: &Path, to: &Path, budget: &mut Budget) -> Result<(), String> 
     }
     if budget.files == 0 || budget.bytes < meta.len() {
         return Err(
-            "That's too much to copy into the workspace (over 2,000 files or 500 MB).".into(),
+            "That's too much to copy into your folder (over 2,000 files or 500 MB).".into(),
         );
     }
     budget.files -= 1;
@@ -407,10 +411,10 @@ pub fn current<R: Runtime>(app: &AppHandle<R>) -> Result<Ws, String> {
 fn ws<R: Runtime>(app: &AppHandle<R>) -> Result<Ws, String> {
     let root = settings::stored(app)
         .workspace
-        .ok_or("Choose a workspace folder first.")?;
+        .ok_or("Choose a folder for your resumes first.")?;
     let root = PathBuf::from(root);
     if !root.is_dir() {
-        return Err("Your workspace folder was moved or deleted. Choose it again.".into());
+        return Err("Your folder was moved or deleted. Choose it again.".into());
     }
     Ok(Ws::new(root))
 }
@@ -428,19 +432,21 @@ fn snapshot<R: Runtime>(
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
-    if !root.is_dir() {
+    if let Err(e) = std::fs::read_dir(&root) {
         granted.clear_roots();
         return Ok(Some(Workspace {
             name,
             root: root.to_string_lossy().to_string(),
             tree: Vec::new(),
             missing: true,
+            blocked: e.kind() == std::io::ErrorKind::PermissionDenied,
         }));
     }
     granted.grant_root(&root);
     let w = Ws::new(root.clone());
     Ok(Some(Workspace {
         missing: false,
+        blocked: false,
         name,
         root: root.to_string_lossy().to_string(),
         tree: w.tree(),

@@ -62,12 +62,12 @@ impl Granted {
     }
     pub fn check(&self, path: &Path) -> Result<(), String> {
         if !is_doc(path) {
-            return Err(format!("{} is not a .resume or .tex file.", path.display()));
+            return Err(format!("{} is not a .resume or .tex file.", called(path)));
         }
         if self.files.lock().unwrap().contains(path) || self.in_root(path) {
             Ok(())
         } else {
-            Err(format!("Open {} with File → Open first.", path.display()))
+            Err(format!("Open {} with File → Open first.", called(path)))
         }
     }
 }
@@ -77,7 +77,7 @@ impl Granted {
         if self.files.lock().unwrap().contains(path) || self.in_root(path) {
             Ok(())
         } else {
-            Err(format!("Open {} with File → Import first.", path.display()))
+            Err(format!("Open {} with File → Import first.", called(path)))
         }
     }
 }
@@ -169,9 +169,14 @@ fn add_recent<R: Runtime>(app: &AppHandle<R>, path: &str) {
     crate::menu::note_recent(app, path);
 }
 
+/// A file's name, for messages. Nobody needs the whole path to know which one is meant.
+fn called(path: &Path) -> std::borrow::Cow<'_, str> {
+    path.file_name().unwrap_or_default().to_string_lossy()
+}
+
 /// Says in plain words why a file won't open, and forgets one that is gone.
 fn cannot_open<R: Runtime>(app: &AppHandle<R>, path: &Path, e: std::io::Error) -> String {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let name = called(path);
     if e.kind() != std::io::ErrorKind::NotFound {
         return format!("Could not open {name}: {e}");
     }
@@ -186,7 +191,7 @@ fn cannot_open<R: Runtime>(app: &AppHandle<R>, path: &Path, e: std::io::Error) -
 
 pub fn open_path_impl<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<OpenedFile, String> {
     if !is_doc(path) {
-        return Err(format!("{} is not a .resume or .tex file.", path.display()));
+        return Err(format!("{} is not a .resume or .tex file.", called(path)));
     }
     let size = std::fs::metadata(path)
         .map_err(|e| cannot_open(app, path, e))?
@@ -194,7 +199,7 @@ pub fn open_path_impl<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<Ope
     if size > MAX_DOC_BYTES {
         return Err(format!(
             "{} is too large to be a resume ({} MB).",
-            path.display(),
+            called(path),
             size / 1024 / 1024
         ));
     }
@@ -284,10 +289,10 @@ async fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
         Ok(m) if m.file_type().is_symlink() => {
             return Err(format!(
                 "{} is a link. Save it under a new name instead.",
-                path.display()
+                called(path)
             ))
         }
-        Ok(m) if !m.is_file() => return Err(format!("{} is not a regular file.", path.display())),
+        Ok(m) if !m.is_file() => return Err(format!("{} is not a regular file.", called(path))),
         Ok(m) => m.permissions().mode() & 0o777,
         Err(_) => 0o644,
     };
@@ -304,7 +309,7 @@ async fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .mode(0o600)
         .open(&tmp)
         .await
-        .map_err(|e| format!("Could not save {}: {e}", path.display()))?;
+        .map_err(|e| format!("Could not save {name}: {e}"))?;
     let written = async {
         tokio::io::AsyncWriteExt::write_all(&mut f, bytes).await?;
         f.sync_all().await?;
@@ -318,7 +323,7 @@ async fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
         Err(e) => Err(e),
     } {
         let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(format!("Could not save {}: {e}", path.display()));
+        return Err(format!("Could not save {name}: {e}"));
     }
     Ok(())
 }
@@ -377,9 +382,7 @@ pub async fn write_pdf_beside(
     }
     let bytes = last_pdf(&state, &doc_id).ok_or("Nothing compiled yet.")?;
     match tokio::fs::symlink_metadata(&target).await {
-        Ok(m) if !m.is_file() => {
-            return Err(format!("{} is not a regular file.", target.display()))
-        }
+        Ok(m) if !m.is_file() => return Err(format!("{} is not a regular file.", called(&target))),
         Ok(_) if !replace => return Err("EXISTS".into()),
         _ => {}
     }
@@ -430,8 +433,7 @@ pub fn reveal_file(granted: State<'_, Granted>, path: String) -> Result<(), Stri
     let p = Path::new(&path);
     granted.check_any(p)?;
     if !p.exists() {
-        let name = p.file_name().unwrap_or_default().to_string_lossy();
-        return Err(format!("{name} isn’t there any more."));
+        return Err(format!("{} isn’t there any more.", called(p)));
     }
     std::process::Command::new("/usr/bin/open")
         .arg("-R")

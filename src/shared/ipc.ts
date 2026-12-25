@@ -73,7 +73,10 @@ export interface Workspace {
   root: string
   name: string
   tree: FileNode[]
+  /** The folder can't be read: it's gone, on a drive that isn't connected, or `blocked`. */
   missing?: boolean
+  /** It is there, but macOS doesn't let the app in. */
+  blocked?: boolean
 }
 
 export type WorkspaceOp = 'new-resume' | 'new-tex' | 'new-folder' | 'rename' | 'move' | 'duplicate' | 'trash' | 'reveal' | 'abs' | 'bring-in' | 'quick-look' | 'open-default'

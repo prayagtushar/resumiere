@@ -49,6 +49,12 @@ pub async fn update<R: Runtime>(app: AppHandle<R>, install: bool) -> Result<Upda
             notes: update.body.clone(),
         });
     }
+    // Opened straight from its disk image, the app can't replace itself.
+    let here = std::env::current_exe().unwrap_or_default();
+    let writing = std::fs::OpenOptions::new().write(true).open(here);
+    if writing.is_err_and(|e| e.raw_os_error() == Some(30)) {
+        return Err("Drag Résumière into your Applications folder and open it from there. Then it can update itself.".into());
+    }
     let version = update.version.clone();
     update
         .download_and_install(|_, _| {}, || {})

@@ -407,12 +407,14 @@ const Files = memo(function Files(p: Props) {
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-warning-soft text-warning">
             <FolderOpen size={20} />
           </span>
-          <div className="text-[13px] font-medium">Can’t find “{p.ws.name}”</div>
+          <div className="text-[13px] font-medium">{p.ws.blocked ? 'macOS keeps' : 'Can’t find'} “{p.ws.name}”{p.ws.blocked && ' closed'}</div>
           <p className="text-xs leading-relaxed text-fg-muted [overflow-wrap:anywhere]">
-            It may be on a drive that isn’t connected, or it was moved. It will come back on its own when the folder is there again.
+            {p.ws.blocked
+              ? 'Your files are still in there. Choose the folder again to let Résumière in, or allow it in System Settings → Privacy & Security → Files and Folders.'
+              : 'It may be on a drive that isn’t connected, or it was moved. It will come back on its own when the folder is there again.'}
           </p>
-          <button className="btn" onClick={p.onChoose}>
-            Choose another folder…
+          <button className="btn btn-outline" onClick={p.onChoose}>
+            {p.ws.blocked ? 'Choose it again…' : 'Choose another folder…'}
           </button>
         </div>
       </Shell>

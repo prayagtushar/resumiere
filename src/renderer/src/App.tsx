@@ -1007,7 +1007,11 @@ export default function App(): React.JSX.Element {
       await window.api.listRecents().then(setRecents).catch(() => {})
       if (recovering) return setReady(true)
       const last = skip ? null : lastFile(w?.root ?? null)
-      if (last && !(w?.missing && last.startsWith(w.root + '/'))) await window.api.openPath(last).then(loadFile).catch(() => forgetLast(last))
+      if (last && !(w?.missing && last.startsWith(w.root + '/'))) {
+        const why = await window.api.openPath(last).then(loadFile).then(() => null, String)
+        if (why) forgetLast(last)
+        if (why) notify(why, true)
+      }
       setReady(true)
     })()
   }, [loadForm])
@@ -1131,7 +1135,7 @@ export default function App(): React.JSX.Element {
   }, [doc?.path])
 
   // A warning about a missing file belongs to that file: clear it once another is open.
-  useEffect(() => setToast((t) => (t?.kind === 'error' && /outside the app|can’t be reached/.test(t.msg) ? null : t)), [doc?.path])
+  useEffect(() => setToast((t) => (t?.kind === 'error' && /outside the app|can’t be reached|isn’t there any more/.test(t.msg) ? null : t)), [doc?.path])
   /** Something else may have written the open file since it was read or saved here (another Mac, another
    *  app). With edits here too, you pick which one goes on; the other one stays in the version history. */
   const asking = useRef<Promise<'mine' | 'theirs'> | null>(null)
@@ -1171,8 +1175,8 @@ export default function App(): React.JSX.Element {
     notify(`Reloaded ${basename(path)}. It changed outside the app.`)
   }
   const mineNow = doc?.mode === 'form' && resume ? fileText(resume) : tex
-  const diskState = useRef({ path: doc?.path, dirty, notify, ws, outside, mine: mineNow })
-  diskState.current = { path: doc?.path, dirty, notify, ws, outside, mine: mineNow }
+  const diskState = useRef({ path: doc?.path, dirty, notify, outside, mine: mineNow })
+  diskState.current = { path: doc?.path, dirty, notify, outside, mine: mineNow }
   useEffect(() => {
     let warned: string | null = null
     const check = async (): Promise<void> => {
@@ -1181,13 +1185,13 @@ export default function App(): React.JSX.Element {
       try {
         await window.api.peekFile(path)
       } catch {
-        // A folder on a disconnected drive can't be saved into: point to Save As instead.
-        const w = diskState.current.ws
+        // A folder on a disconnected drive can't be saved into: point to Save As instead. The list may not know of it yet.
+        const w = await window.api.workspace().catch(() => null)
         const away = !!w?.missing && path.startsWith(w.root + '/')
         if (warned !== path)
           notify(
             away
-              ? `${basename(path)} can’t be reached: its folder is missing or on a drive that isn’t connected. Your text is still here; use Save As to keep a copy elsewhere.`
+              ? `${basename(path)} can’t be reached: its folder is ${w.blocked ? 'closed to Résumière' : 'missing or on a drive that isn’t connected'}. Your text is still here; use Save As to keep a copy elsewhere.`
               : `${basename(path)} was moved or deleted outside the app. Save to keep your copy.`,
             true
           )
@@ -1578,7 +1582,7 @@ export default function App(): React.JSX.Element {
   }
   const duplicateAs = async (): Promise<void> => {
     const rel = relOf(doc?.path ?? (await fileIt()))
-    if (!rel) return notify('Save this resume into your workspace folder first, then duplicate it per job.', 'hint')
+    if (!rel) return notify('Save this resume into your folder first, then duplicate it per job.', 'hint')
     try {
       if (dirty) await actions.current.save()
       const copy = await wsOp('duplicate', rel)
@@ -1685,7 +1689,7 @@ export default function App(): React.JSX.Element {
     { id: 'duplicate-as', group: 'File', label: 'Duplicate as new version…', icon: <Copy size={14} />, keywords: 'job variant copy tailor', run: () => void duplicateAs() },
     { id: 'cover-letter', group: 'Go to', label: 'Cover letter', hint: '⌘4', icon: <FileText size={14} />, keywords: 'letter application', run: openLetter },
     { id: 'sidebar', group: 'View', label: sidebar ? 'Hide files' : 'Show files', hint: '⌃⌘S', icon: <FolderOpen size={14} />, keywords: 'sidebar project tree workspace', run: () => setSidebar((v) => !v) },
-    { id: 'workspace', group: 'File', label: ws ? 'Change workspace folder…' : 'Choose workspace folder…', icon: <FolderOpen size={14} />, keywords: 'project folder', run: () => void chooseFolder() },
+    { id: 'workspace', group: 'File', label: ws ? 'Change folder…' : 'Choose a folder…', icon: <FolderOpen size={14} />, keywords: 'project workspace', run: () => void chooseFolder() },
     { id: 'save-as', group: 'File', label: 'Save as…', hint: '⇧⌘S', icon: <Save size={14} />, run: () => actions.current['save-as']() },
     { id: 'show-in-pdf', group: 'View', label: 'Show in PDF', hint: '⇧⌘J', icon: <ScanSearch size={14} />, keywords: 'synctex jump find locate preview line field forward search', run: () => actions.current['show-in-pdf']() },
     { id: 'toggle-mode', group: 'Edit', label: doc?.mode === 'latex' ? 'Switch to form' : 'Switch to LaTeX', hint: '⌘L', icon: <Code2 size={14} />, run: () => actions.current['toggle-mode']() },

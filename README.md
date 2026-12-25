@@ -13,17 +13,22 @@
   <a href="docs/roadmap.md">Roadmap</a>
 </p>
 
-Résumière is a native macOS app for writing resumes. Three steps on the left (Write, Design, Review), and your
+Résumière is a native macOS app for writing resumes. Write, Design, Review and Letter on the left, and your
 finished page on the right, updating as you type. Prefer LaTeX? Switch to the source at any time. Everything
 works without internet.
 
 ## Install
 
-Download the `.dmg` from the [latest release](https://github.com/prayagtushar/resumiere/releases/latest) and drag
-Résumière to Applications. Apple Silicon only for now. The app isn't notarized yet, so macOS stops it the first
-time: open it once, then go to System Settings → Privacy & Security and choose **Open Anyway** (on macOS 14 and
-earlier, right-click the app and choose **Open**). Updates install from inside the
-app: Résumière → Check for Updates…, or say yes when it offers to look once a day (Settings → Updates).
+You need a Mac with Apple Silicon (M1 or later) and macOS 12 or later.
+
+1. Download the `.dmg` from the [latest release](https://github.com/prayagtushar/resumiere/releases/latest), open it
+   and drag Résumière into Applications.
+2. The first time you open it, macOS says "Résumière" was not opened: Apple hasn't checked the app yet. Click
+   **Done**, then go to System Settings → Privacy & Security, scroll down and click **Open Anyway**. On macOS 14 and
+   earlier, right-click the app and choose **Open** instead.
+
+Updates install from inside the app: Résumière → Check for Updates…, or say yes when it offers to look once a day
+(Settings → Updates).
 
 ## Features
 
@@ -70,7 +75,7 @@ app: Résumière → Check for Updates…, or say yes when it offers to look onc
 | Part | Choice | Why |
 | --- | --- | --- |
 | App shell | [Tauri 2](https://tauri.app) (Rust) | Native WebKit window, small app, low memory, fast start |
-| Backend | Rust (`src-tauri/`) | Compile queue, files, fonts, Keychain, HTTP |
+| Backend | Rust (`src-tauri/`) | Compile queue, files, fonts, HTTP |
 | LaTeX engine | [Tectonic](https://tectonic-typesetting.github.io) (Rust/XeTeX), bundled | Offline, ~0.5 s compiles from a pre-warmed package cache |
 | UI | React 19, Vite, Tailwind 4 | |
 | Editor | CodeMirror 6 (loaded on first use) | |
@@ -143,7 +148,7 @@ Open a PDF, Word (.docx or the older .doc), RTF, OpenDocument, plain text or JSO
 | Shortcut | Action |
 |---|---|
 | ⌘K | Search every action, template and recent file |
-| ⌘1 ⌘2 ⌘3 | Write, Design, Review |
+| ⌘1 ⌘2 ⌘3 ⌘4 | Write, Design, Review, Letter |
 | ⌘J | Job match |
 | ⇧⌘A | Applications |
 | ⌘B ⌘I ⇧⌘K | Bold, italic, link |
@@ -152,6 +157,7 @@ Open a PDF, Word (.docx or the older .doc), RTF, OpenDocument, plain text or JSO
 | ⌃⌘↑ ⌃⌘↓ | Move the current bullet |
 | ⇧⌘J | Show the current field in the PDF |
 | ⌃⌘S | Show or hide the files sidebar |
+| ⌘T | Fonts |
 | ⌘L | Switch form / LaTeX |
 | ⇧⌘I | Import a resume |
 | ⌘E | Export PDF |
@@ -180,8 +186,10 @@ tests/                Vitest tests (generators, escaping, offline one-page compi
 
 ## Notes
 
-- Builds are not notarized yet. Signing needs an Apple Developer ID
-  (`APPLE_SIGNING_IDENTITY` and notarization credentials, then `bun run build:dist`).
+- Builds have an ad-hoc signature over the whole app (`signingIdentity` in `tauri.conf.json`). Without it macOS calls
+  a downloaded copy damaged and offers no way to open it, so `build:dist` ends by checking it.
+- Builds are not notarized yet. That needs an Apple Developer ID (`APPLE_SIGNING_IDENTITY` and notarization
+  credentials) and `hardenedRuntime` turned on.
 - A resume using a font that only exists on your Mac (the "On this Mac" tab) compiles only on Macs that
   have that font. Built-in, added and downloaded fonts travel with the app.
 

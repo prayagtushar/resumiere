@@ -16,7 +16,7 @@
     "tex:warm": "node scripts/warm-tex-cache.mjs",
     "tex:thumbs": "node scripts/template-thumbs.mjs",
     "smoke": "RB_SMOKE=1 \"src-tauri/target/release/bundle/macos/Résumière.app/Contents/MacOS/resumiere\"",
-    "build:dist": "bun run typecheck && RB_UPDATE_URL=${RB_UPDATE_URL:-https://github.com/prayagtushar/resumiere/releases/latest/download/latest.json} TAURI_SIGNING_PRIVATE_KEY=\"$(cat ~/.tauri/resumiere-updater.key)\" TAURI_SIGNING_PRIVATE_KEY_PASSWORD= tauri build -- --profile dist"
+    "build:dist": "bun run typecheck && RB_UPDATE_URL=${RB_UPDATE_URL:-https://github.com/prayagtushar/resumiere/releases/latest/download/latest.json} TAURI_SIGNING_PRIVATE_KEY=\"$(cat ~/.tauri/resumiere-updater.key)\" TAURI_SIGNING_PRIVATE_KEY_PASSWORD= tauri build -- --profile dist && codesign --verify --deep --strict \"src-tauri/target/dist/bundle/macos/Résumière.app\""
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

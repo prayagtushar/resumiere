@@ -271,11 +271,7 @@ fn http() -> reqwest::Client {
 }
 
 async fn get_text(url: &str) -> Result<String, String> {
-    let res = http()
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| format!("Network error: {e}"))?;
+    let res = http().get(url).send().await.map_err(|e| e.to_string())?;
     if !res.status().is_success() {
         return Err(format!("{} for {url}", res.status()));
     }
@@ -288,11 +284,7 @@ async fn download(url: &str, to: &Path) -> Result<(), String> {
             "Refusing to download over an insecure connection: {url}"
         ));
     }
-    let res = http()
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| format!("Network error: {e}"))?;
+    let res = http().get(url).send().await.map_err(|e| e.to_string())?;
     if !res.status().is_success() {
         return Err(format!("{} downloading {url}", res.status()));
     }

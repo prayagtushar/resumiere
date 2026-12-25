@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { applicationName, daysSince, emptyJob, isApplication, needsFollowUp, readPost, webLink, withStatus } from '../src/shared/resume/job'
+import { applicationTable, applicationName, daysSince, emptyJob, isApplication, needsFollowUp, readPost, webLink, withStatus } from '../src/shared/resume/job'
 import { parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { sampleFor } from '../src/shared/resume/samples'
+import type { JobInfo } from '../src/shared/resume/types'
 
 const now = new Date(2026, 11, 24, 9)
 
@@ -83,4 +84,22 @@ describe('company and job title from whole posts', () => {
     onepara: ['', 'Junior Data Engineer']
   }
   for (const [name, [company, role]] of Object.entries(posts)) it(name, () => expect(readPost(readFileSync(join(__dirname, 'fixtures/posts', `${name}.txt`), 'utf8'))).toEqual({ company, role }))
+})
+
+describe('the list as a table', () => {
+  const job = (over: Partial<JobInfo>): JobInfo => ({ ...emptyJob(), ...over })
+  it('has one line for each, whatever is in the notes', () => {
+    const { html, text } = applicationTable([
+      job({ company: 'Cedar & Co', role: 'Office Manager', status: 'sent', sent: '2026-12-02', followed: '2026-12-10', link: 'example.com/jobs/1', notes: 'Spoke to\tDana.\nCalls back <Friday>.' }),
+      job({ company: 'Harbor', status: 'preparing', link: 'from Ana' })
+    ])
+    expect(text).toBe(
+      'Company\tRole\tStatus\tSent\tFollowed up\tJob post\tNotes\n' +
+        'Cedar & Co\tOffice Manager\tSent\t2026-12-02\t2026-12-10\thttps://example.com/jobs/1\tSpoke to Dana. Calls back <Friday>.\n' +
+        'Harbor\t\tPreparing\t\t\tfrom Ana\t\n'
+    )
+    expect(html).toContain('<td>Cedar &amp; Co</td>')
+    expect(html).toContain('<td>Spoke to Dana. Calls back &lt;Friday&gt;.</td>')
+    expect(html.match(/<tr>/g)).toHaveLength(3)
+  })
 })

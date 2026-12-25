@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Briefcase, FolderOpen, Mail, Plus } from 'lucide-react'
+import { ArrowLeft, Briefcase, Copy, FolderOpen, Mail, Plus } from 'lucide-react'
 import type { FileNode } from '../../../shared/ipc'
-import { daysSince, hasFollowed, isApplication, needsFollowUp, STATUSES, today, webLink, withStatus } from '../../../shared/resume/job'
+import { applicationTable, daysSince, hasFollowed, isApplication, needsFollowUp, STATUSES, today, webLink, withStatus } from '../../../shared/resume/job'
 import { matchJob, resumeText } from '../../../shared/resume/jd'
 import { shownResume } from '../../../shared/resume/shown'
 import type { NoteKind } from '../../../shared/resume/note'
@@ -27,6 +27,8 @@ interface Props {
   onSetJob(abs: string, job: JobInfo): Promise<void>
   /** A new status put a row in another group: say which, and offer to take it back. */
   onMoved(text: string, undo: () => void): void
+  /** The list went to the clipboard, or not. */
+  onCopied(text: string, failed?: boolean): void
   /** Write to them; `sent` is for when that is done. */
   onNote(kind: NoteKind, doc: ResumeDoc, sent: () => void): void
 }
@@ -99,6 +101,16 @@ export function Applications(p: Props) {
   const wanted = filter.toLowerCase().split(/\s+/).filter(Boolean)
   const shown = rows.filter((r) => wanted.every((w) => `${r.job.company} ${r.job.role} ${r.file} ${r.job.notes}`.toLowerCase().includes(w)))
 
+  const sentLately = rows.filter((r) => r.job.status !== 'preparing' && (daysSince(r.job.sent) ?? 7) < 7).length
+  const copyList = async (): Promise<void> => {
+    const { html, text } = applicationTable(shown.map((r) => ({ ...r.job, company: r.job.company || r.file })))
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })])
+      p.onCopied(`Copied ${shown.length} ${shown.length === 1 ? 'application' : 'applications'}. Paste into a spreadsheet, a document or an email.`)
+    } catch {
+      p.onCopied('The list couldn’t be copied. Try again.', true)
+    }
+  }
   const put = (r: Row, job: JobInfo): void => {
     setChanged((c) => ({ ...c, [r.abs]: { doc: r.doc, job } }))
     void p.onSetJob(r.abs, job).catch(() => setChanged((c) => ({ ...c, [r.abs]: undefined })))
@@ -133,13 +145,20 @@ export function Applications(p: Props) {
             <ArrowLeft size={14} /> {p.backTo}
           </button>
         )}
-        <div className="mb-6 flex items-end gap-4">
-          <div className="min-w-0 flex-1">
+        <div className="@container mb-6 flex items-end gap-2">
+          <div className="mr-2 min-w-0 flex-1">
             <h1 className="text-[22px] font-semibold tracking-tight">Applications</h1>
-            <p className="text-[13px] text-fg-muted">Each one is its own copy of your resume, kept in your folder.</p>
+            <p className="text-balance text-[13px] text-fg-muted">
+              {rows.length ? `${rows.length === 1 ? '1 application' : `${rows.length} applications`}, ${sentLately || 'none'} sent in the last 7 days` : 'Each one is its own copy of your resume, kept in your folder.'}
+            </p>
           </div>
           {(rows.length > 8 || filter) && (
             <input type="search" className="find-field h-8 w-52 shrink-0" aria-label="Filter by company or role" placeholder="Filter by company or role" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setFilter('')} />
+          )}
+          {rows.length > 0 && (
+            <button className="btn h-8 text-fg-muted" disabled={!shown.length} onClick={() => void copyList()} title="Copy the list as a table, for a spreadsheet or a work-search report" aria-label="Copy list">
+              <Copy size={14} /> <span className="hidden @3xl:inline">Copy list</span>
+            </button>
           )}
           {p.hasFolder && (
             <button className="btn btn-primary h-8" onClick={p.onNew}>

@@ -2031,6 +2031,7 @@ export default function App(): React.JSX.Element {
             onChooseFolder={() => void chooseFolder()}
             onSetJob={setJobIn}
             onMoved={(text, undo) => notify(text, false, { label: 'Undo', run: undo })}
+            onCopied={notify}
             onNote={(kind, about, sent) => {
               setNote({ kind, doc: about, sent })
               setDialog('note')

@@ -90,7 +90,7 @@ import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyResumeEdit, applyTextEdit, type EditResult } from '../../shared/resume/applyEdit'
 import { linesPrinting, movedPlace } from '../../shared/resume/places'
 import { SMALL_OVERFLOW_LINES, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
-import { sampleFor } from '../../shared/resume/samples'
+import { resumeFileName, sampleFor } from '../../shared/resume/samples'
 import { mainFontLine, replaceMainFont } from '../../shared/resume/fonts'
 import { confirm } from './lib/confirm'
 import { pdfText } from './lib/pdfText'
@@ -188,10 +188,13 @@ interface Doc {
   key: string
   path: string | null
   mode: Mode
+  /** Has no file on purpose: it was thrown away, or its folder can't be written to. */
+  loose?: boolean
 }
 
 const basename = (p: string): string => p.split('/').pop() ?? p
 const stem = (p: string): string => basename(p).replace(/\.[^.]+$/, '')
+const typingName = (): boolean => document.activeElement?.getAttribute('data-at') === 'basics.name'
 
 function newResume(template: string): ResumeDoc {
   return { format: 'resume-builder', version: 1, template, font: null, data: sampleFor(template) }
@@ -451,9 +454,35 @@ export default function App(): React.JSX.Element {
   )
 
   const autosave = settings?.autosave ?? true
+  /** A new resume, with a folder open for it to be saved in. */
+  const files = autosave && doc?.mode === 'form' && !doc.path && !doc.loose && !!ws && !ws.missing
+  const filing = useRef<Promise<string | null> | null>(null)
+  /** Files made before there was a name to call them by. */
+  const unnamed = useRef(new Set<string>())
+  /** Gives a new resume its file in the open folder. From then on it saves itself. */
+  const fileIt = (): Promise<string | null> => {
+    if (!files || !resume) return Promise.resolve(null)
+    const content = fileText(resume)
+    const called = resumeFileName(resume.data.basics.name)
+    return (filing.current ??= wsOp('new-resume', '', { name: called ?? 'Untitled resume', content })
+      .then((rel) => {
+        const path = rel && absOf(rel)
+        if (path && !called) unnamed.current.add(path)
+        if (docKeyRef.current !== doc.key) return path
+        // A folder that can't be written to is said once. After that it's up to the Save button.
+        if (!path) return (setDoc((d) => d && { ...d, loose: true }), null)
+        savedPaths.current.add(path)
+        diskRef.current = content
+        owePdf(path)
+        setDoc((d) => d && { ...d, path })
+        setSaved(snapshot)
+        return path
+      })
+      .finally(() => (filing.current = null)))
+  }
   /** True once it is safe to open something else. Edits autosave hasn't got to yet are saved first, as when quitting. */
   const confirmDiscard = async (): Promise<boolean> => {
-    if (!dirty) return true
+    if (!dirty || (files && (await fileIt()))) return true
     if (doc?.path && autosave && !lossy.current.has(doc.path)) {
       try {
         await actions.current.save()
@@ -480,7 +509,7 @@ export default function App(): React.JSX.Element {
   }
 
   const person = (resume ?? formBackup?.resume)?.data.basics.name
-  const name = doc?.path ? stem(doc.path) : person ? `${person} Resume` : 'Resume'
+  const name = doc?.path ? stem(doc.path) : (resumeFileName(person ?? '') ?? 'Resume')
 
   const beginImport = async (file: ImportFile): Promise<void> => {
     const text = file.kind === 'pdf' ? await pdfText(Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))) : file.text
@@ -641,7 +670,7 @@ export default function App(): React.JSX.Element {
     },
     save: async () => {
       if (!doc) return
-      if (!doc.path) return actions.current['save-as']()
+      if (!doc.path) return (await fileIt()) ? undefined : actions.current['save-as']()
       const lost = lossy.current.get(doc.path)
       if (lost) {
         if (!(await confirm(`Saving will overwrite ${basename(doc.path)} and drop: ${lost.join('; ')}.\n\nUse Save As to keep the original file.`, 'Overwrite'))) throw new Error('cancelled')
@@ -873,10 +902,34 @@ export default function App(): React.JSX.Element {
   }, [loadForm])
 
   useEffect(() => {
-    if (!autosave || !dirty || !doc?.path || lossy.current.has(doc.path)) return
-    const t = window.setTimeout(() => void actions.current.save()?.catch?.(() => {}), 1500)
+    if (!autosave || !dirty || (doc?.path ? lossy.current.has(doc.path) : !files)) return
+    // A new resume waits for its name to be typed: the file is called after it.
+    const save = (): unknown => (doc?.path ? actions.current.save()?.catch?.(() => {}) : typingName() ? arm() : fileIt())
+    let t = 0
+    const arm = (): void => void (t = window.setTimeout(save, 1500))
+    arm()
     return () => window.clearTimeout(t)
-  }, [autosave, dirty, doc?.path, snapshot, notify])
+  }, [autosave, dirty, doc?.path, files, snapshot, notify])
+
+  // One that was filed before it had a name gets it from the first one typed.
+  useEffect(() => {
+    const [path, called] = [doc?.path, resumeFileName(person ?? '')]
+    if (!path || dirty || !called || !unnamed.current.has(path)) return
+    const t = window.setInterval(() => {
+      const rel = relOf(path)
+      if (!rel || typingName() || renamingPath) return
+      window.clearInterval(t)
+      unnamed.current.delete(path)
+      void window.api
+        .workspaceOp('rename', rel, called)
+        .then(async (to) => {
+          if (to) await followed({ name: basename(rel), path: rel, isDir: false, modified: 0, children: [] }, to)
+          await refreshWs()
+        })
+        .catch(() => {})
+    }, 1000)
+    return () => window.clearInterval(t)
+  }, [doc?.path, dirty, person, renamingPath])
 
   useEffect(() => {
     void window.api.setUnsaved(dirty || owes).catch(() => {})
@@ -895,7 +948,7 @@ export default function App(): React.JSX.Element {
       await Promise.race([last(), new Promise((r) => window.setTimeout(r, 5000))]).catch(() => {})
       await window.api.quitNow()
     }
-    if (!dirty || !doc) return quit()
+    if (!dirty || !doc || (files && (await fileIt()))) return quit()
     if (doc.path && autosave && !lossy.current.has(doc.path)) {
       try {
         await actions.current.save()
@@ -1398,7 +1451,7 @@ export default function App(): React.JSX.Element {
     setRenamingPath(rel)
   }
   const duplicateAs = async (): Promise<void> => {
-    const rel = relOf(doc?.path)
+    const rel = relOf(doc?.path ?? (await fileIt()))
     if (!rel) return notify('Save this resume into your workspace folder first, then duplicate it per job.')
     try {
       if (dirty) await actions.current.save()
@@ -1579,7 +1632,7 @@ export default function App(): React.JSX.Element {
                 {savedLabel}
                 {!doc.path && (
                   <button className="rounded px-1 font-medium text-accent hover:underline" title="Save it as a file (⌘S)" onClick={() => runSafe(() => actions.current.save())}>
-                    Save…
+                    {files ? 'Save' : 'Save…'}
                   </button>
                 )}
               </span>
@@ -1724,7 +1777,7 @@ export default function App(): React.JSX.Element {
             if (failed.length) notify(failed.join('\n'), true)
             // Still here with its text, but no longer a file.
             if (!failed.length && holds(diskState.current.path)) {
-              setDoc((d) => d && { ...d, path: null })
+              setDoc((d) => d && { ...d, path: null, loose: true })
               setSaved('')
             }
           }}
@@ -2009,9 +2062,13 @@ export default function App(): React.JSX.Element {
           onImport={async (data: ResumeData, template: string) => {
             if (!(await confirmDiscard())) return
             setDialog(null)
-            loadForm(withTemplate({ format: 'resume-builder', version: 1, template, font: null, data }, template), null)
-            setSaved('')
-            notify(`Imported ${importing.file.name}. Check each section, then save.`)
+            const made = withTemplate({ format: 'resume-builder', version: 1, template, font: null, data }, template)
+            const content = fileText(made)
+            const rel = autosave && ws && !ws.missing ? await wsOp('new-resume', '', { name: resumeFileName(data.basics.name) ?? stem(importing.file.name), content }) : null
+            loadForm(made, rel ? absOf(rel) : null)
+            if (rel) diskRef.current = content
+            else setSaved('')
+            notify(rel ? `Imported ${importing.file.name}. Check that everything landed in the right place.` : `Imported ${importing.file.name}. Check each section, then save.`)
           }}
         />
       )}

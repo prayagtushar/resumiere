@@ -407,19 +407,22 @@ fn quick_look(path: &Path) -> Option<String> {
     Some(TAB.replace_all(&html, "\t").into_owned())
 }
 
-/// The same zip, packed anew from what is in it. None when it unpacks to more than a resume could
-/// hold: measured, as a small one can hide gigabytes, or show the next program something else.
+/// The same zip, packed anew from what is in it. None when it holds more than a resume could:
+/// measured, as a small one can hide gigabytes, or show the next program something else.
 fn repack(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).ok()?;
     let mut clean = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let mut room = 2 * MAX_PART_BYTES;
+    let (mut packed, mut unpacked) = (2 * MAX_PART_BYTES, 2 * MAX_PART_BYTES);
     for i in 0..zip.len() {
         let part = zip.by_index(i).ok()?;
-        room -= std::io::copy(&mut part.take(room), &mut std::io::sink()).ok()?;
-        if room == 0 {
+        packed = packed.checked_sub(part.compressed_size() + 1)?;
+        clean
+            .start_file(part.name(), zip::write::SimpleFileOptions::default())
+            .ok()?;
+        unpacked -= std::io::copy(&mut part.take(unpacked), &mut clean).ok()?;
+        if unpacked == 0 {
             return None;
         }
-        clean.raw_copy_file(zip.by_index_raw(i).ok()?).ok()?;
     }
     Some(clean.finish().ok()?.into_inner())
 }
@@ -428,7 +431,9 @@ fn repack(bytes: &[u8]) -> Option<Vec<u8>> {
 /// `textutil` keeps lists and links in one, and drops them when it writes .docx.
 fn converted(path: &Path, bytes: &[u8]) -> Option<String> {
     let web = ["-convert", "html"];
-    let html = if bytes.starts_with(b"PK") {
+    let old_word = bytes.starts_with(b"\xd0\xcf\x11\xe0");
+    let is_zip = || zip::ZipArchive::new(std::io::Cursor::new(bytes)).is_ok();
+    let html = if !old_word && (bytes.starts_with(b"PK") || is_zip()) {
         let dir = work_dir()?;
         let clean = dir.join(path.file_name()?);
         let html = repack(bytes)
@@ -437,7 +442,6 @@ fn converted(path: &Path, bytes: &[u8]) -> Option<String> {
         let _ = std::fs::remove_dir_all(&dir);
         html
     } else {
-        let old_word = bytes.starts_with(b"\xd0\xcf\x11\xe0");
         let look = old_word.then(|| quick_look(path)).flatten();
         look.or_else(|| textutil(path, &web))
     };

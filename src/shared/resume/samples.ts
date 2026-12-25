@@ -591,3 +591,14 @@ export const samples: Record<string, ResumeData> = {
 export function sampleFor(template: string): ResumeData {
   return structuredClone(samples[template] ?? classic)
 }
+
+/** The name a resume's file gets: "Jordan Ellis Resume", also for JORDAN ELLIS, RN. None before there is a name of one's own. */
+export function resumeFileName(person: string): string | null {
+  const who = person.split(',')[0].replace(/[/\\:]/g, '-').replace(/^[.\s]+/, '').trim().slice(0, 80)
+  if (!who || Object.values(samples).some((d) => d.basics.name === person)) return null
+  if (who !== who.toUpperCase() || !/\p{Lu}{3}/u.test(who)) return `${who} Resume`
+  // Initials and "III" stay in capitals; "DE LA" becomes small.
+  const word = (w: string, at: number): string =>
+    /^(?:II|III|IV|VI*)$/.test(at ? w : '') || (w.length < 3 && !/[AEIOUY]/.test(w.normalize('NFD'))) ? w : at && /^(?:DE|DEL|DER|LA|DA|DI|VAN|VON)$/.test(w) ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase()
+  return `${who.replace(/\p{L}+/gu, word)} Resume`
+}

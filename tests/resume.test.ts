@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { esc, inline, prettyUrl } from '../src/shared/resume/tex'
 import { mainFontLine, replaceMainFont } from '../src/shared/resume/fonts'
 import { renderResume, renderers, withTemplate } from '../src/shared/resume/templates'
-import { samples } from '../src/shared/resume/samples'
+import { resumeFileName, samples } from '../src/shared/resume/samples'
 import { blankData } from '../src/shared/resume/blank'
 import type { ResumeDoc, Section } from '../src/shared/resume/types'
 
@@ -248,5 +248,23 @@ describe('resume checks', () => {
     const s = doc.data.sections.find((x) => x.kind === 'entries')!
     if (s.kind === 'entries') s.items[0].bullets[0] += ' 🎉'
     expect(emoji()?.detail).toContain(`Personal details, ${s.title}`)
+  })
+})
+
+describe('what a resume’s file is called', () => {
+  it.each([
+    ['Jordan Ellis', 'Jordan Ellis'],
+    ['JORDAN ELLIS', 'Jordan Ellis'],
+    ['MARIA LOPEZ-GARCIA, RN, BSN', 'Maria Lopez-Garcia'],
+    ['SEAN O’BRIEN', 'Sean O’Brien'],
+    ['JP MORGAN', 'JP Morgan'],
+    ['ANA DE LA CRUZ III', 'Ana de la Cruz III'],
+    ['Li McDonald', 'Li McDonald'],
+    ['Ana Ruiz, CPA/MBA', 'Ana Ruiz'],
+    ['../Ana: Ruiz', '-Ana- Ruiz']
+  ])('%s', (person, called) => expect(resumeFileName(person)).toBe(`${called} Resume`))
+
+  it('isn’t called after nobody, or after the person in the sample', () => {
+    expect(['', '  ', samples.classic.basics.name, samples.modern.basics.name].map(resumeFileName)).toEqual([null, null, null, null])
   })
 })

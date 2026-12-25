@@ -14,20 +14,10 @@ const letters = (items: readonly unknown[]): { n: number; share: number } => {
   return { n, share: n / Math.max(1, all.length) }
 }
 
-/** Draws a page of this size in points and has the Mac read it. */
-async function look(width: number, height: number, pixels: number, draw: (canvas: HTMLCanvasElement) => unknown): Promise<PdfItem[]> {
-  const canvas = document.createElement('canvas')
-  canvas.width = pixels
-  canvas.height = Math.round((pixels * height) / width)
-  await draw(canvas)
-  const picture = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.92))
-  return seenItems(await window.api.readPicture(new Uint8Array(await picture!.arrayBuffer())), width, height)
-}
-
 /** `onLook` runs before the first page that has to be read off its picture, which takes longer. */
 export async function pdfText(bytes: Uint8Array, onLook: () => void): Promise<FileText> {
   const pdfjs = await import('./pdfjs')
-  const task = pdfjs.getDocument({ data: bytes })
+  const task = pdfjs.getDocument({ data: bytes.slice() })
   const doc = await task.promise.catch((e: { name?: string }) => {
     throw e.name === 'PasswordException'
       ? 'That PDF has a password. Save a copy without one in Preview, then import that.'
@@ -43,7 +33,11 @@ export async function pdfText(bytes: Uint8Array, onLook: () => void): Promise<Fi
     if (i <= 5 && (own.n < 60 || own.share < 0.5)) {
       onLook()
       const view = page.getViewport({ scale: 1 })
-      const seen = await look(view.width, view.height, 1700, (canvas) => page.render({ canvas, viewport: page.getViewport({ scale: 1700 / view.width }) }).promise)
+      const words = await window.api.readPicture(bytes, i - 1).catch((e) => {
+        if (!own.n) throw e
+        return []
+      })
+      const seen: PdfItem[] = seenItems(words, view.width, view.height)
       if (own.share < 0.5 || letters(seen).n > own.n * 1.2) {
         items = seen
         pictured ||= seen.length > 0
@@ -62,9 +56,14 @@ export async function pictureText(bytes: Uint8Array<ArrayBuffer>, onLook: () => 
     throw 'That picture couldn’t be opened. Open it in Preview, export it as a PDF and import that.'
   })
   onLook()
-  const height = (612 * picture.height) / picture.width
-  const items = await look(612, height, Math.min(picture.width, 2400), (canvas) => canvas.getContext('2d')!.drawImage(picture, 0, 0, canvas.width, canvas.height))
-  return { text: pdfResumeText([items]), pictured: true }
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.min(picture.width, 2400)
+  canvas.height = Math.round((canvas.width * picture.height) / picture.width)
+  canvas.getContext('2d')!.drawImage(picture, 0, 0, canvas.width, canvas.height)
+  const upright = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.92))
+  const seen = await window.api.readPicture(new Uint8Array(await upright!.arrayBuffer()))
+  // As if it were a page as wide as a letter.
+  return { text: pdfResumeText([seenItems(seen, 612, (612 * picture.height) / picture.width)]), pictured: true }
 }
 
 export async function pdfPageCount(bytes: Uint8Array): Promise<number> {

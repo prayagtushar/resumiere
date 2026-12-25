@@ -189,7 +189,8 @@ export interface RendererApi {
   saveFileAs(content: string, kind: DocKind, suggestedName?: string): Promise<string | null>
   exportFile(kind: ExportKind, payload: ExportPayload, suggestedName: string): Promise<string | null>
   /** The words the Mac makes out on a picture of a page. Slow the first time, when macOS gets ready for it. */
-  readPicture(picture: Uint8Array): Promise<Seen[]>
+  /** The words in a picture, or on one page of a PDF, counted from 0. */
+  readPicture(file: Uint8Array, page?: number): Promise<Seen[]>
   /** Shows an exported file in Finder. */
   revealFile(path: string): Promise<void>
   /** Opens the Mac's print window with the last PDF compiled for this document. */

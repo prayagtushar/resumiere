@@ -54,7 +54,7 @@ export const api: RendererApi = {
       text: payload.text ?? null,
       base64: payload.bytes ? toBase64(payload.bytes) : null
     }),
-  readPicture: (picture) => invoke('read_picture', { base64: toBase64(picture) }),
+  readPicture: (file, page) => invoke('read_picture', { base64: toBase64(file), page }),
   revealFile: (path) => invoke('reveal_file', { path }),
   printPdf: (docId, title) => invoke('print_pdf', { docId, title }),
   sharePdf: (docId, name, at) => invoke('share_pdf', { docId, name, at }),

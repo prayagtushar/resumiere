@@ -17,13 +17,14 @@ pub struct Seen {
     pub words: Option<f64>,
 }
 
+/// With `page`, the file is a PDF, and it is that page of it, counted from 0, that gets read.
 #[tauri::command]
-pub async fn read_picture(base64: String) -> Result<Vec<Seen>, String> {
-    let picture = base64::engine::general_purpose::STANDARD
+pub async fn read_picture(base64: String, page: Option<usize>) -> Result<Vec<Seen>, String> {
+    let file = base64::engine::general_purpose::STANDARD
         .decode(base64)
         .map_err(|e| e.to_string())?;
     // A second or two, and longer the first time: macOS gets its reader ready then.
-    tauri::async_runtime::spawn_blocking(move || mac::read(&picture))
+    tauri::async_runtime::spawn_blocking(move || mac::read(&file, page))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -40,21 +41,46 @@ mod mac {
     use objc2::msg_send;
     use objc2::rc::{autoreleasepool, Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject};
+    use objc2_app_kit::NSImage;
     use objc2_foundation::{
-        ns_string, NSArray, NSBundle, NSData, NSDictionary, NSError, NSPoint, NSRange, NSString,
+        ns_string, NSArray, NSBundle, NSData, NSDictionary, NSError, NSPoint, NSRange, NSSize,
+        NSString,
     };
 
     const NO_READER: &str = "macOS couldn’t load its text recognition.";
 
-    pub fn read(picture: &[u8]) -> Result<Vec<Seen>, String> {
-        autoreleasepool(|_| unsafe { look(picture) })
+    pub fn read(file: &[u8], page: Option<usize>) -> Result<Vec<Seen>, String> {
+        autoreleasepool(|_| unsafe {
+            let file = NSData::with_bytes(file);
+            let picture = match page {
+                Some(n) => draw(&file, n).ok_or("macOS couldn’t draw that PDF.")?,
+                None => file,
+            };
+            look(&picture)
+        })
     }
 
-    unsafe fn look(picture: &[u8]) -> Result<Vec<Seen>, String> {
-        // Loaded on first use: starting the app doesn't need it.
-        let kit =
-            NSBundle::bundleWithPath(ns_string!("/System/Library/Frameworks/Vision.framework"));
-        if !kit.is_some_and(|k| k.load()) {
+    /// Loaded on first use: starting the app doesn't need it.
+    unsafe fn load(framework: &NSString) -> bool {
+        NSBundle::bundleWithPath(framework).is_some_and(|k| k.load())
+    }
+
+    /// A page of a PDF as a picture. macOS knows every way a scanner can have packed it.
+    unsafe fn draw(pdf: &NSData, n: usize) -> Option<Retained<NSData>> {
+        if !load(ns_string!("/System/Library/Frameworks/PDFKit.framework")) {
+            return None;
+        }
+        let made: Allocated<AnyObject> = msg_send![AnyClass::get(c"PDFDocument")?, alloc];
+        let doc: Option<Retained<AnyObject>> = msg_send![made, initWithData: pdf];
+        let page: Option<Retained<AnyObject>> = msg_send![&doc?, pageAtIndex: n];
+        // As much of it as a PDF viewer shows, fine enough to read small print.
+        let image: Option<Retained<NSImage>> =
+            msg_send![&page?, thumbnailOfSize: NSSize::new(1700.0, 2400.0), forBox: 1isize];
+        image?.TIFFRepresentation()
+    }
+
+    unsafe fn look(picture: &NSData) -> Result<Vec<Seen>, String> {
+        if !load(ns_string!("/System/Library/Frameworks/Vision.framework")) {
             return Err(NO_READER.into());
         }
         let request = AnyClass::get(c"VNRecognizeTextRequest").ok_or(NO_READER)?;
@@ -67,7 +93,7 @@ mod mac {
         let made: Allocated<AnyObject> = msg_send![handler, alloc];
         let options = NSDictionary::<NSString, AnyObject>::new();
         let handler: Retained<AnyObject> =
-            msg_send![made, initWithData: &*NSData::with_bytes(picture), options: &*options];
+            msg_send![made, initWithData: picture, options: &*options];
         let requests = NSArray::from_slice(&[&*request]);
         let done: Result<(), Retained<NSError>> =
             msg_send![&handler, performRequests: &*requests, error: _];
@@ -135,11 +161,7 @@ mod tests {
     /// `scan.jpg` is an invented resume, printed and laid down a little crooked.
     #[test]
     fn reads_a_crooked_scan() {
-        let scan = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../tests/fixtures/import/scan.jpg"
-        );
-        let seen = mac::read(&std::fs::read(scan).unwrap()).unwrap();
+        let seen = mac::read(&fixture("scan.jpg"), None).unwrap();
         let has = |t: &str| seen.iter().any(|l| l.text.contains(t));
         assert!(has("MARIA LOPEZ-GARCIA"), "{seen:?}");
         assert!(has("maria.lopez@example.com"));
@@ -147,6 +169,26 @@ mod tests {
         let bullet = seen.iter().find(|l| l.text.starts_with("• Lead")).unwrap();
         assert!(bullet.words.unwrap() > bullet.x1 && bullet.words.unwrap() < bullet.x1 + 0.05);
         assert!(bullet.y2 < bullet.y1, "the right end lies higher");
-        assert!(mac::read(b"not a picture").is_err());
+        assert!(mac::read(b"not a picture", None).is_err());
+    }
+
+    /// The same page in a PDF, in black and white, packed the way fax machines and office scanners do.
+    #[test]
+    fn reads_a_page_from_an_office_scanner() {
+        let seen = mac::read(&fixture("fax.pdf"), Some(0)).unwrap();
+        assert!(
+            seen.iter().any(|l| l.text.contains("MARIA LOPEZ-GARCIA")),
+            "{seen:?}"
+        );
+        assert!(mac::read(&fixture("fax.pdf"), Some(1)).is_err());
+        assert!(mac::read(b"not a PDF", Some(0)).is_err());
+    }
+
+    fn fixture(name: &str) -> Vec<u8> {
+        std::fs::read(format!(
+            "{}/../tests/fixtures/import/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
     }
 }

@@ -11,6 +11,12 @@ describe('importing resume text', () => {
     expect(titles('ANA RUIZ\nana@example.com\nEXPERIENCE\nEngineer 2020 – 2023')).toEqual(['Experience'])
   })
 
+  it('does not take the advice at the top of a template for a name', () => {
+    const r = parseResumeText('Use this template to build a focused resume that shows your most recent results.\nAna Ruiz\nana@example.com\nEXPERIENCE\nEngineer 2020 – 2023')
+    expect(r.basics.name).toBe('Ana Ruiz')
+    expect(parseResumeText('Ana Ruiz\nana@example.com\nEXPERIENCE\nEngineer 2020 – 2023').basics.name).toBe('Ana Ruiz')
+  })
+
   it('keeps Title Case sections when the whole resume uses Title Case headings', () => {
     expect(titles('Ana Ruiz\nana@example.com\nExperience\nEngineer 2020 – 2023\n• Did work.\nLanguages\nSpanish, English')).toEqual(['Experience', 'Languages'])
   })

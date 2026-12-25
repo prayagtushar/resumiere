@@ -37,8 +37,8 @@ function linesOf(s: Section, letters: number): number {
   return 2 + sum(s.items.map((e) => 0.6 + lines(e.title) + lines(e.subtitle) + (e.date || e.location ? 1 : 0) + sum(e.bullets.map(lines))))
 }
 
-/** Which sections to set in the second column, or null when it is better left out. The sidebar takes the short ones.
- *  Two Column needs both sides about as long: a column of white space only costs a page. */
+/** Which sections to set in the second column, or null when it is better left out. The sidebar takes the short
+ *  ones. In Two Column the sides come out about as long, or fit on a page anyway: white space there costs one. */
 export function fillSide(sections: Section[], template: string): Section[] | null {
   const shown = sections.filter((s) => !s.hidden)
   const side = shown.filter(isShort)
@@ -49,7 +49,7 @@ export function fillSide(sections: Section[], template: string): Section[] | nul
     for (const s of shown.filter((x) => !side.includes(x) && x.kind === 'entries' && BESIDE_JOBS.test(x.title)).sort((a, b) => linesOf(a, 36) - linesOf(b, 36)))
       if (Math.max(...heights([...side, s])) < Math.max(...heights(side))) side.push(s)
     const [wide, narrow] = heights(side)
-    if (narrow < wide * 0.45) return null
+    if (narrow < wide * (wide < 46 ? 0.25 : 0.45)) return null
   }
   return sections.map((s) => (side.includes(s) ? { ...s, column: 'side' } : s))
 }

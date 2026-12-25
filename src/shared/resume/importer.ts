@@ -1356,6 +1356,11 @@ export function parseResumeText(input: string, wrapped = true): ResumeData {
   const found = lines.findIndex((l, i) => i > 0 && headingKind(l, false))
   const firstHeading = found < 0 ? Math.min(lines.length, 6) : found
   const top = lines.slice(0, firstHeading)
+  // Advice at the top of a Word template is not a name: that is the first short line in capitals or Title Case.
+  if (top[0]?.length > 60 && /[.!?:]$/.test(clean(top[0]))) {
+    const at = top.findIndex((l) => /^(?:\p{Lu}[\p{L}.'’-]*(?: |$)){2,4}$/u.test(clean(l)))
+    if (at > 0) top.unshift(...top.splice(at, 1))
+  }
   // Contact details with a heading of their own (a side column) belong with the ones at the top.
   const contactAt = lines.findIndex((l) => headingKind(l, false)?.[0] === 'contact')
   const contactEnd = contactAt < 0 ? -1 : lines.findIndex((l, i) => i > contactAt && headingKind(l))

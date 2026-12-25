@@ -30,6 +30,29 @@ describe('escaping user text for LaTeX', () => {
     expect(esc('a\u00000\u0000b')).toBe('a0b')
   })
 
+  it('makes pasted text wrap like typed text, with nothing in it that prints as a box', () => {
+    expect(esc('Led\u00a0six\u202fpeople\u3000here')).toBe('Led six people here')
+    expect(esc('zero\u200bwidth\ufeff and a lone \ud83d half\u200d.')).toBe('zerowidth and a lone  half.')
+    expect(esc('two\r\n\r\nparagraphs\u2029in a title')).toBe('two paragraphs in a title')
+    // A paragraph keeps its breaks.
+    expect(inline('one\r\n\r\ntwo')).toBe('one\n\ntwo')
+  })
+
+  it('gives a link typed without https:// a real address, and prints one that goes nowhere as plain text', () => {
+    expect(inline('[site](example.com/a) [mail](ana@example.com) [no](javascript:x) [none](notes)')).toBe('\\href{https://example.com/a}{site} \\href{mailto:ana@example.com}{mail} no none')
+    for (const template of Object.keys(renderers)) {
+      const tex = renderResume({
+        format: 'resume-builder', version: 1, template, font: null,
+        data: {
+          basics: { name: 'Ana', headline: '', email: 'ana@example.com', phone: '', location: '', links: [{ id: 'l', label: '', url: 'linkedin.com/in/ana' }] },
+          sections: [{ id: 's', kind: 'entries', title: 'Projects', items: [{ id: 'e', title: 'Tide', subtitle: '', date: '', location: '', url: 'github.com/ana/tide', urlLabel: 'Code', bullets: [] }] }]
+        }
+      })
+      expect(tex, template).toContain('{https://linkedin.com/in/ana}')
+      expect(tex, template).toContain('{https://github.com/ana/tide}')
+    }
+  })
+
   it('prettifies urls', () => {
     expect(prettyUrl('https://www.example.com/jane/')).toBe('example.com/jane')
   })

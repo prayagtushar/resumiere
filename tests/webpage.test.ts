@@ -1,6 +1,8 @@
 import { hasStreet, townOnly } from '../src/shared/resume/address'
 import { describe, expect, it } from 'vitest'
 import { aiText } from '../src/shared/resume/exports'
+import { emptyJob } from '../src/shared/resume/job'
+import { letterPrompt } from '../src/shared/resume/letter'
 import { scorePrompt, ROLES } from '../src/shared/resume/roles'
 import { toWebPage } from '../src/shared/resume/webpage'
 import type { ResumeData } from '../src/shared/resume/types'
@@ -25,8 +27,24 @@ describe('web page', () => {
     expect(html).toContain('content="Ten years in &#34;ICU&#34; care."')
     expect(html).not.toMatch(/<script|undefined|ACCENT/)
   })
-  it('leaves the phone number out', () => {
+  it('leaves the phone number out, wherever it was typed', () => {
     expect(toWebPage(data())).not.toContain('555')
+    const page = (headline: string, summary: string, bullet = 'x'): string => {
+      const d = data({ phone: '+1 (555) 010-0199', headline }, [bullet])
+      d.sections[0] = { id: 's', kind: 'text', title: 'Summary', body: summary }
+      return toWebPage(d)
+    }
+    const headline = (h: string): string | undefined => page(h, 'x').match(/class="headline">(.*?)</)?.[1]
+    expect(headline('Nurse | +1 555 010 0199')).toBe('Nurse')
+    expect(headline('Phone: 555-010-0199 | Nurse')).toBe('Nurse')
+    expect(headline('Nurse · (555) 010-0199 · Lima')).toBe('Nurse · Lima')
+    expect(headline('Nurse, 2015 - 2020')).toBe('Nurse, 2015 - 2020')
+    const all = page('Nurse', 'Call me on +1 555 010 0199 or write.\nMobile: (555) 010-0199, ana@example.com\n\n[Ring](tel:+15550100199) any day.', 'Ran the 555 010 0199 line and answered 800 555 0123')
+    expect(all).toContain('Call me on (number on request) or write.<br>ana@example.com')
+    expect(all).toContain('Ring any day.')
+    // A company's number in a job is part of the story; your own isn't.
+    expect(all).toContain('Ran the (number on request) line and answered 800 555 0123')
+    expect(all).not.toMatch(/010[ -]?0199|tel:/)
   })
   it('leaves the street and postcode out, and keeps the town', () => {
     const at = (location: string): string => townOnly(location)
@@ -65,5 +83,13 @@ describe('what the AI reads', () => {
     expect(t).toContain('Charge Nurse, St. Mary')
     expect(t).not.toMatch(/ana@example|555/)
     expect(scorePrompt(ROLES[0], t).prompt).toMatch(/Today is \d{4}-\d\d-\d\d/)
+  })
+  it('has the town but not the street', () => {
+    const d = data({ location: '18 Alder Lane, Grass Valley, CA 95945' }, ['Runs a clinic at 18 Alder Lane'])
+    expect(aiText(d)).toContain('Grass Valley, CA')
+    expect(aiText(d)).not.toMatch(/Alder|95945/)
+    const { prompt } = letterPrompt({ format: 'resume-builder', version: 1, template: 'classic', font: null, data: d }, emptyJob())
+    expect(prompt).toContain('Grass Valley, CA')
+    expect(prompt).not.toMatch(/Alder|95945|ana@example/)
   })
 })

@@ -318,11 +318,18 @@ pub async fn save_file<R: Runtime>(
     granted: State<'_, Granted>,
     path: String,
     content: String,
+    fresh: Option<bool>,
 ) -> Result<(), String> {
     granted.check(Path::new(&path))?;
     let before = crate::versions::before(Path::new(&path));
     atomic_write(Path::new(&path), content.as_bytes()).await?;
-    crate::versions::keep(&app, Path::new(&path), before, &content);
+    crate::versions::keep(
+        &app,
+        Path::new(&path),
+        before,
+        &content,
+        fresh.unwrap_or(false),
+    );
     add_recent(&app, &path);
     Ok(())
 }

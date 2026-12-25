@@ -30,18 +30,34 @@ const FALLBACK_RUN = /[\u0370-\u052F\u2190-\u21FF\u2300-\u23FF\u25A0-\u27BF\u2B0
  *  asked for with U+FE0F, a flag or a keycap, plus skin tones and ZWJ joins (👩‍💻). */
 const EMOJI = /(?:\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)[\u{1F3FB}-\u{1F3FF}\uFE0F\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?[\u{1F3FB}-\u{1F3FF}]?)*)+/gu
 
-export function esc(text: string): string {
+/** Text as it was meant. A paste from a web page or another app brings along spaces that no line
+ *  can break at, so the text runs off the page, and marks nobody sees that print as boxes. */
+export const tidy = (text: string): string =>
+  text
+    .replace(/\r\n?|[\u2028\u2029]/g, '\n')
+    .replace(/[\u000b\u000c\u0085\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, ' ')
+    .replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufffe\uffff]|\p{Cs}/gu, '')
+
+/** Text for the page, with what TeX would act on escaped. */
+function escText(text: string): string {
   const wrap = (t: string): string => `\\rbfb{"${t.codePointAt(0)!.toString(16).toUpperCase()}}{${t}}`
   // Emoji go to the bundled emoji font first, so the symbol fallback below never
   // splits a sequence. Placeholders keep them out of that pass.
   const emoji: string[] = []
-  const plain = escPlain(text.replace(/\u0000/g, '')).replace(EMOJI, (e) => `\u0000${emoji.push(e) - 1}\u0000`)
+  const plain = escPlain(tidy(text))
+    .replace(EMOJI, (e) => `\u0000${emoji.push(e) - 1}\u0000`)
+    // What joins the parts of an emoji means nothing elsewhere.
+    .replace(/[\u200c\u200d\ufe00-\ufe0f]/g, '')
   // A font has all of a CJK run or none of it; Greek and Cyrillic coverage is often
   // partial (Heros has Ε but not ά), so those are checked letter by letter.
   return plain
     .replace(FALLBACK_RUN, (run) => (/^[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/.test(run) ? wrap(run) : [...run].map(wrap).join('')))
     .replace(/\u0000(\d+)\u0000/g, (_, i) => `\\rbemoji{${emoji[Number(i)]}}`)
 }
+
+/** A field that prints on one line: a line break in it (from another app's file) is a space. An
+ *  empty line would end the paragraph, and with it the command the field sits in. */
+export const esc = (text: string): string => escText(tidy(text).replace(/[^\S\n]*\n\s*/g, ' '))
 
 /** Preamble for \\rbfb, added only to documents that use it. Arial Unicode ships
  *  with macOS; without it, text stays in the template font. */
@@ -56,17 +72,36 @@ export const EMOJI_PREAMBLE = `\\IfFileExists{NotoEmoji.ttf}{\\newfontfamily\\rb
 \\newcommand\\rbemoji[1]{{\\rbemojifont#1}}
 `
 
+/** Where a link goes, or null when it isn't one to follow. The form asks for "linkedin.com/in/you":
+ *  without https:// that names a file next to the document. */
+export function linkTo(url: string): string | null {
+  const u = url.trim()
+  const to = /^(https?:\/\/|mailto:|tel:)/i.test(u) ? u : /^[^\s@/:]+@[^\s@/]+\.[^\s@/]+$/.test(u) ? `mailto:${u}` : /^[a-z][a-z\d+.-]*:/i.test(u) || !/^[^\s/]+\.[^\s]+$/.test(u) ? '' : `https://${u}`
+  try {
+    // A space or a stray % is encoded: some readers refuse a whole file over one bad address.
+    const safe = encodeURI(to).replace(/%25(?=[\da-f]{2})/gi, '%')
+    return new URL(safe) && safe
+  } catch {
+    return null
+  }
+}
+
 /** An address safe inside \\href. TeX reads ^^5c as a backslash even there, so ^ and
  *  everything else no address may hold is percent-encoded, not passed on. */
 export function escUrl(url: string): string {
   return url.replace(/[%#\s\\{}^\x00-\x1f\x7f]/g, (c) => (c === '%' || c === '#' ? `\\${c}` : encodeURIComponent(c).replace(/%/g, '\\%')))
 }
 
+/** A link with its LaTeX label. An address that goes nowhere prints as the label alone. */
+export function href(url: string, label: string): string {
+  const to = linkTo(url)
+  return to ? `\\href{${escUrl(to)}}{${label}}` : label
+}
+
 /** A URL typed into running text: clickable, and allowed to wrap after / . - _ ? & =
  *  so a long one cannot push past the margin. */
 function bareUrl(url: string): string {
-  const label = url.replace(/^https?:\/\//, '').split(/(?<=[/.\-_?&=])/).map(esc).join('\\allowbreak{}')
-  return `\\href{${escUrl(url)}}{${label}}`
+  return href(url, url.replace(/^https?:\/\//, '').split(/(?<=[/.\-_?&=])/).map(esc).join('\\allowbreak{}'))
 }
 
 export function inline(text: string): string {
@@ -74,14 +109,14 @@ export function inline(text: string): string {
   const re = /\*\*(.+?)\*\*|\*(.+?)\*|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/g
   let last = 0
   for (const m of text.matchAll(re)) {
-    out.push(esc(text.slice(last, m.index)))
+    out.push(escText(text.slice(last, m.index)))
     if (m[1] !== undefined) out.push(`\\textbf{${inline(m[1])}}`)
     else if (m[2] !== undefined) out.push(`\\textit{${inline(m[2])}}`)
     else if (m[5] !== undefined) out.push(bareUrl(m[5]))
-    else out.push(`\\href{${escUrl(m[4])}}{${esc(m[3])}}`)
+    else out.push(href(m[4], esc(m[3])))
     last = m.index! + m[0].length
   }
-  out.push(esc(text.slice(last)))
+  out.push(escText(text.slice(last)))
   return out.join('')
 }
 

@@ -20,7 +20,7 @@ interface Props {
   files: { node: FileNode; abs: string }[]
   start: CompareWith
   templateName(id: string): string
-  onRestore(content: string, when: string): void
+  onRestore(content: string, when: string): unknown
   onOpen(abs: string): void
   onClose(): void
 }
@@ -78,6 +78,13 @@ export function CompareDialog(p: Props) {
     const them = parseResume(other.content, Object.keys(renderers))
     return them && diffResumes(shownResume(them), shownResume(p.resume), p.templateName)
   }, [other, p.resume, p.tex, p.templateName])
+  // The list is about what prints. A version can also differ in what is hidden or set aside.
+  const same = useMemo((): boolean => {
+    if (!other || !p.resume) return other?.content === p.tex
+    const them = parseResume(other.content, Object.keys(renderers))
+    const all = ({ job: _job, ...r }: ResumeDoc): string => JSON.stringify(r)
+    return !!them && all(them) === all(p.resume)
+  }, [other, p.resume, p.tex])
   const label = mode === 'versions' ? whenLabel(versions?.find((v) => v.id === picked)?.at ?? 0) : (files.find((f) => f.abs === picked)?.node.name.replace(/\.resume$/, '') ?? '')
 
   return (
@@ -93,7 +100,7 @@ export function CompareDialog(p: Props) {
               {mode === 'versions' ? 'Restoring keeps what you have now in the history, and ⌘Z undoes it.' : 'Green is only in the resume you have open. Crossed out is only in the other one.'}
             </span>
             {mode === 'versions' ? (
-              <button className="btn btn-primary" disabled={changes?.length === 0} onClick={() => p.onRestore(other.content, label)}>
+              <button className="btn btn-primary" disabled={same || changes === null} onClick={() => p.onRestore(other.content, label)}>
                 Restore this version
               </button>
             ) : (
@@ -151,7 +158,9 @@ export function CompareDialog(p: Props) {
           ) : !ready ? null : changes === null ? (
             <p className="text-[13px] text-fg-muted">That file can’t be read as a resume.</p>
           ) : changes.length === 0 ? (
-            <p className="py-10 text-center text-[13px] text-fg-muted">{mode === 'versions' ? 'Same as what you have now.' : 'No differences.'}</p>
+            <p className="mx-auto max-w-80 py-10 text-center text-[13px] leading-relaxed text-fg-muted">
+              {!same ? 'What prints is the same. They differ in text that is hidden or set aside.' : mode === 'versions' ? 'Same as what you have now.' : 'No differences.'}
+            </p>
           ) : (
             <Changes changes={changes} title={mode === 'versions' ? `Changed since ${label.replace(/^Today|^Yesterday/, (d) => d.toLowerCase())}` : `How this resume differs from ${label}`} mono={!p.resume} />
           )}

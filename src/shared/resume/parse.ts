@@ -91,7 +91,7 @@ function job(v: unknown): { job?: JobInfo } {
     link: str(j.link, 2000),
     status: STATUSES.find((s) => s.id === j.status)?.id ?? 'preparing',
     sent: typeof j.sent === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(j.sent) ? j.sent : '',
-    notes: str(j.notes),
+    notes: str(j.notes, MAX_POST),
     post: str(j.post, MAX_POST)
   }
   return JSON.stringify(out) === JSON.stringify(emptyJob()) ? {} : { job: out }
@@ -169,20 +169,28 @@ export function resumeLosses(content: string, knownTemplates: readonly string[])
   const sections = Array.isArray(obj(d.data).sections) ? (obj(d.data).sections as unknown[]) : []
   const unknown = sections.filter((s) => !KINDS.has(obj(s).kind as string)).length
   if (unknown) out.push(`${unknown} section${unknown === 1 ? '' : 's'} of an unknown kind`)
-  let long = false
+  // What the file says beside what is kept of it: whatever comes out shorter was cut.
+  const kept = parseResume(content, knownTemplates)
+  let long = 0
   let many = false
-  const walk = (v: unknown, depth: number): void => {
-    if (depth > 8 || (long && many)) return
-    if (typeof v === 'string') long ||= v.length > MAX_TEXT
-    else if (Array.isArray(v)) {
-      many ||= v.length > MAX_ITEMS
-      v.forEach((x) => walk(x, depth + 1))
-    } else if (v && typeof v === 'object') Object.values(v).forEach((x) => walk(x, depth + 1))
+  const compare = (was: unknown, now: unknown): void => {
+    if (typeof now === 'string') {
+      if (typeof was === 'string' && was.length > now.length && was.startsWith(now)) long = Math.max(long, now.length)
+    } else if (Array.isArray(now)) {
+      const from = Array.isArray(was) ? was : []
+      many ||= from.length > now.length
+      now.forEach((x, i) => compare(from[i], x))
+    } else if (now && typeof now === 'object') for (const [k, x] of Object.entries(now)) if (!/^(?:id|kind|column|status|sent)$/.test(k)) compare(obj(was)[k], x)
   }
-  walk(d.data, 0)
-  const l = obj(d.letter)
-  if (str(l.body, Infinity).length > MAX_LETTER) out.push(`a cover letter longer than ${MAX_LETTER.toLocaleString()} characters`)
-  if (long) out.push(`text longer than ${MAX_TEXT.toLocaleString()} characters`)
+  if (kept) {
+    compare({ ...obj(d.data), sections: sections.filter((s) => KINDS.has(obj(s).kind as string)) }, kept.data)
+    compare(d.job, kept.job)
+    const text = long
+    long = 0
+    compare(d.letter, kept.letter)
+    if (long) out.push(`a cover letter longer than ${long.toLocaleString()} characters`)
+    if (text) out.push(`text longer than ${text.toLocaleString()} characters`)
+  }
   if (many) out.push(`lists longer than ${MAX_ITEMS} items`)
   return out
 }

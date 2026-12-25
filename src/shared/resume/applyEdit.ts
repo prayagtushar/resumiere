@@ -3,6 +3,8 @@ import type { ResumeDoc } from './types'
 export type EditResult = 'applied' | 'missing' | 'ambiguous'
 
 const count = (hay: string, needle: string): number => hay.split(needle).length - 1
+/** What the file is made of, not what the resume says: "list" and "side" here are no text of yours. */
+const NOT_TEXT = new Set(['id', 'kind', 'column'])
 const plain = (x: string): string => x.replace(/\*\*|\*|__/g, '').trim()
 
 export function applyTextEdit(text: string, find: string, replace: string): { result: EditResult; text: string } {
@@ -21,7 +23,7 @@ export function applyResumeEdit(resume: ResumeDoc, find: string, replace: string
   const walk = (o: Record<string, unknown>): void => {
     for (const k of Object.keys(o)) {
       const v = o[k]
-      if (typeof v === 'string' && k !== 'id') {
+      if (typeof v === 'string' && !NOT_TEXT.has(k)) {
         const n = count(v, f)
         if (n) {
           total += n

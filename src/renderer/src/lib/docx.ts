@@ -13,11 +13,11 @@ import {
   type ParagraphChild
 } from 'docx'
 import { layoutDocument } from 'docx/layout'
-import { href, MARKS, paragraphs } from '../../../shared/resume/exports'
+import { MARKS, paragraphs } from '../../../shared/resume/exports'
 import { letterBlocks, letterHead } from '../../../shared/resume/letter'
 import type { Basics, Entry, PageSetup, ResumeData, ResumeDoc } from '../../../shared/resume/types'
-import { prettyUrl } from '../../../shared/resume/tex'
-import { clean, linkOnly, visible } from '../../../shared/resume/templates/common'
+import { linkTo, prettyUrl } from '../../../shared/resume/tex'
+import { clean, linkOnly, tidyAll, visible } from '../../../shared/resume/templates/common'
 
 /** On every Windows PC and Mac, and as wide as the PDF's Classic. Calibri comes only with Office. */
 const FONT = 'Arial'
@@ -71,7 +71,7 @@ const plain = (text: string, style?: Style): TextRun[] =>
 
 /** A link Word can follow, or only its text when it goes nowhere. */
 function link(url: string, text: string, style?: Style): ParagraphChild[] {
-  const to = href(url)
+  const to = linkTo(url)
   return to ? [new ExternalHyperlink({ link: to, children: plain(text, { ...style, style: 'Hyperlink' }) })] : plain(text, style)
 }
 
@@ -184,7 +184,8 @@ const pack = async (doc: Document): Promise<Uint8Array> => new Uint8Array(await 
 
 export const letterToDocx = (doc: ResumeDoc): Promise<Uint8Array> => pack(letterDocument(doc))
 
-export function letterDocument(doc: ResumeDoc): Document {
+export function letterDocument(raw: ResumeDoc): Document {
+  const doc = tidyAll(raw)
   const h = letterHead(doc)
   const letter = doc.letter!
   const l: Look = { ...look(doc.page && { ...doc.page, fit: 0 }), size: 22, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } }

@@ -24,6 +24,16 @@ describe('applying coach edits', () => {
     expect(bullets(r.resume)[0]).toBe('Led a team of 5 engineers')
   })
 
+  it('never mistakes the file\u2019s own words for yours', () => {
+    const d = doc(['Kept a list'])
+    d.data.sections.push({ id: 'l', kind: 'list', title: 'Awards', items: [], column: 'side' })
+    // "list" is in one bullet and is also what kind of section Awards is.
+    const r = applyResumeEdit(d, 'list', 'register')
+    expect(r.result).toBe('applied')
+    expect(r.resume.data.sections.map((s) => s.kind)).toEqual(d.data.sections.map((s) => s.kind))
+    for (const word of ['entries', 'side']) expect(applyResumeEdit(d, word, 'x').result).toBe('missing')
+  })
+
   it('refuses repeated or missing text', () => {
     expect(applyResumeEdit(doc(['Shipped it', 'Shipped it']), 'Shipped it', 'x').result).toBe('ambiguous')
     expect(applyResumeEdit(doc(['a']), 'nothing here', 'x').result).toBe('missing')

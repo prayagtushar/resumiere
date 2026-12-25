@@ -1,6 +1,7 @@
+import { streetOf, townOnly } from './address'
 import { clean, visible } from './templates/common'
 import { redactContacts } from './redact'
-import { prettyUrl } from './tex'
+import { linkTo, prettyUrl } from './tex'
 import { newId, type ResumeData, type Section } from './types'
 
 /** What the form writes inside a text: **bold**, *italic*, [text](url) and bare links. The PDF reads the same (tex.ts, inline). */
@@ -12,20 +13,6 @@ export const unmark = (t: string): string =>
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, url: string) => (label === url || prettyUrl(url) === label ? label : `${label} (${prettyUrl(url)})`))
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/\*(.+?)\*/g, '$1')
-
-/** Where a link goes, or null when it isn't one to follow. The form asks for "linkedin.com/in/you":
- *  without https:// that names a file next to the document. */
-export function href(url: string): string | null {
-  const u = url.trim()
-  const to = /^(https?:\/\/|mailto:|tel:)/i.test(u) ? u : /^[^\s@/:]+@[^\s@/]+\.[^\s@/]+$/.test(u) ? `mailto:${u}` : /^[a-z][a-z\d+.-]*:/i.test(u) || !/^[^\s/]+\.[^\s]+$/.test(u) ? '' : `https://${u}`
-  try {
-    // A space or a stray % is encoded: some readers refuse a whole file over one bad address.
-    const safe = encodeURI(to).replace(/%25(?=[\da-f]{2})/gi, '%')
-    return new URL(safe) && safe
-  } catch {
-    return null
-  }
-}
 
 /** A longer text as paragraphs. A line break stays, unless it only wraps a pasted sentence: the PDF runs on there too. */
 export const paragraphs = (t: string): string[] =>
@@ -59,7 +46,10 @@ export function toPlainText(raw: ResumeData): string {
 export function toMarkdown(raw: ResumeData): string {
   const data = clean(raw)
   const b = data.basics
-  const link = (url: string, label = ''): string => `[${label.trim() || prettyUrl(url)}](${/^[a-z]+:/i.test(url) ? url : `https://${url}`})`
+  const link = (url: string, label = ''): string => {
+    const [text, to] = [label.trim() || prettyUrl(url), linkTo(url)]
+    return to ? `[${text}](${to})` : text
+  }
   const out = [`# ${b.name.trim() || 'Resume'}`]
   if (b.headline.trim()) out.push(`**${b.headline.trim()}**`)
   const contact = [b.email.trim() && `[${b.email.trim()}](mailto:${b.email.trim()})`, b.phone.trim(), b.location.trim(), ...b.links.map((l) => link(l.url, l.label))].filter(Boolean)
@@ -81,12 +71,14 @@ export function toMarkdown(raw: ResumeData): string {
   return `${out.join('\n\n')}\n`
 }
 
-/** What the AI reads: dates and structure included, email and phone left out. */
-export const aiText = (data: ResumeData): string =>
-  redactContacts(toMarkdown({ ...data, basics: { ...data.basics, email: '', phone: '' } }), [data.basics.email, data.basics.phone]).text
+/** What the AI reads: dates and structure included; email, phone and street left out. */
+export const aiText = (data: ResumeData): string => {
+  const b = data.basics
+  return redactContacts(toMarkdown({ ...data, basics: { ...b, email: '', phone: '', location: townOnly(b.location) } }), [b.email, b.phone], streetOf(b.location)).text
+}
 /** Goes with aiText, so nothing is marked down for what was held back. */
 export const aiNote = (now = new Date()): string =>
-  `Today is ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}. The email address and phone number were left out for privacy; do not mention them as missing.`
+  `Today is ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}. The email address, phone number and street were left out for privacy; do not mention them as missing.`
 
 // JSON Resume (jsonresume.org): the common format other resume tools read and write.
 
@@ -113,7 +105,7 @@ export function toJsonResume(raw: ResumeData): Record<string, unknown> {
   const data = clean(raw)
   const b = data.basics
   const out: Record<string, unknown> = { $schema: 'https://raw.githubusercontent.com/jsonresume/resume-schema/v1.0.0/schema.json' }
-  const full = (u: string): string => (/^[a-z]+:/i.test(u) ? u : `https://${u}`)
+  const full = (u: string): string => linkTo(u) ?? u
   const add = (key: string, items: unknown[]): void => {
     if (items.length) out[key] = [...((out[key] as unknown[] | undefined) ?? []), ...items]
   }
@@ -154,9 +146,13 @@ export function toJsonResume(raw: ResumeData): Record<string, unknown> {
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '')
+/** For a field that prints on one line. */
+const one = (v: unknown): string => str(v).replace(/\s+/g, ' ')
+/** A longer text as bullets, one a paragraph. */
+const points = (t: string): string[] => paragraphs(t).map((p) => p.replace(/\n/g, ' '))
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(obj) : [])
-const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : [])
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(one).filter(Boolean) : [])
 const niceDate = (d: string): string => {
   const m = d.match(/^(\d{4})(?:-(\d{2}))?/)
   if (!m) return d
@@ -187,36 +183,36 @@ export function fromJsonResume(text: string): ResumeData | null {
       items: items.map((x) => {
         const [t, sub] = name(x)
         const [from, to] = [niceDate(str(x.startDate)), niceDate(str(x.endDate))]
-        const about = str(x.summary) || (title === 'Projects' ? '' : str(x.description))
-        const bullets = [...(about ? [about] : []), ...strings(x.highlights), ...strings(x.courses)]
-        return { id: newId(), title: t, subtitle: sub, date: from ? `${from} – ${to || (ongoing ? 'Present' : '')}`.replace(/ – $/, '') : to, location: str(x.location), url: str(x.url), urlLabel: '', bullets }
+        const bullets = [...points(str(x.summary) || (sub === one(x.description) ? '' : str(x.description))), ...strings(x.highlights), ...strings(x.courses)]
+        return { id: newId(), title: t, subtitle: sub, date: from ? `${from} – ${to || (ongoing ? 'Present' : '')}`.replace(/ – $/, '') : to, location: one(x.location), url: one(x.url), urlLabel: '', bullets }
       })
     })
   }
-  entries('Experience', list(raw.work), (x) => [str(x.position), str(x.name) || str(x.company)], true)
-  entries('Projects', list(raw.projects), (x) => [str(x.name), str(x.description) || strings(x.keywords).join(', ')], false)
-  entries('Volunteering', list(raw.volunteer), (x) => [str(x.position), str(x.organization)], true)
-  entries('Education', list(raw.education), (x) => [[str(x.studyType), str(x.area)].filter(Boolean).join(', '), str(x.institution)], false)
+  entries('Experience', list(raw.work), (x) => [one(x.position), one(x.name) || one(x.company)], true)
+  // A few words go beside the project's name; a description of a line or more is a bullet.
+  entries('Projects', list(raw.projects), (x) => [one(x.name), one(x.description) && one(x.description).length <= 60 ? one(x.description) : strings(x.keywords).join(', ')], false)
+  entries('Volunteering', list(raw.volunteer), (x) => [one(x.position), one(x.organization)], true)
+  entries('Education', list(raw.education), (x) => [[one(x.studyType), one(x.area)].filter(Boolean).join(', '), one(x.institution)], false)
   const skills = list(raw.skills)
-  if (skills.length) sections.push({ id: newId(), kind: 'skills', title: 'Skills', items: skills.map((s) => ({ id: newId(), label: str(s.name), value: strings(s.keywords).join(', ') || str(s.level) })) })
+  if (skills.length) sections.push({ id: newId(), kind: 'skills', title: 'Skills', items: skills.map((s) => ({ id: newId(), label: one(s.name), value: strings(s.keywords).join(', ') || one(s.level) })) })
   const lines = (title: string, items: string[]): void => {
     if (items.some(Boolean)) sections.push({ id: newId(), kind: 'list', title, items: items.filter(Boolean).map((t) => ({ id: newId(), text: t })) })
   }
   const by = (...p: string[]): string => p.filter(Boolean).join(', ')
-  const dated = (t: string, d: unknown): string => (t && str(d) ? `${t} (${str(d).slice(0, 4)})` : t)
-  lines('Certifications', list(raw.certificates).map((c) => dated(by(str(c.name), str(c.issuer)), c.date)))
-  lines('Awards', list(raw.awards).map((a) => dated(by(str(a.title), str(a.awarder)), a.date)))
-  lines('Publications', list(raw.publications).map((p) => dated(by(str(p.name), str(p.publisher)), p.releaseDate)))
-  lines('Languages', list(raw.languages).map((l) => (str(l.fluency) ? `${str(l.language)} (${str(l.fluency)})` : str(l.language))))
-  lines('Interests', list(raw.interests).map((i) => by(str(i.name), ...strings(i.keywords))))
-  const urls = [str(b.url) || str(b.website), ...list(b.profiles).map((x) => str(x.url))].filter(Boolean)
+  const dated = (t: string, d: unknown): string => (t && one(d) ? `${t} (${one(d).slice(0, 4)})` : t)
+  lines('Certifications', list(raw.certificates).map((c) => dated(by(one(c.name), one(c.issuer)), c.date)))
+  lines('Awards', list(raw.awards).map((a) => dated(by(one(a.title), one(a.awarder)), a.date)))
+  lines('Publications', list(raw.publications).map((p) => dated(by(one(p.name), one(p.publisher)), p.releaseDate)))
+  lines('Languages', list(raw.languages).map((l) => (one(l.fluency) ? `${one(l.language)} (${one(l.fluency)})` : one(l.language))))
+  lines('Interests', list(raw.interests).map((i) => by(one(i.name), ...strings(i.keywords))))
+  const urls = [one(b.url) || one(b.website), ...list(b.profiles).map((x) => one(x.url))].filter(Boolean)
   return {
     basics: {
-      name: str(b.name),
-      headline: str(b.label),
-      email: str(b.email),
-      phone: str(b.phone),
-      location: str(loc.address) || by(str(loc.city), str(loc.region), str(loc.countryCode)),
+      name: one(b.name),
+      headline: one(b.label),
+      email: one(b.email),
+      phone: one(b.phone),
+      location: one(loc.address) || by(one(loc.city), one(loc.region), one(loc.countryCode)),
       links: [...new Set(urls)].map((url) => ({ id: newId(), label: '', url }))
     },
     sections

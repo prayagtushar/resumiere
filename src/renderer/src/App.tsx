@@ -179,6 +179,11 @@ const stored = <T extends string>(key: string, allowed: readonly T[], fallback: 
   }
 }
 
+/** The form's boxes share one history, so undo also brings back a split, a deleted or a moved bullet.
+ *  Other text boxes (search, job details, a job post) keep the one every text box has. */
+const ownUndo = (el: HTMLElement | null): boolean =>
+  !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) && (!el.closest('[data-form]') || !!el.closest('[data-own-undo]')) && !el.closest('.cm-editor')
+
 interface Doc {
   key: string
   path: string | null
@@ -232,6 +237,8 @@ export default function App(): React.JSX.Element {
   const [themePref, setThemePref] = useTheme()
   const dialogRef = useRef(dialog)
   dialogRef.current = dialog
+  const at = useRef({ view, pane })
+  at.current = { view, pane }
   const editor = useRef<EditorHandle | null>(null)
   const preview = useRef<PreviewHandle | null>(null)
 
@@ -239,7 +246,7 @@ export default function App(): React.JSX.Element {
   const printed = useMemo(() => (resume ? shownResume(resume) : null), [resume])
   const snapshot = doc?.mode === 'form' ? JSON.stringify(resume) : tex
   const dirty = !!doc && snapshot !== saved
-  const { pdf, pdfSource, diagnostics, status } = useCompile(doc?.key ?? null, source, settings?.compileDelayMs ?? 1000)
+  const { pdf, pdfSource, diagnostics, status, finish: finishPdf } = useCompile(doc?.key ?? null, source, settings?.compileDelayMs ?? 1000)
   // The letter compiles under its own id, so it never stands in for the resume's PDF.
   const letterOn = pane === 'letter' && !!resume?.letter
   const letterKey = letterOn && doc ? `${doc.key}-letter` : null
@@ -345,6 +352,9 @@ export default function App(): React.JSX.Element {
     const { job: _then, ...rest } = r
     const back: ResumeDoc = cur.job ? { ...rest, job: cur.job } : rest
     setToast((t) => (t?.action ? null : t))
+    // The letter and the resume each have their own page: go to the one that changes.
+    const page = ({ letter: _letter, job: _job, ...r }: ResumeDoc): string => JSON.stringify(r)
+    flushSync(() => setPane((p) => (page(cur) === page(back) ? 'letter' : p === 'letter' ? 'write' : p)))
     const form = document.querySelector('[data-form]:not([hidden] *)')
     keepCaret(form ?? document, () => flushSync(() => setResume(back)))
     // Nothing was retyped when a job or section only went back to its place: show where that is.
@@ -360,16 +370,24 @@ export default function App(): React.JSX.Element {
     const onKey = (e: KeyboardEvent): void => {
       if (!e.metaKey || e.key.toLowerCase() !== 'z') return
       const t = e.target as HTMLElement | null
-      // The form's boxes share one history, so undo also brings back a split, a deleted or a moved bullet.
-      // Other text boxes (search, job post, LaTeX) keep their own.
-      if (t && !t.closest('[data-form]') && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest('.cm-editor'))) return
-      if (!resumeRef.current) return
+      if (ownUndo(t) || t?.closest('.cm-editor') || !resumeRef.current || !resumeInSight()) return
       e.preventDefault()
       stepHistory(e.shiftKey ? 'redo' : 'undo')
     }
+    // WebKit keeps one undo for the whole window. With nothing left to undo in the box you are in, it
+    // goes on to what was typed in another one, even behind a dialog.
+    const elsewhere = (e: InputEvent): void => {
+      if (/^history/.test(e.inputType) && e.target !== document.activeElement) e.preventDefault()
+    }
     window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    window.addEventListener('beforeinput', elsewhere, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('beforeinput', elsewhere, true)
+    }
   }, [stepHistory])
+  /** Nothing changes behind a dialog or the list of applications. */
+  const resumeInSight = (): boolean => !dialogRef.current && at.current.view === 'doc'
   /** Shows the form and goes to a field in it. */
   const reveal = (target: RevealTarget): void => {
     flushSync(() => {
@@ -379,8 +397,14 @@ export default function App(): React.JSX.Element {
     window.dispatchEvent(new CustomEvent<RevealTarget>('rb-reveal-field', { detail: target }))
   }
 
+  /** What the open file held when it was last read or saved here; null when that isn't known. */
+  const diskRef = useRef<string | null>(null)
+  /** The next save starts a version of its own in the history. */
+  const freshVersion = useRef(false)
   const loadForm = useCallback((r: ResumeDoc, path: string | null) => {
     history.current.clear()
+    diskRef.current = null
+    freshVersion.current = false
     setView('doc')
     setDoc({ key: crypto.randomUUID(), path, mode: 'form' })
     setResume(r)
@@ -390,6 +414,8 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const loadTex = useCallback((content: string, path: string | null) => {
+    diskRef.current = null
+    freshVersion.current = false
     setView('doc')
     // Letters go with form resumes.
     setPane((p) => (p === 'letter' ? 'write' : p))
@@ -400,12 +426,12 @@ export default function App(): React.JSX.Element {
     setSaved(content)
   }, [])
 
-  const diskRef = useRef<string | null>(null)
   const docKeyRef = useRef<string | undefined>(undefined)
   docKeyRef.current = doc?.key
   const savedPaths = useRef(new Set<string>())
   /** The last save whose PDF, kept beside the file, hasn't been written yet. */
   const owedPdf = useRef<{ key: string; path: string; source: string } | null>(null)
+  const [owes, setOwes] = useState(false)
   const lossy = useRef(new Map<string, string[]>())
   const loadFile = useCallback(
     (f: OpenedFile) => {
@@ -499,10 +525,9 @@ export default function App(): React.JSX.Element {
   }, [])
   const undoFrom = (dir: 'undo' | 'redo'): void => {
     const el = document.activeElement as HTMLElement | null
-    const other = el && !el.closest('[data-form]') && (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName))
     if (el?.closest('.cm-editor')) editor.current?.step(dir)
-    else if (other || !resume) document.execCommand(dir)
-    else stepHistory(dir)
+    else if (ownUndo(el)) document.execCommand(dir)
+    else if (resume && resumeInSight()) stepHistory(dir)
   }
   const openCompare = (w: CompareWith): void => {
     if (!doc) return notify('Open a resume first.')
@@ -516,7 +541,7 @@ export default function App(): React.JSX.Element {
   }
 
   type Box = HTMLInputElement | HTMLTextAreaElement
-  const boxes = (): Box[] => [...document.querySelectorAll<Box>('[data-form] input.field, [data-form] textarea.field, [data-form] input.title-field')]
+  const boxes = (): Box[] => [...document.querySelectorAll<Box>('[data-form] input.field, [data-form] textarea.field, [data-form] input.title-field')].filter((b) => !b.closest('[hidden]'))
   /** The source line that prints a field. The same words can sit in two (a headline that is also the
    *  current title): the field's place among them picks the copy. `sure` when no other text could be meant. */
   const lineOf = (el: Box, lines: string[]): { line: number | null; sure: boolean } => {
@@ -563,11 +588,19 @@ export default function App(): React.JSX.Element {
 
   const exportLetter = async (kind: 'pdf' | 'docx' | 'tex'): Promise<void> => {
     if (!resume?.letter || !letterKey) return
-    if (kind === 'pdf' && (!letterPdf.pdf || letterPdf.status.kind !== 'ok')) return notify('The letter is still being drawn. Try again in a moment.')
     if (!(await letterReady())) return
+    if (kind === 'pdf' && !(await drawnNow(letterPdf.finish))) return
     const input = kind === 'pdf' ? { docId: letterKey } : kind === 'tex' ? { text: letterTex } : { bytes: await (await import('./lib/docx')).letterToDocx(resume) }
     const p = await window.api.exportFile(kind, input, `${name} – Cover letter`)
     if (p) notify(`Exported ${basename(p)}`)
+  }
+  /** Waits until the PDF shows the last edit. False when there is none to use, or an older one isn't wanted. */
+  const drawnNow = async (finish: typeof finishPdf): Promise<boolean> => {
+    const key = docKeyRef.current
+    const made = await finish()
+    if (docKeyRef.current !== key) return false
+    if (made === 'none') notify('Nothing to export yet. Fix the errors so it compiles first.')
+    return made === 'latest' || (made === 'older' && (await confirm('The latest changes have errors.\n\nExport the last version that compiled?', 'Export', true)))
   }
   const letterReady = async (): Promise<boolean> => {
     const gaps = letterGaps(resume?.letter?.body ?? '')
@@ -580,6 +613,11 @@ export default function App(): React.JSX.Element {
     notify('Letter copied as plain text.')
   }
 
+  const owePdf = (path: string): void => {
+    if (!autosave || !doc) return
+    owedPdf.current = { key: doc.key, path, source }
+    setOwes(true)
+  }
   const actions = useRef({} as Record<MenuCommand, () => Promise<void> | void>)
   Object.assign(actions.current, {
     new: () => setDialog('templates'),
@@ -597,6 +635,7 @@ export default function App(): React.JSX.Element {
       if (!p || docKeyRef.current !== key) return
       savedPaths.current.add(p)
       diskRef.current = content
+      owePdf(p)
       setDoc({ ...doc, path: p })
       setSaved(snapshot)
     },
@@ -609,23 +648,29 @@ export default function App(): React.JSX.Element {
         lossy.current.delete(doc.path)
       }
       const content = doc.mode === 'form' ? fileText(resume!) : tex
+      if ((await outside(doc.path, content)) === 'theirs') throw new Error('cancelled')
+      if (docKeyRef.current !== doc.key) return
+      const was = diskRef.current
+      diskRef.current = content
+      const write = window.api.saveFile(doc.path, content, freshVersion.current)
+      writing.current = write.catch(() => {})
       try {
-        await window.api.saveFile(doc.path, content)
+        await write
       } catch (e) {
+        if (docKeyRef.current === doc.key) diskRef.current = was
         notify(String(e), true)
         throw e
       }
       if (docKeyRef.current !== doc.key) return
+      freshVersion.current = false
       savedPaths.current.add(doc.path)
-      diskRef.current = content
-      if (autosave) owedPdf.current = { key: doc.key, path: doc.path, source }
+      owePdf(doc.path)
       setSaved(snapshot)
     },
     'export-pdf': async () => {
       if (letterOn) return exportLetter('pdf')
-      if (!pdf) return notify('Nothing to export yet. Fix the errors so the resume compiles first.')
-      if (status.kind === 'error' && !(await confirm('The latest changes have errors.\n\nExport the last version that compiled?', 'Export', true))) return
-      if (doc?.path) {
+      if (!doc || !(await drawnNow(finishPdf))) return
+      if (doc.path) {
         if (dirty) await actions.current.save()
         const target = doc.path.replace(/\.[^./]+$/, '') + '.pdf'
         let replace = ownPdfs().includes(target)
@@ -640,7 +685,7 @@ export default function App(): React.JSX.Element {
         notify(`Saved ${basename(p)} next to ${basename(doc.path)}`)
         return
       }
-      const p = await window.api.exportFile('pdf', { docId: doc!.key }, name)
+      const p = await window.api.exportFile('pdf', { docId: doc.key }, name)
       if (p) notify(`Exported ${basename(p)}`)
     },
     'export-docx': async () => {
@@ -753,7 +798,8 @@ export default function App(): React.JSX.Element {
         setDoc({ key: crypto.randomUUID(), path: null, mode: 'latex' })
         setResume(null)
         setTex(generated)
-        setSaved(generated)
+        // Edits that were never saved aren't any safer for being LaTeX now.
+        setSaved(doc.path || !dirty ? generated : '')
       } else if (doc.mode === 'latex' && formBackup) {
         if (tex !== renderResume(formBackup.resume) && !(await confirm('Switch back to the form?\n\nYour LaTeX edits will be lost.', 'Switch to Form'))) return
         const back = formBackup
@@ -833,61 +879,86 @@ export default function App(): React.JSX.Element {
   }, [autosave, dirty, doc?.path, snapshot, notify])
 
   useEffect(() => {
-    void window.api.setUnsaved(dirty).catch(() => {})
-  }, [dirty])
+    void window.api.setUnsaved(dirty || owes).catch(() => {})
+  }, [dirty, owes])
+  /** The PDF of a file just left, still being written. */
+  const leaving = useRef<Promise<void>>(Promise.resolve())
   const quitFlow = useRef(async () => {})
   quitFlow.current = async () => {
-    if (!dirty || !doc) return window.api.quitNow()
+    const quit = async (): Promise<void> => {
+      // The PDF beside the file should say what the file says. One that takes long isn't waited for.
+      const last = async (): Promise<void> => {
+        await leaving.current
+        const owed = owedPdf.current
+        if (owed && (await finishPdf()) === 'latest') await writeBeside(owed.key, owed.path)
+      }
+      await Promise.race([last(), new Promise((r) => window.setTimeout(r, 5000))]).catch(() => {})
+      await window.api.quitNow()
+    }
+    if (!dirty || !doc) return quit()
     if (doc.path && autosave && !lossy.current.has(doc.path)) {
       try {
         await actions.current.save()
-        return window.api.quitNow()
+        return quit()
       } catch {
       }
     }
-    try {
-      localStorage.setItem('rb-recovery', JSON.stringify({ path: doc.path, mode: doc.mode, content: snapshot, at: Date.now() }))
-    } catch {
-    }
+    keepRecovery()
     if (await confirm(`Quit with unsaved changes?\n\n“${name}” hasn't been saved. Next time you open the app you can restore it.`, 'Quit')) await window.api.quitNow()
   }
   useEffect(() => window.api.onQuitRequested(() => void quitFlow.current()), [])
+  /** A copy of the unsaved text, for the next launch. In LaTeX it holds the form it came from too. */
+  const keepRecovery = (): void => {
+    try {
+      if (dirty && doc) localStorage.setItem('rb-recovery', JSON.stringify({ path: doc.path, mode: doc.mode, content: snapshot, form: formBackup, at: Date.now() }))
+      else localStorage.removeItem('rb-recovery')
+    } catch {
+    }
+  }
+  /** Until the question about the last copy is answered, that copy stays. */
+  const recovering = useRef(false)
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      try {
-        if (dirty && doc) localStorage.setItem('rb-recovery', JSON.stringify({ path: doc.path, mode: doc.mode, content: snapshot, at: Date.now() }))
-        else localStorage.removeItem('rb-recovery')
-      } catch {
-      }
-    }, 800)
+    const t = window.setTimeout(() => !recovering.current && keepRecovery(), 800)
     return () => window.clearTimeout(t)
-  }, [dirty, doc, snapshot])
+  }, [dirty, doc, snapshot, formBackup])
   useEffect(() => {
-    let rec: { path: string | null; mode: 'form' | 'latex'; content: string; at: number } | null = null
+    let rec: { path: string | null; mode: 'form' | 'latex'; content: string; form?: typeof formBackup; at: number } | null = null
     try {
       rec = JSON.parse(localStorage.getItem('rb-recovery') ?? 'null')
     } catch {
       rec = null
     }
     if (!rec?.content) return
-    const when = new Date(rec.at).toLocaleString()
-    void confirm(`Restore unsaved changes?\n\n${rec.path ? basename(rec.path) : 'An untitled resume'} had edits that weren't saved (${when}).`, 'Restore', true).then((ok) => {
-      if (!ok) {
+    const { path, mode, content, form, at: when } = rec
+    recovering.current = true
+    void (async () => {
+      const ok = await confirm(`Restore unsaved changes?\n\n${path ? basename(path) : 'An untitled resume'} had edits that weren't saved (${new Date(when).toLocaleString()}).`, 'Restore', true)
+      const read = (text: string): ResumeDoc | null => parseResume(text, Object.keys(renderers))
+      const r = ok && mode === 'form' ? read(content) : null
+      const now = ok && path ? await window.api.peekFile(path).catch(() => null) : null
+      if (r || (ok && mode === 'latex')) {
+        if (r) loadForm(r, path)
+        else {
+          loadTex(content, path)
+          const from = form && read(JSON.stringify(form.resume))
+          if (form && from) setFormBackup({ ...form, resume: from })
+        }
+        setSaved('')
+        // What the file holds now is read first: one with content this app can't keep isn't saved over unasked.
+        if (path && now !== null) {
+          diskRef.current = now
+          const lost = mode === 'form' ? resumeLosses(now, Object.keys(renderers)) : []
+          if (lost.length) lossy.current.set(path, lost)
+        }
+      } else {
+        if (ok) notify('That copy can’t be read.', true)
         try {
           localStorage.removeItem('rb-recovery')
         } catch {
         }
-        return
       }
-      if (rec!.mode === 'form') {
-        const r = parseResume(rec!.content, Object.keys(renderers))
-        if (!r) return
-        loadForm(r, rec!.path)
-        setResume(r)
-      } else loadTex(rec!.content, rec!.path)
-      setSaved('')
-      if (rec!.path) void window.api.peekFile(rec!.path).then((c) => (diskRef.current = c)).catch(() => {})
-    })
+      recovering.current = false
+    })()
   }, [loadForm, loadTex])
 
   useEffect(() => {
@@ -897,16 +968,54 @@ export default function App(): React.JSX.Element {
 
   // A warning about a missing file belongs to that file: clear it once another is open.
   useEffect(() => setToast((t) => (t?.error && /outside the app|can't be reached/.test(t.msg) ? null : t)), [doc?.path])
-  const diskState = useRef({ path: doc?.path, dirty, loadFile, notify, ws })
-  diskState.current = { path: doc?.path, dirty, loadFile, notify, ws }
+  /** Something else may have written the open file since it was read or saved here (another Mac, another
+   *  app). With edits here too, you pick which one goes on; the other one stays in the version history. */
+  const asking = useRef<Promise<'mine' | 'theirs'> | null>(null)
+  /** The save on its way to the file. Read before it lands, the file would look like someone else's. */
+  const writing = useRef<Promise<void>>(Promise.resolve())
+  const outside = async (path: string, mine: string): Promise<'same' | 'mine' | 'theirs'> => {
+    if (asking.current) return asking.current
+    const key = docKeyRef.current
+    let theirs: string | null
+    let before: Promise<void>
+    do {
+      before = writing.current
+      await before
+      theirs = await window.api.peekFile(path).catch(() => null)
+    } while (before !== writing.current)
+    if (theirs === null || diskRef.current === null || theirs === diskRef.current || theirs === mine || docKeyRef.current !== key) return 'same'
+    if (!diskState.current.dirty) return (await reload(path), 'theirs')
+    const ask = async (): Promise<'mine' | 'theirs'> => {
+      const load = await confirm(`${basename(path)} changed outside the app.\n\nYou have edits here too. Keep yours, or load the other version? The one you don’t pick stays in Version history.`, 'Load the other', false, 'Keep mine')
+      if (docKeyRef.current !== key) return 'mine'
+      diskRef.current = theirs
+      if (!load) return 'mine'
+      if (!lossy.current.has(path)) {
+        await window.api.saveFile(path, mine)
+        await window.api.saveFile(path, theirs, true)
+      }
+      loadFile(await window.api.openPath(path))
+      return 'theirs'
+    }
+    asking.current ??= ask().finally(() => (asking.current = null))
+    return asking.current
+  }
+  const reload = async (path: string): Promise<void> => {
+    const f = await window.api.openPath(path)
+    if (diskState.current.path !== path) return
+    loadFile(f)
+    notify(`Reloaded ${basename(path)}. It changed outside the app.`)
+  }
+  const mineNow = doc?.mode === 'form' && resume ? fileText(resume) : tex
+  const diskState = useRef({ path: doc?.path, dirty, notify, ws, outside, mine: mineNow })
+  diskState.current = { path: doc?.path, dirty, notify, ws, outside, mine: mineNow }
   useEffect(() => {
     let warned: string | null = null
     const check = async (): Promise<void> => {
-      const { path, dirty, loadFile, notify } = diskState.current
+      const { path, notify } = diskState.current
       if (!path || diskRef.current === null) return
-      let f: OpenedFile
       try {
-        f = { path, content: await window.api.peekFile(path) }
+        await window.api.peekFile(path)
       } catch {
         // A folder on a disconnected drive can't be saved into: point to Save As instead.
         const w = diskState.current.ws
@@ -922,13 +1031,7 @@ export default function App(): React.JSX.Element {
         return
       }
       warned = null
-      if (f.content === diskRef.current || diskState.current.path !== path) return
-      if (!dirty) {
-        f = await window.api.openPath(path).catch(() => f)
-        loadFile(f)
-        notify(`Reloaded ${basename(path)}. It changed outside the app.`)
-      } else if (await confirm(`${basename(path)} changed outside the app.\n\nLoad the new version and discard your edits?`, 'Load new version')) loadFile(await window.api.openPath(path).catch(() => f))
-      else diskRef.current = f.content
+      if (diskState.current.path === path) await diskState.current.outside(path, diskState.current.mine).catch(() => {})
     }
     const onFocus = (): void => void check()
     window.addEventListener('focus', onFocus)
@@ -964,7 +1067,11 @@ export default function App(): React.JSX.Element {
     const t = window.setTimeout(
       () =>
         void writeBeside(key, path)
-          .then(() => owedPdf.current?.source === pdfSource && (owedPdf.current = null))
+          .then(() => {
+            if (owedPdf.current?.source !== pdfSource) return
+            owedPdf.current = null
+            setOwes(false)
+          })
           .catch(() => {}),
       400
     )
@@ -976,11 +1083,12 @@ export default function App(): React.JSX.Element {
     const owed = owedPdf.current
     if (!owed || owed.key === doc?.key) return
     owedPdf.current = null
-    void window.api
+    leaving.current = window.api
       .compile(owed.key, owed.source)
       // Open again already: then its own compile sees to it.
       .then((r) => (r.status === 'ok' && diskState.current.path !== owed.path ? writeBeside(owed.key, owed.path) : undefined))
       .catch(() => {})
+      .then(() => setOwes(!!owedPdf.current))
   }, [doc?.key])
 
   useEffect(() => {
@@ -1250,13 +1358,15 @@ export default function App(): React.JSX.Element {
       notify(String(e), true)
     }
   }
-  const followed = async (n: FileNode, rel: string, wasOpen: boolean | undefined): Promise<void> => {
+  const followed = async (n: FileNode, rel: string): Promise<void> => {
     const from = absOf(n.path)
     const to = absOf(rel)
     const moved = (p: string): string => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p)
     for (const p of [...savedPaths.current]) if (moved(p) !== p) (savedPaths.current.delete(p), savedPaths.current.add(moved(p)))
     for (const [p, v] of [...lossy.current]) if (moved(p) !== p) (lossy.current.delete(p), lossy.current.set(moved(p), v))
-    if (wasOpen && doc?.path) setDoc({ ...doc, path: moved(doc.path) })
+    // Another file may have been opened meanwhile: only a document that sits there moves along.
+    setDoc((d) => (d?.path && moved(d.path) !== d.path ? { ...d, path: moved(d.path) } : d))
+    if (owedPdf.current) owedPdf.current.path = moved(owedPdf.current.path)
     if (n.isDir) return setOwnPdfs(ownPdfs().map(moved))
     if (!/\.(resume|tex)$/i.test(n.name)) return
     const pdf = from.replace(/\.[^./]+$/, '.pdf')
@@ -1283,6 +1393,7 @@ export default function App(): React.JSX.Element {
     if (!rel) return
     setPane('write')
     loadForm(fresh, absOf(rel))
+    diskRef.current = fileText(fresh)
     justMade.current = absOf(rel)
     setRenamingPath(rel)
   }
@@ -1427,6 +1538,10 @@ export default function App(): React.JSX.Element {
   const reviewedRef = useRef(false)
   if (pane === 'review') reviewedRef.current = true
   const reviewed = reviewedRef.current
+  // A letter being drafted takes half a minute: it goes on while you look at something else.
+  const letteredRef = useRef(false)
+  if (pane === 'letter') letteredRef.current = true
+  const lettered = letteredRef.current
   const modeButton = (
     <button
       className="btn shrink-0 text-fg-muted"
@@ -1584,15 +1699,13 @@ export default function App(): React.JSX.Element {
             if (rel) setRenamingPath(rel)
           }}
           onRename={async (n, newName) => {
-            const wasOpen = absOf(n.path) === doc?.path || (n.isDir && doc?.path?.startsWith(absOf(n.path) + '/'))
             const rel = await window.api.workspaceOp('rename', n.path, newName).catch((e) => (notify(String(e), true), null))
-            if (rel) await followed(n, rel, wasOpen)
+            if (rel) await followed(n, rel)
             await refreshWs()
           }}
           onMove={async (n, dir) => {
-            const wasOpen = absOf(n.path) === doc?.path || (n.isDir && doc?.path?.startsWith(absOf(n.path) + '/'))
             const rel = await window.api.workspaceOp('move', n.path, dir).catch((e) => (notify(String(e), true), null))
-            if (rel) await followed(n, rel, wasOpen)
+            if (rel) await followed(n, rel)
             await refreshWs()
           }}
           onDuplicate={async (nodes) => {
@@ -1604,14 +1717,14 @@ export default function App(): React.JSX.Element {
             if (!nodes.length) return
             const what = nodes.length === 1 ? `“${nodes[0].name}”` : `${nodes.length} items`
             if (!(await confirm(`Move ${what} to the Trash?`, 'Move to Trash'))) return
-            const hits = (n: FileNode): boolean => absOf(n.path) === doc?.path || (n.isDir && !!doc?.path?.startsWith(absOf(n.path) + '/'))
-            const wasOpen = nodes.some(hits)
+            const holds = (path: string | null | undefined): boolean => !!path && nodes.some((n) => absOf(n.path) === path || (n.isDir && path.startsWith(absOf(n.path) + '/')))
             const failed: string[] = []
             for (const n of nodes) await window.api.workspaceOp('trash', n.path).catch((e) => failed.push(`${n.name}: ${e}`))
             await refreshWs()
             if (failed.length) notify(failed.join('\n'), true)
-            if (wasOpen && doc && !failed.length) {
-              setDoc({ ...doc, path: null })
+            // Still here with its text, but no longer a file.
+            if (!failed.length && holds(diskState.current.path)) {
+              setDoc((d) => d && { ...d, path: null })
               setSaved('')
             }
           }}
@@ -1671,7 +1784,7 @@ export default function App(): React.JSX.Element {
             <div key={doc.mode} hidden={pane !== 'write'} className="min-h-0 flex-1">
               {doc.mode === 'form' && resume && (
                 <LibraryContext.Provider value={onlyResumes.some((f) => f.abs !== doc.path) ? loadLibrary : null}>
-                  <ResumeForm doc={resume} jd={jd} onChange={editResume} onRemoved={offerUndo} tools={modeButton} />
+                  <ResumeForm key={doc.key} doc={resume} jd={jd} onChange={editResume} onRemoved={offerUndo} tools={modeButton} />
                 </LibraryContext.Provider>
               )}
               {doc.mode === 'latex' && (
@@ -1716,8 +1829,8 @@ export default function App(): React.JSX.Element {
                 )}
               </div>
             )}
-            {pane === 'letter' && resume && (
-              <div className="min-h-0 flex-1">
+            {(pane === 'letter' || lettered) && resume && (
+              <div hidden={pane !== 'letter'} className="min-h-0 flex-1">
                 <LetterPane
                   key={doc.key}
                   doc={resume}
@@ -1735,6 +1848,11 @@ export default function App(): React.JSX.Element {
                   onJobChange={setJob}
                   onPasteJob={() => openReview('job')}
                   onOpenSettings={() => setDialog('settings')}
+                  onDrafted={(error) => {
+                    if (at.current.view === 'doc' && at.current.pane === 'letter') return
+                    if (error) notify(`The cover letter wasn’t written. ${error}`, true)
+                    else notify('Your cover letter draft is ready.', false, { label: 'Show', run: openLetter })
+                  }}
                 />
               </div>
             )}
@@ -1860,13 +1978,20 @@ export default function App(): React.JSX.Element {
             setDialog(null)
             void openRecent(abs)
           }}
-          onRestore={(content, when) => {
-            if (doc.mode === 'latex') editor.current?.setText(content)
-            else {
-              const r = parseResume(content, Object.keys(renderers))
-              if (!r) return notify('That version can’t be read.', true)
-              editResume({ ...r, ...(resume?.job ? { job: resume.job } : {}) }, true)
-            }
+          onRestore={async (content, when) => {
+            const r = doc.mode === 'form' ? parseResume(content, Object.keys(renderers)) : null
+            if (doc.mode === 'form' && !r) return notify('That version can’t be read.', true)
+            // What you have now goes into the history first, and the version put back starts one of its own.
+            if (dirty && doc.path)
+              try {
+                await actions.current.save()
+              } catch {
+                return
+              }
+            if (docKeyRef.current !== doc.key) return
+            freshVersion.current = true
+            if (r) editResume({ ...r, ...(resume?.job ? { job: resume.job } : {}) }, true)
+            else editor.current?.setText(content)
             setDialog(null)
             setView('doc')
             notify(`Restored the version from ${when.replace(/^Today|^Yesterday/, (d) => d.toLowerCase())}.`)
@@ -1885,6 +2010,7 @@ export default function App(): React.JSX.Element {
             if (!(await confirmDiscard())) return
             setDialog(null)
             loadForm({ format: 'resume-builder', version: 1, template, font: null, data }, null)
+            setSaved('')
             notify(`Imported ${importing.file.name}. Check each section, then save.`)
           }}
         />

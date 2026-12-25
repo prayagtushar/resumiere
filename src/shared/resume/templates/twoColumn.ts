@@ -1,7 +1,7 @@
 import type { Entry, Link, Section } from '../types'
 import type { TemplateRenderer } from './common'
 import { SPREAD, blankPage, bullets, esc, font, href, inline, linkLabel, nonEmpty, skillText, slim, visible, whole } from './common'
-import { escUrl, prettyUrl } from '../tex'
+import { escUrl, linkTo, prettyUrl } from '../tex'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.42in,bottom=0.38in,left=0.48in,right=0.48in]{geometry}
@@ -52,7 +52,11 @@ ${SPREAD}
 
 const dateOf = (e: Entry): string => (nonEmpty(e.date) ? `\\meta{\\icCalendar\\enspace ${esc(e.date)}}` : '')
 const placeOf = (e: Entry): string => (nonEmpty(e.location) ? `\\meta{\\icPin\\enspace ${esc(e.location)}}` : '')
-const linkOf = (e: Entry): string => (nonEmpty(e.url) ? `\\lnk{${escUrl(e.url)}}{${/github/i.test(e.url) ? '\\icGithub' : '\\icLink'}\\ ${linkLabel(e)}}` : '')
+function linkOf(e: Entry): string {
+  if (!nonEmpty(e.url)) return ''
+  const to = linkTo(e.url)
+  return to ? `\\lnk{${escUrl(to)}}{${/github/i.test(e.url) ? '\\icGithub' : '\\icLink'}\\ ${linkLabel(e)}}` : linkLabel(e)
+}
 
 /** The lines at the top of an entry, each a left and a right half. In a column the date and
  *  place get a line of their own; a page-wide line has room for them beside the title. */

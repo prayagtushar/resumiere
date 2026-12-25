@@ -1,7 +1,7 @@
 import { aiNote, aiText, unmark } from './exports'
 import { redactContacts } from './redact'
 import { renderResume, withFallback } from './templates'
-import { bullets, contacts, esc, inline } from './templates/common'
+import { bullets, contacts, esc, inline, tidyAll } from './templates/common'
 import { prettyUrl } from './tex'
 import type { JobInfo, Letter, ResumeDoc } from './types'
 
@@ -67,7 +67,7 @@ export function renderLetter(doc: ResumeDoc, now = new Date()): string {
   const name = esc(b.name.trim() || 'Your Name')
   const contact = contacts(b, { pretty: true })
   const parts = [
-    `{\\LARGE\\bfseries ${accent ? `{\\color{${accent}}${name}}` : name}}${b.headline.trim() ? `\\\\[3pt]\n${esc(b.headline.trim())}` : ''}${contact.length ? `\\\\[3pt]\n{\\small ${contact.join('\\enspace·\\enspace{} ')}}` : ''}`,
+    `{\\LARGE\\bfseries ${accent ? `{\\color{${accent}}${name}}` : name}}${b.headline.trim() ? `\\\\[3pt]\n${esc(b.headline.trim())}` : ''}${contact.length ? `\\\\[3pt]\n{\\small ${contact.join(' \\enspace·\\enspace{} ')}}` : ''}`,
     `\\vspace{1em}\n${esc(letterDate(doc, now))}`,
     toLines(letter).map(esc).join('\\\\\n'),
     inline(letter.greeting.trim()),
@@ -87,7 +87,8 @@ ${parts.join('\n\n')}
 }
 
 /** For the letter box of a job portal, or an email: no address block. */
-export function letterText(doc: ResumeDoc): string {
+export function letterText(raw: ResumeDoc): string {
+  const doc = tidyAll(raw)
   const l = doc.letter ?? newLetter()
   const body = letterBlocks(l.body).map((x) => ('list' in x ? x.list.map((t) => `- ${unmark(t)}`) : x.lines.map(unmark)).join('\n'))
   return `${[l.greeting.trim(), ...body, [l.closing.trim(), doc.data.basics.name.trim()].filter(Boolean).join('\n')].filter(Boolean).join('\n\n')}\n`

@@ -24,4 +24,12 @@ describe('spotting resume content that saving would drop', () => {
     })
     expect(l).toHaveLength(3)
   })
+
+  it('reports a long job post, notes and title, and says nothing about a file that comes back whole', () => {
+    const whole = { ...base, data: { basics: { name: 'Ana' }, sections: [{ id: 'not a valid id!', kind: 'list', title: 'Awards', items: [{ text: 'a' }] }] }, job: { company: 'Acme', status: 'sent', sent: 'soon', notes: 'n'.repeat(9000), post: 'p'.repeat(50_000) } }
+    expect(losses(whole)).toEqual([])
+    expect(losses({ ...whole, job: { ...whole.job, post: 'p'.repeat(60_001) } }).join()).toMatch(/text longer than 60,000/)
+    expect(losses({ ...whole, data: { basics: {}, sections: [{ kind: 'text', title: 't'.repeat(300), body: '' }] } }).join()).toMatch(/text longer than 200/)
+    expect(losses({ ...whole, letter: { body: 'l'.repeat(60_001) } }).join()).toMatch(/cover letter/)
+  })
 })

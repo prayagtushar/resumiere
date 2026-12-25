@@ -42,6 +42,32 @@ export const cases: Record<string, ResumeData> = {
       { id: id(), kind: 'list', title: 'Awards', items: [{ id: id(), text: SPECIAL }] }
     ]
   },
+  'pasted from other apps': {
+    basics: {
+      name: 'Ana\u000bRuiz',
+      headline: 'Nurse\u0002 Manager\n\nand Educator',
+      email: 'ana@example.com',
+      phone: '',
+      location: 'Reno,\r\nNV',
+      links: [
+        { id: id(), label: '', url: 'linkedin.com/in/ana-ruiz' },
+        { id: id(), label: 'Notes', url: 'my notes' }
+      ]
+    },
+    sections: [
+      { id: id(), kind: 'text', title: 'Profile\u2028Summary', body: 'One\u0000 line.\u2029Another\u007f line.\r\n\r\nA zero\u200bwidth\ufeff space, a lone \ud83d half.' },
+      {
+        id: id(),
+        kind: 'entries',
+        title: 'Projects',
+        items: [
+          entry({ title: 'Tide\n\nTables', subtitle: 'First paragraph of a description.\n\nAnd a second one.', date: '2020\n– 2024', location: 'Reno\n\nNV', url: 'example.com/tide', urlLabel: 'the\n\nsite', bullets: ['Built\u001f it\n\nin two parts', 'See [the\n\npost](example.com/post) or [mail me](ana@example.com)'] })
+        ]
+      },
+      { id: id(), kind: 'skills', title: 'Skills', items: [{ id: id(), label: 'Care\n\nand cure', value: 'Triage,\n\nIV therapy' }] },
+      { id: id(), kind: 'list', title: 'Awards', items: [{ id: id(), text: 'Daisy\n\nAward' }] }
+    ]
+  },
   'very long values': {
     basics: {
       name: 'Maximiliana Alexandrina Wolfeschlegelsteinhausen-Bergerdorff',

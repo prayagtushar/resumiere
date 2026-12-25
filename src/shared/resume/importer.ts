@@ -1,5 +1,6 @@
 import type { Entry, ResumeData, Section } from './types'
-import { STREET } from './address'
+import { STREET, streetOf } from './address'
+import { redactContacts } from './redact'
 import { opensWithAction } from './score'
 import { newId } from './types'
 
@@ -1287,7 +1288,7 @@ export function aiParseSchema(): Record<string, unknown> {
 }
 
 export const AI_PARSE_SYSTEM =
-  'You convert resume text into structured JSON. Copy wording exactly: never rewrite, summarize, improve or invent anything. Keep every bullet. Put dates as written. Use "entries" for jobs, education and projects (title = role/degree/project, subtitle = organisation or tech), "skills" for label: value rows, "list" for simple items, "text" for a summary paragraph. Fill unused fields with empty strings or empty arrays.'
+  'You convert resume text into structured JSON. Copy wording exactly: never rewrite, summarize, improve or invent anything. Keep every bullet. Put dates as written. Use "entries" for jobs, education and projects (title = role/degree/project, subtitle = organisation or tech), "skills" for label: value rows, "list" for simple items, "text" for a summary paragraph. Fill unused fields with empty strings or empty arrays. <email>, <phone> and <street> stand for details that were left out: copy them as they are, each into the field it belongs in.'
 
 interface AiParsed {
   basics: { name: string; headline: string; email: string; phone: string; location: string; links: { label: string; url: string }[] }
@@ -1303,6 +1304,21 @@ export function fromAiParse(p: AiParsed): ResumeData {
       if (s.kind === 'list') return { id: newId(), kind: 'list', title: s.title, items: s.items.map((text) => ({ id: newId(), text })) }
       return { id: newId(), kind: 'entries', title: s.title, items: s.entries.map((e) => ({ id: newId(), ...e, urlLabel: e.url.replace(/^https?:\/\/(www\.)?/, '') })) }
     })
+  }
+}
+
+/** What the AI gets to sort a resume: its text, with placeholders for the email, the phone and the
+ *  street. `read` turns the answer into a resume with the real ones back in their places. */
+export function aiImport(text: string, found: ResumeData['basics']): { prompt: string; read(p: AiParsed): ResumeData } {
+  const { text: sent, restore } = redactContacts(text.replaceAll('\u2060', ''), [found.email, found.phone], streetOf(found.location))
+  const back = <T>(v: T): T =>
+    (typeof v === 'string' ? restore(v) : Array.isArray(v) ? v.map(back) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, back(x)])) : v) as T
+  return {
+    prompt: `Resume text:\n\n${sent}`,
+    read(p) {
+      const made = back(fromAiParse(p))
+      return { ...made, basics: { ...made.basics, email: made.basics.email || found.email, phone: made.basics.phone || found.phone } }
+    }
   }
 }
 

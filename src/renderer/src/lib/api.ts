@@ -34,7 +34,7 @@ export const api: RendererApi = {
   synctex: (docId) => invoke<string | null>('read_synctex', { docId }),
   openFile: () => invoke('open_file_dialog'),
   openPath: (path) => invoke('open_path', { path }),
-  saveFile: (path, content) => invoke('save_file', { path, content }),
+  saveFile: (path, content, fresh = false) => invoke('save_file', { path, content, fresh }),
   writePdfBeside: (docId, path, replace) => invoke('write_pdf_beside', { docId, path, replace }),
   listVersions: (path) => invoke('list_versions', { path }),
   readVersion: (path, id) => invoke('read_version', { path, id }),

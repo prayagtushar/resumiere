@@ -106,7 +106,14 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
     let granted = app.state::<files::Granted>();
     granted.grant(&path);
     let p = path.to_string_lossy().to_string();
-    files::save_file(app.clone(), granted.clone(), p.clone(), content.into()).await?;
+    files::save_file(
+        app.clone(),
+        granted.clone(),
+        p.clone(),
+        content.into(),
+        None,
+    )
+    .await?;
     let opened = files::open_path_impl(app, &path)?;
     if opened.content != content {
         return Err("reopened file differs".into());

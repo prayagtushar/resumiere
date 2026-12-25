@@ -4,6 +4,7 @@ import { PenLine, Scissors, SpellCheck, Target, TrendingUp, Undo2 } from 'lucide
 import type { AiAction } from '../../../../shared/ipc'
 import { newNumbers } from '../../../../shared/resume/applyEdit'
 import { isUrl, makeLink, toggleMark, type Edited } from '../../../../shared/resume/editing'
+import { redactContacts } from '../../../../shared/resume/redact'
 import { Spinner } from '../ui'
 
 export const JobContext = createContext('')
@@ -41,8 +42,14 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
   const [undo, setUndo] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
-  const current = useRef(value)
-  current.current = value
+  // An answer comes back many seconds later, when this box may be gone and everything around it edited.
+  const now = useRef({ value, onChange })
+  now.current = { value, onChange }
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => void (here.current = false)
+  }, [])
   const produced = useRef<string | null>(null)
   useEffect(() => {
     if (produced.current !== null && value !== produced.current) {
@@ -94,21 +101,23 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
     setBusy(true)
     setError(null)
     const before = value
+    const { text, restore } = redactContacts(before)
     let r: Awaited<ReturnType<typeof window.api.aiRewrite>>
     try {
-      r = await window.api.aiRewrite({ action, text: before, target: action === 'tailor' ? jd.slice(0, 6000) : target })
+      r = await window.api.aiRewrite({ action, text, target: action === 'tailor' ? jd.slice(0, 6000) : target })
     } catch (e) {
       r = { ok: false, error: String(e) } as typeof r
     } finally {
       setBusy(false)
     }
-    if (current.current !== before) return setError('The text changed while the AI was working, so its suggestion was not applied.')
-    if (r.ok) {
-      setUndo(before)
-      setAdded(newNumbers(before, r.text))
-      produced.current = r.text
-      onChange(r.text)
-    } else setError(r.error)
+    if (!here.current) return
+    if (now.current.value !== before) return setError('The text changed while the AI was working, so its suggestion was not applied.')
+    if (!r.ok) return setError(r.error)
+    const better = restore(r.text)
+    setUndo(before)
+    setAdded(newNumbers(before, better))
+    produced.current = better
+    now.current.onChange(better)
   }
 
   return (

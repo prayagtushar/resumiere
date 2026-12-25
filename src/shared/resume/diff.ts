@@ -1,3 +1,4 @@
+import { FIT_STEPS, SIDE_COLUMN } from './templates'
 import type { Entry, ResumeDoc, Section } from './types'
 
 export interface Change {
@@ -109,6 +110,7 @@ export function diffResumes(a: ResumeDoc, b: ResumeDoc, templateName = (id: stri
   field('Design', 'Font', a.font?.family ?? 'Template font', b.font?.family ?? 'Template font')
   field('Design', 'Color', a.accent ? `#${a.accent}` : 'Template default', b.accent ? `#${b.accent}` : 'Template default')
   field('Design', 'Paper', a.page?.paper === 'a4' ? 'A4' : 'US Letter', b.page?.paper === 'a4' ? 'A4' : 'US Letter')
+  field('Design', 'Spacing', FIT_STEPS[a.page?.fit ?? 0], FIT_STEPS[b.page?.fit ?? 0])
 
   for (const [k, label] of BASICS) field('Personal details', label, a.data.basics[k], b.data.basics[k])
   list('Personal details', 'Link', a.data.basics.links.map((l) => l.url), b.data.basics.links.map((l) => l.url))
@@ -129,6 +131,7 @@ export function diffResumes(a: ResumeDoc, b: ResumeDoc, templateName = (id: stri
       continue
     }
     field(where, 'Section title', x.title, y.title)
+    if (SIDE_COLUMN[b.template]) field(where, 'Column', x.column === 'side' ? 'Side' : 'Main', y.column === 'side' ? 'Side' : 'Main')
     if (x.kind === 'text' && y.kind === 'text') field(where, '', x.body, y.body)
     else if (x.kind === 'list' && y.kind === 'list') list(where, 'Item', x.items.map((l) => l.text), y.items.map((l) => l.text))
     else if (x.kind === 'skills' && y.kind === 'skills') {

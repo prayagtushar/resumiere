@@ -24,6 +24,8 @@ interface Props {
   onJobChange(job: JobInfo): void
   onPasteJob(): void
   onOpenSettings(): void
+  /** A draft came in, or failed: the pane may be out of sight by then. */
+  onDrafted(error?: string): void
 }
 
 export function LetterPane(p: Props) {
@@ -37,12 +39,15 @@ export function LetterPane(p: Props) {
   const latest = useRef(p)
   latest.current = p
   const form = useRef<HTMLDivElement>(null)
-  // Leaving the letter (or closing the file) ends a draft nobody is waiting for.
-  useEffect(() => () => void (request.current && window.api.agentCancel(request.current).catch(() => {})), [])
-
-  const stop = (): void => {
+  const cancel = (): void => {
     if (request.current) void window.api.agentCancel(request.current).catch(() => {})
     request.current = null
+  }
+  // Another file was opened: its letter is not the one this draft is for.
+  useEffect(() => cancel, [])
+
+  const stop = (): void => {
+    cancel()
     setBusy(false)
   }
   const draft = async (): Promise<void> => {
@@ -60,9 +65,12 @@ export function LetterPane(p: Props) {
       const now = latest.current.doc.letter
       if (now?.body !== before) return setError('You changed the letter while the draft was being written, so it was not replaced.')
       latest.current.onChange({ ...(now ?? newLetter()), body }, true)
+      latest.current.onDrafted()
       setDrafted(body)
     } catch (e) {
-      if (request.current === rid) setError(String(e))
+      if (request.current !== rid) return
+      setError(String(e))
+      latest.current.onDrafted(String(e))
     } finally {
       if (request.current === rid) {
         request.current = null
@@ -84,7 +92,7 @@ export function LetterPane(p: Props) {
   }
 
   const jobFields = (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-2 gap-3" data-own-undo>
       <label className="block">
         <span className="label">Company</span>
         <input className="field" placeholder="Who it’s for" value={job.company} onChange={(e) => p.onJobChange({ ...job, company: e.target.value })} />
@@ -163,7 +171,7 @@ export function LetterPane(p: Props) {
           <Trash2 size={14} />
         </button>
       </div>
-      <div ref={form} data-form className="min-h-0 flex-1 overflow-auto">
+      <div ref={form} data-form data-testid="letter-form" className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-2xl space-y-4 px-6 py-5">
           {error && <p className="anim-rise text-xs text-danger [overflow-wrap:anywhere]">{error}</p>}
           {jobFields}

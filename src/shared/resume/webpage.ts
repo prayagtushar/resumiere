@@ -1,19 +1,13 @@
 import { townOnly } from './address'
 import { clean, visible } from './templates/common'
-import { prettyUrl } from './tex'
+import { PHONE } from './redact'
+import { linkTo, prettyUrl } from './tex'
 import type { ResumeData, Section } from './types'
 
 const esc = (t: string): string => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
-/** Only links a browser should follow from a page; anything else stays plain text. */
-function href(url: string): string | null {
-  const u = url.trim()
-  if (/^(https?:\/\/|mailto:|tel:)/i.test(u)) return u
-  return /^[a-z][a-z\d+.-]*:/i.test(u) || !/^[^\s/]+\.[^\s]+$/.test(u) ? null : `https://${u}`
-}
-
 const link = (url: string, label: string): string => {
-  const to = href(url)
+  const to = linkTo(url)
   return to ? `<a href="${esc(to)}">${esc(label)}</a>` : esc(label)
 }
 
@@ -100,11 +94,48 @@ dd:only-child{grid-column:1/-1}
 @media print{:root{--accent:ACCENT;--fg:#000;--soft:#444;--line:#ccc;--bg:#fff}body{font-size:10.5pt}main{max-width:none;padding:0}section{margin-top:1.4rem}article{break-inside:avoid}}
 `.trim()
 
+/** Takes phone numbers out of a text. One that stands by itself between two separators goes along
+ *  with its label; one inside a sentence leaves a note, or the sentence would break off. */
+function without(number: RegExp, text: string): string {
+  const mark = '\uE000'
+  const marked = text.replace(/\[([^\]]+)\]\(tel:[^)\s]*\)/gi, '$1').replace(number, mark)
+  if (!marked.includes(mark)) return marked
+  return marked
+    .split('\n')
+    .map((line) => {
+      const parts = line.split(/(\s*[|•·;,]\s*|\s+[–—-]\s+)/)
+      return parts
+        .flatMap((part, i): [string, string][] => {
+          if (i % 2) return []
+          const alone = part.includes(mark) && !/[\p{L}\p{N}]/u.test(part.replaceAll(mark, '').replace(/\b(?:telephone|phone|mobile|tel|cell|call|[tmp])\b/gi, ''))
+          return alone ? [] : [[parts[i - 1] ?? '', part.replace(/\(?\uE000\)?/g, '(number on request)')]]
+        })
+        .map(([sep, part], i) => (i ? sep : '') + part)
+        .join('')
+    })
+    .join('\n')
+}
+
+/** The resume without a phone number: your own wherever it was typed, and any at all in the
+ *  headline and the paragraphs, where one is always a way to reach you. */
+function withoutPhone(data: ResumeData): ResumeData {
+  const digits = data.basics.phone.replace(/\D/g, '')
+  const spaced = (d: string): string => [...d].join('[\\s().~-]*')
+  const own = digits.length < 7 ? null : new RegExp(`\\+?\\(?(?:${spaced(digits)}${digits.length > 10 ? `|${spaced(digits.slice(-10))}` : ''})(?!\\d)`, 'g')
+  const strip = <T>(v: T): T =>
+    (typeof v === 'string' ? (own ? without(own, v) : v) : Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'id' || k === 'url' ? x : strip(x)])) : v) as T
+  const { basics, sections } = strip(data)
+  return {
+    basics: { ...basics, phone: '', headline: without(PHONE, basics.headline), links: basics.links.filter((l) => !/^tel:/i.test(l.url.trim())) },
+    sections: sections.map((s) => (s.kind === 'text' ? { ...s, body: without(PHONE, s.body) } : s))
+  }
+}
+
 /** The resume as one HTML file: no scripts, no fonts or files to load, ready to
  *  put on any host. The phone number and the street
  *  are left out, since pages get scraped. */
 export function toWebPage(raw: ResumeData, accent = '1E4E9C'): string {
-  const data = clean(raw)
+  const data = withoutPhone(clean(raw))
   const b = data.basics
   const name = b.name.trim() || 'Resume'
   const title = [name, b.headline.trim()].filter(Boolean).join(' – ')

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Diagnostic } from '../../../shared/ipc'
 
 export type CompileStatus =
@@ -16,10 +16,14 @@ export function useCompile(docId: string | null, source: string, delayMs = 1000)
   const [status, setStatus] = useState<CompileStatus>({ kind: 'idle' })
   const first = useRef(true)
   const done = useRef<{ docId: string; source: string; ms: number } | null>(null)
+  const drawn = useRef(false)
+  /** Starts the compile that waits for a pause in typing, or joins the one that runs. */
+  const pending = useRef<(() => Promise<void>) | null>(null)
 
   useEffect(() => {
     first.current = true
     done.current = null
+    drawn.current = false
     setPdf(null)
     setPdfSource('')
   }, [docId])
@@ -34,7 +38,7 @@ export function useCompile(docId: string | null, source: string, delayMs = 1000)
       setStatus((s) => (s.kind === 'ok' ? s : { kind: 'ok', ms }))
       return
     }
-    const t = setTimeout(async () => {
+    const compile = async (): Promise<void> => {
       setStatus({ kind: 'compiling' })
       done.current = null
       let r: Awaited<ReturnType<typeof window.api.compile>>
@@ -50,6 +54,7 @@ export function useCompile(docId: string | null, source: string, delayMs = 1000)
       setDiagnostics(r.diagnostics)
       if (r.status === 'ok') {
         done.current = { docId, source, ms: r.durationMs }
+        drawn.current = true
         setPdf(r.pdf)
         setPdfSource(source)
         setStatus({ kind: 'ok', ms: r.durationMs })
@@ -57,12 +62,32 @@ export function useCompile(docId: string | null, source: string, delayMs = 1000)
         done.current = null
         setStatus({ kind: 'error', ms: r.durationMs })
       }
-    }, delay)
+    }
+    let running: Promise<void> | null = null
+    const start = (): Promise<void> => (running ??= compile())
+    const t = setTimeout(() => void start(), delay)
+    pending.current = () => {
+      clearTimeout(t)
+      return start()
+    }
     return () => {
       stale = true
       clearTimeout(t)
+      pending.current = null
     }
   }, [docId, source, delayMs])
 
-  return { pdf, pdfSource, diagnostics, status }
+  /** Draws what was typed last, without the pause, and says what the PDF now shows: the latest
+   *  text, an older one because the latest has an error, or nothing yet. */
+  const finish = useCallback(async (): Promise<'latest' | 'older' | 'none'> => {
+    // Typing on while it draws starts another; a few rounds see to that.
+    for (let i = 0; i < 5; i++) {
+      const p = pending.current
+      await p?.()
+      if (pending.current === p) break
+    }
+    return done.current ? 'latest' : drawn.current ? 'older' : 'none'
+  }, [])
+
+  return { pdf, pdfSource, diagnostics, status, finish }
 }

@@ -80,19 +80,30 @@ impl Store {
         std::fs::rename(tmp, dir.join(id.to_string()))
     }
 
-    /// Records a save. `before` is what the file held until now: the first save
-    /// keeps that too, so the state you opened is always there to go back to.
+    /// Records a save. `before` is what the file held until now. When that is not
+    /// the newest version (the first save, or another Mac wrote the file), it is
+    /// kept too: nothing a save replaces is ever out of reach. `fresh` starts a
+    /// new version however recent the last one is, for a save that puts an
+    /// earlier version back.
     fn keep(
         &self,
         doc: &Path,
         before: Option<(u64, Vec<u8>)>,
         content: &[u8],
+        fresh: bool,
         now: u64,
     ) -> std::io::Result<()> {
         let mut ids = self.ids(doc);
-        if ids.is_empty() {
-            if let Some((at, old)) = before.filter(|(_, old)| old != content) {
-                let id = at.min(now.saturating_sub(WINDOW_MS + 1));
+        let holds = |id: u64, text: &[u8]| {
+            std::fs::read(self.dir(doc).join(id.to_string())).is_ok_and(|c| c == text)
+        };
+        let mut apart = fresh || ids.is_empty();
+        if let Some((at, old)) = before.filter(|(_, old)| old != content) {
+            let newest = ids.last().copied();
+            if !newest.is_some_and(|id| holds(id, &old)) {
+                let id = newest.map_or(at.min(now.saturating_sub(WINDOW_MS + 1)), |n| {
+                    at.min(now.saturating_sub(1)).max(n + 1)
+                });
                 self.write(doc, id, &old)?;
                 // Dated when it was written, not when it was copied here.
                 if let Ok(f) = std::fs::File::options()
@@ -102,16 +113,15 @@ impl Store {
                     let _ = f.set_modified(UNIX_EPOCH + Duration::from_millis(at));
                 }
                 ids.push(id);
+                apart = true;
             }
         }
         if let Some(&last) = ids.last() {
-            let same =
-                std::fs::read(self.dir(doc).join(last.to_string())).is_ok_and(|c| c == content);
-            if same {
+            if holds(last, content) {
                 return Ok(());
             }
             // The clock may have gone back; never write below the newest version.
-            if now < last.saturating_add(WINDOW_MS) && ids.len() > 1 {
+            if now < last.saturating_add(WINDOW_MS) && ids.len() > 1 && !apart {
                 return self.write(doc, last, content);
             }
         }
@@ -146,6 +156,10 @@ impl Store {
 
     /// Follows a file, or everything in a folder, to its new place.
     fn moved(&self, from: &Path, to: &Path) {
+        // Renamed to the name it had: there is nothing to follow, only to lose.
+        if from == to {
+            return;
+        }
         for d in std::fs::read_dir(&self.0).into_iter().flatten().flatten() {
             let Ok(p) = std::fs::read_to_string(d.path().join("path")) else {
                 continue;
@@ -200,8 +214,9 @@ pub fn keep<R: Runtime>(
     path: &Path,
     before: Option<(u64, Vec<u8>)>,
     content: &str,
+    fresh: bool,
 ) {
-    if let Err(e) = store(app).keep(path, before, content.as_bytes(), now_ms()) {
+    if let Err(e) = store(app).keep(path, before, content.as_bytes(), fresh, now_ms()) {
         eprintln!("could not keep a version of {}: {e}", path.display());
     }
 }
@@ -256,13 +271,13 @@ mod tests {
         let s = tmp("group");
         let doc = Path::new("/r/a.resume");
         let t = 1_000 * MIN;
-        s.keep(doc, Some((t - MIN, b"opened".to_vec())), b"one", t)
+        s.keep(doc, Some((t - MIN, b"opened".to_vec())), b"one", false, t)
             .unwrap();
-        s.keep(doc, None, b"two", t + MIN).unwrap();
-        s.keep(doc, None, b"two", t + 30 * MIN).unwrap();
+        s.keep(doc, None, b"two", false, t + MIN).unwrap();
+        s.keep(doc, None, b"two", false, t + 30 * MIN).unwrap();
         assert_eq!(texts(&s, doc), ["two", "opened"]);
         assert_eq!(s.list(doc)[1].at, t - MIN);
-        s.keep(doc, None, b"three", t + 30 * MIN).unwrap();
+        s.keep(doc, None, b"three", false, t + 30 * MIN).unwrap();
         assert_eq!(texts(&s, doc), ["three", "two", "opened"]);
     }
 
@@ -270,10 +285,66 @@ mod tests {
     fn a_new_file_keeps_its_first_version_apart() {
         let s = tmp("new");
         let doc = Path::new("/r/new.resume");
-        s.keep(doc, None, b"first", 100 * MIN).unwrap();
-        s.keep(doc, None, b"second", 101 * MIN).unwrap();
-        s.keep(doc, None, b"third", 102 * MIN).unwrap();
+        s.keep(doc, None, b"first", false, 100 * MIN).unwrap();
+        s.keep(doc, None, b"second", false, 101 * MIN).unwrap();
+        s.keep(doc, None, b"third", false, 102 * MIN).unwrap();
         assert_eq!(texts(&s, doc), ["third", "first"]);
+    }
+
+    #[test]
+    fn putting_an_earlier_version_back_keeps_what_it_replaces() {
+        let s = tmp("restore");
+        let doc = Path::new("/r/a.resume");
+        let t = 1_000 * MIN;
+        let was = |text: &str, at: u64| Some((at, text.as_bytes().to_vec()));
+        s.keep(doc, was("monday", t - 60 * MIN), b"today", false, t)
+            .unwrap();
+        s.keep(doc, was("today", t), b"today, longer", false, t + MIN)
+            .unwrap();
+        // Two minutes after the last save, which alone would write over it.
+        s.keep(
+            doc,
+            was("today, longer", t + MIN),
+            b"monday",
+            true,
+            t + 3 * MIN,
+        )
+        .unwrap();
+        assert_eq!(texts(&s, doc), ["monday", "today, longer", "monday"]);
+        // Editing goes on in the version the restore started.
+        s.keep(
+            doc,
+            was("monday", t + 3 * MIN),
+            b"monday!",
+            false,
+            t + 4 * MIN,
+        )
+        .unwrap();
+        assert_eq!(texts(&s, doc), ["monday!", "today, longer", "monday"]);
+    }
+
+    #[test]
+    fn keeps_what_another_mac_wrote_before_saving_over_it() {
+        let s = tmp("outside");
+        let doc = Path::new("/r/a.resume");
+        let t = 1_000 * MIN;
+        let was = |text: &str, at: u64| Some((at, text.as_bytes().to_vec()));
+        s.keep(doc, was("opened", t - MIN), b"mine", false, t)
+            .unwrap();
+        s.keep(doc, was("theirs", t + MIN), b"mine, on", false, t + 2 * MIN)
+            .unwrap();
+        assert_eq!(texts(&s, doc), ["mine, on", "theirs", "mine", "opened"]);
+        assert_eq!(s.list(doc)[1].at, t + MIN);
+        // The ordinary saves after it still share a version.
+        s.keep(
+            doc,
+            was("mine, on", t + 2 * MIN),
+            b"mine, on!",
+            false,
+            t + 3 * MIN,
+        )
+        .unwrap();
+        assert_eq!(texts(&s, doc), ["mine, on!", "theirs", "mine", "opened"]);
     }
 
     #[test]
@@ -281,11 +352,17 @@ mod tests {
         let s = tmp("cap");
         let doc = Path::new("/r/a.resume");
         for i in 0..120u64 {
-            s.keep(doc, None, format!("v{i}").as_bytes(), (1000 + i * 11) * MIN)
-                .unwrap();
+            s.keep(
+                doc,
+                None,
+                format!("v{i}").as_bytes(),
+                false,
+                (1000 + i * 11) * MIN,
+            )
+            .unwrap();
         }
         assert_eq!(s.list(doc).len(), KEEP);
-        s.keep(doc, None, b"back", MIN).unwrap();
+        s.keep(doc, None, b"back", false, MIN).unwrap();
         assert_eq!(texts(&s, doc)[0], "back");
     }
 
@@ -293,11 +370,14 @@ mod tests {
     fn follows_renames_of_files_and_folders() {
         let s = tmp("move");
         let (a, b) = (Path::new("/r/jobs/a.resume"), Path::new("/r/jobs2.resume"));
-        s.keep(a, None, b"a", 100 * MIN).unwrap();
-        s.keep(b, None, b"b", 100 * MIN).unwrap();
+        s.keep(a, None, b"a", false, 100 * MIN).unwrap();
+        s.keep(b, None, b"b", false, 100 * MIN).unwrap();
         s.moved(Path::new("/r/jobs"), Path::new("/r/old/work"));
         assert_eq!(texts(&s, Path::new("/r/old/work/a.resume")), ["a"]);
         assert!(s.list(a).is_empty());
+        assert_eq!(texts(&s, b), ["b"]);
+        // Renamed to the very name it has.
+        s.moved(b, b);
         assert_eq!(texts(&s, b), ["b"]);
     }
 

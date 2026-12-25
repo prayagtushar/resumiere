@@ -32,3 +32,13 @@ export const townOnly = (location: string): string =>
     .filter((p) => p.text && !p.home)
     .map((p) => p.text)
     .join(', ')
+
+/** The parts of an address that `townOnly` leaves out, as they were typed. */
+export function streetOf(location: string): string[] {
+  const kept = parts(location).flatMap((p) => (p.text && !p.home ? [p.text] : []))
+  return location
+    .slice(0, 200)
+    .split(/[,|•·\n]/)
+    .map((p) => p.trim())
+    .filter((p) => p && !kept.includes(p.replace(/\s+/g, ' ')))
+}

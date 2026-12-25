@@ -49,4 +49,22 @@ describe('odd input', () => {
   it('refuses what is not a JSON Resume', () => {
     for (const t of ['', '[]', '{"a":1}', 'nope', 'null']) expect(fromJsonResume(t)).toBeNull()
   })
+  it('keeps one-line fields on one line, and a long description as bullets', () => {
+    const d = fromJsonResume(
+      JSON.stringify({
+        basics: { name: 'Ana\n Ruiz', location: { city: 'Reno\r\n' } },
+        projects: [
+          { name: 'Tide\n\nTables', description: 'Shows the tides for every harbour on the west coast, offline.\n\nUsed by two sailing schools.', highlights: ['Fast\nto open'] },
+          { name: 'Dice', description: 'A small game' }
+        ],
+        work: [{ position: 'Nurse', name: 'St. Mary', summary: 'First paragraph.\n\nSecond paragraph.' }]
+      })
+    )!
+    expect([d.basics.name, d.basics.location]).toEqual(['Ana Ruiz', 'Reno'])
+    const [work, projects] = d.sections.map((s) => (s.kind === 'entries' ? s.items : []))
+    expect(work[0].bullets).toEqual(['First paragraph.', 'Second paragraph.'])
+    expect([projects[0].title, projects[0].subtitle]).toEqual(['Tide Tables', ''])
+    expect(projects[0].bullets).toEqual(['Shows the tides for every harbour on the west coast, offline.', 'Used by two sailing schools.', 'Fast to open'])
+    expect([projects[1].subtitle, projects[1].bullets]).toEqual(['A small game', []])
+  })
 })

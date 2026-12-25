@@ -2,7 +2,7 @@ import { aiReady } from '../lib/ai'
 import { useMemo, useState } from 'react'
 import { Check, Eraser, FileText, TriangleAlert } from 'lucide-react'
 import type { ImportFile, Settings } from '../../../shared/ipc'
-import { AI_PARSE_SYSTEM, aiParseSchema, fromAiParse, importDrift, parseResumeText } from '../../../shared/resume/importer'
+import { AI_PARSE_SYSTEM, aiImport, aiParseSchema, importDrift, parseResumeText } from '../../../shared/resume/importer'
 import { fromJsonResume } from '../../../shared/resume/exports'
 import type { ResumeData } from '../../../shared/resume/types'
 import { Dialog, Spinner } from './ui'
@@ -38,7 +38,8 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
     setBusy(true)
     setError(null)
     try {
-      setData(fromAiParse(await window.api.aiJson(AI_PARSE_SYSTEM, `Resume text:\n\n${text.replaceAll('\u2060', '')}`, aiParseSchema())))
+      const { prompt, read } = aiImport(text, ruleBased.basics)
+      setData(read(await window.api.aiJson(AI_PARSE_SYSTEM, prompt, aiParseSchema())))
       setCleaned(true)
     } catch (e) {
       setError(String(e))

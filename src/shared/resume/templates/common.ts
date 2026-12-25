@@ -1,6 +1,6 @@
 import type { Basics, Entry, ListItem, ResumeData, Section, SkillRow } from '../types'
 import { shownData } from '../shown'
-import { esc, escUrl, inline, nonEmpty, prettyUrl } from '../tex'
+import { esc, href, inline, nonEmpty, prettyUrl, tidy } from '../tex'
 
 export interface RenderInput {
   data: ResumeData
@@ -40,8 +40,6 @@ export const CSEP = `\\newsavebox\\csepbox
 export const breakable = (text: string): string => text.split(/(?<=[./@\-_])/).map(esc).join('\\allowbreak{}')
 
 export const font = (input: RenderInput, fallback: string): string => input.fontLine ?? fallback
-
-export const href = (url: string, label: string): string => `\\href{${escUrl(url)}}{${label}}`
 
 export function contacts(b: Basics, opts: { pretty?: boolean } = {}): string[] {
   const parts: string[] = []
@@ -127,9 +125,12 @@ export function skillTable(items: SkillRow[], at = ''): string {
 const blankEntry = (e: Entry): boolean =>
   ![e.title, e.subtitle, e.date, e.location, e.url].some(nonEmpty) && !e.bullets.some(nonEmpty)
 
-/** Drops what is hidden, and blank bullets, rows, list items and entries, before any template sees them. */
+/** Every text in it as it was meant (see tidy). */
+export const tidyAll = <T>(v: T): T => (typeof v === 'string' ? tidy(v) : Array.isArray(v) ? v.map(tidyAll) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tidyAll(x)])) : v) as T
+
+/** Drops what is hidden, and blank bullets, rows, list items and entries, before any template or export sees them. */
 export function clean(raw: ResumeData): ResumeData {
-  const data = shownData(raw)
+  const data = tidyAll(shownData(raw))
   return {
     basics: { ...data.basics, links: data.basics.links.filter((l) => nonEmpty(l.url)) },
     sections: data.sections.map((s): Section => {
@@ -152,4 +153,4 @@ export function visible(sections: Section[]): Section[] {
   })
 }
 
-export { esc, inline, nonEmpty }
+export { esc, href, inline, nonEmpty }

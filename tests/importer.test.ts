@@ -72,4 +72,14 @@ describe('AI import drift check', () => {
     for (const s of invented.sections) if (s.kind === 'entries') for (const e of s.items) e.bullets = e.bullets.map((b) => `${b} Spearheaded hospital-wide transformation delivering exceptional outcomes.`)
     expect(importDrift(source, invented).added).toEqual(expect.arrayContaining(['spearheaded', 'exceptional']))
   })
+
+  it('makes each course in a row an item of its own, and keeps a thing and its place together', () => {
+    const list = (body: string, wrapped = true): string[] => {
+      const s = parseResumeText(`Ana Ruiz\nana@example.com\n\nEDUCATION\nB.S. Biology, State College\n2020\n\nRELEVANT COURSEWORK\n${body}`, wrapped).sections.at(-1)!
+      return s.kind === 'list' ? s.items.map((l) => l.text) : [s.kind]
+    }
+    expect(list('Hydrology | Sustainable Building Design | GIS\nfor Urban Planning | Ethics')).toEqual(['Hydrology', 'Sustainable Building Design', 'GIS for Urban Planning', 'Ethics'])
+    expect(list('• Hydrology • Soil Science • Ethics', false)).toEqual(['Hydrology', 'Soil Science', 'Ethics'])
+    expect(list('Film Production | Oakridge Film Academy\nEditing | Oakridge Film Academy')).toEqual(['Film Production | Oakridge Film Academy', 'Editing | Oakridge Film Academy'])
+  })
 })

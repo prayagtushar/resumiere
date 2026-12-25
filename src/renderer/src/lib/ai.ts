@@ -7,6 +7,14 @@ export const AGENT_NAMES: Record<AgentId, string> = {
   opencode: 'OpenCode'
 }
 
+/** What each one runs on, in words people know from their bill. */
+export const AGENT_PLANS: Record<AgentId, string> = {
+  'claude-code': 'Claude plan',
+  codex: 'ChatGPT plan',
+  antigravity: 'Google account',
+  opencode: 'Other AI plans'
+}
+
 /** Preferred order when nothing is picked yet. */
 export const AGENT_ORDER: AgentId[] = ['claude-code', 'codex', 'antigravity', 'opencode']
 

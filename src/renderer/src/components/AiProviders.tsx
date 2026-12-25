@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Braces, Check, CodeXml, LogIn, Orbit, RefreshCw, SquareTerminal, Zap } from 'lucide-react'
+import { ArrowUpRight, Braces, Check, CodeXml, LogIn, Orbit, RefreshCw, SquareTerminal, Zap } from 'lucide-react'
 import type { AgentId, AgentStatus, AiProvider, Settings } from '../../../shared/ipc'
-import { AGENT_NAMES, AGENT_ORDER, isAgent } from '../lib/ai'
+import { AGENT_NAMES, AGENT_ORDER, AGENT_PLANS, isAgent } from '../lib/ai'
 import { Spinner } from './ui'
 
 const MODELS: Record<AgentId, { value: string; label: string }[]> = {
@@ -114,33 +114,44 @@ export function AiProviders({ settings, save }: Props) {
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
-          <div className="text-[13px]">Coding agents on this Mac</div>
-          <div className="text-xs text-fg-faint">
-            Use the plan you already pay for. No API key needed.
-          </div>
+          <div className="text-[13px]">AI apps on this Mac</div>
+          <div className="text-xs text-fg-faint">Each works with a plan or account you may already have. No API key needed.</div>
         </div>
         <button
           className="btn btn-icon h-7 w-7"
           onClick={refresh}
-          title="Scan again"
-          aria-label="Scan for agents again"
+          title="Look again"
+          aria-label="Look for AI apps again"
           disabled={scanning}
         >
           <RefreshCw size={13} className={scanning ? 'anim-spin' : ''} />
         </button>
       </div>
 
-      <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="AI provider">
+      <div className="grid grid-cols-4 gap-2" role={AGENT_ORDER.every((id) => agents[id] && !agents[id].installed) ? 'group' : 'radiogroup'} aria-label="AI app">
         {AGENT_ORDER.map((id) => (
-          <AgentCard key={id} id={id} agent={agents[id]} active={settings.aiProvider === id} onPick={() => pick(id)} />
+          <AgentCard
+            key={id}
+            id={id}
+            agent={agents[id]}
+            active={settings.aiProvider === id}
+            onPick={() => pick(id)}
+            onGet={() => {
+              // Back from installing it: look again straight away.
+              forceScan = true
+              void window.api.agentPage(id)
+            }}
+          />
         ))}
       </div>
 
       {!scanning && !settings.aiProvider && (
         <p className="anim-rise text-xs text-fg-muted">
           {Object.values(agents).some((a) => a.signedIn)
-            ? 'Pick the agent to use. Until you do, the first one signed in is used.'
-            : 'No signed-in agent found. Install one and sign in, then press scan again.'}
+            ? 'Pick the one to use. Until you do, the first one signed in is used.'
+            : Object.values(agents).some((a) => a.installed)
+              ? 'Pick one to sign in to it.'
+              : 'None found yet. Get one, sign in to it, and come back here.'}
         </p>
       )}
 
@@ -151,7 +162,7 @@ export function AiProviders({ settings, save }: Props) {
         >
           {current && !current.installed && (
             <p className="text-xs text-warning">
-              {current.name} isn't installed. Install it, then press scan again.
+              {current.name} isn't installed any more. Get it again, or pick another.
             </p>
           )}
           {current?.installed && !current.signedIn && (
@@ -212,21 +223,24 @@ function AgentCard({
   id,
   agent,
   active,
-  onPick
+  onPick,
+  onGet
 }: {
   id: AgentId
   /** Undefined while it's still being checked. */
   agent?: AgentStatus
   active: boolean
   onPick(): void
+  /** Opens the web page it comes from. */
+  onGet(): void
 }) {
+  const missing = !!agent && !agent.installed
   const tone = !agent?.installed ? 'bg-fg-faint' : agent.signedIn ? 'bg-success' : 'bg-warning'
   return (
     <button
-      role="radio"
-      aria-checked={active}
-      onClick={onPick}
-      className={`group relative flex h-[104px] flex-col items-start gap-1 overflow-hidden rounded-xl border p-3 text-left outline-none transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.97] focus-visible:shadow-[0_0_0_2px_var(--accent)] ${
+      {...(missing ? { title: `Open the web page of ${AGENT_NAMES[id]}` } : { role: 'radio', 'aria-checked': active })}
+      onClick={missing ? onGet : onPick}
+      className={`group relative flex h-[118px] flex-col items-start gap-1 overflow-hidden rounded-xl border p-3 text-left outline-none transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.97] focus-visible:shadow-[0_0_0_2px_var(--accent)] ${
         active
           ? 'border-accent bg-accent-soft shadow-card'
           : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2'
@@ -245,14 +259,21 @@ function AgentCard({
           </span>
         )}
       </span>
-      <span className="flex w-full items-center gap-1.5 text-[11px] text-fg-muted">
-        <span className={`relative h-1.5 w-1.5 shrink-0 rounded-full ${tone}`}>
-          {agent?.signedIn && active && (
-            <span className={`absolute inset-0 animate-ping rounded-full ${tone} opacity-60`} />
-          )}
+      <span className="w-full truncate text-[11px] text-fg-muted">{AGENT_PLANS[id]}</span>
+      {missing ? (
+        <span className="flex items-center gap-0.5 text-[11px] font-medium text-accent group-hover:underline">
+          Get it <ArrowUpRight size={11} />
         </span>
-        <span className="truncate">{agent?.detail ?? 'Checking…'}</span>
-      </span>
+      ) : (
+        <span className="flex w-full items-center gap-1.5 text-[11px] text-fg-muted">
+          <span className={`relative h-1.5 w-1.5 shrink-0 rounded-full ${tone}`}>
+            {agent?.signedIn && active && (
+              <span className={`absolute inset-0 animate-ping rounded-full ${tone} opacity-60`} />
+            )}
+          </span>
+          <span className="truncate">{agent?.detail ?? 'Checking…'}</span>
+        </span>
+      )}
       {active && (
         <span className="anim-rise absolute right-2.5 top-2.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-accent-fg">
           <Check size={10} strokeWidth={3} />

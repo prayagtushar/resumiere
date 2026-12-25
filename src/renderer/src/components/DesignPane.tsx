@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useRef, type ReactNode } from 'react'
 import { Check, Type } from 'lucide-react'
 import type { TemplateInfo } from '../../../shared/ipc'
 import { ACCENTS, hasAccent, ownAccent } from '../../../shared/resume/accent'
@@ -7,6 +7,7 @@ import { isDraft } from '../../../shared/resume/score'
 import { shownResume } from '../../../shared/resume/shown'
 import type { PageSetup, ResumeDoc } from '../../../shared/resume/types'
 import { useTemplateThumbs } from '../hooks/useTemplateThumbs'
+import { JumpPill, useJump } from './form/jump'
 import { Segmented, Spinner, Switch } from './ui'
 
 interface Props {
@@ -19,6 +20,7 @@ interface Props {
 }
 
 const STEP_NAME = ['Roomy', 'Snug', 'Tight', 'Tightest']
+const PARTS = ['Template', 'Color', 'Font and page']
 
 export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFonts }: Props) {
   // Only what prints matters here; memoized so typing elsewhere doesn't redraw eleven pages.
@@ -36,12 +38,22 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
   const sideEmpty = side && short && !doc.data.sections.some((s) => s.column === 'side')
   const own = useMemo(() => ownAccent(renderResume({ ...doc, accent: undefined }), doc.template), [doc])
   const colored = hasAccent(doc.template)
+  const scroller = useRef<HTMLDivElement>(null)
+  const part = useJump(scroller, PARTS)
 
   return (
-    <div className="h-full overflow-auto bg-bg" data-testid="design-pane">
-      <div className="mx-auto max-w-3xl space-y-8 px-6 pb-16 pt-5">
+    <div className="flex h-full flex-col bg-bg">
+      <nav aria-label="Design" className="flex h-11 shrink-0 items-center border-b border-line bg-surface px-3">
+        {PARTS.map((p) => (
+          <JumpPill key={p} on={part.active === p} onClick={() => part.jump(p)}>
+            {p}
+          </JumpPill>
+        ))}
+      </nav>
+      <div ref={scroller} className="@container min-h-0 flex-1 overflow-auto" data-testid="design-pane">
+      <div className="mx-auto max-w-3xl space-y-8 px-6 pb-16 pt-5 @max-lg:px-4">
         <Part title="Template" note={`${current?.description ?? ''}${draft ? ' Shown with sample text until yours has more in it.' : ''}`}>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-x-4 gap-y-5" role="radiogroup" aria-label="Template">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-x-4 gap-y-5 @max-lg:grid-cols-3 @max-lg:gap-x-3" role="radiogroup" aria-label="Template">
             {templates.map((t) => {
               const thumb = draft ? undefined : thumbs[t.id]
               const on = t.id === doc.template
@@ -94,7 +106,7 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
           </div>
         </Part>
 
-        <Part title="Text and page">
+        <Part title="Font and page">
           <div className="panel divide-y divide-line">
             <Setting label="Font" hint={doc.font ? undefined : 'The one this template was designed with'}>
               <button className="btn btn-outline" data-field="font" onClick={onOpenFonts}>
@@ -126,13 +138,14 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
           </div>
         </Part>
       </div>
+      </div>
     </div>
   )
 }
 
 function Part({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <section>
+    <section data-anchor={title} className="scroll-mt-5">
       <h2 className="text-[14px] font-semibold">{title}</h2>
       {note && <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">{note}</p>}
       <div className="mt-3">{children}</div>

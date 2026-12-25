@@ -7,6 +7,7 @@ import { bulletPlace, place } from '../../../shared/resume/places'
 import { bulletHint } from '../../../shared/resume/score'
 import { newId, type Entry, type ResumeDoc, type Section } from '../../../shared/resume/types'
 import { LibraryContext, LibraryDialog } from './form/Library'
+import { JumpPill, useJump } from './form/jump'
 import { Lines, moved } from './form/Lines'
 import { Grip, useReorder } from './form/reorder'
 import { JobContext, RichText } from './form/RichText'
@@ -317,38 +318,7 @@ export function ResumeForm({ doc, onChange, onRemoved, jd = '', tools }: Props) 
 function SectionBar({ sections, scroller, onMove, tools }: { sections: Section[]; scroller: React.RefObject<HTMLDivElement | null>; onMove(from: number, to: number): void; tools?: ReactNode }) {
   const order = useReorder<HTMLDivElement>(onMove, 'x')
   const bar = order.list
-  const [active, setActive] = useState('personal')
-  const ids = ['personal', ...sections.map((s) => s.id)]
-  const idsRef = useRef(ids)
-  idsRef.current = ids
-  // While a click scrolls the form, the pill that was clicked stays the current one.
-  const held = useRef(0)
-
-  useEffect(() => {
-    const el = scroller.current!
-    const spy = (): void => {
-      if (Date.now() < held.current) return
-      const { top, bottom } = el.getBoundingClientRect()
-      let now = 'personal'
-      for (const id of idsRef.current) {
-        const a = el.querySelector(`[data-anchor="${CSS.escape(id)}"]`)
-        if (a && a.getBoundingClientRect().top - top < 90) now = id
-      }
-      if (el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2) now = idsRef.current.at(-1) ?? now
-      // The section being written in, for as long as its field is on screen.
-      const field = document.activeElement
-      const at = field && el.contains(field) ? field.getBoundingClientRect() : null
-      if (at && at.bottom > top && at.top < bottom) now = field!.closest<HTMLElement>('[data-anchor]')?.dataset.anchor ?? now
-      setActive(now)
-    }
-    spy()
-    el.addEventListener('scroll', spy, { passive: true })
-    el.addEventListener('focusin', spy)
-    return () => {
-      el.removeEventListener('scroll', spy)
-      el.removeEventListener('focusin', spy)
-    }
-  }, [scroller])
+  const { active, jump } = useJump(scroller, ['personal', ...sections.map((s) => s.id)])
 
   useEffect(() => {
     const el = bar.current
@@ -375,22 +345,11 @@ function SectionBar({ sections, scroller, onMove, tools }: { sections: Section[]
     }
   }, [bar, sections])
 
-  const jump = (id: string): void => {
-    const el = scroller.current?.querySelector<HTMLElement>(`[data-anchor="${CSS.escape(id)}"]`)
-    if (!el) return
-    held.current = Date.now() + 700
-    setActive(id)
-    el.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' })
-  }
   const pill = (id: string, title: string, hidden?: boolean): ReactNode => (
-    <button
-      className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12px] @max-2xl:px-2 @max-xl:px-1.5 font-medium transition-colors ${active === id ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg'}`}
-      aria-current={active === id ? 'location' : undefined}
-      onClick={() => !order.dragged() && jump(id)}
-    >
+    <JumpPill on={active === id} onClick={() => !order.dragged() && jump(id)}>
       {hidden && <EyeOff size={11} aria-label="Hidden" />}
       <span className="max-w-40 truncate">{title}</span>
-    </button>
+    </JumpPill>
   )
   return (
     <div className="@container flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface pl-3 pr-3">

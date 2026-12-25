@@ -176,8 +176,8 @@ export function AskTab(p: Props) {
         </span>
         <div className="text-[13px] font-semibold">Ask about your resume</div>
         <p className="text-xs leading-relaxed text-fg-muted">
-          Pick Claude Code, Codex, Antigravity or OpenCode to chat with a coach that knows your
-          resume. It uses the plan you're already signed in to.
+          Chat with a coach that knows your resume. It works through an AI app on this Mac, such as
+          Claude Code or Codex, with the Claude or ChatGPT plan you have.
         </p>
         <button className="btn btn-primary" onClick={p.onOpenSettings}>
           Set up AI

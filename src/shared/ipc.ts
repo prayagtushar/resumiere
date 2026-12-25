@@ -206,6 +206,8 @@ export interface RendererApi {
   onMenuCommand(cb: (cmd: MenuCommand) => void): () => void
   detectAgent(id: AgentId): Promise<AgentStatus>
   agentSignIn(id: AgentId): Promise<void>
+  /** Opens the web page an agent is installed from. */
+  agentPage(id: AgentId): Promise<void>
   agentCancel(request: string): Promise<void>
   setUnsaved(unsaved: boolean): Promise<void>
   quitNow(): Promise<void>

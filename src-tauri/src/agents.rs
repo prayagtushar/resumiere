@@ -500,6 +500,26 @@ pub fn agent_sign_in(id: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Where each one is installed from. The page sent to the browser is always one of these.
+fn page(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "claude-code" => "https://claude.com/product/claude-code",
+        "codex" => "https://developers.openai.com/codex/cli",
+        "antigravity" => "https://antigravity.google/product/antigravity-cli",
+        "opencode" => "https://opencode.ai/",
+        _ => return None,
+    })
+}
+
+#[tauri::command]
+pub fn agent_page(id: String) -> Result<(), String> {
+    std::process::Command::new("/usr/bin/open")
+        .arg(page(&id).ok_or("Unknown agent.")?)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn failure(id: &str, o: &Output) -> String {
     let raw = format!("{}\n{}", o.stderr, o.stdout);
     let lower = raw.to_lowercase();

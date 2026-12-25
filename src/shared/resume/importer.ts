@@ -1158,14 +1158,22 @@ function skillRows(ls: string[], wrapped: boolean): { label: string; value: stri
   })
 }
 
+/** What stands between items set one after the other: "Hydrology | Building Design | GIS". */
+const BESIDE = /\s+[|•·●▪]\s+/
+
 /** The items of a plain list. What stands on the right follows a comma, unless it is an item of its own. */
 function listItems(ls: string[], wrapped: boolean): string[] {
   const whole: string[] = []
   for (const l of ls) {
     const prev = whole[whole.length - 1] ?? ''
-    if (wrapped && BULLET.test(prev) && !BULLET.test(l) && !/[.!?\u2060]$/.test(prev)) whole[whole.length - 1] = `${prev} ${l}`
+    const goesOn = (BULLET.test(prev) && !/[.!?\u2060]$/.test(prev)) || (BESIDE.test(prev) && /^\p{Ll}/u.test(l))
+    if (wrapped && goesOn && !BULLET.test(l)) whole[whole.length - 1] = `${prev} ${l}`
     else whole.push(l)
   }
+  // A section set in rows holds an item between every two marks. Two in a row may be a thing and
+  // where it was, and one row among longer items ("ACLS · BLS · PALS") is best left as it is.
+  const rows = whole.map((l) => l.replace(BULLET, '').replaceAll('\t', ' ').split(BESIDE).map(clean).filter(Boolean))
+  if (rows.every((r) => r.length > 2 && !r.some((p) => p.length > 90 || EMAIL.test(p) || PHONE.test(p) || DATE.test(p)))) return rows.flat()
   return whole.flatMap((l) => {
     const cells = l.replace(BULLET, '').split('\t').map(clean).filter(Boolean)
     const own = cells.length > 1 && cells.every((c) => DATE.test(c) && /\p{L}{3}/u.test(c.replace(DATE, '')))

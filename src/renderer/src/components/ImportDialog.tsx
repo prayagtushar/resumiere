@@ -4,7 +4,8 @@ import { Check, Eraser, FileText, TriangleAlert } from 'lucide-react'
 import type { ImportFile, Settings } from '../../../shared/ipc'
 import { AI_PARSE_SYSTEM, aiImport, aiParseSchema, importDrift, parseResumeText } from '../../../shared/resume/importer'
 import { fromJsonResume } from '../../../shared/resume/exports'
-import type { ResumeData } from '../../../shared/resume/types'
+import { prettyUrl } from '../../../shared/resume/tex'
+import type { ResumeData, Section } from '../../../shared/resume/types'
 import { Dialog, Spinner } from './ui'
 
 interface Props {
@@ -14,6 +15,15 @@ interface Props {
   templates: { id: string; name: string }[]
   onImport(data: ResumeData, template: string): void
   onClose(): void
+}
+
+/** A section in a few lines to check against the file: what each thing is, and its dates. */
+function rowsOf(s: Section): [string, string][] {
+  const short = (list: string[], n: number): [string, string][] => [...list.slice(0, n).map((t): [string, string] => [t, '']), ...(list.length > n ? [[`and ${list.length - n} more`, ''] as [string, string]] : [])]
+  if (s.kind === 'entries') return s.items.map((e) => [[e.title, e.subtitle].filter((t) => t.trim()).join(', ') || 'Untitled', e.date || (e.bullets.length ? 'no dates' : '')])
+  if (s.kind === 'skills') return short(s.items.map((r) => [r.label, r.value].filter((t) => t.trim()).join(': ')), 4)
+  if (s.kind === 'list') return short(s.items.map((l) => l.text), 3)
+  return [[s.body, '']]
 }
 
 export function ImportDialog({ file, text, settings, templates, onImport, onClose }: Props) {
@@ -30,8 +40,9 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
   const lostLinks = lost.filter((w) => text.toLowerCase().includes(`://${w}`))
   const aiOk = aiReady(settings) && !json
 
-  const entries = data.sections.reduce((n, s) => n + (s.kind === 'entries' ? s.items.length : 0), 0)
-  const bullets = data.sections.reduce((n, s) => n + (s.kind === 'entries' ? s.items.reduce((m, e) => m + e.bullets.length, 0) : 0), 0)
+  const { basics } = data
+  const contact = [basics.email, basics.phone, basics.location, ...basics.links.map((l) => prettyUrl(l.url))].filter(Boolean)
+  const missing = [!basics.name && 'name', !basics.email && 'email', !basics.phone && 'phone number'].filter(Boolean)
   const words = text.split(/\s+/).filter(Boolean).length
 
   const aiClean = async (): Promise<void> => {
@@ -85,41 +96,28 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-4 gap-2">
-              {[
-                ['Name', data.basics.name || '—'],
-                ['Sections', String(data.sections.length)],
-                ['Entries', String(entries)],
-                ['Bullets', String(bullets)]
-              ].map(([k, v]) => (
-                <div key={k} className="rounded-xl bg-surface-2/70 px-3 py-2.5">
-                  <div className="text-[11px] text-fg-faint">{k}</div>
-                  <div className="truncate text-[14px] font-semibold">{v}</div>
+            <div className="max-h-[46vh] divide-y divide-line overflow-auto rounded-xl border border-line text-[13px] select-text" data-testid="import-sections" tabIndex={0} role="region" aria-label="What was read">
+              <div className="px-4 py-3">
+                <div className="text-[15px] font-semibold">{basics.name || 'No name found'}</div>
+                {basics.headline && <div className="text-fg-muted">{basics.headline}</div>}
+                {contact.length > 0 && <div className="mt-0.5 text-xs leading-relaxed text-fg-muted [overflow-wrap:anywhere]">{contact.join('  ·  ')}</div>}
+                {missing.length > 0 && <div className="mt-1 text-xs text-warning">No {missing.join(' or ')} found. You can add {missing.length === 1 ? 'it' : 'them'} after opening.</div>}
+              </div>
+              {data.sections.map((s) => (
+                <div key={s.id} className="flex gap-4 px-4 py-2.5">
+                  <h3 className="w-36 shrink-0 text-xs font-medium leading-5 text-fg-muted">{s.title}</h3>
+                  <ul className="min-w-0 flex-1 space-y-1 leading-5">
+                    {rowsOf(s).map(([main, side], i) => (
+                      <li key={i} className="flex gap-3">
+                        <span className="min-w-0 flex-1 truncate" title={main}>
+                          {main}
+                        </span>
+                        {side && <span className="shrink-0 text-xs leading-5 text-fg-muted">{side}</span>}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               ))}
-            </div>
-            <div className="rounded-xl border border-line">
-              <div className="border-b border-line px-3 py-2 text-[12px] font-semibold text-fg-muted">Recognized</div>
-              <ul className="max-h-64 divide-y divide-line overflow-auto text-[13px]" data-testid="import-sections">
-                <li className="flex gap-2 px-3 py-2">
-                  <span className="w-28 shrink-0 text-fg-muted">Contact</span>
-                  <span className="truncate">{[data.basics.email, data.basics.phone, data.basics.location, ...data.basics.links.map((l) => l.url.replace(/^https?:\/\/(www\.)?/, ''))].filter(Boolean).join(' · ') || 'not found'}</span>
-                </li>
-                {data.sections.map((s) => (
-                  <li key={s.id} className="flex gap-2 px-3 py-2">
-                    <span className="w-28 shrink-0 truncate text-fg-muted">{s.title}</span>
-                    <span className="truncate">
-                      {s.kind === 'entries'
-                        ? s.items.map((e) => e.title).filter(Boolean).join(' · ') || `${s.items.length} ${s.items.length === 1 ? 'entry' : 'entries'}`
-                        : s.kind === 'skills'
-                          ? `${s.items.length} skill row${s.items.length === 1 ? '' : 's'}`
-                          : s.kind === 'list'
-                            ? `${s.items.length} item${s.items.length === 1 ? '' : 's'}`
-                            : `${s.body.slice(0, 70)}…`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
             </div>
             <div className="flex items-center gap-3 rounded-xl bg-bg/60 p-3">
               <FileText size={16} className="shrink-0 text-fg-faint" />
@@ -134,7 +132,7 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
                       ? `Read offline, but some text didn’t fit anywhere: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ` and ${lost.length - 8} more words` : ''}. ${aiOk ? 'AI can sort it, or add it yourself after opening.' : 'Add it yourself after opening.'}`
                       : lostLinks.length
                         ? `Read offline, except ${lostLinks.join(', ')}: each entry keeps one link. Add it to a bullet after opening if you need it.`
-                        : 'Read offline from the text in your file. If sections or dates landed in the wrong place, AI can sort them without changing your wording.'}
+                        : `Read on your Mac, without sending it anywhere. You can fix anything that landed in the wrong place after opening${aiOk ? ', or let AI sort it without changing your words' : ''}.`}
               </p>
               {drift && !drift.ok && (
                 <button

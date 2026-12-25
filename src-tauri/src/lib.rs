@@ -294,6 +294,7 @@ pub fn run() {
             ai::ai_json,
             agents::detect_agent,
             agents::agent_sign_in,
+            agents::agent_page,
             agents::agent_cancel,
             spell::spell_check,
             updates::update,

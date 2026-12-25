@@ -352,10 +352,12 @@ function AiReview(p: Props) {
       <div className="flex items-center gap-2">
         <ClipboardCheck size={15} className="text-accent" />
         <div className="text-[13px] font-semibold">Deep review</div>
-        <span className="ml-auto rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-fg-muted">{provider}</span>
+        {ready && <span className="ml-auto rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-fg-muted">{provider}</span>}
       </div>
       <p className="mt-1 text-xs leading-relaxed text-fg-muted">Scores your resume against a hiring rubric, with evidence for every number and the change that would raise it most.</p>
 
+      {ready && (
+      <>
       <label className="mt-3 block">
         <span className="label">Rubric</span>
         <select className="select h-9 w-full" value={roleId} disabled={busy} onChange={(e) => setRoleId(e.target.value)}>
@@ -385,6 +387,8 @@ function AiReview(p: Props) {
           </div>
         )}
       </div>
+      </>
+      )}
 
       {ready ? (
         <button className={`btn mt-3 w-full justify-center ${busy ? 'btn-outline' : 'btn-primary'}`} onClick={busy ? stop : run} data-testid="run-ai-review">
@@ -400,7 +404,7 @@ function AiReview(p: Props) {
         </button>
       ) : (
         <button className="btn btn-outline mt-3 w-full justify-center" onClick={p.onOpenSettings}>
-          Set up AI in Settings
+          Set up AI to use this
         </button>
       )}
       {error && <p className="anim-rise mt-2 text-xs text-danger">{error}</p>}

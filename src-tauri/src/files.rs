@@ -83,13 +83,15 @@ impl Granted {
 }
 
 #[tauri::command]
-pub fn import_dropped(
+pub async fn import_dropped(
     granted: State<'_, Granted>,
     path: String,
 ) -> Result<crate::importer::ImportFile, String> {
     let p = PathBuf::from(&path);
     granted.check_any(&p)?;
-    crate::importer::read_import(&p)
+    tauri::async_runtime::spawn_blocking(move || crate::importer::read_import(&p))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 fn decode(bytes: Vec<u8>) -> String {

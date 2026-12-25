@@ -81,7 +81,7 @@ import {
   Mail
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
-import type { FileNode, ImportFile, MenuCommand, OpenedFile, Settings, TemplateInfo, Workspace, WorkspaceOp } from '../../shared/ipc'
+import { IMPORTS, UNLISTED, type FileNode, type ImportFile, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
 import { LetterPane } from './components/LetterPane'
@@ -823,10 +823,10 @@ export default function App(): React.JSX.Element {
     () =>
       window.api.onDropPaths(async (paths, x, y) => {
         if (dialogRef.current === 'fonts') return
-        // Drops on the file list are filed into the workspace by the sidebar itself.
-        if (document.elementFromPoint(x, y)?.closest('[data-testid="sidebar"]')) return
+        // Drops on the file list are filed into the workspace by the sidebar itself, except what it wouldn't show.
+        if (document.elementFromPoint(x, y)?.closest('[data-testid="sidebar"]') && !paths.every((p) => UNLISTED.test(p))) return
         const path = paths.find((p) => /\.(resume|tex)$/i.test(p))
-        const other = paths.find((p) => /\.(pdf|docx|json)$/i.test(p))
+        const other = paths.find((p) => IMPORTS.test(p))
         try {
           if (path) openRef.current(await window.api.openPath(path))
           else if (other) await importRef.current(await window.api.importDropped(other))
@@ -1339,7 +1339,7 @@ export default function App(): React.JSX.Element {
   }
   const openNode = async (node: FileNode): Promise<void> => {
     if (absOf(node.path) === doc?.path) return setView('doc')
-    if (/\.(pdf|docx)$/i.test(node.name)) {
+    if (/\.(pdf|docx?)$/i.test(node.name)) {
       try {
         // A PDF named like the resume beside it is that resume, printed: look at it, don't import it.
         const bare = (p: string): string => p.replace(/\.[^./]+$/, '')
@@ -1494,7 +1494,7 @@ export default function App(): React.JSX.Element {
     { id: 'applications', group: 'Go to', label: 'Applications', hint: '⇧⌘A', icon: <Briefcase size={14} />, keywords: 'jobs tracker applied status follow up', run: () => setView('applications') },
     { id: 'new', group: 'File', label: 'New from template…', hint: '⌘N', icon: <FilePlus2 size={14} />, run: () => actions.current.new() },
     { id: 'open', group: 'File', label: 'Open…', hint: '⌘O', icon: <FolderOpen size={14} />, run: () => actions.current.open() },
-    { id: 'import', group: 'File', label: 'Import resume (PDF or Word)…', hint: '⇧⌘I', icon: <FileInput size={14} />, keywords: 'upload docx pdf parse', run: () => actions.current.import() },
+    { id: 'import', group: 'File', label: 'Import resume (PDF or Word)…', hint: '⇧⌘I', icon: <FileInput size={14} />, keywords: 'upload docx doc rtf odt pages pdf parse', run: () => actions.current.import() },
     { id: 'save', group: 'File', label: 'Save', hint: '⌘S', icon: <Save size={14} />, run: () => actions.current.save() },
     { id: 'duplicate-as', group: 'File', label: 'Duplicate as new version…', icon: <Copy size={14} />, keywords: 'job variant copy tailor', run: () => void duplicateAs() },
     { id: 'cover-letter', group: 'Go to', label: 'Cover letter', hint: '⌘4', icon: <FileText size={14} />, keywords: 'letter application', run: openLetter },

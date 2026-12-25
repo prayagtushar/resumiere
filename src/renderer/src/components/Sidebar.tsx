@@ -21,7 +21,7 @@ import {
   X
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import type { FileDrag, FileNode, Workspace } from '../../../shared/ipc'
+import { UNLISTED, type FileDrag, type FileNode, type Workspace } from '../../../shared/ipc'
 
 interface Props {
   ws: Workspace | null
@@ -296,7 +296,7 @@ export function Sidebar(p: Props) {
     if (e.kind === 'over') return showHover(e.x, e.y)
     const { target } = hoverAt(e.x, e.y)
     endHover()
-    if (target === null || !e.paths.length) return
+    if (target === null || e.paths.every((x) => UNLISTED.test(x))) return
     const inside = (x: string): string | null => (root && x.startsWith(root + '/') ? x.slice(root.length + 1) : null)
     const ours = e.paths.map(inside)
     if (ours.every((x) => x !== null)) void moveInto(ours as string[], target)
@@ -331,7 +331,7 @@ export function Sidebar(p: Props) {
         pasteItem,
         { label: 'Show in Finder', icon: <SquareArrowOutUpRight size={13} />, run: () => void window.api.workspaceOp('reveal', '') }
       ]
-    const isImport = !node.isDir && /\.(pdf|docx)$/i.test(node.name)
+    const isImport = !node.isDir && /\.(pdf|docx?)$/i.test(node.name)
     return [
       ...(n === 1 && !node.isDir
         ? [
@@ -827,7 +827,7 @@ function iconTone(node: FileNode): string {
   if (node.isDir) return 'text-accent/80'
   const n = node.name.toLowerCase()
   if (n.endsWith('.pdf')) return 'text-rose-500/80'
-  if (n.endsWith('.docx')) return 'text-sky-500/80'
+  if (/\.docx?$/.test(n)) return 'text-sky-500/80'
   if (n.endsWith('.tex')) return 'text-emerald-500/80'
   return 'text-fg-muted'
 }

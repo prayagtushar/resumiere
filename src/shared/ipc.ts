@@ -90,6 +90,9 @@ export interface GithubSignals {
   contributions: { repo: string; stars: number; mergedPrs: number }[]
 }
 
+/** Files a resume can be read from. The file list shows only some of them. */
+export const IMPORTS = /\.(pdf|docx?|rtf|odt|txt|pages|json)$/i
+export const UNLISTED = /\.(rtf|odt|txt|pages|json)$/i
 export type ImportFile = { kind: 'pdf'; name: string; base64: string } | { kind: 'docx' | 'json'; name: string; text: string }
 
 export type AiAction = 'improve' | 'shorten' | 'quantify' | 'fix-grammar' | 'tailor'

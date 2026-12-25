@@ -41,7 +41,11 @@ const LEAD = '(?:\\b(?:(?:expected|anticipated|projected|estimated)(?:\\s+(?:gra
 // "May - August, 2022": the months of a summer job.
 const DATE = new RegExp(`${LEAD}(?:${MONTH}\\s*[-\\u2010-\\u2014–]\\s*(?=${MONTH}))?${WHEN}(?:\\s*(?:[-\\u2010-\\u2014–]|to)\\s*(?:${WHEN}|present|current|now|today|ongoing))?`, 'i')
 const ENDS_IN_RANGE = new RegExp(`${WHEN}\\s*(?:[-\\u2010-\\u2014–]|to)\\s*(?:${WHEN}|present|current|now|today|ongoing)\\)?$`, 'i')
-const BULLET = /^(?:[•·▪●◦○■□▶►▸➤✓✔§\-*–]\s*)+/
+/** What a list item starts with. Letters are the ones a symbol font draws as a circle, an arrow or a tick. */
+const MARK = '[•·∙⋅▪●◦○■□◆◇❖❑❒☐▶►▸➤➢➔→»›‣⁃✓✔✦§*\\u2013\\u2014\\u2212\\uE000-\\uF8FF-]\\s*|[oØüvq]\\s+(?=\\p{Lu})'
+const BULLET = new RegExp(`^(?:${MARK})+`, 'u')
+/** Ends a heading that was printed before: "EXPERIENCE (continued)" at the top of page two. */
+const CONTINUED = /[\s,(–—-]+cont(?:inued|['’.]?d?)\.?\)?$/i
 
 /** Ends a line in capitals that isn't set like the headings, such as a job title; in a PDF also a bullet
  *  or a long line known to be whole. */
@@ -220,7 +224,7 @@ function entryFrom(rows: string[], body: string[], kind: Kind, guesses: Guess[])
   const urls = joined.match(URL) ?? []
   const rest = joined.replace(`(${date})`, '|').replace(date, '|').replace(URL, '|')
   // A tab separates what a line sets left and right (company | place, title | link).
-  const lines = rest.split(/\s*\|\s*|\t/).map(clean).filter((p) => p && !/^[-|]+$/.test(p) && !LINK_WORD.test(p))
+  const lines = rest.split(/\s*\|\s*|\t/).map(clean).filter((p) => /[\p{L}\p{N}]/u.test(p) && !LINK_WORD.test(p))
   // The first line is the title and its date; a place sits right of a later line.
   const beside = header.slice(1).map(placeAfterTab).filter(Boolean)
   let location = beside.find(isArea) ?? beside[0] ?? ''
@@ -241,7 +245,7 @@ function entryFrom(rows: string[], body: string[], kind: Kind, guesses: Guess[])
     // "Bachelor of Science – Marketing" is one name; "Bachelor of Science – Leeds College" is two.
     const after = head.split(/\s*[–—]\s*/).slice(1)
     const whole = education && DEGREE.test(head) && !after.some((p) => SCHOOL.test(p) || DETAIL.test(p))
-    head.split(whole ? /\s*[•·∙]\s*|\s{2,}|\t/ : /\s*[•·∙–—]\s*|\s{2,}|\t/).filter(Boolean).forEach(add)
+    head.split(whole ? /\s*[•·∙▪●◆■]\s*|\s{2,}|\t/ : /\s*[•·∙▪●◆■–—]\s*|\s{2,}|\t/).filter(Boolean).forEach(add)
   }
   let named = parts.filter((p) => p && p !== location && !/^(remote|hybrid)$/i.test(p))
   // "Expected Graduation" on one line and the date on the next.
@@ -647,7 +651,7 @@ const RULE = /^[_=*\s-]{4,}$/
 
 /** A picture from a symbol font: a phone, an envelope, or a bullet Word drew with Wingdings. */
 const ICON = /[\p{Co}\p{So}\u0000-\u0008\u000E-\u001F]\uFE0F?/u
-const BEFORE_WORDS = new RegExp(`^(?:(?:${ICON.source}|[•·▪●◦○■□▶►▸➤✓✔§*–-])\\s*)+`, 'u')
+const BEFORE_WORDS = new RegExp(`^(?:${ICON.source}\\s*|${MARK})+`, 'u')
 
 /** What a first look at a page tells about its columns. */
 interface Guide {
@@ -682,7 +686,7 @@ function guideOf(page: readonly Row[]): Guide {
   const [labels, others] = [beside.filter((c) => c.font === look.font), beside.filter((c) => c.font !== look.font)]
   return { stops, labels: alike(look) * 2 > all && others.length * 2 <= labels.length ? { at, font: look.font, size: look.size } : null }
 }
-const ONLY_MARK = /^[^\p{L}\p{N}]*$/u
+const ONLY_MARK = /^(?:[^\p{L}\p{N}]*|[oØüvq])$/u
 
 /** A heading that takes two lines in its column, "RELEVANT" over "COURSEWORK", as one. */
 function joinLabels(page: Row[], guide: Guide): Row[] {
@@ -1350,14 +1354,78 @@ function listItems(ls: string[], wrapped: boolean): string[] {
   })
 }
 
+/** Text files and old Word resumes break lines by hand at the edge of the page: puts those back together. */
+function unwrap(lines: string[]): string[] {
+  const out: string[] = []
+  const indent = (l: string): number => l.length - l.trimStart().length
+  const gap = /\t|\s{4}/
+  // How the paragraph at hand began, and its last line.
+  let first = ''
+  let above = ''
+  for (const l of lines) {
+    const line = l.trim()
+    const word = line.split(/\s/)[0]
+    const under = BULLET.test(first.trim()) && indent(l) > indent(first)
+    const midSentence = /^\p{Ll}/u.test(line) && !/^\p{Ll}/u.test(first.trim()) && !/[.!?:;|]$/.test(above) && !/^\p{Ll}+\p{Lu}/u.test(word) && !EMAIL.test(word) && !word.match(URL)
+    // A line only runs on when the one above it is full. A wide gap sets a date on the right.
+    if (line && (under || midSentence) && above.length > 45 && above.length < 130 && !BULLET.test(line) && !gap.test(line) && !gap.test(above.trim().replace(BULLET, ''))) out[out.length - 1] += `${/\p{L}-$/u.test(above) ? '' : ' '}${line}`
+    else {
+      out.push(l)
+      first = l
+    }
+    above = l.trimEnd()
+  }
+  return out
+}
+
+/** Words a heading starts with when it takes two lines in a narrow column. */
+const HALF = /^(?:professional|work|employment|career|related|relevant|clinical|teaching|research|technical|computer|volunteer|community|leadership|additional|other|key|core|educational|academic|military|[\p{L} ]+(?: &| and|\/))$/iu
+
+/** Old Word resumes, and tables with the headings in their left cells: "EDUCATION:<tab>Master of Science" as two lines. */
+function sideHeadings(lines: string[]): string[] {
+  const caps = (l: string): boolean => l === l.toUpperCase()
+  const split = (l: string): [string, string] => (l.includes('\t') ? [l.slice(0, l.indexOf('\t')), l.slice(l.indexOf('\t') + 1)] : [l, ''])
+  const known = lines.map(split).filter(([h]) => headingKind(h, false))
+  const beside = known.filter(([, rest]) => rest)
+  const alone = known.filter(([, rest]) => !rest)
+  // "Languages<tab>Spanish" may be a row of the skills. Not where the jobs or the schools are set that way too.
+  const all = beside.length > Math.max(1, alone.length) && beside.some(([h]) => /^(?:experience|education)$/.test(headingKind(h, false)![0]))
+  const inCaps = known.some(([h]) => caps(h))
+  if (!beside.length || (!all && !(inCaps && alone.every(([h]) => caps(h))))) return lines
+  const out: string[] = []
+  let inSkills = false
+  for (const l of lines) {
+    const [head, rest] = split(l)
+    const generic = all && head.endsWith(':')
+    // "CLINICAL" on the line above "EXPERIENCE:", with or without text of its own on the right.
+    const [over, right] = split(out[out.length - 1] ?? '')
+    const two = HALF.test(over) ? headingKind(`${over} ${head}`, generic) : null
+    const kind = !inCaps || caps(head) ? two ?? headingKind(head, generic) : null
+    if (kind && !rest) inSkills = kind[0] === 'skills'
+    // "COMMUNITY SERVICE<tab>2019 – 2020" is an entry, unless every heading has its text beside it.
+    if (!kind || !rest || (!all && (inSkills || !/\p{L}/u.test(rest.replace(DATE, ''))))) {
+      out.push(l)
+      continue
+    }
+    inSkills = false
+    if (two) out.pop()
+    out.push(...[two ? `${over} ${head}` : head, two ? right : '', rest].filter(Boolean))
+  }
+  return out
+}
+
 /** `wrapped`: long lines are broken to fit a page, as in a PDF. Word text has whole paragraphs. */
 export function parseResumeText(input: string, wrapped = true): ResumeData {
-  const lines = joinWrappedDates(input.split(/\r?\n/).map(tidy).filter((l) => l && !RULE.test(l))).flatMap((l, i) => (i && wrapped ? splitHeading(l) : [l]))
+  const given = input.split(/\r?\n/)
+  const tidied = joinWrappedDates((wrapped ? given : unwrap(given)).map(tidy).filter((l) => l && !RULE.test(l)))
+  const lines = wrapped ? tidied.flatMap((l, i) => (i ? splitHeading(l) : [l])) : sideHeadings(tidied)
   const found = lines.findIndex((l, i) => i > 0 && headingKind(l, false))
   const firstHeading = found < 0 ? Math.min(lines.length, 6) : found
   const top = lines.slice(0, firstHeading)
-  // Advice at the top of a Word template is not a name: that is the first short line in capitals or Title Case.
-  if (top[0]?.length > 60 && /[.!?:]$/.test(clean(top[0]))) {
+  // Advice at the top of a Word template is not a name, nor are the contact details above one:
+  // that is the first short line in capitals or Title Case.
+  const opening = top[0]?.replace(EMAIL, '').replace(PHONE, '').split(BETWEEN).map(clean).find(Boolean) ?? ''
+  if (STREET.test(opening) || isPlace(opening) || !/\p{L}{2}/u.test(opening) || (top[0]?.length > 60 && /[.!?:]$/.test(clean(top[0])))) {
     const at = top.findIndex((l) => /^(?:\p{Lu}[\p{L}.'’-]*(?: |$)){2,4}$/u.test(clean(l)))
     if (at > 0) top.unshift(...top.splice(at, 1))
   }
@@ -1418,7 +1486,10 @@ export function parseResumeText(input: string, wrapped = true): ResumeData {
   }
   let capsHeadings: boolean | null = null
   const caps = (l: string): boolean => l === l.toUpperCase() && /[A-Z]/.test(l)
-  for (const l of lines.slice(top.length)) {
+  for (const line of lines.slice(top.length)) {
+    const again = CONTINUED.test(line) && headingKind(line.replace(CONTINUED, ''))
+    if (again && again[0] === current?.kind) continue
+    const l = again ? line.replace(CONTINUED, '') : line
     const h = capsHeadings && !caps(l) ? null : headingKind(l)
     if (h) {
       capsHeadings ??= caps(l)

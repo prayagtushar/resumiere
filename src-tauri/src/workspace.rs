@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 
-const SHOWN: [&str; 4] = ["resume", "tex", "pdf", "docx"];
+const SHOWN: [&str; 5] = ["resume", "tex", "pdf", "docx", "doc"];
 const MAX_DEPTH: usize = 8;
 const MAX_ENTRIES: usize = 5000;
 
@@ -559,7 +559,7 @@ fn workspace_op_sync<R: Runtime>(
                 .extension()
                 .and_then(|e| e.to_str())
                 .map(str::to_ascii_lowercase);
-            if !p.is_file() || !matches!(ext.as_deref(), Some("pdf" | "docx")) {
+            if !p.is_file() || !matches!(ext.as_deref(), Some("pdf" | "docx" | "doc")) {
                 return Err("Only PDF and Word files open in another app.".into());
             }
             std::process::Command::new("/usr/bin/open")

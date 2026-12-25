@@ -43,6 +43,7 @@ fn unescape(s: &str) -> String {
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
+        .replace("&nbsp;", "\u{a0}")
         .replace("&amp;", "&")
 }
 
@@ -125,13 +126,15 @@ fn link_text(before: &str, label: &str, target: Option<&String>) -> Option<Strin
 }
 
 /// One part of the document (the body, or a page header) as paragraphs in reading order.
+/// Also reads the web pages macOS turns other files into, which have a few plain tags for the same.
 fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Vec<Para> {
     let mut out: Vec<Para> = Vec::new();
     // Tables nest, and a text box puts paragraphs inside a paragraph.
     let mut open: Vec<Para> = Vec::new();
     let mut rows: Vec<Vec<Vec<Para>>> = Vec::new();
-    let mut link: Option<(usize, String)> = None;
-    let mut in_text = false;
+    let mut link: Option<(usize, Option<String>)> = None;
+    let html = xml.starts_with("<!DOCTYPE html") || xml.starts_with("<html");
+    let mut in_text = html;
     // Word stores a text box twice, the second time for old versions.
     let mut fallback = 0;
     let mut replaced = 0;
@@ -158,9 +161,18 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
             continue;
         }
         match (name, closes) {
-            ("w:p", false) if !empty => open.push(Para::default()),
-            ("w:p", false) => {}
-            ("w:p", true) => {
+            ("style", _) if html => in_text = closes,
+            ("w:p" | "p" | "div", false) if !empty => open.push(Para::default()),
+            ("w:p" | "p" | "div", false) => {}
+            ("li", false) => open.push(Para {
+                bullet: true,
+                ..Para::default()
+            }),
+            ("h1" | "h2" | "h3" | "h4" | "h5" | "h6", false) => open.push(Para {
+                level: name[1..].parse().ok(),
+                ..Para::default()
+            }),
+            ("w:p" | "p" | "div" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6", true) => {
                 if let Some(mut p) = open.pop() {
                     p.text = p.text.trim().to_string();
                     match rows.last_mut().and_then(|r| r.last_mut()) {
@@ -171,30 +183,31 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
             }
             ("w:t", _) => in_text = !closes && !empty,
             // No resume nests tables this deep; a file made to stall the import might.
-            ("w:tr", false) if rows.len() >= 32 => return out,
-            ("w:tr", false) => rows.push(Vec::new()),
-            ("w:tc", false) => {
+            ("w:tr" | "tr", false) if rows.len() >= 32 => return out,
+            ("w:tr" | "tr", false) => rows.push(Vec::new()),
+            ("w:tc" | "td", false) => {
                 if let Some(r) = rows.last_mut() {
                     r.push(Vec::new());
                 }
             }
-            ("w:tr", true) => {
+            ("w:tr" | "tr", true) => {
                 let done = rows.pop().map(join_row).unwrap_or_default();
                 match rows.last_mut().and_then(|r| r.last_mut()) {
                     Some(cell) => cell.extend(done),
                     None => out.extend(done),
                 }
             }
-            ("w:hyperlink", false) => {
-                let target = attr(token, "r:id").unwrap_or_default();
-                link = open.last().map(|p| (p.text.len(), target));
+            ("w:hyperlink" | "a", false) => {
+                let url = attr(token, "href")
+                    .or_else(|| attr(token, "r:id").and_then(|id| links.get(&id).cloned()));
+                link = open.last().map(|p| (p.text.len(), url));
             }
-            ("w:hyperlink", true) => {
-                if let (Some((from, id)), Some(p)) = (link.take(), open.last_mut()) {
+            ("w:hyperlink" | "a", true) => {
+                if let (Some((from, target)), Some(p)) = (link.take(), open.last_mut()) {
                     let url = p
                         .text
                         .split_at_checked(from)
-                        .and_then(|(before, label)| link_text(before, label, links.get(&id)));
+                        .and_then(|(before, label)| link_text(before, label, target.as_ref()));
                     if let Some(url) = url.filter(|_| replaced < MAX_LINKS) {
                         replaced += 1;
                         p.text.truncate(from);
@@ -206,8 +219,11 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
                 let Some(p) = open.last_mut() else { continue };
                 match name {
                     "w:tab" if empty && attr(token, "w:val").is_none() => p.text.push('\t'),
-                    "w:br" | "w:cr" => p.text.push('\n'),
+                    "w:br" | "w:cr" | "br" => p.text.push('\n'),
                     "w:noBreakHyphen" => p.text.push('-'),
+                    // An arrow or a tick from Insert > Symbol: a bullet, or a dot between two things.
+                    "w:sym" if p.text.trim().is_empty() => p.bullet = true,
+                    "w:sym" => p.text.push_str(" • "),
                     "w:numId" => p.bullet = attr(token, "w:val").as_deref() != Some("0"),
                     "w:outlineLvl" => {
                         p.level = attr(token, "w:val")
@@ -304,7 +320,10 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
         }
     }
     all.extend(main);
+    Ok(lines(&all))
+}
 
+fn lines(all: &[Para]) -> String {
     // Sections are the highest heading level used more than once: a single "Heading 1"
     // is the name, and the level below the sections is the jobs.
     let section = (1..=9u8).find(|n| {
@@ -314,7 +333,7 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
             > 1
     });
     let mut out = String::new();
-    for p in &all {
+    for p in all {
         let heading = section.is_some() && p.level == section && p.text.chars().count() <= 40;
         if heading {
             out.push_str(&p.text.to_uppercase());
@@ -330,7 +349,111 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
         }
         out.push('\n');
     }
-    Ok(out)
+    out
+}
+
+const UNREADABLE: &str =
+    "That file couldn’t be read. Save it as a PDF in the app it was made in, then import that.";
+
+/// macOS's own converter.
+fn textutil(path: &Path, to: &[&str]) -> Result<Vec<u8>, String> {
+    let out = std::process::Command::new("/usr/bin/textutil")
+        .args(to)
+        .args(["-stdout", "-noload", "--"])
+        .arg(path)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() && !out.stdout.is_empty() {
+        return Ok(out.stdout);
+    }
+    Err(UNREADABLE.into())
+}
+
+/// Quick Look reads Word files from before 2007 best: `textutil` loses their bullets.
+fn quick_look(path: &Path) -> Option<String> {
+    static TAB: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new("<span style=\"padding-left:[^\"]*\">\u{200b}</span>").unwrap()
+    });
+    let page = format!("{}.qlpreview/Preview.html", path.file_name()?.to_str()?);
+    let out = std::env::temp_dir().join(format!("resumiere-doc-{}", std::process::id()));
+    std::fs::create_dir_all(&out).ok()?;
+    let mut run = std::process::Command::new("/usr/bin/qlmanage")
+        .args(["-p", "-c", "com.microsoft.word.doc", "-o"])
+        .args([&out, path])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let started = std::time::Instant::now();
+    while matches!(run.try_wait(), Ok(None)) {
+        if started.elapsed().as_secs() > 10 {
+            let _ = run.kill();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let html = std::fs::read_to_string(out.join(page));
+    let _ = std::fs::remove_dir_all(&out);
+    Some(TAB.replace_all(&html.ok()?, "\t").into_owned())
+}
+
+/// Word files from before 2007, and those of other word processors, by way of a web page:
+/// `textutil` keeps lists and links in one, and drops them when it writes .docx.
+fn converted(path: &Path, bytes: &[u8]) -> Result<String, String> {
+    let old_word = bytes.starts_with(b"\xd0\xcf\x11\xe0");
+    let html = match old_word.then(|| quick_look(path)).flatten() {
+        Some(html) => html,
+        None => {
+            let html = textutil(path, &["-convert", "html", "-encoding", "UTF-8"])?;
+            String::from_utf8_lossy(&html).into_owned()
+        }
+    };
+    Ok(lines(&paragraphs(
+        &html,
+        &Styles::default(),
+        &HashMap::new(),
+    )))
+}
+
+/// Text files made on Windows are often not UTF-8.
+fn plain_text(path: &Path, bytes: Vec<u8>) -> Result<String, String> {
+    let wide = bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff");
+    let text = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(_) => {
+            let from = if wide { "UTF-16" } else { "windows-1252" };
+            let to = [
+                "-convert",
+                "txt",
+                "-encoding",
+                "UTF-8",
+                "-inputencoding",
+                from,
+            ];
+            String::from_utf8_lossy(&textutil(path, &to)?).into_owned()
+        }
+    };
+    Ok(text
+        .trim_start_matches('\u{feff}')
+        .replace("\r\n", "\n")
+        .replace('\r', "\n"))
+}
+
+/// Some Pages files carry a PDF of themselves for Quick Look.
+fn pages_preview(path: &Path) -> Option<Vec<u8>> {
+    const PREVIEW: &str = "QuickLook/Preview.pdf";
+    let pdf = if path.is_dir() {
+        std::fs::read(path.join(PREVIEW)).ok()?
+    } else {
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
+        let mut pdf = Vec::new();
+        zip.by_name(PREVIEW)
+            .ok()?
+            .take(MAX_IMPORT_BYTES)
+            .read_to_end(&mut pdf)
+            .ok()?;
+        pdf
+    };
+    pdf.starts_with(b"%PDF").then_some(pdf)
 }
 
 pub fn read_import(path: &Path) -> Result<ImportFile, String> {
@@ -342,26 +465,38 @@ pub fn read_import(path: &Path) -> Result<ImportFile, String> {
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    match path
+    let ext = path
         .extension()
         .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase())
-        .as_deref()
-    {
-        Some("pdf") if bytes.starts_with(b"%PDF") => Ok(ImportFile::Pdf {
+        .map(|e| e.to_ascii_lowercase());
+    let pdf = |name: String, bytes: Vec<u8>| ImportFile::Pdf {
+        name,
+        base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+    };
+    if ext.as_deref() == Some("pages") {
+        return pages_preview(path).map(|b| pdf(name, b)).ok_or_else(|| {
+            "Pages files can’t be read directly. In Pages, choose File > Export To > PDF, then import that.".into()
+        });
+    }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    match ext.as_deref() {
+        // A PDF may have a little of something else before it starts.
+        Some("pdf") if bytes.windows(4).take(1024).any(|w| w == b"%PDF") => Ok(pdf(name, bytes)),
+        Some("pdf") => Err(UNREADABLE.into()),
+        Some("txt") => Ok(ImportFile::Docx {
             name,
-            base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+            text: plain_text(path, bytes)?,
         }),
         Some("json") => Ok(ImportFile::Json {
             name,
             text: String::from_utf8(bytes).map_err(|_| "That file isn't text.".to_string())?,
         }),
-        Some("docx") => Ok(ImportFile::Docx {
+        // The name often lies: a web page saved as .doc, an old .doc renamed to .docx.
+        Some("docx" | "doc" | "rtf" | "odt") => Ok(ImportFile::Docx {
             name,
-            text: docx_text(&bytes)?,
+            text: docx_text(&bytes).or_else(|_| converted(path, &bytes))?,
         }),
-        _ => Err("Choose a PDF, Word (.docx) or JSON Resume file.".into()),
+        _ => Err("Choose a PDF, a Word file or a JSON Resume file.".into()),
     }
 }
 
@@ -373,7 +508,7 @@ pub async fn pick_import_file<R: Runtime>(app: AppHandle<R>) -> Result<Option<Im
         .set_title("Import a resume")
         .add_filter(
             "Resume (PDF, Word or JSON Resume)",
-            &["pdf", "docx", "json"],
+            &["pdf", "docx", "doc", "rtf", "odt", "txt", "pages", "json"],
         )
         .blocking_pick_file()
         .and_then(|p| p.into_path().ok());
@@ -413,6 +548,12 @@ mod tests {
             r#"<w:p><w:r><w:t>Engineer</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Shipped it</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Skills</w:t></w:r></w:p>"#,
         );
         assert_eq!(docx_text(&b).unwrap(), "Engineer\n• Shipped it\nSkills\n");
+        // An arrow put in with Insert > Symbol, and a phone between two details.
+        let sym = r#"<w:r><w:sym w:font="Wingdings" w:char="F0D8"/></w:r>"#;
+        let b = docx(&format!(
+            "<w:p>{sym}<w:r><w:tab/><w:t>Shipped it</w:t></w:r></w:p><w:p><w:r><w:t>Austin, TX</w:t></w:r>{sym}<w:r><w:t>555</w:t></w:r></w:p>"
+        ));
+        assert_eq!(docx_text(&b).unwrap(), "• Shipped it\nAustin, TX • 555\n");
     }
 
     fn package(parts: &[(&str, &str)]) -> Vec<u8> {
@@ -556,6 +697,75 @@ mod tests {
             &none,
         );
         assert!(started.elapsed().as_secs() < 10);
+    }
+
+    /// An old Word file, or one from another word processor, reads like the .docx it was made from.
+    #[test]
+    fn reads_files_of_other_word_processors() {
+        let dir = std::env::temp_dir().join(format!("rb-import-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/import/nurse.docx");
+        let words = |t: &str| {
+            t.split(|c: char| !c.is_alphanumeric())
+                .filter(|w| w.len() > 2)
+                .map(str::to_lowercase)
+                .collect::<Vec<_>>()
+        };
+        let want = words(&docx_text(&std::fs::read(&from).unwrap()).unwrap());
+        for (kind, ext) in [
+            ("doc", "doc"),
+            ("rtf", "rtf"),
+            ("odt", "odt"),
+            ("html", "doc"),
+            ("doc", "docx"),
+        ] {
+            let f = dir.join(format!("{kind}.{ext}"));
+            let made = std::process::Command::new("/usr/bin/textutil")
+                .args(["-convert", kind, "-output"])
+                .args([&f, &from])
+                .status()
+                .unwrap();
+            assert!(made.success());
+            let ImportFile::Docx { text, .. } = read_import(&f).unwrap() else {
+                panic!("{kind}")
+            };
+            assert_eq!(words(&text), want, "{kind} as {ext}");
+        }
+        let rtf = br#"{\rtf1\ansi{\fonttbl{\f0 Arial;}{\f3\fcharset2 Symbol;}}{\*\listtable{\list\listtemplateid1{\listlevel\levelnfc23\leveljc0\levelstartat1{\leveltext\'01\u-3913 ?;}{\levelnumbers;}\f3}\listid1}}{\*\listoverridetable{\listoverride\listid1\listoverridecount0\ls1}}
+\pard {\field{\*\fldinst HYPERLINK "https://www.linkedin.com/in/anaruiz"}{\fldrslt LinkedIn}}\par
+\pard Nurse\tab 2020 \'96 Present\par
+{\listtext\pard\plain\f3 \'b7\tab}\pard \ls1\ilvl0 Led R&D\par}"#;
+        let odd = |name: &str, bytes: &[u8]| {
+            let f = dir.join(name);
+            std::fs::write(&f, bytes).unwrap();
+            read_import(&f)
+        };
+        assert!(
+            matches!(odd("a.rtf", rtf), Ok(ImportFile::Docx { text, .. })
+            if text == "https://www.linkedin.com/in/anaruiz\nNurse\t2020 – Present\n• Led R&D\n")
+        );
+        for bytes in [
+            "\u{feff}Ana Ruiz\r\nRésumé – 2020".as_bytes().to_vec(),
+            b"Ana Ruiz\r\nR\xe9sum\xe9 \x96 2020".to_vec(),
+            "\u{feff}Ana Ruiz\r\nRésumé – 2020"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .collect(),
+        ] {
+            let Ok(ImportFile::Docx { text, .. }) = odd("a.txt", &bytes) else {
+                panic!("{bytes:?}")
+            };
+            assert_eq!(text, "Ana Ruiz\nRésumé – 2020");
+        }
+        assert!(matches!(odd("a.pages", b"PK"), Err(e) if e.contains("Export To")));
+        assert!(matches!(
+            odd("a.pdf", b"\r\n%PDF-1.4"),
+            Ok(ImportFile::Pdf { .. })
+        ));
+        assert!(odd("b.pdf", b"<html>").is_err());
+        assert!(odd("a.exe", b"MZ").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -114,7 +114,7 @@ export const api: RendererApi = {
   agentPage: (id) => invoke('agent_page', { id }),
   agentCancel: (request) => invoke('agent_cancel', { request }),
   setUnsaved: (unsaved) => invoke('set_unsaved', { unsaved }),
-  quitNow: () => invoke('quit_now'),
+  quitNow: (reopen = false) => invoke('quit_now', { reopen }),
   onQuitRequested: (cb) => subscribe(() => listen('quit-requested', () => cb()))
 }
 

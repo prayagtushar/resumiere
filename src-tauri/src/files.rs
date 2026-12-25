@@ -88,7 +88,10 @@ pub async fn import_dropped(
     path: String,
 ) -> Result<crate::importer::ImportFile, String> {
     let p = PathBuf::from(&path);
-    granted.check_any(&p)?;
+    // Copied in Finder and pasted here, it was given just the same.
+    if !crate::finder::user_supplied(std::slice::from_ref(&path)) {
+        granted.check_any(&p)?;
+    }
     tauri::async_runtime::spawn_blocking(move || crate::importer::read_import(&p))
         .await
         .map_err(|e| e.to_string())?

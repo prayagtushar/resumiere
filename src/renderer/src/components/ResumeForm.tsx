@@ -205,6 +205,8 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tool
   }
   const onKeyDown = (e: KeyboardEvent): void => {
     const el = e.target
+    // A window opened from a card ("Reuse…") has its keys to itself.
+    if (!scroller.current!.contains(el as Node)) return
     if (held.current) scroller.current!.scrollTop += held.current.grip.getBoundingClientRect().top - held.current.top
     else if (e.defaultPrevented || withKeys(e)) return
     else if (e.key === 'Enter' && el instanceof HTMLInputElement) {
@@ -216,7 +218,7 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tool
   const onClick = (e: MouseEvent): void => {
     const row = (e.target as HTMLElement).closest('[data-item], [data-section]')
     const list = row?.parentElement
-    if (e.detail !== 0 || !row || !list) return
+    if (e.detail !== 0 || !row || !list || !scroller.current!.contains(row)) return
     const i = [...list.children].indexOf(row)
     setTimeout(() => {
       if (row.isConnected) return

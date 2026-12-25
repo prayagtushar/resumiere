@@ -41,6 +41,10 @@ export interface Settings {
   agentModel: string
   workspace: string | null
   autosave: boolean
+  /** Look for a newer version once a day; null until the user has been asked. */
+  checkUpdates: boolean | null
+  /** This copy knows where newer versions are. One built from source doesn't. */
+  readonly canUpdate: boolean
 }
 
 export interface FileNode {
@@ -94,7 +98,7 @@ export interface GithubSignals {
 /** Files a resume can be read from. The file list shows only some of them. */
 export const IMPORTS = /\.(pdf|docx?|rtf|odt|txt|pages|json|png|jpe?g|heic|tiff?)$/i
 export const UNLISTED = /\.(rtf|odt|txt|pages|json|png|jpe?g|heic|tiff?)$/i
-export type ImportFile = { kind: 'pdf' | 'image'; name: string; base64: string } | { kind: 'docx' | 'json'; name: string; text: string }
+export type ImportFile = { kind: 'pdf' | 'image'; name: string; base64: string } | { kind: 'image'; name: string; bytes: Uint8Array<ArrayBuffer> } | { kind: 'docx' | 'json'; name: string; text: string }
 
 export type AiAction = 'improve' | 'shorten' | 'quantify' | 'fix-grammar' | 'tailor'
 
@@ -231,6 +235,6 @@ export interface RendererApi {
   agentPage(id: AgentId): Promise<void>
   agentCancel(request: string): Promise<void>
   setUnsaved(unsaved: boolean): Promise<void>
-  quitNow(): Promise<void>
+  quitNow(reopen?: boolean): Promise<void>
   onQuitRequested(cb: () => void): () => void
 }

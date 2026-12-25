@@ -1171,6 +1171,79 @@ function fromLinkedIn(main: Row[], side: Row[]): void {
   for (let i = contact + 1; i < side.length && !isHeading(side[i]); i++) side[i].text = side[i].text.replace(NOT_HEADING, '').replace(CONTACT_LABEL, '')
 }
 
+const SHORT_SPAN = '(?:\\d+ yrs?(?: \\d+ mos?)?|\\d+ mos?|less than a year)'
+const PAGE_DATED = new RegExp(`\\s+·\\s+${SHORT_SPAN}$`, 'i')
+const HIRED = '(?:permanent |temporary )?(?:full-time|part-time|contract|freelance|self-employed|internship|apprenticeship|seasonal|temporary)'
+const PAGE_TOTAL = new RegExp(`^(?:${HIRED}\\s+·\\s+)?${SHORT_SPAN}$`, 'i')
+const ONLY_HIRED = new RegExp(`^${HIRED}$`, 'i')
+const THEN_HIRED = new RegExp(`\\s+·\\s+${HIRED}$`, 'i')
+const PAGE_PLACE = /\s+·\s+(?:remote|hybrid|on-?site)$/i
+const PAGE_BUTTON =
+  /^(?:show (?:all|more|less|credential)\b.{0,40}|(?:…|\.\.\.)?\s*see (?:more|less)|contact info|[\d,]+\+? (?:connections?|followers?|endorsements?)|endorsed by .{0,80}|(?:he\/him|she\/her|they\/them)|· \d(?:st|nd|rd))$/i
+
+/** A profile copied from LinkedIn's page. Each job there is a title, "Company · Full-time",
+ *  "Jun 2020 - Present · 5 yrs 7 mos" and a place, a line each, or a company with its roles under it.
+ *  Here they are set out as in `fromLinkedIn`. Any other text comes back as it was. */
+export function fromLinkedInPage(text: string): string {
+  const isDated = (l: string): boolean => l.length < 80 && PAGE_DATED.test(l) && DATE.test(l)
+  const all = text.slice(0, 500_000).split(/\r?\n/).map((l) => l.trim())
+  if (!all.some(isDated)) return text
+  const isName = (l = ''): boolean => l.length > 0 && l.length < 60 && !BULLET.test(l) && !/[.!?:]$|^skills:/i.test(l) && !isArea(l.replace(PAGE_PLACE, ''))
+  const bullet = (l: string): string => (BULLET.test(l) ? l : `• ${l}`)
+  const lines = all.filter((l) => l && !PAGE_BUTTON.test(l))
+  const out: string[] = []
+  let kind = ''
+  let company = ''
+  let jobs = 0
+  // Lines wait here until it's known what they are: a job's own text, or the title and company of the next.
+  let waiting: string[] = []
+  const settle = (): void => {
+    const list = kind === 'skills' || kind === 'list'
+    const items: string[] = []
+    for (const l of waiting) {
+      const issued = list && !jobs && l.match(/^issued (?:by (.+?) · )?(\p{L}+ \d{4}|\d{4})(?: · .*)?$/iu)
+      if (issued) {
+        const from = issued[1] ?? items.pop()
+        items.push(`${items.pop() ?? ''}, ${from} (${issued[2]})`.replace(/^, /, ''))
+      } else if (list && items.length && /^credential id |proficiency$/i.test(l)) items.push(`${items.pop()}${/^cred/i.test(l) ? `, ${l}` : ` (${l})`}`)
+      else items.push(l)
+    }
+    if (kind === 'skills' && items.length) out.push(`• ${items.map((l) => l.replace(BULLET, '')).join(', ')}`)
+    else out.push(...(jobs || list ? items.map(bullet) : items.map((l) => (kind === 'education' && /^(?:grade|activities and societies):/i.test(l) ? bullet(l) : l))))
+    waiting = []
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const heading = headingKind(lines[i], false)
+    if (heading) {
+      settle()
+      out.push(lines[i])
+      ;[kind, company, jobs] = [heading[0], '', 0]
+      continue
+    }
+    if (!isDated(lines[i])) {
+      waiting.push(lines[i])
+      continue
+    }
+    if (ONLY_HIRED.test(waiting.at(-1) ?? '')) waiting.pop()
+    let title = waiting.pop() ?? ''
+    const total = [1, 2].find((n) => PAGE_TOTAL.test(waiting.at(-n) ?? ''))
+    if (total) company = waiting.splice(-total - 1)[0]
+    else if (THEN_HIRED.test(title) || isName(waiting.at(-1))) {
+      company = title.replace(THEN_HIRED, '')
+      title = waiting.pop() ?? ''
+    }
+    settle()
+    jobs++
+    const place = (lines[i + 1] ?? '').replace(PAGE_PLACE, '')
+    const near = isArea(place)
+    out.push(`${title}\t${lines[i].replace(PAGE_DATED, '')}`)
+    if (company || near) out.push(near ? `${company}\t${place}` : company)
+    if (near) i++
+  }
+  settle()
+  return out.join('\n')
+}
+
 /** A whole PDF as text to import: like pdfItemsText, plus what only the layout tells. */
 export function pdfResumeText(pages: readonly (readonly unknown[])[], links: readonly (readonly PdfLink[])[] = []): string {
   const room: Room = { left: 500 }

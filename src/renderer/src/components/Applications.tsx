@@ -91,6 +91,10 @@ export function Applications(p: Props) {
       .sort((a, b) => (b.job.sent || '9').localeCompare(a.job.sent || '9') || a.job.company.localeCompare(b.job.company))
   }, [disk, p.open])
 
+  const [filter, setFilter] = useState('')
+  const wanted = filter.toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = rows.filter((r) => wanted.every((w) => `${r.job.company} ${r.job.role} ${r.file}`.toLowerCase().includes(w)))
+
   const put = (r: Row, job: JobInfo): void => {
     setDisk((d) => ({ ...d, [r.abs]: { ...r, job } }))
     void p.onSetJob(r.abs, job)
@@ -122,6 +126,9 @@ export function Applications(p: Props) {
             <h1 className="text-[22px] font-semibold tracking-tight">Applications</h1>
             <p className="text-[13px] text-fg-muted">Each one is its own copy of your resume, kept in your folder.</p>
           </div>
+          {(rows.length > 8 || filter) && (
+            <input type="search" className="find-field h-8 w-52 shrink-0" aria-label="Filter by company or role" placeholder="Filter by company or role" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setFilter('')} />
+          )}
           {p.hasFolder && (
             <button className="btn btn-primary h-8" onClick={p.onNew}>
               <Plus size={14} /> New application
@@ -139,8 +146,9 @@ export function Applications(p: Props) {
           <Blank icon={<Briefcase size={22} />} title="Keep track of where you’ve applied" text="Start with a company and a job post. You get a copy of your resume to tailor, a keyword match, and a reminder to follow up after a week." action="New application" onAction={p.onNew} />
         ) : (
           <div ref={list} className="space-y-6">
+            {!shown.length && <p className="py-10 text-center text-[13px] text-fg-muted">No application matches “{filter.trim()}”.</p>}
             {GROUPS.map((g) => {
-              const list = rows.filter((r) => g.has(r.job))
+              const list = shown.filter((r) => g.has(r.job))
               if (!list.length) return null
               return (
                 <section key={g.title}>

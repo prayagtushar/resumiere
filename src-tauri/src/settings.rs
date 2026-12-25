@@ -13,6 +13,11 @@ pub struct Stored {
     pub workspace: Option<String>,
 
     pub autosave: bool,
+
+    /// Look for a newer version once a day. `None` until the user has been asked.
+    pub check_updates: Option<bool>,
+    #[serde(skip_deserializing)]
+    pub can_update: bool,
 }
 
 impl Default for Stored {
@@ -23,6 +28,8 @@ impl Default for Stored {
             agent_model: String::new(),
             workspace: None,
             autosave: true,
+            check_updates: None,
+            can_update: false,
         }
     }
 }
@@ -36,6 +43,7 @@ pub struct Patch {
     ai_provider: Option<String>,
     agent_model: Option<String>,
     autosave: Option<bool>,
+    check_updates: Option<bool>,
 }
 
 fn file<R: Runtime>(app: &AppHandle<R>) -> std::path::PathBuf {
@@ -52,6 +60,7 @@ pub fn stored<R: Runtime>(app: &AppHandle<R>) -> Stored {
         s.ai_provider = String::new();
         s.agent_model = String::new();
     }
+    s.can_update = crate::updates::UPDATE_URL.is_some();
     s
 }
 
@@ -84,6 +93,9 @@ pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Setti
     }
     if let Some(a) = patch.autosave {
         s.autosave = a;
+    }
+    if patch.check_updates.is_some() {
+        s.check_updates = patch.check_updates;
     }
     std::fs::write(file(&app), serde_json::to_string_pretty(&s).unwrap())
         .map_err(|e| e.to_string())?;

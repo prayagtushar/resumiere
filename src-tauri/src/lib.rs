@@ -32,9 +32,13 @@ fn set_unsaved(state: tauri::State<'_, Unsaved>, unsaved: bool) {
 }
 
 #[tauri::command]
-fn quit_now(app: tauri::AppHandle, state: tauri::State<'_, Unsaved>) {
+fn quit_now(app: tauri::AppHandle, state: tauri::State<'_, Unsaved>, reopen: bool) {
     state.0.store(false, Ordering::SeqCst);
-    app.exit(0);
+    if reopen {
+        app.request_restart();
+    } else {
+        app.exit(0);
+    }
 }
 
 async fn smoke(app: tauri::AppHandle) -> i32 {

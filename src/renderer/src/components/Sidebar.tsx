@@ -38,7 +38,7 @@ interface Props {
   onReveal(node: FileNode): void
   /** Copy files from anywhere on disk (Finder drop, Paste) into `dir`. */
   onBringIn(dir: string, paths: string[]): void
-  notify(text: string, error?: boolean): void
+  notify(text: string, how?: boolean | 'hint'): void
   onApplications(): void
   applicationsOpen: boolean
   renaming: string | null
@@ -189,7 +189,7 @@ export function Sidebar(p: Props) {
   }
   const paste = async (dir: string): Promise<void> => {
     const files = await window.api.pasteboardFiles().catch(() => [])
-    if (!files.length) return p.notify('Nothing to paste. Copy files here or in Finder first.')
+    if (!files.length) return p.notify('Nothing to paste. Copy files here or in Finder first.', 'hint')
     p.onBringIn(dir, files)
   }
 
@@ -413,7 +413,7 @@ export function Sidebar(p: Props) {
         title="Where you’ve applied, and what’s next (⇧⌘A)"
         onClick={p.onApplications}
       >
-        <Briefcase size={14} className={p.applicationsOpen ? '' : 'text-fg-muted'} /> Applications
+        <Briefcase size={14} className={p.applicationsOpen ? '' : 'text-fg-muted'} /> Track applications
       </button>
       <div className="px-2.5 pb-2" hidden={!query && countFiles(p.ws.tree) < FILTER_FROM}>
         <div className="relative">

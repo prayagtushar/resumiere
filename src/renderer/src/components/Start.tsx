@@ -50,6 +50,7 @@ export function Start(p: Props) {
           <Choice icon={<FileInput size={18} />} title="Import mine" detail="A PDF, a Word file or a photo. LinkedIn’s “Save to PDF” works too." onClick={p.onImport} />
           <Choice icon={<FilePlus2 size={18} />} title="Start blank" detail="An empty form to fill in, step by step" onClick={p.onBlank} />
         </div>
+        <p className="mt-3 text-xs text-fg-muted">You can also drop a file anywhere in this window, or paste the text of a resume (⌘V).</p>
 
         <div className="mb-3 mt-8 flex items-end justify-between gap-4">
           <div>

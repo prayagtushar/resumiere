@@ -77,6 +77,14 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
             </Row>
           </Section>
 
+          {settings.canUpdate && (
+            <Section title="Updates">
+              <Row label="Look for new versions" hint="Asks GitHub once a day. Nothing about you or your resumes is sent.">
+                <Switch label="Look for new versions" on={!!settings.checkUpdates} onChange={(checkUpdates) => save({ checkUpdates })} />
+              </Row>
+            </Section>
+          )}
+
           <Section title="AI" badge="Optional">
             <p className="text-xs leading-relaxed text-fg-muted">
               Powers the pen-icon rewrite help next to text fields, the coach, the deep review, cover letter drafts and import clean-up, through an AI app on this Mac. Nothing is sent until you use one of those, and your email address and phone number are left out. Everything else works fully offline.

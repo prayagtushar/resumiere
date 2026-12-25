@@ -22,7 +22,8 @@ works without internet.
 Download the `.dmg` from the [latest release](https://github.com/prayagtushar/resumiere/releases/latest) and drag
 Résumière to Applications. Apple Silicon only for now. The app isn't notarized yet, so macOS stops it the first
 time: open it once, then go to System Settings → Privacy & Security and choose **Open Anyway** (on macOS 14 and
-earlier, right-click the app and choose **Open**). Updates install from inside the app (Résumière → Check for Updates…).
+earlier, right-click the app and choose **Open**). Updates install from inside the
+app: Résumière → Check for Updates…, or say yes when it offers to look once a day (Settings → Updates).
 
 ## Features
 
@@ -37,7 +38,7 @@ earlier, right-click the app and choose **Open**). Updates install from inside t
   "Keep on one page" tightens and loosens the spacing for you.
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
 - **Applications.** Copy your resume for a job with its company, role and post, then track it from preparing to offer.
-  Anything quiet for a week moves to "Time to follow up". It's all in your `.resume` files.
+  Anything quiet for a week moves to "Time to follow up". ⌘F filters a long list. It's all in your `.resume` files.
 - **Version history and compare.** Go back to any earlier version, or see word by word how two resumes differ.
 - **LaTeX mode** (⌘L). Turns the resume into a plain LaTeX document you can edit freely; going back restores the
   form and drops LaTeX edits (you're warned first).
@@ -132,7 +133,7 @@ compiled PDF in `PdfPreview.tsx`.
 
 ## Import (⇧⌘I)
 
-Open a PDF, Word (.docx or the older .doc), RTF, OpenDocument, plain text or JSON Resume file as editable form data, or a scan or photo of a resume: macOS reads the words off the picture (`src-tauri/src/ocr.rs`), and a page that lies crooked is straightened first. LinkedIn's own "Save to PDF" works too. Parsing is offline and rule-based (`src/shared/resume/importer.ts`): it finds headings, contact details, entries split at date lines, wrapped bullets, and skill rows. It also uses the layout: headings by their style, bullets drawn as shapes by their indent, and side columns. It's tested by round-tripping the templates through PDF and on resumes in other styles (`tests/fixtures/import`). If any words don't fit anywhere, the dialog lists them. An optional AI pass sorts what the rules miss without changing your wording.
+Open a PDF, Word (.docx or the older .doc), RTF, OpenDocument, plain text or JSON Resume file as editable form data, or a scan or photo of a resume: macOS reads the words off the picture (`src-tauri/src/ocr.rs`), and a page that lies crooked is straightened first. LinkedIn's own "Save to PDF" works too. On the start screen you can also drop the file anywhere, or paste (⌘V) the text of a resume copied from Google Docs, Word or a web page. Parsing is offline and rule-based (`src/shared/resume/importer.ts`): it finds headings, contact details, entries split at date lines, wrapped bullets, and skill rows. It also uses the layout: headings by their style, bullets drawn as shapes by their indent, and side columns. It's tested by round-tripping the templates through PDF and on resumes in other styles (`tests/fixtures/import`). If any words don't fit anywhere, the dialog lists them. An optional AI pass sorts what the rules miss without changing your wording.
 
 ## Keyboard
 

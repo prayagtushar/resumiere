@@ -61,6 +61,7 @@ import {
   X,
   ChevronDown,
   CircleAlert,
+  Info,
   ListChecks,
   Download,
   FileCode2,
@@ -98,6 +99,8 @@ import { resumeFileName, sampleFor } from '../../shared/resume/samples'
 import { mainFontLine, replaceMainFont } from '../../shared/resume/fonts'
 import { confirm } from './lib/confirm'
 import { pdfText, pictureText, type FileText as Read } from './lib/pdfText'
+import { textOf } from './lib/pasted'
+import { fromLinkedInPage } from '../../shared/resume/importer'
 
 const LAST_KEY = 'rb-last-files'
 type LastFiles = { global?: string; byRoot?: Record<string, string> }
@@ -167,13 +170,16 @@ type Mode = 'form' | 'latex'
 /** What the left side is for. The resume itself is always on the right. */
 type Pane = 'write' | 'design' | 'review' | 'letter'
 
+/** A tick for what was done, an "i" for what to know or do first, and a spinner for what is still going on. */
+type ToastKind = 'done' | 'hint' | 'error' | 'busy'
+type Answer = { label: string; run(): void }
 interface Toast {
   msg: string
-  error?: boolean
-  /** Still at it: stays until whoever put it up takes it down. */
-  busy?: boolean
+  kind: ToastKind
   leaving?: boolean
-  action?: { label: string; run(): void }
+  action?: Answer
+  /** With this it is a question, and waits for its answer. */
+  other?: Answer
 }
 
 const stored = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
@@ -218,7 +224,7 @@ export default function App(): React.JSX.Element {
   const [pane, setPane] = useState<Pane>('write')
   const [reviewTab, setReviewTab] = useState<ReviewTab>(() => stored('rb-review-tab', ['score', 'job', 'ats', 'ask'], 'score'))
   const openLetter = (): void => {
-    if (!resume) return notify(doc ? 'Cover letters go with resumes made in the form.' : 'Open a resume first.')
+    if (!resume) return notify(doc ? 'Cover letters go with resumes made in the form.' : 'Open a resume first.', 'hint')
     setView('doc')
     setPane('letter')
   }
@@ -233,6 +239,8 @@ export default function App(): React.JSX.Element {
   const [ready, setReady] = useState(false)
   const [importing, setImporting] = useState<{ file: ImportFile; text: string; pictured: boolean } | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
+  const toastRef = useRef<Toast | null>(null)
+  toastRef.current = toast?.leaving ? null : toast
   const [recents, setRecents] = useState<string[]>([])
   const [ws, setWs] = useState<Workspace | null>(null)
   const [sidebar, setSidebar] = useState(() => {
@@ -319,10 +327,11 @@ export default function App(): React.JSX.Element {
       .then(fn)
       .catch((e) => String(e) !== 'Error: cancelled' && notifyRef.current(String(e), true))
   const notifyRef = useRef<(m: string, e?: boolean) => void>(() => {})
-  const notify = useCallback((msg: string, error = false, action?: Toast['action']) => {
-    const t: Toast = { msg, error, action }
+  const notify = useCallback((msg: string, how: boolean | 'hint' = false, action?: Answer) => {
+    const t: Toast = { msg, kind: how === true ? 'error' : how || 'done', action }
     setToast(t)
-    if (!error) window.setTimeout(() => dismissToast(t), action ? 7000 : 3500)
+    // Long enough to be read.
+    if (how !== true) window.setTimeout(() => dismissToast(t), Math.max(action ? 7000 : 3500, msg.length * 65))
   }, [])
   notifyRef.current = notify
   useEffect(() => {
@@ -350,7 +359,7 @@ export default function App(): React.JSX.Element {
     if (resumeRef.current) history.current.push(resumeRef.current, Date.now(), step)
     setResume(r)
     // An offer to undo is about the change just before it; the next edit ends it.
-    setToast((t) => (t?.action ? null : t))
+    setToast((t) => (t?.action?.label === 'Undo' ? null : t))
   }, [])
   const stepHistory = useCallback((dir: 'undo' | 'redo') => {
     const cur = resumeRef.current
@@ -360,7 +369,7 @@ export default function App(): React.JSX.Element {
     // Undo is for what you wrote; where the application stands stays as it is.
     const { job: _then, ...rest } = r
     const back: ResumeDoc = cur.job ? { ...rest, job: cur.job } : rest
-    setToast((t) => (t?.action ? null : t))
+    setToast((t) => (t?.action?.label === 'Undo' ? null : t))
     // The letter and the resume each have their own page: go to the one that changes.
     const page = ({ letter: _letter, job: _job, ...r }: ResumeDoc): string => JSON.stringify(r)
     flushSync(() => setPane((p) => (page(cur) === page(back) ? 'letter' : p === 'letter' ? 'write' : p)))
@@ -376,7 +385,7 @@ export default function App(): React.JSX.Element {
   }, [])
   const undoable = useCallback((msg: string) => notify(msg, false, { label: 'Undo', run: () => void stepHistory('undo') }), [notify, stepHistory])
   const offerUndo = useCallback((what: string) => undoable(`Deleted “${what.length > 40 ? `${what.slice(0, 40)}…` : what}”.`), [undoable])
-  const onReplaced = useCallback((n: number) => (n ? undoable(`Replaced ${n === 1 ? 'one place' : `${n} places`}.`) : notify('Nothing to replace: it already reads that way.')), [undoable, notify])
+  const onReplaced = useCallback((n: number) => (n ? undoable(`Replaced ${n === 1 ? 'one place' : `${n} places`}.`) : notify('Nothing to replace: it already reads that way.', 'hint')), [undoable, notify])
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (!e.metaKey || e.key.toLowerCase() !== 'z') return
@@ -520,10 +529,10 @@ export default function App(): React.JSX.Element {
   const name = doc?.path ? stem(doc.path) : (resumeFileName(person ?? '') ?? 'Resume')
 
   const beginImport = async (file: ImportFile): Promise<void> => {
-    const reading: Toast = { busy: true, msg: 'Reading the words off the picture. The first time, macOS takes about half a minute to get ready.' }
+    const reading: Toast = { kind: 'busy', msg: 'Reading the words off the picture. The first time, macOS takes about half a minute to get ready.' }
     const read = async (): Promise<Read> => {
-      if (!('base64' in file)) return { text: file.text, pictured: false }
-      const bytes = Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))
+      if ('text' in file) return { text: file.kind === 'json' ? file.text : fromLinkedInPage(file.text), pictured: false }
+      const bytes = 'bytes' in file ? file.bytes : Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))
       return (file.kind === 'pdf' ? pdfText : pictureText)(bytes, () => setToast(reading))
     }
     const { text, pictured } = await read().finally(() => dismissToast(reading))
@@ -550,7 +559,7 @@ export default function App(): React.JSX.Element {
     } else if (printed) {
       const field = formTextAt(printed.data, lines, candidates, click.clicked)
       if (field) reveal(field)
-      else notify('That part of the page comes from the template, not a form field.')
+      else notify('That part of the page comes from the template, not a form field.', 'hint')
     }
   }
 
@@ -585,13 +594,15 @@ export default function App(): React.JSX.Element {
     else if (resume && resumeInSight()) stepHistory(dir)
   }
   const openCompare = (w: CompareWith): void => {
-    if (!doc) return notify('Open a resume first.')
+    if (!doc) return notify('Open a resume first.', 'hint')
     setCompareWith(w)
     setDialog('compare')
   }
   /** Find works in what you are writing; with nothing open there is the list of commands and files. */
   const find = (how: FindStep): void => {
     if (dialogRef.current) return
+    const filter = view === 'applications' ? document.querySelector<HTMLInputElement>('[data-testid="applications"] input[type="search"]') : null
+    if (filter) return filter.select()
     if (!doc || view !== 'doc') return how === 'open' ? setDialog('palette') : undefined
     if (!letterOn) flushSync(() => setPane('write'))
     if (doc.mode === 'latex') editor.current?.find(how)
@@ -600,7 +611,7 @@ export default function App(): React.JSX.Element {
   const format = (mark: FormatMark): void => {
     const el = document.activeElement
     if (el instanceof HTMLTextAreaElement && el.closest('[data-form]') && !('plain' in el.dataset)) el.dispatchEvent(new CustomEvent('rb-format', { detail: mark }))
-    else notify('Click into a bullet or paragraph first, then format it.')
+    else notify('Click into a bullet or paragraph first, then format it.', 'hint')
   }
 
   type Box = HTMLInputElement | HTMLTextAreaElement
@@ -666,7 +677,7 @@ export default function App(): React.JSX.Element {
     const key = docKeyRef.current
     const made = await finish()
     if (docKeyRef.current !== key) return false
-    if (made === 'none') notify(`Nothing to ${verb.toLowerCase()} yet. Fix the errors so it compiles first.`)
+    if (made === 'none') notify(`Nothing to ${verb.toLowerCase()} yet. Fix the errors so it compiles first.`, 'hint')
     return made === 'latest' || (made === 'older' && (await confirm(`The latest changes have errors.\n\n${verb} the last version that compiled?`, verb, true)))
   }
   /** Gives the page on screen, resume or letter, to the Mac once it is drawn. */
@@ -680,7 +691,7 @@ export default function App(): React.JSX.Element {
     return !gaps.length || confirm(`The letter still has ${gaps.length === 1 ? 'a gap' : `${gaps.length} gaps`} to fill in.\n\n${gaps.slice(0, 3).map((g) => g.text).join('\n')}`, 'Use it anyway')
   }
   const copyLetter = async (): Promise<void> => {
-    if (!resume?.letter) return notify('This resume has no cover letter yet.')
+    if (!resume?.letter) return notify('This resume has no cover letter yet.', 'hint')
     if (!(await letterReady())) return
     await navigator.clipboard.writeText(letterText(resume))
     notify('Letter copied as plain text.')
@@ -773,8 +784,8 @@ export default function App(): React.JSX.Element {
     'export-docx': async () => {
       if (letterOn) return exportLetter('docx')
       const data = resume ?? formBackup?.resume
-      if (!data) return notify('Word export needs a resume made with the form editor. LaTeX-only documents can be exported as PDF.')
-      if (doc?.mode === 'latex') notify('Word export uses the form data, not your LaTeX edits.')
+      if (!data) return notify('Word export needs a resume made with the form editor. LaTeX-only documents can be exported as PDF.', 'hint')
+      if (doc?.mode === 'latex') notify('Word export uses the form data, not your LaTeX edits.', 'hint')
       const { resumeToDocx } = await import('./lib/docx')
       const p = await window.api.exportFile('docx', { bytes: await resumeToDocx(data.data, data.page, layout?.pages) }, name)
       exported(p)
@@ -796,7 +807,7 @@ export default function App(): React.JSX.Element {
         `export-${kind}`,
         async () => {
           const data = resume ?? formBackup?.resume
-          if (!data) return notify(`${label} export needs a resume made with the form.`)
+          if (!data) return notify(`${label} export needs a resume made with the form.`, 'hint')
           const p = await window.api.exportFile(kind, { text: make(data) }, name)
           exported(p, `Exported ${basename(p ?? '')}${kind === 'html' && data.data.basics.phone.trim() ? ', without your phone number' : ''}.`)
         }
@@ -828,27 +839,28 @@ export default function App(): React.JSX.Element {
     'zoom-out': () => void window.dispatchEvent(new CustomEvent('rb-zoom', { detail: -1 })),
     'zoom-reset': () => void window.dispatchEvent(new CustomEvent('rb-zoom', { detail: 0 })),
     'show-in-pdf': async () => {
-      if (!doc || !pdf || !pdfSource) return notify('Nothing to show yet. The preview appears once the resume compiles.')
+      if (!doc || !pdf || !pdfSource) return notify('Nothing to show yet. The preview appears once the resume compiles.', 'hint')
       const lines = pdfSource.split('\n')
       const el = doc.mode === 'form' ? boxes().find((b) => b === document.activeElement && b.value.trim()) : undefined
-      if (doc.mode === 'form' && !el) return notify('Click into a field first, then choose Show in PDF.')
+      if (doc.mode === 'form' && !el) return notify('Click into a field first, then choose Show in PDF.', 'hint')
       const line = el ? (lineOf(el, lines).line ?? lineOfText(lines, el.value.trim())) : (editor.current?.cursorLine() ?? null)
-      if (!line) return notify('That text isn’t printed in the PDF.')
+      if (!line) return notify('That text isn’t printed in the PDF.', 'hint')
       const found = await spotOf(lines, line, el?.value ?? '')
-      if (!found) return notify('Couldn’t find that line in the PDF. Lines that only set layout print nothing.')
+      if (!found) return notify('Couldn’t find that line in the PDF. Lines that only set layout print nothing.', 'hint')
       preview.current?.show(found)
     },
     'check-updates': async () => {
       try {
         const s = await window.api.update(false)
-        if (s.status === 'notConfigured') return notify('Updates aren’t set up in this build yet.')
+        if (s.status === 'notConfigured') return notify('Updates aren’t set up in this build yet.', 'hint')
         if (s.status === 'upToDate') return notify(`You’re up to date (version ${s.current}).`)
         if (s.status !== 'available') return
         const ok = await confirm(`Version ${s.version} is available.\n\nYou have ${s.current}.${s.notes ? `\n\n${s.notes.slice(0, 600)}` : ''}`, 'Install update', true)
         if (!ok) return
-        notify('Downloading update…')
+        setToast({ msg: 'Downloading the update…', kind: 'busy' })
         const done = await window.api.update(true)
-        if (done.status === 'installed') notify(`Version ${done.version} installed. Quit and reopen Résumière to use it.`)
+        if (done.status === 'installed') setToast({ msg: `Version ${done.version} is installed.`, kind: 'done', action: { label: 'Reopen now', run: () => void quitFlow.current(true) }, other: { label: 'Later', run: () => undefined } })
+        else dismissToast(null)
       } catch (e) {
         notify(String(e), true)
       }
@@ -899,6 +911,34 @@ export default function App(): React.JSX.Element {
     }
   })
 
+  // With nothing open, ⌘V imports: a file copied in Finder, a screenshot, or the text of a resume.
+  const startShown = useRef(false)
+  startShown.current = !doc && view === 'doc'
+  useEffect(() => {
+    const here = (e: Event): boolean => startShown.current && !dialogRef.current && !ownUndo(e.target as HTMLElement)
+    // WebKit only pastes outside a text box where this says so.
+    const before = (e: Event): void => void (here(e) && e.preventDefault())
+    const paste = (e: ClipboardEvent): void => {
+      if (!here(e) || !e.clipboardData) return
+      e.preventDefault()
+      const { files, ...data } = { files: [...e.clipboardData.files], html: e.clipboardData.getData('text/html'), text: e.clipboardData.getData('text/plain') }
+      runSafe(async () => {
+        const path = (await window.api.pasteboardFiles()).find((p) => IMPORTS.test(p))
+        if (path) return importRef.current(await window.api.importDropped(path))
+        const picture = files.find((f) => f.type.startsWith('image/'))
+        if (picture) return importRef.current({ kind: 'image', name: 'Pasted picture', bytes: new Uint8Array(await picture.arrayBuffer()) })
+        const text = (data.html && textOf(data.html)) || data.text
+        if (text.split(/\s+/).length < 20) return notify('Copy the whole text of a resume first, then paste it here.', 'hint')
+        await importRef.current({ kind: 'docx', name: 'Pasted text', text })
+      })
+    }
+    window.addEventListener('beforepaste', before)
+    window.addEventListener('paste', paste)
+    return () => {
+      window.removeEventListener('beforepaste', before)
+      window.removeEventListener('paste', paste)
+    }
+  }, [])
   const recentRef = useRef<(p: string) => unknown>(() => undefined)
   useEffect(() => window.api.onMenuCommand((cmd) => runSafe(() => (cmd.startsWith('recent:') ? recentRef.current(cmd.slice(7)) : actions.current[cmd]?.()))), [])
   const openRef = useRef<(f: OpenedFile) => void>(() => undefined)
@@ -917,7 +957,7 @@ export default function App(): React.JSX.Element {
         try {
           if (path) openRef.current(await window.api.openPath(path))
           else if (other) await importRef.current(await window.api.importDropped(other))
-          else if (paths.length) notify('Drop a .resume or .tex file to open it, or a PDF, Word file or photo of a resume to import it.')
+          else if (paths.length) notify('Drop a .resume or .tex file to open it, or a PDF, Word file or photo of a resume to import it.', 'hint')
         } catch (e) {
           notify(String(e), true)
         }
@@ -939,6 +979,12 @@ export default function App(): React.JSX.Element {
         if ((await window.api.getSettings()).aiProvider) return
         return setSettings(await window.api.setSettings({ aiProvider: id }))
       }
+    })
+    // Going online is for the user to allow: asked once, of someone who has come back.
+    void Promise.all([window.api.getSettings(), window.api.listRecents()]).then(([st, before]) => {
+      if (!st.canUpdate || st.checkUpdates !== null || !before.length) return
+      const answer = (label: string, checkUpdates: boolean): Answer => ({ label, run: () => runSafe(async () => setSettings(await window.api.setSettings({ checkUpdates }))) })
+      window.setTimeout(() => toastRef.current ?? setToast({ msg: 'Look for new versions of Résumière once a day?', kind: 'hint', action: answer('Yes', true), other: answer('No', false) }), 4000)
     })
     const recovering = (() => {
       try {
@@ -996,8 +1042,8 @@ export default function App(): React.JSX.Element {
   }, [dirty, owes])
   /** The PDF of a file just left, still being written. */
   const leaving = useRef<Promise<void>>(Promise.resolve())
-  const quitFlow = useRef(async () => {})
-  quitFlow.current = async () => {
+  const quitFlow = useRef(async (_reopen?: boolean) => {})
+  quitFlow.current = async (reopen = false) => {
     const quit = async (): Promise<void> => {
       // The PDF beside the file should say what the file says. One that takes long isn't waited for.
       const last = async (): Promise<void> => {
@@ -1006,7 +1052,7 @@ export default function App(): React.JSX.Element {
         if (owed && (await finishPdf()) === 'latest') await writeBeside(owed.key, owed.path)
       }
       await Promise.race([last(), new Promise((r) => window.setTimeout(r, 5000))]).catch(() => {})
-      await window.api.quitNow()
+      await window.api.quitNow(reopen)
     }
     if (!dirty || !doc || (files && (await fileIt()))) return quit()
     if (doc.path && autosave && !lossy.current.has(doc.path)) {
@@ -1017,7 +1063,7 @@ export default function App(): React.JSX.Element {
       }
     }
     keepRecovery()
-    if (await confirm(`Quit with unsaved changes?\n\n“${name}” hasn't been saved. Next time you open the app you can restore it.`, 'Quit')) await window.api.quitNow()
+    if (await confirm(`Quit with unsaved changes?\n\n“${name}” hasn't been saved. Next time you open the app you can restore it.`, 'Quit')) await window.api.quitNow(reopen)
   }
   useEffect(() => window.api.onQuitRequested(() => void quitFlow.current()), [])
   /** A copy of the unsaved text, for the next launch. In LaTeX it holds the form it came from too. */
@@ -1080,7 +1126,7 @@ export default function App(): React.JSX.Element {
   }, [doc?.path])
 
   // A warning about a missing file belongs to that file: clear it once another is open.
-  useEffect(() => setToast((t) => (t?.error && /outside the app|can't be reached/.test(t.msg) ? null : t)), [doc?.path])
+  useEffect(() => setToast((t) => (t?.kind === 'error' && /outside the app|can't be reached/.test(t.msg) ? null : t)), [doc?.path])
   /** Something else may have written the open file since it was read or saved here (another Mac, another
    *  app). With edits here too, you pick which one goes on; the other one stays in the version history. */
   const asking = useRef<Promise<'mine' | 'theirs'> | null>(null)
@@ -1151,6 +1197,23 @@ export default function App(): React.JSX.Element {
     return () => window.removeEventListener('focus', onFocus)
   }, [])
 
+  const lookForUpdate = useRef(async () => {})
+  lookForUpdate.current = async () => {
+    const today = new Date().toDateString()
+    if (!settings?.canUpdate || !settings.checkUpdates || localStorage.getItem('rb-looked') === today) return
+    const found = await window.api.update(false)
+    // Something else is being said: this can wait for the next time the window is used.
+    if (found.status === 'available' && toastRef.current) return
+    localStorage.setItem('rb-looked', today)
+    if (found.status === 'available') setToast({ msg: `Version ${found.version} of Résumière is out.`, kind: 'hint', action: { label: 'See what’s new', run: () => void actions.current['check-updates']() }, other: { label: 'Later', run: () => undefined } })
+  }
+  useEffect(() => {
+    const look = (): void => void lookForUpdate.current().catch(() => {})
+    look()
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [settings?.checkUpdates])
+
   const wsRootRef = useRef<string | null | undefined>(undefined)
   const wasMissing = useRef(false)
   useEffect(() => {
@@ -1214,7 +1277,7 @@ export default function App(): React.JSX.Element {
   useFontRef.current = (font: FontChoice | null) => {
     if (doc?.mode === 'form' && resume) editResume({ ...resume, font })
     else if (doc?.mode === 'latex') {
-      if (!font) return notify('In LaTeX mode, edit the \\setmainfont line to go back to a template font.')
+      if (!font) return notify('In LaTeX mode, edit the \\setmainfont line to go back to a template font.', 'hint')
       const line = mainFontLine(font)!
       editor.current?.setText(replaceMainFont(tex, line))
     }
@@ -1515,7 +1578,7 @@ export default function App(): React.JSX.Element {
   }
   const duplicateAs = async (): Promise<void> => {
     const rel = relOf(doc?.path ?? (await fileIt()))
-    if (!rel) return notify('Save this resume into your workspace folder first, then duplicate it per job.')
+    if (!rel) return notify('Save this resume into your workspace folder first, then duplicate it per job.', 'hint')
     try {
       if (dirty) await actions.current.save()
       const copy = await wsOp('duplicate', rel)
@@ -1540,7 +1603,7 @@ export default function App(): React.JSX.Element {
     return r.result
   }
   const setPage = (patch: Partial<PageSetup>): void => {
-    if (!resume) return notify('Page settings apply to resumes made with the form editor.')
+    if (!resume) return notify('Page settings apply to resumes made with the form editor.', 'hint')
     editResume({ ...resume, page: { paper: 'letter', fit: 0, ...resume.page, ...patch } })
   }
   // One click keeps tightening, a step per compile, until the resume fits on
@@ -1594,8 +1657,8 @@ export default function App(): React.JSX.Element {
     { id: 'live-spell', group: 'Edit', label: liveSpell ? 'Turn off spelling underlines while typing' : 'Underline spelling while typing (macOS)', icon: <ListChecks size={14} />, keywords: 'spell check typo dictionary', run: () => setLiveSpell((v) => !v) },
     { id: 'spell-reset', group: 'Edit', label: `Forget ignored spellings (${learned.length})`, icon: <ListChecks size={14} />, keywords: 'spell dictionary', run: () => { setLearned([]); try { localStorage.removeItem('rb-spell-ignore') } catch {} } },
     { id: 'check-updates', group: 'App', label: 'Check for updates…', icon: <Download size={14} />, keywords: 'update version upgrade', run: () => actions.current['check-updates']() },
-    { id: 'undo-form', group: 'Edit', label: 'Undo form change', hint: '⌘Z', icon: <Undo2 size={14} />, keywords: 'back revert', run: () => void (stepHistory('undo') || notify('Nothing to undo.')) },
-    { id: 'redo-form', group: 'Edit', label: 'Redo form change', hint: '⇧⌘Z', icon: <Redo2 size={14} />, run: () => void (stepHistory('redo') || notify('Nothing to redo.')) },
+    { id: 'undo-form', group: 'Edit', label: 'Undo form change', hint: '⌘Z', icon: <Undo2 size={14} />, keywords: 'back revert', run: () => void (stepHistory('undo') || notify('Nothing to undo.', 'hint')) },
+    { id: 'redo-form', group: 'Edit', label: 'Redo form change', hint: '⇧⌘Z', icon: <Redo2 size={14} />, run: () => void (stepHistory('redo') || notify('Nothing to redo.', 'hint')) },
     { id: 'find', group: 'Edit', label: 'Find and replace…', hint: '⌥⌘F', icon: <Search size={14} />, keywords: 'search text word change everywhere', run: () => actions.current.replace() },
     { id: 'fit', group: 'Page', label: 'Fit to one page', icon: <Gauge size={14} />, keywords: 'shrink margins overflow squeeze', run: fitOnePage },
     { id: 'fit-reset', group: 'Page', label: 'Reset page fit', icon: <Gauge size={14} />, keywords: 'margins default one page off', run: () => setPage({ fit: 0, onePage: false }) },
@@ -2141,7 +2204,7 @@ export default function App(): React.JSX.Element {
             loadForm(made, rel ? absOf(rel) : null)
             if (rel) diskRef.current = content
             else setSaved('')
-            notify(rel ? `Imported ${importing.file.name}. Check that everything landed in the right place.` : `Imported ${importing.file.name}. Check each section, then save.`)
+            notify(rel ? 'Imported. Check that everything landed in the right place.' : 'Imported. Check each section, then save.')
           }}
         />
       )}
@@ -2150,26 +2213,39 @@ export default function App(): React.JSX.Element {
         <div
           key={toast.msg}
           data-leaving={toast.leaving || undefined}
-          role={toast.error ? 'alert' : 'status'}
+          role={toast.kind === 'error' ? 'alert' : 'status'}
           className="anim-toast fixed bottom-6 left-1/2 z-[60] flex max-w-[560px] -translate-x-1/2 items-center gap-2 rounded-xl border border-white/10 bg-neutral-900/95 px-4 py-2.5 text-[13px] text-white shadow-pop backdrop-blur dark:bg-neutral-800/95"
         >
-          {toast.error ? <CircleAlert size={14} className="shrink-0 text-red-400" /> : toast.busy ? <Spinner size={13} /> : <Check size={14} className="shrink-0 text-emerald-400" />}
+          {toast.kind === 'busy' ? (
+            <Spinner size={13} />
+          ) : toast.kind === 'error' ? (
+            <CircleAlert size={14} className="shrink-0 text-red-400" />
+          ) : toast.kind === 'hint' ? (
+            <Info size={14} className="shrink-0 text-white/70" />
+          ) : (
+            <Check size={14} className="shrink-0 text-emerald-400" />
+          )}
           <span className="min-w-0 select-text [overflow-wrap:anywhere]">{toast.msg}</span>
-          {toast.action && (
-            <button
-              className="ml-1 shrink-0 rounded-md bg-white/15 px-2 py-0.5 font-medium hover:bg-white/25"
-              onClick={() => {
-                const { run } = toast.action!
-                dismissToast(null)
-                run()
-              }}
-            >
-              {toast.action.label}
+          {[toast.action, toast.other].map(
+            (a) =>
+              a && (
+                <button
+                  key={a.label}
+                  className="ml-1 shrink-0 rounded-md bg-white/15 px-2 py-0.5 font-medium hover:bg-white/25"
+                  onClick={() => {
+                    dismissToast(null)
+                    a.run()
+                  }}
+                >
+                  {a.label}
+                </button>
+              )
+          )}
+          {!toast.other && (
+            <button className="-mr-1 ml-1 flex h-6 w-6 items-center justify-center rounded text-white/60 hover:text-white" onClick={() => dismissToast(null)} aria-label="Dismiss">
+              <X size={13} />
             </button>
           )}
-          <button className="-mr-1 ml-1 flex h-6 w-6 items-center justify-center rounded text-white/60 hover:text-white" onClick={() => dismissToast(null)} aria-label="Dismiss">
-            <X size={13} />
-          </button>
         </div>
       )}
     </div>

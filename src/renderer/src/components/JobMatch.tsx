@@ -203,7 +203,7 @@ function Missing({ title, items, onAddSkill }: { title: string; items: KeywordMa
   if (!items.length) return null
   return (
     <section>
-      <h3 className="mb-1.5 text-[12px] font-semibold text-fg-muted">{title}</h3>
+      <h2 className="mb-1.5 text-[12px] font-semibold text-fg-muted">{title}</h2>
       <ul className="space-y-px">
         {items.map((k) => (
           <li key={k.name} data-keyword={k.name} data-found={false} className="flex min-h-8 items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-surface-2">
@@ -229,7 +229,7 @@ function Covered({ items }: { items: KeywordMatch[] }) {
   if (!items.length) return null
   return (
     <section>
-      <h3 className="mb-2 text-[12px] font-semibold text-fg-muted">Already in your resume ({items.length})</h3>
+      <h2 className="mb-2 text-[12px] font-semibold text-fg-muted">Already in your resume ({items.length})</h2>
       <ul className="flex flex-wrap gap-1.5">
         {items.map((k) => (
           <li key={k.name} data-keyword={k.name} data-found className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[12px]">

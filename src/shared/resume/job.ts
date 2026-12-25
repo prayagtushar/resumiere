@@ -130,8 +130,11 @@ export const applicationName = (company: string, role: string): string =>
 
 /** The list of applications as a table, for a spreadsheet or a work-search report: as cells, and with tabs between. */
 export function applicationTable(jobs: JobInfo[]): { html: string; text: string } {
-  // A spreadsheet runs what starts like a formula, and a company's name may come from somebody else's job post.
-  const one = (t: string): string => t.replace(/\s+/g, ' ').trim().replace(/^(?=[=+\-@])/, "'")
+  // A spreadsheet runs what starts like a formula, in quotes or not, and a company's name may come from somebody
+  // else's job post.
+  const one = (t: string): string => t.replace(/\s+/g, ' ').trim().replace(/^(?=["'\s]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])/, "'")
+  // A cell that starts with a quote is one in quotes, where each quote inside is doubled.
+  const tabbed = (t: string): string => (t.startsWith('"') ? `"${t.replace(/"/g, '""')}"` : t)
   const rows = [
     ['Company', 'Role', 'Status', 'Sent', 'Followed up', 'Job post', 'Notes'],
     ...jobs.map((j) => [j.company, j.role, statusLabel(j.status), j.sent, hasFollowed(j) ? j.followed! : '', webLink(j.link) ?? j.link, j.notes].map(one))
@@ -139,6 +142,6 @@ export function applicationTable(jobs: JobInfo[]): { html: string; text: string 
   const cell = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   return {
     html: `<table>${rows.map((r, i) => `<tr>${r.map((c) => (i ? `<td>${cell(c)}</td>` : `<th>${c}</th>`)).join('')}</tr>`).join('')}</table>`,
-    text: `${rows.map((r) => r.join('\t')).join('\n')}\n`
+    text: `${rows.map((r) => r.map(tabbed).join('\t')).join('\n')}\n`
   }
 }

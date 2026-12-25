@@ -43,7 +43,7 @@ export function FormsWindow() {
     </button>
   )
   const block = (p: Piece, at: string): React.ReactNode => (
-    <button key={at} className="piece w-full" title={`Copy: ${p.label}`} aria-label={`Copy ${p.label}`} onClick={() => void copy(`the ${p.label.toLowerCase()}`, p.text, at)}>
+    <button key={at} className="piece w-full" title={`Copy: ${p.label}`} aria-label={`Copy ${p.label}: ${p.text}`} onClick={() => void copy(`the ${p.label.toLowerCase()}`, p.text, at)}>
       <span className="line-clamp-4 whitespace-pre-line [overflow-wrap:anywhere]">{p.text}</span>
       {tick(at)}
     </button>

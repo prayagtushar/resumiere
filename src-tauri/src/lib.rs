@@ -34,11 +34,15 @@ fn set_unsaved(state: tauri::State<'_, Unsaved>, unsaved: bool) {
 #[tauri::command]
 fn quit_now(app: tauri::AppHandle, state: tauri::State<'_, Unsaved>, reopen: bool) {
     state.0.store(false, Ordering::SeqCst);
-    if reopen {
-        app.request_restart();
-    } else {
-        app.exit(0);
+    // Started the way Finder does it, the new window comes to the front. Tauri's own restart can leave it behind others.
+    let me = std::env::current_exe().unwrap_or_default();
+    if let (true, Some(bundle)) = (reopen, me.ancestors().nth(3)) {
+        let _ = std::process::Command::new("/usr/bin/open")
+            .arg("-n")
+            .arg(bundle)
+            .spawn();
     }
+    app.exit(0);
 }
 
 async fn smoke(app: tauri::AppHandle) -> i32 {

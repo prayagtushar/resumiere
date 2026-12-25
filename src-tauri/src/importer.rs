@@ -3,7 +3,7 @@ use regex::Regex;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::LazyLock;
 use tauri::{AppHandle, Runtime};
@@ -357,13 +357,18 @@ fn lines(all: &[Para]) -> String {
 const UNREADABLE: &str =
     "That file couldn’t be read. Save it as a PDF in the app it was made in, then import that.";
 
+fn work_dir() -> Option<PathBuf> {
+    static RUNS: AtomicU32 = AtomicU32::new(0);
+    let (id, run) = (std::process::id(), RUNS.fetch_add(1, Ordering::Relaxed));
+    let dir = std::env::temp_dir().join(format!("resumiere-import-{id}-{run}"));
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
 /// Runs one of macOS's converters on a file, for ten seconds at most, in a folder of its own.
 /// `to` is what it is told to write there, `made` what it then wrote.
 fn convert(program: &str, args: &[&str], to: &str, path: &Path, made: &str) -> Option<String> {
-    static RUNS: AtomicU32 = AtomicU32::new(0);
-    let (id, run) = (std::process::id(), RUNS.fetch_add(1, Ordering::Relaxed));
-    let out = std::env::temp_dir().join(format!("resumiere-import-{id}-{run}"));
-    std::fs::create_dir_all(&out).ok()?;
+    let out = work_dir()?;
     let child = std::process::Command::new(program)
         .args(args)
         .args([&out.join(to), path])
@@ -402,35 +407,41 @@ fn quick_look(path: &Path) -> Option<String> {
     Some(TAB.replace_all(&html, "\t").into_owned())
 }
 
-/// Whether a zip unpacks to more than a resume could hold: measured, as it can lie about its size.
-/// One that can't be checked counts too.
-fn swells(bytes: &[u8]) -> bool {
-    let Ok(mut zip) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) else {
-        return bytes.starts_with(b"PK");
-    };
+/// The same zip, packed anew from what is in it. None when it unpacks to more than a resume could
+/// hold: measured, as a small one can hide gigabytes, or show the next program something else.
+fn repack(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).ok()?;
+    let mut clean = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let mut room = 2 * MAX_PART_BYTES;
-    (0..zip.len()).any(|i| {
-        let unpacked = zip
-            .by_index(i)
-            .ok()
-            .and_then(|f| std::io::copy(&mut f.take(room), &mut std::io::sink()).ok());
-        room -= unpacked.unwrap_or(room);
-        room == 0
-    })
+    for i in 0..zip.len() {
+        let part = zip.by_index(i).ok()?;
+        room -= std::io::copy(&mut part.take(room), &mut std::io::sink()).ok()?;
+        if room == 0 {
+            return None;
+        }
+        clean.raw_copy_file(zip.by_index_raw(i).ok()?).ok()?;
+    }
+    Some(clean.finish().ok()?.into_inner())
 }
 
 /// Word files from before 2007, and those of other word processors, by way of a web page:
 /// `textutil` keeps lists and links in one, and drops them when it writes .docx.
 fn converted(path: &Path, bytes: &[u8]) -> Option<String> {
-    if swells(bytes) {
-        return None;
-    }
-    let old_word = bytes.starts_with(b"\xd0\xcf\x11\xe0");
-    let html = old_word
-        .then(|| quick_look(path))
-        .flatten()
-        .or_else(|| textutil(path, &["-convert", "html"]))?;
-    let all = paragraphs(&html, &Styles::default(), &HashMap::new());
+    let web = ["-convert", "html"];
+    let html = if bytes.starts_with(b"PK") {
+        let dir = work_dir()?;
+        let clean = dir.join(path.file_name()?);
+        let html = repack(bytes)
+            .and_then(|zip| std::fs::write(&clean, zip).ok())
+            .and_then(|()| textutil(&clean, &web));
+        let _ = std::fs::remove_dir_all(&dir);
+        html
+    } else {
+        let old_word = bytes.starts_with(b"\xd0\xcf\x11\xe0");
+        let look = old_word.then(|| quick_look(path)).flatten();
+        look.or_else(|| textutil(path, &web))
+    };
+    let all = paragraphs(&html?, &Styles::default(), &HashMap::new());
     Some(lines(&all))
 }
 
@@ -732,8 +743,9 @@ mod tests {
                 big[i..i + 4].copy_from_slice(&100u32.to_le_bytes());
             }
         }
-        assert!(swells(&big) && swells(b"PK\x03\x04 broken"));
-        assert!(!swells(b"{\\rtf1 text}"));
+        assert!(repack(&big).is_none() && repack(b"PK\x03\x04 broken").is_none());
+        let small = docx("<w:p><w:r><w:t>Ana</w:t></w:r></w:p>");
+        assert_eq!(docx_text(&repack(&small).unwrap()).unwrap(), "Ana\n");
         // A preview that is really a file somewhere else.
         std::fs::write(dir.join("other.pdf"), "%PDF-1.4").unwrap();
         let link = dir.join("x.pages/QuickLook/Preview.pdf");

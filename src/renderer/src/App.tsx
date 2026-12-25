@@ -686,7 +686,7 @@ export default function App(): React.JSX.Element {
   }
   /** The letter and then the resume, for a form that takes one file. */
   const exportBoth = async (): Promise<void> => {
-    if (!doc || !printed?.letter || !(await letterReady()) || !(await drawnNow(finishPdf))) return
+    if (!doc || !printed?.letter || !(await letterReady()) || !(await resumeReady()) || !(await drawnNow(finishPdf))) return
     const letter = `${doc.key}-letter`
     // Away from its page the letter hasn't been drawn, or is as old as the last visit there.
     if (letterOn ? !(await drawnNow(letterPdf.finish)) : (await window.api.compile(letter, renderLetter(printed))).status !== 'ok') return
@@ -714,8 +714,15 @@ export default function App(): React.JSX.Element {
   /** Gives the page on screen, resume or letter, to the Mac once it is drawn. */
   const handOver = async (verb: 'Print' | 'Share', give: (docId: string) => Promise<void>): Promise<void> => {
     const id = letterOn ? letterKey : doc?.key
-    if (!id || view !== 'doc' || (letterOn && !(await letterReady()))) return
+    if (!id || view !== 'doc' || !(await (letterOn ? letterReady() : resumeReady()))) return
     if (await drawnNow(letterOn ? letterPdf.finish : finishPdf, verb)) await give(id)
+  }
+  /** Asks before a resume goes out with something still to be filled in, and goes there if it isn't meant to. */
+  const resumeReady = async (): Promise<boolean> => {
+    const gaps = doc?.mode === 'form' ? contentList.find((c) => c.id === 'gaps') : undefined
+    if (!gaps || (await confirm(`The resume still has ${gaps.at!.length === 1 && gaps.title.startsWith('1 ') ? 'a gap' : gaps.title.replace(' to fill in', '')} to fill in.\n\n${gaps.detail}`, 'Use it anyway', false, 'Fill in'))) return true
+    reveal({ at: gaps.at![0] })
+    return false
   }
   /** Letters that name another company on purpose. That is asked once. */
   const meantIt = useRef(new Set<string>())
@@ -813,7 +820,7 @@ export default function App(): React.JSX.Element {
     },
     'export-pdf': async () => {
       if (letterOn) return exportLetter('pdf')
-      if (!doc || !(await drawnNow(finishPdf))) return
+      if (!doc || !(await resumeReady()) || !(await drawnNow(finishPdf))) return
       if (doc.path) {
         if (dirty) await actions.current.save()
         const target = doc.path.replace(/\.[^./]+$/, '') + '.pdf'
@@ -833,7 +840,7 @@ export default function App(): React.JSX.Element {
     },
     'export-pdf-as': async () => {
       if (letterOn) return exportLetter('pdf')
-      if (doc && (await drawnNow(finishPdf))) exported(await window.api.exportFile('pdf', { docId: doc.key }, sentAs('Resume'), folder))
+      if (doc && (await resumeReady()) && (await drawnNow(finishPdf))) exported(await window.api.exportFile('pdf', { docId: doc.key }, sentAs('Resume'), folder))
     },
     forms: async () => {
       const content = pieces()
@@ -853,6 +860,7 @@ export default function App(): React.JSX.Element {
       const data = resume ?? formBackup?.resume
       if (!data) return notify('Word export needs a resume made with the form editor. LaTeX-only documents can be exported as PDF.', 'hint')
       if (doc?.mode === 'latex') notify('Word export uses the form data, not your LaTeX edits.', 'hint')
+      if (!(await resumeReady())) return
       const { resumeToDocx } = await import('./lib/docx')
       const p = await window.api.exportFile('docx', { bytes: await resumeToDocx(data.data, data.page, layout?.pages) }, sentAs('Resume'), folder)
       exported(p)
@@ -875,6 +883,7 @@ export default function App(): React.JSX.Element {
         async () => {
           const data = resume ?? formBackup?.resume
           if (!data) return notify(`${label} export needs a resume made with the form.`, 'hint')
+          if (!(await resumeReady())) return
           const p = await window.api.exportFile(kind, { text: make(data) }, name, folder)
           exported(p, `Exported ${basename(p ?? '')}${kind === 'html' && data.data.basics.phone.trim() ? ', without your phone number' : ''}.`)
         }
@@ -1464,7 +1473,8 @@ export default function App(): React.JSX.Element {
   const onlyResumes = useMemo(() => resumeFiles.filter((f) => f.node.name.endsWith('.resume')), [resumeFiles])
   const docs = useResumes(onlyResumes)
   const allChecks: ResumeCheck[] = [
-    ...layoutChecks(layout).map((c) => ({ ...c, actions: pageFix(c)?.map((a) => ({ ...a, fix: true })) })),
+    // A form says where its gaps are itself.
+    ...layoutChecks(layout).filter((c) => c.id !== 'placeholder' || doc?.mode !== 'form').map((c) => ({ ...c, actions: pageFix(c)?.map((a) => ({ ...a, fix: true })) })),
     ...(margin.length
       ? [
           {

@@ -4,6 +4,7 @@ import { PenLine, Scissors, SpellCheck, Target, TrendingUp, Undo2 } from 'lucide
 import type { AiAction } from '../../../../shared/ipc'
 import { newNumbers } from '../../../../shared/resume/applyEdit'
 import { isUrl, makeLink, toggleMark, type Edited } from '../../../../shared/resume/editing'
+import { gapsIn, type Gap } from '../../../../shared/resume/gaps'
 import { redactContacts } from '../../../../shared/resume/redact'
 import { Spinner } from '../ui'
 
@@ -19,6 +20,16 @@ const AI_ACTIONS: [AiAction, string, string, ReactNode][] = [
   ['fix-grammar', 'Fix grammar', 'Spelling and punctuation only', <SpellCheck key="g" size={13} />]
 ]
 
+/** The box whose gaps are being filled in: from here Tab goes on to the next one that has any. */
+let filling: HTMLTextAreaElement | null = null
+
+/** Selects a gap, so that typing replaces it. */
+export function selectGap(el: HTMLTextAreaElement, gap: Gap): void {
+  el.focus()
+  el.setSelectionRange(gap.at, gap.at + gap.text.length)
+  filling = el
+}
+
 interface Props {
   value: string
   rows: number
@@ -27,6 +38,8 @@ interface Props {
   placeholder?: string
   /** The rewriting menu works on single lines, so longer texts leave it out. */
   rewrite?: boolean
+  /** What counts as a gap to fill in. */
+  gaps?(text: string): Gap[]
   onChange(v: string): void
   /** Runs before the box's own keys; call preventDefault to take the key over. */
   onKeyDown?(e: KeyboardEvent<HTMLTextAreaElement>): void
@@ -34,7 +47,7 @@ interface Props {
 }
 
 /** A text box that takes **bold**, *italic* and [links](…), with AI rewriting on the side. */
-export function RichText({ value, rows, label, target, placeholder, rewrite = true, onChange, onKeyDown, onPaste }: Props) {
+export function RichText({ value, rows, label, target, placeholder, rewrite = true, gaps = gapsIn, onChange, onKeyDown, onPaste }: Props) {
   const post = useContext(JobContext)
   const jd = post ?? ''
   const pen = rewrite && post !== null
@@ -138,12 +151,28 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
           onKeyDown?.(e)
-          if (e.defaultPrevented || !e.metaKey || e.ctrlKey || e.altKey) return
+          if (e.defaultPrevented) return
+          const el = e.currentTarget
+          if (e.key === 'Tab' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+            const here = gaps(el.value).find((g) => g.at >= el.selectionEnd)
+            const boxes = here || filling !== el ? [] : [...(el.closest('[data-gaps]')?.querySelectorAll('textarea') ?? [])]
+            const next = here ? el : boxes.slice(boxes.indexOf(el) + 1).find((b) => gaps(b.value).length)
+            if (!next) return
+            e.preventDefault()
+            return selectGap(next, here ?? gaps(next.value)[0])
+          }
+          if (!e.metaKey || e.ctrlKey || e.altKey) return
           const key = e.key.toLowerCase()
           const mark: FormatMark | null = !e.shiftKey && key === 'b' ? 'bold' : !e.shiftKey && key === 'i' ? 'italic' : e.shiftKey && key === 'k' ? 'link' : null
           if (!mark) return
           e.preventDefault()
           format(mark)
+        }}
+        onClick={(e) => {
+          const el = e.currentTarget
+          const at = el.selectionStart
+          const gap = at === el.selectionEnd && gaps(el.value).find((g) => at > g.at && at < g.at + g.text.length)
+          if (gap) selectGap(el, gap)
         }}
         onPaste={(e) => {
           const el = e.currentTarget

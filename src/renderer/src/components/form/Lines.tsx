@@ -39,7 +39,8 @@ export function Lines<T>({ items, text, make, onChange, what, rows, target, plac
   const order = useReorder<HTMLDivElement>((from, to) => onChange(moved(items, from, to), true))
 
   // The suggestion waits for a pause in typing, and has a fixed place under the
-  // list: nothing moves when it comes or goes.
+  // list, on a line of its own where the buttons leave no room: nothing moves
+  // when it comes or goes.
   const [focused, setFocused] = useState<number | null>(null)
   const [tip, setTip] = useState<string | null>(null)
   const current = focused !== null && items[focused] !== undefined ? text(items[focused]) : ''
@@ -59,7 +60,7 @@ export function Lines<T>({ items, text, make, onChange, what, rows, target, plac
 
   return (
     <div>
-      <div ref={order.list} className="space-y-1.5">
+      <div ref={order.list} className="space-y-1.5" data-gaps="">
         {items.map((item, i) => {
           const value = text(item)
           return (
@@ -124,15 +125,19 @@ export function Lines<T>({ items, text, make, onChange, what, rows, target, plac
           )
         })}
       </div>
-      <div className="mt-1.5 flex min-h-6 items-center gap-1 pl-4">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-1 pl-4">
         <button type="button" onClick={() => apply([...items, make('')], items.length, 0)} className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-accent transition-colors hover:bg-accent-soft">
           <Plus size={13} /> {addLabel}
         </button>
         {children}
-        {tip && (
-          <span className="anim-rise ml-auto flex min-w-0 items-center gap-1.5 pr-1 text-xs text-fg-muted" title={tip} data-testid="hint">
-            <Lightbulb size={13} className="shrink-0 text-accent" />
-            <span className="truncate">{tip}</span>
+        {hint && (
+          <span className="flex h-6 min-w-0 flex-[1_1_10rem] items-center justify-end px-1 @max-lg:justify-start">
+            {tip && (
+              <span className="anim-rise flex min-w-0 items-center gap-1.5 text-xs text-fg-muted" title={tip} data-testid="hint">
+                <Lightbulb size={13} className="shrink-0 text-accent" />
+                <span className="truncate">{tip}</span>
+              </span>
+            )}
           </span>
         )}
       </div>

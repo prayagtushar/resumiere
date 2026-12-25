@@ -13,7 +13,7 @@ const naming = (name: string, flags = 'gu'): RegExp =>
   new RegExp(`(?<![\\p{L}\\p{N}])${name.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}(?![\\p{L}\\p{N}])`, flags)
 
 /** Whether a word takes "an": by its first letter's name when it is spelled out, as in "an RN". */
-const takesAn = (w: string): boolean => (/^[A-Z]{2,}\b/.test(w) ? /^[AEFHILMNORSX]/ : /^(?!uni|use|usa|eu|one\b)[aeiou]/i).test(w)
+export const takesAn = (w: string): boolean => (/^[A-Z]{2,}\b/.test(w) ? /^[AEFHILMNORSX]/ : /^(?:(?!uni|use|usa|uti|uk|eu|one\b)[aeiou]|hour|hono|heir)/i).test(w)
 const quiet = (t: string): string => t.replace(/\p{L}+/gu, (w) => (w === w.toUpperCase() && w.length > 1 ? w : w.toLowerCase()))
 
 /** An earlier letter as the start of one for another job, with the names changed and the address left behind.

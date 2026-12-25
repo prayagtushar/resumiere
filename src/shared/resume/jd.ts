@@ -1,5 +1,5 @@
 import { JOB_WORD, readPost } from './job'
-import type { ResumeDoc } from './types'
+import type { ResumeData, ResumeDoc } from './types'
 
 /** A post may say "constructor", which every object answers to. */
 const own = <T>(table: Record<string, T>, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined)
@@ -523,6 +523,20 @@ export function techNamed(text: string): { name: string; kind: KeywordKind }[] {
   return SKILLS.filter((s) => named.has(s.name) && s.kind !== 'field' && s.kind !== 'practice')
 }
 
+/** Skills the jobs, projects and summary mention but no list of skills does, the ones named most first. */
+export function skillsLeftOut(data: ResumeData): string[] {
+  const parts = data.sections.filter((s) => !s.hidden)
+  const written = parts.flatMap((s) => (s.kind === 'text' ? [s.body] : s.kind === 'entries' && !/educat|degree|school/i.test(s.title) ? s.items.filter((e) => !e.hidden).flatMap((e) => e.bullets) : []))
+  const listed = countSkills(parts.flatMap((s) => (s.kind === 'skills' ? s.items.flatMap((r) => [r.label, r.value]) : s.kind === 'list' ? s.items.map((l) => l.text) : [])).join('\n'))
+  const named = countSkills(written.join('\n'))
+  // "C" and "Spring" are only what they sound like next to something else a developer uses.
+  const word = (s: Skill): boolean => s.kind !== 'field' && s.name !== 'Excel' && (EXACT.has(s.name) || s.name.length < 3)
+  const technical = SKILLS.some((s) => (named.has(s.name) || listed.has(s.name)) && /language|framework|cloud|ai/.test(s.kind) && !word(s))
+  return SKILLS.filter((s) => named.has(s.name) && !listed.has(s.name) && s.kind !== 'practice' && (technical || !word(s)))
+    .sort((a, b) => named.get(b.name)! - named.get(a.name)!)
+    .map(({ name }) => (/[A-Z]/.test(name) || name === 'npm' ? name : name[0].toUpperCase() + name.slice(1)))
+}
+
 /** Skills a line offers as a choice: "Go or Java", "AWS, GCP, or Azure", "React/Vue". Skills it
  *  only lists ("AWS, Docker and CI/CD") are each asked for. */
 function choices(text: string, spots: Spot[]): string[][] {
@@ -834,11 +848,33 @@ export function texText(tex: string): string {
     .replace(/\\([#%&_$])/g, '$1')
 }
 
+/** How often a text shows a keyword. */
+function hitsIn(text: string): (k: Keyword) => number {
+  const skills = countSkills(text)
+  return (k) => {
+    if (k.kind === 'term' && !k.exact) return count(text, [termPattern(k.name)])
+    if (!k.exact) return skills.get(k.name) ?? 0
+    const long = k.name.split(/[ -]/).flatMap((a) => own(SPELLED, a) ?? [])
+    return count(text, [new RegExp(`(?<![\\w+#.&])${k.name.split(/[ -]/).map(escapeRe).join('[\\s-]')}s?(?![\\w+#&]|\\.\\w)`, 'g'), ...long.map((t) => pattern(t))])
+  }
+}
+
+const weight = (k: Keyword): number => (k.kind === 'term' ? 0.5 : 1) * (k.required ? 2 : 1)
+
+/** How much of what a post asks for each line shows. */
+export function relevance(jd: string, lines: string[]): number[] {
+  const keywords = extractKeywords(jd)
+  return lines.map((l) => {
+    const hits = hitsIn(l)
+    return keywords.reduce((sum, k) => sum + (hits(k) ? weight(k) : 0), 0)
+  })
+}
+
 export function matchJob(jd: string, resume: string): JobMatch {
   const inResume = countSkills(resume)
+  const times = hitsIn(resume)
   const keywords = extractKeywords(jd).map((k): KeywordMatch => {
-    const long = k.exact ? k.name.split(/[ -]/).flatMap((a) => own(SPELLED, a) ?? []) : []
-    const hits = k.exact ? count(resume, [new RegExp(`(?<![\\w+#.&])${k.name.split(/[ -]/).map(escapeRe).join('[\\s-]')}s?(?![\\w+#&]|\\.\\w)`, 'g'), ...long.map((t) => pattern(t))]) : k.kind === 'term' ? count(resume, [termPattern(k.name)]) : (inResume.get(k.name) ?? 0)
+    const hits = times(k)
     return { ...k, found: hits > 0, hits }
   })
   for (const k of keywords)
@@ -846,7 +882,6 @@ export function matchJob(jd: string, resume: string): JobMatch {
       const alt = keywords.find((o) => o.found && k.alternatives?.includes(o.name))?.name ?? own(SHOWN_BY, k.name)?.find((n) => inResume.has(n) || (k.exact && new RegExp(`\\b${n}\\b`).test(resume)))
       if (alt) k.coveredBy = alt
     }
-  const weight = (k: Keyword): number => (k.kind === 'term' ? 0.5 : 1) * (k.required ? 2 : 1)
   const total = keywords.reduce((s, k) => s + weight(k), 0)
   const got = keywords.reduce((s, k) => s + (k.found || k.coveredBy ? weight(k) : 0), 0)
   return { keywords, score: total ? Math.round((got / total) * 100) : 0, years: yearsAsked(jd) }

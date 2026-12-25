@@ -1,5 +1,6 @@
 import { hasStreet } from './address'
 import { mixedDates, mixedStops, withDates, withStops, writeMonth, type MonthStyle } from './alike'
+import { gapsIn } from './gaps'
 import { bulletPlace, place } from './places'
 import type { ResumeData, ResumeDoc } from './types'
 
@@ -37,11 +38,13 @@ const isLetter = (text = ''): boolean => /^\s*Dear\b/m.test(text) && /\b(Sincere
 
 /** Bracketed gaps a letter or template leaves for the writer to fill. */
 const PLACEHOLDER = /\[(?:Role|Company|Your Name|Two or three sentences[^\]]*|[A-Z][a-z]+(?: [a-z]+){0,3} here)\]/g
+/** What is still to be filled in. */
+const openIn = (text: string): string[] => [...gapsIn(text).map((g) => g.text), ...(text.match(PLACEHOLDER) ?? [])]
 
 export function layoutChecks(layout: PdfLayout | null): Check[] {
   if (!layout) return []
   const out: Check[] = []
-  const gaps = [...new Set(layout.text?.match(PLACEHOLDER) ?? [])]
+  const gaps = [...new Set(openIn(layout.text ?? ''))]
   if (gaps.length)
     out.push({
       id: 'placeholder',
@@ -110,6 +113,15 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
   if (hasStreet(b.location))
     out.push({ id: 'street', level: 'info', title: 'Your street address isn’t needed', detail: 'A city and state are enough for most applications, and safer to share.', at: ['basics.location'] })
   const sampleUrl = (u: string): boolean => /^(https?:\/\/)?(www\.)?example\.(com|org|net)\b/i.test(u.trim())
+  const open = lines(doc.data).flatMap((l) => openIn(l.text).map((gap) => ({ gap, at: l.at })))
+  if (open.length)
+    out.push({
+      id: 'gaps',
+      level: 'warning',
+      title: open.length === 1 ? '1 gap to fill in' : `${open.length} gaps to fill in`,
+      detail: `${open[0].gap} is still in the text. Put your own facts there, or take the line out.`,
+      at: [...new Set(open.map((g) => g.at))]
+    })
   const samples = [
     ...(SAMPLE_EMAIL.test(b.email.trim()) ? ['basics.email'] : []),
     ...b.links.filter((l) => sampleUrl(l.url)).map((l) => place(l.id, 'url')),

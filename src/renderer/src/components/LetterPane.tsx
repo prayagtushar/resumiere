@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, FileText, Mail, Sparkles, Target, Trash2, UserRound, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
 import { newNumbers } from '../../../shared/resume/applyEdit'
-import { aiText } from '../../../shared/resume/exports'
+import { aiText, canDraft } from '../../../shared/resume/exports'
 import { replaceAll } from '../../../shared/resume/find'
 import { greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
 import { reuseLetter } from '../../../shared/resume/letterReuse'
@@ -102,8 +102,10 @@ export function LetterPane(p: Props) {
       }
     }
   }
-  const start = (): void => {
-    p.onChange(newLetter(letterOutline(job)), true)
+  const facts = canDraft(doc.data)
+  const start = async (): Promise<void> => {
+    const body = facts ? (await import('../../../shared/resume/draft')).draftLetter(doc.data, job) : letterOutline(job)
+    p.onChange(newLetter(body), true)
     window.setTimeout(() => selectGap(0), 60)
   }
   const reuse = (l: EarlierLetter): void => {
@@ -179,7 +181,7 @@ export function LetterPane(p: Props) {
             {ai && draftButton(true)}
             {!busy && (
               <button className={`btn ${ai ? 'btn-outline' : 'btn-primary'}`} onClick={start}>
-                Start with an outline
+                {facts ? 'Start from your resume' : 'Start with an outline'}
               </button>
             )}
             {!ai && draftButton(false)}
@@ -307,7 +309,7 @@ export function LetterPane(p: Props) {
             <span className="label" aria-hidden>
               Letter
             </span>
-            <RichText label="Letter" rows={14} rewrite={false} value={letter.body} placeholder="Leave an empty line between paragraphs. Start a line with “- ” for a bullet." onChange={(body) => set({ body })} />
+            <RichText label="Letter" rows={14} rewrite={false} gaps={letterGaps} value={letter.body} placeholder="Leave an empty line between paragraphs. Start a line with “- ” for a bullet." onChange={(body) => set({ body })} />
           </div>
           <label className="block">
             <span className="label">Sign-off</span>

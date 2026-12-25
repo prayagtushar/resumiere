@@ -51,7 +51,7 @@ const ALSO = new Set(
     'network poll act input make give take keep meet find seek bring speak buy hire process answer greet assemble inspect install repair calculate ' +
     'verify monitor operate order pitch market promote research resolve respond record register restock sort stock clean cook prepare plan ' +
     'assist help participate aid work compete contribute support shoot film edit photograph perform choreograph direct host ' +
-    'hear heard read sent paid drove built rose rang swept laid chose fought beat began upsold undertook fundraise ' +
+    'hear heard read sent paid drove built rose rang swept laid chose fought beat began upsold undertook fundraise saw put knew became shot ' +
     'adapt adjust advertise advocate align allocate anticipate appoint approve arrange assign attract authorize bake balance bathe bill book brainstorm ' +
     'brief calibrate calm carry cater chart check choose collate comfort compare compose connect consult contact convey craft decorate delegate detail ' +
     'determine devise differentiate discharge discuss dispatch dispense display distribute draw dress earn elevate embed empower encourage enforce enhance ' +
@@ -75,7 +75,8 @@ const opener = (t: string): string => {
 }
 /** "Motivated campers" and "Dedicated 25 hours" are deeds; "Motivated professional" is not. */
 const DEED = /^(?:\w{4,}ly )?(?:motivated|dedicated|certified|qualified|detailed) (?:\d|the |a |my |our |all |staff|for |[\w-]+s\b)/i
-const acts = (t: string): boolean => isAction(opener(t).toLowerCase()) || DEED.test(said(t))
+/** Whether a bullet leads with what was done: "Trained", "Successfully negotiated". */
+export const opensWithVerb = (t: string): boolean => isAction(opener(t).toLowerCase()) || DEED.test(said(t))
 
 const PAST: Record<string, string> = {
   leading: 'led', teaching: 'taught', running: 'ran', building: 'built', making: 'made', writing: 'wrote', selling: 'sold', driving: 'drove', holding: 'held', keeping: 'kept',
@@ -94,14 +95,14 @@ export const opensWithAction = (t: string): boolean => /^\p{Lu}/u.test(t) && isV
 
 const PEOPLE = 'customers?|guests?|patients?|clients?|residents?|students?|pupils?|child(?:ren)?|famil(?:y|ies)|visitors?|shoppers?|members?|users?|people|seniors|passengers?|campers|teachers?|buyers|sellers'
 /** Openings that hide who did the work. "Assisted 40 patients a day" is the work itself. */
-const WEAK = new RegExp(
+export const WEAK = new RegExp(
   `^(?:responsible for|responsibilities (?:include|were)|duties (?:include|were)|tasked with|involved (?:in|with)|participated? in|work(?:ed)? on|(?:help|assist)(?:ed|s)?\\b(?!(?: (?!with\\b|in\\b|to\\b)\\S+){0,5} (?:${PEOPLE})\\b))`,
   'i'
 )
 const NUMBER = /\d|\b(?:one(?! of\b|-on)|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|dozens?|hundreds?|thousands?|millions?|billions?|half|halv(?:ed|ing)|doubl(?:ed|ing)|tripl(?:ed|ing)|twice)\b/i
 /** "In spring 2019" dates a bullet; it doesn't measure anything. */
 const DATED = /\b(?:in|since|by|during|until|from|of|through|spring|summer|fall|autumn|winter|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?),?\s+(?:19|20)\d\d\b/gi
-const hasNumber = (t: string): boolean => NUMBER.test(t.replace(DATED, ''))
+export const hasNumber = (t: string): boolean => NUMBER.test(t.replace(DATED, ''))
 /** Not the I of "Phase I", "Accounting I" or "Level I trauma centre". */
 const FIRST_PERSON = /(?:^|[.,;:(]\s?|\b(?:that|when|where|which|as|and|but|while|what|because|if|so|before|after|since) )I\b(?! (?:and|or|to)\b)|\bI['’](?:m|ve|d|ll)\b|\bmy\b/
 /** The start of a bullet, to quote. */
@@ -213,7 +214,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   // action-verb rule is for roles.
   const roles = entriesOf((t) => !NOT_RESULTS.test(t) && !/project|portfolio|publication|talk/i.test(t))
   const roleBullets = roles.flatMap((e) => e.bullets.filter((b) => b.trim()))
-  const flat = roleBullets.filter((x) => !acts(x))
+  const flat = roleBullets.filter((x) => !opensWithVerb(x))
   const strong = bullets.length - flat.length
   const weakly = bullets.filter((x) => WEAK.test(said(x)))
   const weak = weakly.length
@@ -354,7 +355,7 @@ export function bulletHint(text: string, all: string[], sectionTitle: string): s
   if (t.length < 25 || !WORK_SECTION.test(sectionTitle) || NOT_RESULTS.test(sectionTitle)) return null
   if (WEAK.test(said(t))) return 'Say what you did: Led, Trained, Set up…'
   const first = opener(t)
-  const verb = acts(t)
+  const verb = opensWithVerb(t)
   if (!verb && !/project|portfolio|publication|talk/i.test(sectionTitle)) return done(t) ? `Write “${done(t)}”, not “${first}”.` : 'Start with a verb: Led, Trained, Set up…'
   if (FIRST_PERSON.test(t)) return 'Leave out “I” and “my”.'
   if (t.length > 240) return 'Too long to skim. Split or trim it.'

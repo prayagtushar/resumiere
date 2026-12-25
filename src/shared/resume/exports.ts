@@ -2,7 +2,7 @@ import { streetOf, townOnly } from './address'
 import { clean, visible } from './templates/common'
 import { redactContacts } from './redact'
 import { linkTo, prettyUrl } from './tex'
-import { newId, type ResumeData, type Section } from './types'
+import { newId, type Entry, type ResumeData, type Section } from './types'
 
 /** What the form writes inside a text: **bold**, *italic*, [text](url) and bare links. The PDF reads the same (tex.ts, inline). */
 export const MARKS = /\*\*(.+?)\*\*|\*(.+?)\*|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/g
@@ -100,6 +100,13 @@ function isoRange(date: string): { startDate?: string; endDate?: string } {
 type Kind = 'work' | 'education' | 'projects' | 'volunteer'
 export const kindOf = (title: string): Kind | null =>
   /educat|degree|school/i.test(title) ? 'education' : /project|portfolio|open.?source/i.test(title) ? 'projects' : /volunt|leadership|service/i.test(title) ? 'volunteer' : /experience|employ|work|career|intern|appoint|position/i.test(title) ? 'work' : null
+
+/** The jobs, or the schools, that have a title and are not left out. */
+export const jobsIn = (sections: Section[], kind: 'work' | 'education'): Entry[] =>
+  sections.flatMap((s) => (s.kind === 'entries' && !s.hidden && kindOf(s.title) === kind ? s.items.filter((e) => !e.hidden && e.title.trim()) : []))
+
+/** Whether there is anything to write a summary from (see draft.ts). */
+export const canDraft = (data: ResumeData): boolean => (['work', 'education'] as const).some((k) => jobsIn(data.sections, k).length > 0)
 
 export function toJsonResume(raw: ResumeData): Record<string, unknown> {
   const data = clean(raw)

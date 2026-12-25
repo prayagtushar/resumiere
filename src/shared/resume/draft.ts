@@ -1,0 +1,147 @@
+import { aiText, jobsIn, kindOf, unmark } from './exports'
+import { gapsIn } from './gaps'
+import { jobLike } from './ideas'
+import { matchJob, relevance, SKILLS, skillsLeftOut } from './jd'
+import { letterOutline } from './letter'
+import { takesAn } from './letterReuse'
+import { hasNumber, opensWithVerb, WEAK } from './score'
+import { clean, visible } from './templates/common'
+import type { Entry, JobInfo, ResumeData, Section } from './types'
+
+const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
+const NOW = /\b(?:present|now|current(?:ly)?|today|ongoing|to date)\b/i
+
+/** One end of a date range in months, or null when it can't be told. */
+function moment(text: string, now: Date): number | null {
+  if (NOW.test(text)) return now.getFullYear() * 12 + now.getMonth()
+  const short = text.match(/['’/](\d\d)$/)?.[1]
+  const year = text.match(/(?:19|20)\d\d/)?.[0] ?? (short && (Number(short) < 50 ? '20' : '19') + short)
+  if (!year) return null
+  const name = MONTHS.indexOf(text.match(/\p{L}{3}/u)?.[0].toLowerCase() ?? '')
+  const digits = Number(text.match(/\b(0?[1-9]|1[0-2])\/(?:\d\d)?\d\d$/)?.[1] ?? 1) - 1
+  return Number(year) * 12 + (name < 0 ? digits : name)
+}
+
+/** "Mar 2019 – Present" in months from start to end. */
+function span(date: string, now: Date): [number, number] | null {
+  const [from, to, ...more] = date.trim().split(/\s*[–—]\s*|\s+(?:-|to|until|till)\s+|(?<=\d)-(?=\d{4}|present|now|current)/i)
+  if (!to || more.length) return null
+  const end = moment(to, now)
+  // "June – August 2019" says the year once.
+  const start = moment(/\d/.test(from) ? from : `${from} ${to.match(/(?:19|20)\d\d/)?.[0] ?? ''}`, now)
+  return start !== null && end !== null && end >= start ? [start, end] : null
+}
+
+/** Years spent in jobs like the first one. Two at once count once. */
+export function yearsLike(jobs: Entry[], now = new Date()): number {
+  const same = jobLike(jobs[0]?.title ?? '')?.name
+  const spans = jobs.filter((e, i) => !i || (same && jobLike(e.title)?.name === same)).flatMap((e) => [span(e.date, now) ?? []]).filter((s) => s.length) as [number, number][]
+  let months = 0
+  let until = 0
+  for (const [a, b] of spans.sort((x, y) => x[0] - y[0])) {
+    months += Math.max(0, b - Math.max(a, until))
+    until = Math.max(until, b)
+  }
+  return Math.floor(months / 12)
+}
+
+const SPOKEN = /\b(?:english|spanish|french|german|italian|portuguese|mandarin|cantonese|chinese|arabic|hindi|urdu|japanese|korean|russian|polish|dutch|vietnamese|tagalog|sign language|native|fluent|conversational|bilingual)\b/i
+/** Lists that are made like skills but aren't: "Interests: distance running", "Licenses: RN". */
+const NOT_SKILLS = /interest|hobb|activit|award|hono[u]?r|licen[cs]e|certif|membership|personal|coursework/i
+const LEVEL = /^(?:(?:highly |very )?(?:advanced|intermediate|proficient|basic|expert|experienced|skilled|strong)(?: (?:in|with|at|knowledge of|user of))? )+/i
+const EVERYDAY = new Set(SKILLS.map((s) => s.name).filter((n) => !/\p{Lu}/u.test(n)))
+/** A skill as it is written inside a sentence: "Patient assessment" and "Scheduling" only had a capital because they came first. */
+const inside = (skill: string): string =>
+  EVERYDAY.has(skill.toLowerCase()) || /^\p{Lu}\p{Ll}+(?:ing|tion|sion|ment|ance|ence)$|^\p{Lu}\p{Ll}+(?: (?:and |or )?\p{Ll}+)+$/u.test(skill) ? skill[0].toLowerCase() + skill.slice(1) : skill
+
+/** Three skills, one from each group while there are groups to take from. */
+function topSkills(sections: Section[]): string[] {
+  const rows = sections
+    .flatMap((s) => (s.kind === 'skills' && !NOT_SKILLS.test(s.title) ? s.items.filter((r) => !NOT_SKILLS.test(r.label)) : []))
+    .map((r) => unmark(r.value.trim() ? r.value : r.label).split(/[,;•·|]\s*(?![^(]*\))/).map((x) => x.replace(/\s*\([^)]*\)/g, '').replace(LEVEL, '').trim()).filter((x) => x && x.length < 32 && !SPOKEN.test(x)))
+  const out: string[] = []
+  for (let n = 0; n < 3; n++) for (const r of rows) if (r[n] && !out.includes(r[n])) out.push(r[n])
+  return out.slice(0, 3)
+}
+
+const and = (list: string[]): string => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : (list[0] ?? ''))
+
+/** What was done and is over, as a sentence can say it: "Cut costs 12%", not "Manage a team of 6". */
+const DID = /^(?!(?:Learned|Worked|Assisted|Helped|Participated|Collaborated|Utilized)\b)(?:\p{Lu}\p{Ll}+ed|Led|Built|Grew|Cut|Ran|Won|Held|Sold|Taught|Wrote|Made|Kept|Drove|Took|Brought|Set|Oversaw|Beat|Gave|Rebuilt|Rewrote)\b/u
+
+/** Lines with a verb in front and no gap in them, as plain text without a full stop. */
+const linesOf = (e: Entry, max: number): string[] => e.bullets.map((b) => unmark(b).trim().replace(/[.;]$/, '')).filter((t) => t && t.length <= max && !gapsIn(t).length && !WEAK.test(t) && opensWithVerb(t))
+/** What a line is worth as proof: money and percentages first, then any number, then more than a few words. */
+const proof = (t: string): number => (/[$£€]\s?\d|\d\s?%/.test(t) ? 3 : hasNumber(t) ? 1.5 : 0) + (t.length > 45 ? 1 : 0)
+const best = (lines: { t: string; w: number }[]): string[] => lines.sort((a, b) => b.w - a.w).map((l) => l.t)
+
+/** The first part of "Charge Nurse, Cardiac ICU" or "Editor | Freelance". */
+const plainTitle = (t: string): string => unmark(t).split(/\s*[,|(–—]|\s+-\s/)[0].trim()
+
+interface Person {
+  /** "Executive Chef with 12 years of experience, now at The Alder Room" */
+  short: string
+  /** "I am an Executive Chef with 12 years of experience, now at The Alder Room" */
+  said: string
+  working: boolean
+}
+
+function personIn(sections: Section[], now: Date): Person | null {
+  const jobs = jobsIn(sections, 'work')
+  const [job] = jobs
+  if (job) {
+    const years = yearsLike(jobs, now)
+    const where = unmark(job.subtitle).trim().replace(/\.$/, '')
+    const short = `${plainTitle(job.title)}${years > 1 ? ` with ${years > 15 ? 'more than 15' : years} years of experience` : ''}${where ? `, ${NOW.test(job.date) ? 'now' : 'most recently'} at ${where}` : ''}`
+    return { short, said: `I am ${takesAn(short) ? 'an' : 'a'} ${short}`, working: true }
+  }
+  const [school] = jobsIn(sections, 'education')
+  if (!school) return null
+  const degree = unmark(school.title).trim()
+  const place = unmark(school.subtitle).trim()
+  const end = moment(school.date.split(/\s*[–—]\s*|\s+(?:-|to)\s+/).at(-1) ?? '', now)
+  const today = now.getFullYear() * 12 + now.getMonth()
+  const still = /expected|anticipated/i.test(school.date) || (end !== null && (end >= today || NOW.test(school.date)))
+  const who = still ? 'Student' : end !== null && today - end < 30 ? 'Recent graduate' : 'Graduate'
+  const short = `${who}${place ? ` ${still ? 'at' : 'of'} ${place}` : ''} (${degree})`
+  return { short, said: `I am a ${short[0].toLowerCase()}${short.slice(1)}`, working: false }
+}
+
+/** A first summary made of what the resume already says: the job, for how long, the skills and the best result. */
+export function draftSummary(raw: ResumeData, now = new Date()): string | null {
+  const data = clean(raw)
+  const sections = visible(data.sections)
+  const person = personIn(sections, now)
+  if (!person) return null
+  const listed = topSkills(sections)
+  // Without a list the jobs speak for themselves, though one word in one line is not a skill yet.
+  const named = listed.length ? listed : skillsLeftOut(data).slice(0, 3)
+  const skills = listed.length || named.length > 1 ? and(named.map(inside)) : ''
+  if (!person.working) return `${person.short}${skills ? `, skilled in ${skills}` : ''}. Looking for a first role in [area].`
+  // The latest job before older ones.
+  const [result] = best(jobsIn(sections, 'work').slice(0, 3).flatMap((e, n) => linesOf(e, 120).filter((t) => DID.test(t) && hasNumber(t)).map((t) => ({ t, w: proof(t) - n * 2 }))))
+  return [`${person.short}.`, skills && `Skilled in ${skills}.`, result && `${result}.`].filter(Boolean).join(' ')
+}
+
+/** A letter with everything in it that the resume and the job post can say. What only the person knows is a [gap]. */
+export function draftLetter(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role' | 'post'>, now = new Date()): string {
+  const sections = visible(clean(raw).sections)
+  const person = personIn(sections, now)
+  if (!person) return letterOutline(job)
+  const company = job.company.trim() || '[Company]'
+  const post = job.post.trim()
+  const lines = sections
+    .flatMap((s) => (s.kind === 'entries' && kindOf(s.title) !== 'education' ? s.items : []))
+    .slice(0, 6)
+    .flatMap((e, n) => linesOf(e, 170).map((t) => ({ t, w: proof(t) - n })))
+  const fits = post ? relevance(post, lines.map((l) => l.t)) : []
+  const results = best(lines.map((l, i) => ({ ...l, w: l.w + 1.5 * (fits[i] ?? 0) }))).slice(0, 3)
+  while (results.length < 2) results.push(results.length ? '[A second result, or a skill the job asks for and where you used it.]' : '[A result that fits this job, with a number.]')
+  const asked = post ? matchJob(post, aiText(raw)).keywords.filter((k) => k.found && k.kind !== 'term').slice(0, 3).map((k) => inside(k.name)) : []
+  return [
+    `I am applying for the ${job.role.trim() || '[Role]'} position at ${company}. ${person.said}. [One sentence: why this job, in your own words.]`,
+    `${post ? 'What I have done that fits this job' : 'Some of what I have done'}:\n${results.map((r) => `- ${r}`).join('\n')}`,
+    ...(asked.length > 1 ? [`You ask for ${and(asked)}. [One sentence: where you used ${asked.length > 2 ? 'them' : 'both'}.]`] : []),
+    `I would be glad to talk through how I can help ${company}. Thank you for your time.`
+  ].join('\n\n')
+}

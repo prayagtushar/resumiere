@@ -37,6 +37,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **Write.** A form that keeps up with you:
   - Bullets work like a list: Return adds one, Delete joins two, and a pasted list becomes bullets.
   - Drag sections, entries and bullets into order, or fold what you're done with.
+  - "Ideas…" has lines to start from for 79 kinds of jobs, and the skills that go with them. Numbers and names are left
+    as gaps for you to fill in, and the app asks before a resume goes out with one still open.
+  - An empty summary can start from what your resume already says. No internet or AI needed for either.
   - "Reuse…" adds bullets you wrote in your other resumes, the ones from the same job first.
   - Hide an entry or section, or set a bullet aside, without losing the text.
   - ⌘B, ⌘I and ⇧⌘K for bold, italic and links. ⌘Z undoes anything in the form.
@@ -57,8 +60,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **Fonts.** 11 built-in fonts that always work offline, every font installed on your Mac, your own
   font files (Add Font Files… or drag them onto the Fonts window), and the full Google Fonts
   catalog (about 2,000 families) downloaded on demand. Downloaded and added fonts keep working offline.
-- **Cover letter.** Kept with the resume, in the same design. Start from an outline, an AI draft that marks what only you
-  can fill in, or a letter you wrote for another job: the names change, and you're asked about what was only true there.
+- **Cover letter.** Kept with the resume, in the same design. Start from a draft made of your resume and the job post, an
+  AI draft that marks what only you can fill in, or a letter you wrote for another job: the names change, and you're
+  asked about what was only true there.
   A letter that still names another company gets a warning before it goes out. Export it as PDF or Word, copy it as
   text, or put the letter and the resume in one PDF for a form with a single upload box.
 - **Online application forms.** Export → Copy for online forms opens a small window that stays above the browser, with

@@ -1,18 +1,22 @@
-import { memo, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Plus, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Lightbulb, Link2, Plus, Trash2, Undo2, X } from 'lucide-react'
 import { SIDE_COLUMN } from '../../../shared/resume/templates'
 import { emptyEntry } from '../../../shared/resume/blank'
+import { canDraft } from '../../../shared/resume/exports'
+import { gapsIn } from '../../../shared/resume/gaps'
+import type { IdeaKind } from '../../../shared/resume/ideas'
 import { bulletPlace, place } from '../../../shared/resume/places'
 import { bulletHint } from '../../../shared/resume/score'
 import { newId, type Entry, type ResumeDoc, type Section } from '../../../shared/resume/types'
 import { replaceAll } from '../../../shared/resume/find'
 import { FindBar } from './form/FindBar'
+import { gapHint, IdeasDialog, SkillIdeasDialog } from './form/Ideas'
 import { LibraryContext, LibraryDialog } from './form/Library'
 import { JumpPill, useJump } from './form/jump'
 import { Lines, moved } from './form/Lines'
 import { Grip, useReorder } from './form/reorder'
-import { JobContext, RichText } from './form/RichText'
+import { JobContext, RichText, selectGap } from './form/RichText'
 
 interface Props {
   doc: ResumeDoc
@@ -28,6 +32,12 @@ interface Props {
 }
 
 type Edit = (fn: (d: ResumeDoc) => void, step?: boolean) => void
+
+/** The title of the latest job, as it was typed. */
+const latestJob = (doc: ResumeDoc): string => {
+  const jobs = doc.data.sections.find((s) => s.kind === 'entries' && wordsFor(s.title).one === 'job')
+  return (jobs?.kind === 'entries' && jobs.items.find((e) => e.title.trim())?.title) || ''
+}
 
 /** A stable edit function. Sections the edit left alone keep their old objects,
  *  so their (memoized) cards skip re-rendering while the user types. */
@@ -68,6 +78,25 @@ function wordsFor(title: string): Words {
   if (/project|portfolio|open.?source/i.test(title)) return { one: 'project', title: 'Project', subtitle: 'Role or tools', date: '2024', bullet: 'What it was for and what came of it' }
   if (/experience|employ|work|career|intern|position|appoint/i.test(title)) return { one: 'job', title: 'Job title', subtitle: 'Company', date: 'Jan 2022 – Present', bullet: 'What you did and what changed because of it' }
   return { one: 'entry', title: 'Title', subtitle: 'Organization', date: 'Jan 2022 – Present', bullet: 'One result or detail' }
+}
+
+/** Which ideas suit a section; none for a list of papers or awards. */
+const ideasFor = (title: string): IdeaKind | null =>
+  /volunt|leadership|activit|communit|club|involve/i.test(title) ? 'volunteer' : ((({ school: 'education', project: 'projects', job: 'work' }) as Record<string, IdeaKind>)[wordsFor(title).one] ?? null)
+
+/** The resume as it is now, for what looks at more than its own section. */
+const Whole = createContext<() => ResumeDoc>(() => {
+  throw new Error('outside the form')
+})
+
+/** Goes to the first gap in a card, or to the end of its last text. */
+const toGap = (box: Element | null | undefined, block: ScrollLogicalPosition = 'nearest'): void => {
+  const all = [...(box?.querySelectorAll<HTMLTextAreaElement>('textarea.field') ?? [])]
+  const open = all.find((t) => gapsIn(t.value).length)
+  if (open) {
+    selectGap(open, gapsIn(open.value)[0])
+    open.scrollIntoView({ block })
+  } else enter(all.at(-1))
 }
 
 // Which cards are folded, by id. Kept outside React so reopening a file or switching panes doesn't unfold them.
@@ -161,12 +190,15 @@ function arrowKeys(e: KeyboardEvent, el: HTMLTextAreaElement): void {
 
 export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tools }: Props) {
   const edit = useEdit(doc, onChange)
+  const latest = useRef(doc)
+  latest.current = doc
+  const whole = useCallback(() => latest.current, [])
   const b = doc.data.basics
-  const jobs = doc.data.sections.find((s) => s.kind === 'entries' && wordsFor(s.title).one === 'job')
   // "Charge Nurse" of "Charge Nurse, Cardiac ICU".
-  const lastJob = jobs?.kind === 'entries' && jobs.items.find((e) => e.title.trim())?.title.split(/\s*[,|(–—]|\s+-\s/)[0].trim()
+  const lastJob = latestJob(doc).split(/\s*[,|(–—]|\s+-\s/)[0].trim()
   const scroller = useRef<HTMLDivElement>(null)
   const sections = doc.data.sections
+  const draftable = canDraft(doc.data)
   const removed = useRef(onRemoved)
   removed.current = onRemoved
   const onGone = useCallback((what: string) => removed.current?.(what), [])
@@ -194,6 +226,8 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tool
       // Give React a frame to unfold: a field inside an inert card can't take focus.
       setTimeout(() => {
         target.focus({ preventScroll: true })
+        const gap = target instanceof HTMLTextAreaElement && gapsIn(target.value)[0]
+        if (gap) selectGap(target, gap)
         target.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' })
         flash(target)
       }, 30)
@@ -239,99 +273,101 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tool
   const removeLink = (i: number): void => edit((d) => void d.data.basics.links.splice(i, 1), true)
 
   return (
-    <JobContext.Provider value={jd}>
-      <div className="flex h-full flex-col bg-bg t-colors" data-form>
-        <SectionBar sections={sections} scroller={scroller} onMove={(from, to) => edit((d) => void (d.data.sections = moved(d.data.sections, from, to)), true)} tools={tools} />
-        <FindBar
-          scroller={scroller}
-          content={doc}
-          label="Find in the resume"
-          onReplaceAll={(query, by) => {
-            const { value, count } = replaceAll(doc.data, query, by)
-            if (count) edit((d) => void (d.data = value), true)
-            onReplaced?.(count)
-          }}
-        />
-        <div className="@container relative min-h-0 flex-1 overflow-auto" ref={scroller} data-testid="form-scroller" onKeyDownCapture={onKeyDownCapture} onKeyDown={onKeyDown} onClick={onClick}>
-          <div className="mx-auto max-w-2xl space-y-7 px-6 pb-16 pt-5 @max-lg:px-3.5">
-            <Block id="personal" title={<h2 className="px-1.5 text-[14px] font-semibold">Personal details</h2>}>
-              <div className="panel p-4">
-                {/* Too narrow for two long texts side by side: they get a row each. */}
-                <div className="grid grid-cols-2 gap-3 @max-md:grid-cols-[3fr_2fr]">
-                  <Field className="@max-md:col-span-2" at="basics.name" label="Full name" value={b.name} onChange={(v) => edit((d) => void (d.data.basics.name = v))} />
-                  <Field className="@max-md:col-span-2" at="basics.headline" label="Headline" value={b.headline} placeholder={lastJob ? `Such as ${lastJob}` : 'Your job title'} onChange={(v) => edit((d) => void (d.data.basics.headline = v))} />
-                  <Field at="basics.email" label="Email" value={b.email} onChange={(v) => edit((d) => void (d.data.basics.email = v))} />
-                  <Field at="basics.phone" label="Phone" value={b.phone} onChange={(v) => edit((d) => void (d.data.basics.phone = v))} />
-                  <div className="col-span-2">
-                    <Field at="basics.location" label="Location" value={b.location} placeholder="City, Country" onChange={(v) => edit((d) => void (d.data.basics.location = v))} />
+    <Whole.Provider value={whole}>
+      <JobContext.Provider value={jd}>
+        <div className="flex h-full flex-col bg-bg t-colors" data-form>
+          <SectionBar sections={sections} scroller={scroller} onMove={(from, to) => edit((d) => void (d.data.sections = moved(d.data.sections, from, to)), true)} tools={tools} />
+          <FindBar
+            scroller={scroller}
+            content={doc}
+            label="Find in the resume"
+            onReplaceAll={(query, by) => {
+              const { value, count } = replaceAll(doc.data, query, by)
+              if (count) edit((d) => void (d.data = value), true)
+              onReplaced?.(count)
+            }}
+          />
+          <div className="@container relative min-h-0 flex-1 overflow-auto" ref={scroller} data-testid="form-scroller" onKeyDownCapture={onKeyDownCapture} onKeyDown={onKeyDown} onClick={onClick}>
+            <div className="mx-auto max-w-2xl space-y-7 px-6 pb-16 pt-5 @max-lg:px-3.5">
+              <Block id="personal" title={<h2 className="px-1.5 text-[14px] font-semibold">Personal details</h2>}>
+                <div className="panel p-4">
+                  {/* Too narrow for two long texts side by side: they get a row each. */}
+                  <div className="grid grid-cols-2 gap-3 @max-md:grid-cols-[3fr_2fr]">
+                    <Field className="@max-md:col-span-2" at="basics.name" label="Full name" value={b.name} onChange={(v) => edit((d) => void (d.data.basics.name = v))} />
+                    <Field className="@max-md:col-span-2" at="basics.headline" label="Headline" value={b.headline} placeholder={lastJob ? `Such as ${lastJob}` : 'Your job title'} onChange={(v) => edit((d) => void (d.data.basics.headline = v))} />
+                    <Field at="basics.email" label="Email" value={b.email} onChange={(v) => edit((d) => void (d.data.basics.email = v))} />
+                    <Field at="basics.phone" label="Phone" value={b.phone} onChange={(v) => edit((d) => void (d.data.basics.phone = v))} />
+                    <div className="col-span-2">
+                      <Field at="basics.location" label="Location" value={b.location} placeholder="City, Country" onChange={(v) => edit((d) => void (d.data.basics.location = v))} />
+                    </div>
                   </div>
-                </div>
-                <div className="mt-3" data-at="basics.links">
-                  <span className="label">Links</span>
-                  <div className="space-y-1.5">
-                    {b.links.map((l, i) => (
-                      <div
-                        key={l.id}
-                        data-item=""
-                        className="group/row relative flex items-start gap-1"
-                        onKeyDown={(e) => rowKeys(e, { empty: !l.url.trim(), only: b.links.length === 1, add: () => addLink(i + 1), remove: () => removeLink(i) })}
-                      >
-                        <input
-                          className="field flex-1"
-                          data-at={place(l.id, 'url')}
-                          aria-label={`Link ${i + 1}`}
-                          placeholder="linkedin.com/in/you"
-                          value={l.url}
-                          onChange={(e) => edit((d) => void (d.data.basics.links[i].url = e.target.value))}
-                        />
-                        <div className="row-tools">
-                          <button type="button" className="btn btn-icon tool" title="Delete link" aria-label={`Delete link ${i + 1}`} onClick={() => removeLink(i)}>
-                            <X size={14} />
-                          </button>
+                  <div className="mt-3" data-at="basics.links">
+                    <span className="label">Links</span>
+                    <div className="space-y-1.5">
+                      {b.links.map((l, i) => (
+                        <div
+                          key={l.id}
+                          data-item=""
+                          className="group/row relative flex items-start gap-1"
+                          onKeyDown={(e) => rowKeys(e, { empty: !l.url.trim(), only: b.links.length === 1, add: () => addLink(i + 1), remove: () => removeLink(i) })}
+                        >
+                          <input
+                            className="field flex-1"
+                            data-at={place(l.id, 'url')}
+                            aria-label={`Link ${i + 1}`}
+                            placeholder="linkedin.com/in/you"
+                            value={l.url}
+                            onChange={(e) => edit((d) => void (d.data.basics.links[i].url = e.target.value))}
+                          />
+                          <div className="row-tools">
+                            <button type="button" className="btn btn-icon tool" title="Delete link" aria-label={`Delete link ${i + 1}`} onClick={() => removeLink(i)}>
+                              <X size={14} />
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
+                    <AddBtn onClick={() => addLink(b.links.length)}>Add link</AddBtn>
                   </div>
-                  <AddBtn onClick={() => addLink(b.links.length)}>Add link</AddBtn>
+                </div>
+              </Block>
+
+              {sections.map((s, i) => (
+                <SectionBlock key={s.id} section={s} side={SIDE_COLUMN[doc.template]} index={i} last={i === sections.length - 1} draftable={draftable} editDoc={edit} onRemoved={onGone} />
+              ))}
+
+              <div>
+                <h2 className="mb-2 px-1.5 text-[14px] font-semibold">Add a section</h2>
+                <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-3">
+                  {ADD.map((a) => (
+                    <button
+                      key={a.label}
+                      data-add-section={a.label}
+                      className="group flex flex-col items-start rounded-xl border border-dashed border-line-strong px-3 py-2.5 text-left transition-colors duration-150 hover:border-accent hover:bg-accent-soft"
+                      onClick={() => {
+                        const made = a.make()
+                        edit((d) => void d.data.sections.splice(a.first ? 0 : d.data.sections.length, 0, made), true)
+                        revealNew(made.kind === 'entries' ? place(made.items[0].id, 'title') : made.kind === 'skills' ? place(made.items[0].id, 'label') : made.kind === 'list' ? bulletPlace(made.id, 0) : place(made.id, 'body'))
+                      }}
+                    >
+                      <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                        <Plus size={14} className="text-fg-faint transition-colors group-hover:text-accent" />
+                        {a.label}
+                      </span>
+                      <span className="mt-0.5 block pl-5 text-[11.5px] text-fg-muted">{a.hint}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
-            </Block>
 
-            {sections.map((s, i) => (
-              <SectionBlock key={s.id} section={s} side={SIDE_COLUMN[doc.template]} index={i} last={i === sections.length - 1} editDoc={edit} onRemoved={onGone} />
-            ))}
-
-            <div>
-              <h2 className="mb-2 px-1.5 text-[14px] font-semibold">Add a section</h2>
-              <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-3">
-                {ADD.map((a) => (
-                  <button
-                    key={a.label}
-                    data-add-section={a.label}
-                    className="group flex flex-col items-start rounded-xl border border-dashed border-line-strong px-3 py-2.5 text-left transition-colors duration-150 hover:border-accent hover:bg-accent-soft"
-                    onClick={() => {
-                      const made = a.make()
-                      edit((d) => void d.data.sections.splice(a.first ? 0 : d.data.sections.length, 0, made), true)
-                      revealNew(made.kind === 'entries' ? place(made.items[0].id, 'title') : made.kind === 'skills' ? place(made.items[0].id, 'label') : made.kind === 'list' ? bulletPlace(made.id, 0) : place(made.id, 'body'))
-                    }}
-                  >
-                    <span className="flex items-center gap-1.5 text-[13px] font-medium">
-                      <Plus size={14} className="text-fg-faint transition-colors group-hover:text-accent" />
-                      {a.label}
-                    </span>
-                    <span className="mt-0.5 block pl-5 text-[11.5px] text-fg-muted">{a.hint}</span>
-                  </button>
-                ))}
-              </div>
+              <p className="px-1.5 text-[11.5px] leading-relaxed text-fg-muted">
+                Select text and press <kbd className="key">⌘B</kbd> for bold, <kbd className="key">⌘I</kbd> for italic or <kbd className="key">⇧⌘K</kbd> for a link. Press <kbd className="key">↩</kbd> for a new bullet, or paste a whole list at once.
+              </p>
             </div>
-
-            <p className="px-1.5 text-[11.5px] leading-relaxed text-fg-muted">
-              Select text and press <kbd className="key">⌘B</kbd> for bold, <kbd className="key">⌘I</kbd> for italic or <kbd className="key">⇧⌘K</kbd> for a link. Press <kbd className="key">↩</kbd> for a new bullet, or paste a whole list at once.
-            </p>
           </div>
         </div>
-      </div>
-    </JobContext.Provider>
+      </JobContext.Provider>
+    </Whole.Provider>
   )
 }
 
@@ -399,11 +435,13 @@ interface SectionProps {
   side: 'left' | 'right' | undefined
   index: number
   last: boolean
+  /** There is enough in the resume to write a summary from. */
+  draftable: boolean
   editDoc: Edit
   onRemoved(what: string): void
 }
 
-const SectionBlock = memo(function SectionBlock({ section: s, side, index, last, editDoc, onRemoved }: SectionProps) {
+const SectionBlock = memo(function SectionBlock({ section: s, side, index, last, draftable, editDoc, onRemoved }: SectionProps) {
   const edit = useCallback((fn: (s: Section) => void, step?: boolean): void => editDoc((d) => fn(d.data.sections[index]), step), [editDoc, index])
   const words = wordsFor(s.title)
   const order = useReorder<HTMLDivElement>((from, to) => edit((x) => x.kind === 'entries' && void (x.items = moved(x.items, from, to)), true))
@@ -411,6 +449,15 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
     const made = emptyEntry()
     edit((x) => x.kind === 'entries' && void x.items.splice(at, 0, made), true)
     revealNew(place(made.id, 'title'))
+  }
+  const whole = useContext(Whole)
+  const draft = async (e: MouseEvent<HTMLElement>): Promise<void> => {
+    const box = e.currentTarget.parentElement
+    const { draftSummary } = await import('../../../shared/resume/draft')
+    const body = draftSummary(whole().data)
+    if (!body) return
+    flushSync(() => edit((x) => x.kind === 'text' && void (x.body = body), true))
+    toGap(box)
   }
   /** The section keeps its place on screen, so it can be moved again; the rest of the form slides past it. */
   const shift = (e: MouseEvent<HTMLElement>, to: number): void => {
@@ -481,6 +528,11 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
       {s.kind === 'text' && (
         <div data-at={place(s.id, 'body')}>
           <RichText value={s.body} rows={3} label={s.title || 'Paragraph'} placeholder="Two or three sentences: who you are, what you’re best at, what you want next." onChange={(v) => edit((x) => x.kind === 'text' && void (x.body = v))} />
+          {draftable && !s.body.trim() && /summary|profile|about|objective|statement/i.test(s.title) && (
+            <button type="button" className={`mt-1.5 ${IDEAS}`} onClick={draft}>
+              <Lightbulb size={13} /> Start with one made from your resume
+            </button>
+          )}
         </div>
       )}
 
@@ -536,6 +588,8 @@ function SkillRows({ section: s, edit }: { section: Section & { kind: 'skills' }
     enter(boxAt(place(made.id, 'label')))
   }
   const remove = (i: number): void => edit((x) => x.kind === 'skills' && void x.items.splice(i, 1), true)
+  const whole = useContext(Whole)
+  const [ideas, setIdeas] = useState(false)
   return (
     <div className="panel p-3">
       <div ref={order.list} className="space-y-1.5">
@@ -575,9 +629,24 @@ function SkillRows({ section: s, edit }: { section: Section & { kind: 'skills' }
           </div>
         ))}
       </div>
-      <div className="pl-4">
+      <div className="flex items-center gap-1 pl-4">
         <AddBtn onClick={() => add(s.items.length)}>Add group</AddBtn>
+        {!/language|interest|hobb|award/i.test(s.title) && s.items.length > 0 && (
+          <button type="button" className={`mt-1.5 ${s.items.some((r) => r.value.trim()) ? QUIET : IDEAS}`} title="Skills people in your job list" onClick={() => setIdeas(true)}>
+            {!s.items.some((r) => r.value.trim()) && <Lightbulb size={13} />} Ideas…
+          </button>
+        )}
       </div>
+      {ideas && (
+        <SkillIdeasDialog
+          rows={s.items}
+          data={whole().data}
+          title={latestJob(whole()) || whole().data.basics.headline}
+          a4={whole().page?.paper === 'a4'}
+          onChange={(row, value) => edit((x) => x.kind === 'skills' && void (x.items[row].value = value), true)}
+          onClose={() => setIdeas(false)}
+        />
+      )}
     </div>
   )
 }
@@ -591,6 +660,10 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
   const [showAside, setShowAside] = useState(false)
   const library = useContext(LibraryContext)
   const [browsing, setBrowsing] = useState(false)
+  const kind = ideasFor(section)
+  const whole = useContext(Whole)
+  const [ideas, setIdeas] = useState(false)
+  const written = e.bullets.some((x) => x.trim())
   // Few jobs or schools have a link to print, so the box waits until it is asked for, and then stays.
   const [linking, setLinking] = useState(false)
   const hasLink = !!(e.url.trim() || e.urlLabel.trim())
@@ -618,6 +691,18 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
         </button>
         {e.hidden && <HiddenTag />}
         <div className={`flex shrink-0 ${e.hidden ? '' : 'tools-quiet'}`}>
+          {!linked && !e.hidden && (
+            <Tool
+              title={`Add a link to this ${words.one}`}
+              onClick={() => {
+                setOpen(true)
+                flushSync(() => setLinking(true))
+                enter(boxAt(place(e.id, 'url')))
+              }}
+            >
+              <Link2 size={14} />
+            </Tool>
+          )}
           <Tool title={e.hidden ? 'Show in resume' : 'Hide from resume (keeps the text)'} pressed={e.hidden} onClick={() => edit((x) => void (x.hidden = x.hidden ? undefined : true), true)}>
             {e.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
           </Tool>
@@ -628,6 +713,19 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
       </div>
       {browsing && (
         <LibraryDialog entry={e} onClose={() => setBrowsing(false)} onAdd={(text) => edit((x) => void (x.bullets = [...x.bullets.filter((b, i) => b.trim() || i < x.bullets.length - 1), text]), true)} />
+      )}
+      {ideas && kind && (
+        <IdeasDialog
+          entry={e}
+          kind={kind}
+          a4={whole().page?.paper === 'a4'}
+          onChange={(list) => edit((x) => void (x.bullets = list), true)}
+          onClose={(added) => {
+            setIdeas(false)
+            // Once the window is gone and has handed the focus back.
+            if (added) setTimeout(() => toGap(ref.current?.querySelector('[data-gaps]'), 'center'), 0)
+          }}
+        />
       )}
       {!e.hidden && (
         <div className="collapsible" data-open={open} inert={!open}>
@@ -661,25 +759,17 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
                     placeholder={words.bullet}
                     addLabel="Add bullet"
                     at={(i) => bulletPlace(e.id, i)}
-                    hint={(t) => bulletHint(t, e.bullets, section)}
+                    hint={(t) => gapHint(t) ?? bulletHint(t, e.bullets, section)}
                     onSetAside={(i) => edit((x) => void (x.aside = [...(x.aside ?? []), ...x.bullets.splice(i, 1)]), true)}
                   >
+                    {kind && (
+                      <button type="button" className={written ? QUIET : IDEAS} title={`Lines to start from${kind === 'work' ? ', for many kinds of jobs' : ''}`} onClick={() => setIdeas(true)}>
+                        {!written && <Lightbulb size={13} />} Ideas…
+                      </button>
+                    )}
                     {library && (
                       <button type="button" className={QUIET} title="Add bullets you wrote in your other resumes" onClick={() => setBrowsing(true)}>
                         Reuse…
-                      </button>
-                    )}
-                    {!linked && (
-                      <button
-                        type="button"
-                        className={QUIET}
-                        title={`A web address to print beside this ${words.one}`}
-                        onClick={() => {
-                          flushSync(() => setLinking(true))
-                          enter(boxAt(place(e.id, 'url')))
-                        }}
-                      >
-                        Add link
                       </button>
                     )}
                     {aside.length > 0 && (
@@ -731,6 +821,7 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
   )
 }
 
+const IDEAS = 'inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-accent transition-colors hover:bg-accent-soft'
 const QUIET = 'shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg'
 
 const HiddenTag = (): ReactNode => <span className="mr-1 shrink-0 rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-medium text-fg-muted">Not in resume</span>
@@ -749,10 +840,10 @@ function Block({ id, title, tools, hidden, children, ...rest }: { id: string; ti
         {hidden && <HiddenTag />}
         {tools}
       </div>
-      <div className="collapsible" data-open={open} inert={!open}>
+      {/* Wider than its content: the folding box would clip focus rings and shadows. */}
+      <div className="collapsible -mx-1" data-open={open} inert={!open}>
         <div className={hidden ? 'opacity-55' : ''}>
-          {/* Room for focus rings and shadows, which the folding box would clip. */}
-          <div className="-mx-1 px-1 pb-1 pt-0.5">{children}</div>
+          <div className="px-1 pb-1 pt-0.5">{children}</div>
         </div>
       </div>
     </section>

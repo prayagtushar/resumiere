@@ -98,6 +98,12 @@ export function Applications(p: Props) {
     if (document.activeElement === el) went.current = r.abs
     change(r, withStatus(r.job, status))
   }
+  const writeTo = (r: Row): void =>
+    p.onNote(needsFollowUp(r.job) ? 'follow-up' : 'thanks', { ...r.doc, job: r.job }, () => {
+      if (!needsFollowUp(r.job)) return
+      went.current = r.abs
+      change(r, { ...r.job, followed: today() })
+    })
   const change = (r: Row, job: JobInfo): void => {
     put(r, job)
     if (groupOf(job) !== groupOf(r.job)) p.onMoved(`${r.job.company || r.file} is now under “${groupOf(job)}”.`, () => put(r, r.job))
@@ -161,7 +167,7 @@ export function Applications(p: Props) {
                         {(needsFollowUp(r.job) || r.job.status === 'interview') && (
                           <button
                             className={`btn h-7 shrink-0 text-xs ${needsFollowUp(r.job) ? 'btn-outline' : 'text-fg-muted'}`}
-                            onClick={() => (needsFollowUp(r.job) ? p.onNote('follow-up', { ...r.doc, job: r.job }, () => change(r, { ...r.job, followed: today() })) : p.onNote('thanks', { ...r.doc, job: r.job }, () => undefined))}
+                            onClick={() => writeTo(r)}
                           >
                             <Mail size={12} /> {needsFollowUp(r.job) ? 'Follow up' : 'Say thanks'}
                           </button>

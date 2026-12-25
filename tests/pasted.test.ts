@@ -100,6 +100,12 @@ describe('text pasted from elsewhere', () => {
     expect(textOf('<pre>Dana Whitfield\nClerk\u00a0 at Acme</pre><div style="white-space: pre-wrap;">One\nTwo</div><p>Three\nfour</p>')).toBe('Dana Whitfield\nClerk at Acme\nOne\nTwo\nThree four')
   })
 
+  it('keeps a tab, however it is written', () => {
+    expect(textOf('<p><span style="white-space:pre-wrap;">Acme Corp</span><span class="Apple-tab-span" style="white-space:pre;">\t</span><span>Denver, CO</span></p>')).toBe('Acme Corp\tDenver, CO')
+    expect(textOf("<p class=MsoNormal>Acme Corp<span style='mso-tab-count:3'>           </span>Denver, CO</p>")).toBe('Acme Corp\tDenver, CO')
+    expect(textOf('<p class="p1">Acme Corp<span class="Apple-tab-span">\t</span>Denver, CO</p>')).toBe('Acme Corp\tDenver, CO')
+  })
+
   it('reads a LinkedIn profile, which says every line twice', () => {
     const r = read(textOf(linkedin))
     expect([r.name, r.headline, r.location]).toEqual(['Dana Whitfield', 'Warehouse Supervisor at Alpine Outfitters', 'Denver, Colorado, United States'])

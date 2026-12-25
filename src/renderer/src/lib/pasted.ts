@@ -13,11 +13,12 @@ const unseen = (e: HTMLElement): boolean =>
  *  so what only looks like a block counts as one. */
 export function textOf(html: string): string {
   const read = (node: Node): string => {
-    if (node.nodeType === Node.TEXT_NODE) return node.nodeValue!.replace(node.parentElement?.closest(AS_TYPED) ? /[^\S\n]+/g : /\s+/g, ' ')
+    if (node.nodeType === Node.TEXT_NODE) return node.nodeValue!.replace(node.parentElement?.closest(AS_TYPED) ? /[^\S\n\t]+/g : /\s+/g, ' ')
     if (node.nodeType !== Node.ELEMENT_NODE) return ''
     const e = node as HTMLElement
     if (SILENT.test(e.nodeName) || unseen(e)) return ''
     if (e.nodeName === 'BR') return '\n'
+    if (/Apple-tab-span/.test(e.className) || /mso-tab-count/.test(e.getAttribute('style') ?? '')) return '\t'
     const href = e.nodeName === 'A' ? (e.getAttribute('href') ?? '') : ''
     if (/^https?:/i.test(href) && LABEL.test(e.textContent!.trim())) return href
     const { display = '', flexDirection = '' } = e.style ?? {}
@@ -36,7 +37,7 @@ export function textOf(html: string): string {
   }
   return read(new DOMParser().parseFromString(html, 'text/html').body)
     .split('\n')
-    .map((l) => l.trim())
+    .map((l) => l.replace(/ *\t[ \t]*/g, '\t').trim())
     .filter(Boolean)
     .join('\n')
 }

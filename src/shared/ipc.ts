@@ -1,4 +1,5 @@
 import type { CatalogFont, FontImportResult, InstalledFont } from './fonts'
+import type { Seen } from './resume/seen'
 
 export interface Diagnostic {
   severity: 'error' | 'warning'
@@ -91,9 +92,9 @@ export interface GithubSignals {
 }
 
 /** Files a resume can be read from. The file list shows only some of them. */
-export const IMPORTS = /\.(pdf|docx?|rtf|odt|txt|pages|json)$/i
-export const UNLISTED = /\.(rtf|odt|txt|pages|json)$/i
-export type ImportFile = { kind: 'pdf'; name: string; base64: string } | { kind: 'docx' | 'json'; name: string; text: string }
+export const IMPORTS = /\.(pdf|docx?|rtf|odt|txt|pages|json|png|jpe?g|heic|tiff?)$/i
+export const UNLISTED = /\.(rtf|odt|txt|pages|json|png|jpe?g|heic|tiff?)$/i
+export type ImportFile = { kind: 'pdf' | 'image'; name: string; base64: string } | { kind: 'docx' | 'json'; name: string; text: string }
 
 export type AiAction = 'improve' | 'shorten' | 'quantify' | 'fix-grammar' | 'tailor'
 
@@ -178,6 +179,8 @@ export interface RendererApi {
   readVersion(path: string, id: string): Promise<string>
   saveFileAs(content: string, kind: DocKind, suggestedName?: string): Promise<string | null>
   exportFile(kind: ExportKind, payload: ExportPayload, suggestedName: string): Promise<string | null>
+  /** The words the Mac makes out on a picture of a page. Slow the first time, when macOS gets ready for it. */
+  readPicture(picture: Uint8Array): Promise<Seen[]>
   /** Shows an exported file in Finder. */
   revealFile(path: string): Promise<void>
   /** Opens the Mac's print window with the last PDF compiled for this document. */

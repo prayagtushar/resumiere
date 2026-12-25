@@ -9,6 +9,7 @@ mod fonts;
 mod github;
 mod importer;
 mod menu;
+mod ocr;
 mod paths;
 mod pdf_text;
 mod print;
@@ -323,6 +324,7 @@ pub fn run() {
             updates::update,
             github::github_signals,
             importer::pick_import_file,
+            ocr::read_picture,
             workspace::workspace,
             workspace::choose_workspace,
             workspace::close_workspace,

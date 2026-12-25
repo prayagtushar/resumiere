@@ -47,7 +47,7 @@ export function Start(p: Props) {
           </button>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Choice icon={<FileInput size={18} />} title="Import mine" detail="A PDF or Word resume you already have" onClick={p.onImport} />
+          <Choice icon={<FileInput size={18} />} title="Import mine" detail="A PDF, a Word file or a photo. LinkedIn’s “Save to PDF” works too." onClick={p.onImport} />
           <Choice icon={<FilePlus2 size={18} />} title="Start blank" detail="An empty form to fill in, step by step" onClick={p.onBlank} />
         </div>
 

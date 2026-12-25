@@ -97,7 +97,7 @@ import { SMALL_OVERFLOW_LINES, contentChecks, layoutChecks, type Check as Resume
 import { resumeFileName, sampleFor } from '../../shared/resume/samples'
 import { mainFontLine, replaceMainFont } from '../../shared/resume/fonts'
 import { confirm } from './lib/confirm'
-import { pdfText } from './lib/pdfText'
+import { pdfText, pictureText, type FileText as Read } from './lib/pdfText'
 
 const LAST_KEY = 'rb-last-files'
 type LastFiles = { global?: string; byRoot?: Record<string, string> }
@@ -170,6 +170,8 @@ type Pane = 'write' | 'design' | 'review' | 'letter'
 interface Toast {
   msg: string
   error?: boolean
+  /** Still at it: stays until whoever put it up takes it down. */
+  busy?: boolean
   leaving?: boolean
   action?: { label: string; run(): void }
 }
@@ -229,7 +231,7 @@ export default function App(): React.JSX.Element {
   const [compareWith, setCompareWith] = useState<CompareWith>('versions')
   /** False until the last file has been looked for, so the start screen never flashes up before it opens. */
   const [ready, setReady] = useState(false)
-  const [importing, setImporting] = useState<{ file: ImportFile; text: string } | null>(null)
+  const [importing, setImporting] = useState<{ file: ImportFile; text: string; pictured: boolean } | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const [recents, setRecents] = useState<string[]>([])
   const [ws, setWs] = useState<Workspace | null>(null)
@@ -518,9 +520,15 @@ export default function App(): React.JSX.Element {
   const name = doc?.path ? stem(doc.path) : (resumeFileName(person ?? '') ?? 'Resume')
 
   const beginImport = async (file: ImportFile): Promise<void> => {
-    const text = file.kind === 'pdf' ? await pdfText(Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))) : file.text
-    if (!text.trim()) return notify(`No text found in ${file.name}. If it's a scanned image, the app can't read it.`, true)
-    setImporting({ file, text })
+    const reading: Toast = { busy: true, msg: 'Reading the words off the picture. The first time, macOS takes about half a minute to get ready.' }
+    const read = async (): Promise<Read> => {
+      if (!('base64' in file)) return { text: file.text, pictured: false }
+      const bytes = Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))
+      return (file.kind === 'pdf' ? pdfText : pictureText)(bytes, () => setToast(reading))
+    }
+    const { text, pictured } = await read().finally(() => dismissToast(reading))
+    if (!text.trim()) return notify(`No words could be made out in ${file.name}.`, true)
+    setImporting({ file, text, pictured })
     setDialog('import')
   }
   const importRef = useRef(beginImport)
@@ -909,7 +917,7 @@ export default function App(): React.JSX.Element {
         try {
           if (path) openRef.current(await window.api.openPath(path))
           else if (other) await importRef.current(await window.api.importDropped(other))
-          else if (paths.length) notify('Drop a .resume or .tex file to open it, or a PDF or Word resume to import it.')
+          else if (paths.length) notify('Drop a .resume or .tex file to open it, or a PDF, Word file or photo of a resume to import it.')
         } catch (e) {
           notify(String(e), true)
         }
@@ -1609,7 +1617,7 @@ export default function App(): React.JSX.Element {
     { id: 'applications', group: 'Go to', label: 'Applications', hint: '⇧⌘A', icon: <Briefcase size={14} />, keywords: 'jobs tracker applied status follow up', run: () => setView('applications') },
     { id: 'new', group: 'File', label: 'New from template…', hint: '⌘N', icon: <FilePlus2 size={14} />, run: () => actions.current.new() },
     { id: 'open', group: 'File', label: 'Open…', hint: '⌘O', icon: <FolderOpen size={14} />, run: () => actions.current.open() },
-    { id: 'import', group: 'File', label: 'Import resume (PDF or Word)…', hint: '⇧⌘I', icon: <FileInput size={14} />, keywords: 'upload docx doc rtf odt pages pdf parse', run: () => actions.current.import() },
+    { id: 'import', group: 'File', label: 'Import a resume (PDF, Word or photo)…', hint: '⇧⌘I', icon: <FileInput size={14} />, keywords: 'upload docx doc rtf odt pages pdf parse linkedin scan picture screenshot', run: () => actions.current.import() },
     { id: 'save', group: 'File', label: 'Save', hint: '⌘S', icon: <Save size={14} />, run: () => actions.current.save() },
     { id: 'duplicate-as', group: 'File', label: 'Duplicate as new version…', icon: <Copy size={14} />, keywords: 'job variant copy tailor', run: () => void duplicateAs() },
     { id: 'cover-letter', group: 'Go to', label: 'Cover letter', hint: '⌘4', icon: <FileText size={14} />, keywords: 'letter application', run: openLetter },
@@ -1744,7 +1752,7 @@ export default function App(): React.JSX.Element {
             items={[
               { label: 'New…', hint: '⌘N', icon: <FilePlus2 size={14} />, onSelect: () => actions.current.new() },
               { label: 'Open…', hint: '⌘O', icon: <FolderOpen size={14} />, onSelect: () => actions.current.open() },
-              { label: 'Import PDF or Word…', hint: '⇧⌘I', icon: <FileInput size={14} />, onSelect: () => actions.current.import() },
+              { label: 'Import a resume…', hint: '⇧⌘I', icon: <FileInput size={14} />, onSelect: () => actions.current.import() },
               ...(doc
                 ? [
                     { separator: true } as const,
@@ -2120,6 +2128,7 @@ export default function App(): React.JSX.Element {
           key={importing.file.name + importing.text.length}
           file={importing.file}
           text={importing.text}
+          pictured={importing.pictured}
           settings={settings}
           templates={templates}
           onClose={() => setDialog(null)}
@@ -2144,7 +2153,7 @@ export default function App(): React.JSX.Element {
           role={toast.error ? 'alert' : 'status'}
           className="anim-toast fixed bottom-6 left-1/2 z-[60] flex max-w-[560px] -translate-x-1/2 items-center gap-2 rounded-xl border border-white/10 bg-neutral-900/95 px-4 py-2.5 text-[13px] text-white shadow-pop backdrop-blur dark:bg-neutral-800/95"
         >
-          {toast.error ? <CircleAlert size={14} className="shrink-0 text-red-400" /> : <Check size={14} className="shrink-0 text-emerald-400" />}
+          {toast.error ? <CircleAlert size={14} className="shrink-0 text-red-400" /> : toast.busy ? <Spinner size={13} /> : <Check size={14} className="shrink-0 text-emerald-400" />}
           <span className="min-w-0 select-text [overflow-wrap:anywhere]">{toast.msg}</span>
           {toast.action && (
             <button

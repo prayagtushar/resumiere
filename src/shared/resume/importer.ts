@@ -455,7 +455,7 @@ function splitHeading(line: string): string[] {
   return [line]
 }
 
-interface PdfItem {
+export interface PdfItem {
   fontName?: string
   str?: string
   hasEOL?: boolean

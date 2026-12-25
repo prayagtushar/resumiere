@@ -18,9 +18,23 @@ const MAX_LINKS: usize = 500;
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum ImportFile {
-    Pdf { name: String, base64: String },
-    Docx { name: String, text: String },
-    Json { name: String, text: String },
+    Pdf {
+        name: String,
+        base64: String,
+    },
+    /// A photo or a screenshot, for the Mac to read (ocr.rs).
+    Image {
+        name: String,
+        base64: String,
+    },
+    Docx {
+        name: String,
+        text: String,
+    },
+    Json {
+        name: String,
+        text: String,
+    },
 }
 
 /// A tag, or the text up to the next one.
@@ -492,9 +506,10 @@ pub fn read_import(path: &Path) -> Result<ImportFile, String> {
         .extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase());
+    let encode = |bytes: Vec<u8>| base64::engine::general_purpose::STANDARD.encode(bytes);
     let pdf = |name: String, bytes: Vec<u8>| ImportFile::Pdf {
         name,
-        base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+        base64: encode(bytes),
     };
     if ext.as_deref() == Some("pages") {
         return pages_preview(path).map(|b| pdf(name, b)).ok_or_else(|| {
@@ -522,7 +537,11 @@ pub fn read_import(path: &Path) -> Result<ImportFile, String> {
                 .or_else(|| converted(path, &bytes))
                 .ok_or(UNREADABLE)?,
         }),
-        _ => Err("Choose a PDF, a Word file or a JSON Resume file.".into()),
+        Some("png" | "jpg" | "jpeg" | "heic" | "tif" | "tiff") => Ok(ImportFile::Image {
+            name,
+            base64: encode(bytes),
+        }),
+        _ => Err("Choose a PDF, a Word file, a photo of a resume or a JSON Resume file.".into()),
     }
 }
 
@@ -533,8 +552,11 @@ pub async fn pick_import_file<R: Runtime>(app: AppHandle<R>) -> Result<Option<Im
         .file()
         .set_title("Import a resume")
         .add_filter(
-            "Resume (PDF, Word or JSON Resume)",
-            &["pdf", "docx", "doc", "rtf", "odt", "txt", "pages", "json"],
+            "Resume (PDF, Word, photo or JSON Resume)",
+            &[
+                "pdf", "docx", "doc", "rtf", "odt", "txt", "pages", "json", "png", "jpg", "jpeg",
+                "heic", "tif", "tiff",
+            ],
         )
         .blocking_pick_file()
         .and_then(|p| p.into_path().ok());

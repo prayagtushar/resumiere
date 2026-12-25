@@ -28,7 +28,7 @@ export function TemplatePicker({ onPick, onBlank, onImport, onClose }: Props) {
       <div className="grid grid-cols-2 gap-3 px-8 pb-5">
         {[
           { icon: <FilePlus2 size={17} />, title: 'Start blank', detail: 'An empty form to fill in', run: onBlank },
-          { icon: <FileInput size={17} />, title: 'Import mine', detail: 'From a PDF or Word file', run: onImport }
+          { icon: <FileInput size={17} />, title: 'Import mine', detail: 'From a PDF, Word file or photo', run: onImport }
         ].map((c) => (
           <button key={c.title} onClick={c.run} className="flex items-center gap-3 rounded-xl border border-line p-3 text-left transition-colors hover:border-accent hover:bg-accent-soft">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-soft text-accent">{c.icon}</span>

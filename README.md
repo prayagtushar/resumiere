@@ -132,7 +132,7 @@ compiled PDF in `PdfPreview.tsx`.
 
 ## Import (⇧⌘I)
 
-Open a PDF, Word (.docx or the older .doc), RTF, OpenDocument, plain text or JSON Resume file as editable form data. Parsing is offline and rule-based (`src/shared/resume/importer.ts`): it finds headings, contact details, entries split at date lines, wrapped bullets, and skill rows. It also uses the layout: headings by their style, bullets drawn as shapes by their indent, and side columns. It's tested by round-tripping the templates through PDF and on resumes in other styles (`tests/fixtures/import`). If any words don't fit anywhere, the dialog lists them. An optional AI pass sorts what the rules miss without changing your wording.
+Open a PDF, Word (.docx or the older .doc), RTF, OpenDocument, plain text or JSON Resume file as editable form data, or a scan or photo of a resume: macOS reads the words off the picture (`src-tauri/src/ocr.rs`), and a page that lies crooked is straightened first. LinkedIn's own "Save to PDF" works too. Parsing is offline and rule-based (`src/shared/resume/importer.ts`): it finds headings, contact details, entries split at date lines, wrapped bullets, and skill rows. It also uses the layout: headings by their style, bullets drawn as shapes by their indent, and side columns. It's tested by round-tripping the templates through PDF and on resumes in other styles (`tests/fixtures/import`). If any words don't fit anywhere, the dialog lists them. An optional AI pass sorts what the rules miss without changing your wording.
 
 ## Keyboard
 

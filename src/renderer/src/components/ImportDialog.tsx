@@ -1,6 +1,6 @@
 import { aiReady } from '../lib/ai'
 import { useMemo, useState } from 'react'
-import { Check, Eraser, FileText, TriangleAlert } from 'lucide-react'
+import { Check, Eraser, FileText, ScanText, TriangleAlert } from 'lucide-react'
 import type { ImportFile, Settings } from '../../../shared/ipc'
 import { AI_PARSE_SYSTEM, aiImport, aiParseSchema, importDrift, parseResumeText } from '../../../shared/resume/importer'
 import { fromJsonResume } from '../../../shared/resume/exports'
@@ -11,6 +11,8 @@ import { Dialog, Spinner } from './ui'
 interface Props {
   file: ImportFile
   text: string
+  /** The file has no text of its own: this was read off a picture of it. */
+  pictured: boolean
   settings: Settings | null
   templates: { id: string; name: string }[]
   onImport(data: ResumeData, template: string): void
@@ -26,9 +28,9 @@ function rowsOf(s: Section): [string, string][] {
   return [[s.body, '']]
 }
 
-export function ImportDialog({ file, text, settings, templates, onImport, onClose }: Props) {
+export function ImportDialog({ file, text, pictured, settings, templates, onImport, onClose }: Props) {
   const json = useMemo(() => (file.kind === 'json' ? fromJsonResume(text) : null), [file.kind, text])
-  const ruleBased = useMemo(() => json ?? parseResumeText(text, file.kind === 'pdf'), [json, text, file.kind])
+  const ruleBased = useMemo(() => json ?? parseResumeText(text, file.kind === 'pdf' || file.kind === 'image'), [json, text, file.kind])
   const [data, setData] = useState<ResumeData>(ruleBased)
   const [template, setTemplate] = useState('classic')
   const [busy, setBusy] = useState(false)
@@ -91,7 +93,7 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
           <div className="flex gap-2.5 rounded-xl bg-warning-soft p-3 text-[13px] text-warning">
             <TriangleAlert size={16} className="mt-px shrink-0" />
             <div>
-              This file has almost no selectable text ({words} words). It may be a scanned image, which neither this app nor an ATS can read.
+              Hardly any words could be made out in this file ({words}). If it is a photo, take it again in good light, straight from above.
             </div>
           </div>
         ) : (
@@ -119,6 +121,12 @@ export function ImportDialog({ file, text, settings, templates, onImport, onClos
                 </div>
               ))}
             </div>
+            {pictured && (
+              <div className="flex items-center gap-3 rounded-xl bg-warning-soft p-3 text-warning">
+                <ScanText size={16} className="shrink-0" />
+                <p className="text-xs leading-relaxed">This file is a picture, so the words were read off it. Look over names, numbers and addresses for a misread letter. Job sites can’t read the picture itself; what you open here is real text.</p>
+              </div>
+            )}
             <div className="flex items-center gap-3 rounded-xl bg-bg/60 p-3">
               <FileText size={16} className="shrink-0 text-fg-faint" />
               <p className="flex-1 text-xs leading-relaxed text-fg-muted">

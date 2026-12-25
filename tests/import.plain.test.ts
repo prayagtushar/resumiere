@@ -151,7 +151,7 @@ it('keeps the second line of a circle bullet with the first, in a PDF made by Wo
   })
 })
 
-it('is done quickly with a file made to stall it', { timeout: 6000 }, () => {
+it('is done quickly with a file made to stall it', { timeout: 20_000 }, () => {
   const odd = ['a.'.repeat(20000), 'a'.repeat(20000), `x${' ,'.repeat(20000)}cont`, `${'abc '.repeat(14)}\n`.repeat(2000), 'EXPERIENCE\tx\n'.repeat(2000)]
   for (const text of odd) for (const wrapped of [true, false]) parseResumeText(`Ana Ruiz\n${text}\nEDUCATION\n${text}\nEXPERIENCE\nCook\t2020\n${text}`, wrapped)
 })

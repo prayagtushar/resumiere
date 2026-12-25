@@ -3,6 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { runTectonic, type TectonicPaths } from './helpers/tectonic'
 import { renderers, renderResume } from '../src/shared/resume/templates'
 import { sampleFor } from '../src/shared/resume/samples'
@@ -59,6 +60,20 @@ describe('fit to one page', () => {
       const last = await pages(id, spill, 3)
       expect(last.pages, `${id} still spills at the last fit step`).toBe(1)
       for (const step of [1, 2, 3] as const) expect((await pages(id, base, step)).overfull, `${id} step ${step} overflows its column`).toBe(0)
+    }, 120_000)
+    it(`${id}: numbers page two, and only that`, async () => {
+      let extra = 0
+      const long = (): ResumeDoc => ({ format: 'resume-builder', version: 1, template: id, font: null, page: { paper: 'letter', fit: 0, numbers: true }, data: grow(sampleFor(id), extra) })
+      const print = async (): Promise<string[]> => {
+        const r = await runTectonic(paths, { source: renderResume(long()), workDir: mkdtempSync(join(tmpdir(), `num-${id}-`)) })
+        if (r.status !== 'ok') throw new Error(JSON.stringify(r).slice(0, 400))
+        const doc = await getDocument({ data: r.pdf }).promise
+        return Promise.all(Array.from({ length: doc.numPages }, async (_, i) => (await (await doc.getPage(i + 1)).getTextContent()).items.map((t) => ('str' in t ? t.str : '')).join(' ')))
+      }
+      let text = await print()
+      while (text.length < 2) (extra += 12), (text = await print())
+      expect(text[0]).not.toMatch(/Page\s+\d/)
+      expect(text[1]).toMatch(/Page\s+2\s*$/)
     }, 120_000)
     // The smallest text needs no font that isn't in the offline bundle, and the largest stays in its columns.
     it(`${id}: prints in every text size, and with more space`, async () => {

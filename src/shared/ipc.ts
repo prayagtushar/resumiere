@@ -185,6 +185,8 @@ export interface FormsContent {
 
 export interface ExportPayload {
   docId?: string
+  /** Another document whose PDF follows the first in one file. */
+  then?: string
   text?: string
   bytes?: Uint8Array
 }

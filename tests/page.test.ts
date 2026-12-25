@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyPage, bodySize, renderers, renderResume } from '../src/shared/resume/templates'
+import { renderLetter } from '../src/shared/resume/letter'
 import { parseResume } from '../src/shared/resume/parse'
 import { sampleFor } from '../src/shared/resume/samples'
 import type { PageSetup } from '../src/shared/resume/types'
@@ -57,6 +58,22 @@ describe('page setup', () => {
     expect(at({ paper: 'letter', fit: 0, size: 'large' })).toBeLessThanOrEqual(13.5)
     expect(at({ paper: 'letter', fit: -1, size: 'large' })).toBeLessThanOrEqual(13.5 / 1.05)
   })
+  it('puts the name and the page number at the foot, clear of the text', () => {
+    const doc = (page?: PageSetup, name = 'MARIA DE LA CRUZ, RN'): string => {
+      const data = sampleFor('executive')
+      data.basics.name = name
+      return renderResume({ format: 'resume-builder', version: 1, template: 'executive', font: null, data, ...(page && { page }) })
+    }
+    const on = doc({ paper: 'letter', fit: 3, numbers: true })
+    expect(on).toContain('\\ifnum\\value{page}>1')
+    expect(on).toContain('Maria de la Cruz · Page \\thepage')
+    expect(on).toContain('bottom=0.50in')
+    expect(doc({ paper: 'letter', fit: 3 })).not.toContain('thepage')
+    expect(doc({ paper: 'letter', fit: 0, numbers: true }, '')).toContain('\\color[HTML]{666666}Page \\thepage')
+    // A letter is a page of its own.
+    const letter = { to: '', greeting: 'Dear Dana,', body: 'Hello.', closing: 'Sincerely,' }
+    expect(renderLetter({ format: 'resume-builder', version: 1, template: 'classic', font: null, data: sampleFor('classic'), page: { paper: 'letter', fit: 0, numbers: true }, letter })).not.toContain('thepage')
+  })
   it('round-trips through the file format and renders', () => {
     const doc = parseResume(JSON.stringify({ format: 'resume-builder', version: 1, template: 'classic', font: null, page: { paper: 'a4', fit: 1 }, data: {} }), ['classic'])!
     expect(doc.page).toEqual({ paper: 'a4', fit: 1 })
@@ -64,6 +81,7 @@ describe('page setup', () => {
     const page = (page: unknown): unknown => parseResume(JSON.stringify({ format: 'resume-builder', version: 1, template: 'classic', font: null, page, data: {} }), ['classic'])!.page
     expect(page({ paper: 'letter', fit: -1, size: 'large' })).toEqual({ paper: 'letter', fit: -1, size: 'large' })
     expect(page({ paper: 'letter', fit: 0, size: 'small' })).toEqual({ paper: 'letter', fit: 0, size: 'small' })
+    expect(page({ paper: 'letter', fit: 0, numbers: true })).toEqual({ paper: 'letter', fit: 0, numbers: true })
     // What an older file or somebody else's has in there.
     expect(page({ paper: 'letter', fit: 7, size: 'huge' })).toBeUndefined()
   })

@@ -73,7 +73,7 @@ export function renderLetter(raw: ResumeDoc, now = new Date()): string {
   const doc = tidyAll(raw)
   const letter = doc.letter ?? newLetter()
   const name = doc.data.basics.name.trim() || 'Your Name'
-  const page = renderResume({ ...doc, page: { ...doc.page, paper: doc.page?.paper ?? 'letter', fit: 0 }, data: { basics: { ...doc.data.basics, name }, sections: [] } }, 'Cover letter')
+  const page = renderResume({ ...doc, page: { ...doc.page, paper: doc.page?.paper ?? 'letter', fit: 0, numbers: false }, data: { basics: { ...doc.data.basics, name }, sections: [] } }, 'Cover letter')
   const end = page.search(/(?:\\closesect\n)?(?:\\end\{paracol\}\n)?\\end\{document\}/)
   // Sidebar has its letterhead beside the text, on a panel measured from the left margin.
   const beside = page.includes('\\begin{paracol}')

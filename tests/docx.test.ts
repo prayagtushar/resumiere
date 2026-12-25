@@ -118,6 +118,15 @@ describe('Word export, opened by someone else', () => {
     expect(margin).toBeLessThan(972)
   })
 
+  it('numbers the pages after the first when the PDF does', async () => {
+    const bytes = await resumeToDocx(samples.classic, { paper: 'letter', fit: 0, numbers: true })
+    const { xml } = docxText(bytes)
+    expect(xml).toContain('<w:titlePg/>')
+    const feet = ['word/footer1.xml', 'word/footer2.xml'].map((name) => part(bytes, name))
+    expect(feet.filter((x) => /Jane Doe · /.test(x) && /PAGE/.test(x))).toHaveLength(1)
+    expect(docxText(await resumeToDocx(samples.classic)).xml).not.toContain('w:footerReference')
+  })
+
   it('keeps a date whole beside a long title', async () => {
     const data = structuredClone(samples.classic)
     data.sections = [

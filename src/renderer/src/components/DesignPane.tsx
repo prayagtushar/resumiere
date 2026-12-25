@@ -15,6 +15,8 @@ interface Props {
   doc: ResumeDoc
   docKey: string
   active: boolean
+  /** How many the PDF has, once it is known. */
+  pages?: number
   templates: TemplateInfo[]
   onChange(doc: ResumeDoc, step?: boolean): void
   onOpenFonts(): void
@@ -24,7 +26,7 @@ const STEPS = ([-1, 0, 1, 2, 3] as const).map((fit) => ({ value: String(fit), la
 const SIZES = (['small', 'normal', 'large'] as const).map((value) => ({ value, label: TEXT_SIZES[value].name }))
 const PARTS = ['Template', 'Color', 'Font and page']
 
-export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFonts }: Props) {
+export function DesignPane({ doc, docKey, active, pages = 1, templates, onChange, onOpenFonts }: Props) {
   // Only what prints matters here; memoized so typing elsewhere doesn't redraw eleven pages.
   const printed = useMemo(() => shownResume(doc), [doc])
   const ids = useMemo(() => templates.map((t) => t.id), [templates])
@@ -125,6 +127,11 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
             <Setting label="Keep on one page" hint="Tightens or loosens the spacing for you as you write">
               <Switch label="Keep on one page" on={!!page.onePage} onChange={(onePage) => setPage({ onePage })} />
             </Setting>
+            {(pages > 1 || page.numbers) && (
+              <Setting label="Page numbers" hint="From page 2 on, with your name">
+                <Switch label="Page numbers" on={!!page.numbers} onChange={(numbers) => setPage({ numbers })} />
+              </Setting>
+            )}
             <Setting label="Paper">
               <Segmented
                 label="Paper"

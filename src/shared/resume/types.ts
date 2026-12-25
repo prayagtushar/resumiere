@@ -126,6 +126,8 @@ export interface PageSetup {
   size?: 'small' | 'large'
   /** Keep this resume on one page: fit tightens and loosens on its own as it changes. */
   onePage?: boolean
+  /** The name and the page number at the foot of every page after the first. */
+  numbers?: boolean
 }
 
 export const newId = (): string =>

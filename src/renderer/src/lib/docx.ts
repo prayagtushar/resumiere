@@ -3,9 +3,11 @@ import {
   BorderStyle,
   Document,
   ExternalHyperlink,
+  Footer,
   HeadingLevel,
   LevelFormat,
   Packer,
+  PageNumber,
   Paragraph,
   Tab,
   TabStopType,
@@ -16,6 +18,7 @@ import { layoutDocument } from 'docx/layout'
 import { MARKS, paragraphs } from '../../../shared/resume/exports'
 import { letterBlocks, letterHead } from '../../../shared/resume/letter'
 import type { Basics, Entry, PageSetup, ResumeData, ResumeDoc } from '../../../shared/resume/types'
+import { plainName } from '../../../shared/resume/name'
 import { linkTo, prettyUrl } from '../../../shared/resume/tex'
 import { STEP } from '../../../shared/resume/templates'
 import { clean, linkOnly, tidyAll, visible } from '../../../shared/resume/templates/common'
@@ -157,7 +160,7 @@ function heading(b: Basics, l: Look): Paragraph[] {
 }
 
 /** The look is in Word's own styles, so changing one of them changes the whole document. */
-function build(person: string, what: string, l: Look, children: Paragraph[]): Document {
+function build(person: string, what: string, l: Look, children: Paragraph[], numbers = false): Document {
   const name = safe(person).replace(/\s+/g, ' ').trim()
   const run = { font: FONT, size: l.size, language: { value: l.language } }
   return new Document({
@@ -191,7 +194,14 @@ function build(person: string, what: string, l: Look, children: Paragraph[]): Do
       // Quick Look on a Mac takes the font from here, not from the document's defaults.
       paragraphStyles: [{ id: 'Normal', name: 'Normal', quickFormat: true, run, paragraph: { spacing: { line: l.line } } }]
     },
-    sections: [{ properties: { page: { size: l.paper, margin: l.margin } }, children: children.length ? children : [new Paragraph({})] }]
+    sections: [
+      {
+        properties: { page: { size: l.paper, margin: { ...l.margin, ...(numbers && { footer: 300 }) } }, titlePage: numbers },
+        // From page two on, as in the PDF: the first page has a foot of its own, with nothing in it.
+        ...(numbers && { footers: { first: new Footer({ children: [new Paragraph({})] }), default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ size: 17, color: '666666', children: [name && `${plainName(name)} · `, 'Page ', PageNumber.CURRENT] })] })] }) } }),
+        children: children.length ? children : [new Paragraph({})]
+      }
+    ]
   })
 }
 
@@ -247,5 +257,5 @@ function resumeAt(raw: ResumeData, page: PageSetup, spare: Paragraph[] = []): Do
         children.push(new Paragraph({ children: [...plain(label && value ? `${label}: ` : label, { bold: true }), ...runs(value)] }))
       }
   }
-  return build(b.name.trim(), 'Resume', l, [...children, ...spare])
+  return build(b.name.trim(), 'Resume', l, [...children, ...spare], page.numbers)
 }

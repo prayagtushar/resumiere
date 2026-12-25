@@ -4,14 +4,15 @@
 
 - New layout: Write, Design and Review beside a full-size page.
 - Bullets that work as a list, drag to reorder, fold, hide, set aside, and one undo for the whole form.
-- Templates previewed with your own resume, accent colors, and text in three sizes.
+- Templates previewed with your own resume, accent colors, text in three sizes, and page numbers.
 - One list of what to fix, each item linked to its field, and some put right in one press.
 - Reuse bullets from your other resumes.
 - Hints on the bullet you're writing.
 - Applications: a copy per job, status, follow-up reminders with an email ready to send, and keyword match.
 - Print, find and replace, share, recent files, and a look for updates once a day if you want it.
 - Downloaded copies open (they were reported as damaged), and the window works from macOS 13.3 on.
-- Cover letters written in a form, saved with the resume and in its design, or started from one you wrote before.
+- Cover letters written in a form, saved with the resume and in its design, or started from one you wrote before. Letter
+  and resume can go out as one PDF.
 - A small window over the browser with the resume in pieces, to copy into online application forms.
 - A new resume can start from any design, empty, with first steps to follow until there's enough to score.
 - Import that reads resumes made elsewhere: any heading style, drawn bullets, side columns, several jobs at one employer.

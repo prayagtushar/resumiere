@@ -967,8 +967,10 @@ function dropPageLines(pages: Row[][]): Row[][] {
     return page.filter((r) => {
       if (!outer.includes(r)) return true
       if (PAGE_NUMBER.test(r.text) || ((r === ys[0] || r === ys[ys.length - 1]) && r.text.replace(/[\s|·•–—-]/g, '') === String(n + 1))) return false
-      const said = tokens(r.text.replace(/\b(?:page|resume|résumé|curriculum vitae|cv|continued)\b/gi, ''))
-      return !(n && name.length > 1 && name.every((w) => said.includes(w)) && said.every((w) => top.has(w)))
+      const said = tokens(r.text.replace(/(?<!\p{L})(?:page|resume|résumé|curriculum vitae|cv|continued)(?!\p{L})/giu, ''))
+      // "Moretti, 2": the last name will do beside the number of the page.
+      const signed = (r === ys[0] || r === ys[ys.length - 1]) && said.length > 0 && said.every((w) => name.includes(w)) && new RegExp(`(?<!\\d)${n + 1}(?!\\d)`).test(r.text)
+      return !(n && name.length > 1 && (signed || (name.every((w) => said.includes(w)) && said.every((w) => top.has(w)))))
     })
   })
 }

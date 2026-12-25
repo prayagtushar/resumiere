@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as pdfjs from '../lib/pdfjs'
 import { Minus, Plus } from 'lucide-react'
 import { Spinner } from './ui'
-import type { PdfLayout } from '../../../shared/resume/checks'
+import { SMALL_OVERFLOW_LINES, type PdfLayout } from '../../../shared/resume/checks'
 import { pdfItemsText } from '../../../shared/resume/importer'
 import { pointerWords, type SyncSpot, type TextRun } from '../../../shared/resume/synctex'
 
@@ -50,7 +50,8 @@ async function measure(page: pdfjs.PDFPageProxy): Promise<Measured> {
     .map((i) => ({ str: i.str, x: i.transform[4], y: height - i.transform[5] - i.height, w: i.width, h: i.height }))
   // As import and parsers read it: a tab where a line jumps across the page.
   const text = pdfItemsText(all)
-  const items = all.filter((i) => 'str' in i && i.str.trim() !== '') as Run[]
+  // Not the page number at the foot, which sits lower than any text (see templates/index.ts).
+  const items = all.filter((i) => 'str' in i && i.str.trim() !== '' && i.transform[5] > 21) as Run[]
   const baselines = new Set(items.map((i) => Math.round(i.transform[5] / 3)))
   const top = Math.max(0, ...items.map((i) => i.transform[5] + i.height))
   const bottom = items.length ? Math.min(...items.map((i) => i.transform[5])) : height
@@ -139,7 +140,8 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
         }
         if (i > 1) {
           const label = document.createElement('div')
-          label.className = 'mx-auto mb-2 w-fit rounded-full bg-warning-soft px-2.5 py-0.5 text-[11px] font-medium text-warning'
+          const spill = doc.numPages === 2 && m.lines <= SMALL_OVERFLOW_LINES
+          label.className = `mx-auto mb-2 w-fit rounded-full px-2.5 py-0.5 text-[11px] font-medium ${spill ? 'bg-warning-soft text-warning' : 'text-fg-muted'}`
           label.textContent = `Page ${i} of ${doc.numPages}`
           label.dataset.overflowLabel = String(i)
           nodes.push(label)

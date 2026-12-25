@@ -9,6 +9,7 @@ mod fonts;
 mod forms;
 mod github;
 mod importer;
+mod join;
 mod menu;
 mod ocr;
 mod paths;

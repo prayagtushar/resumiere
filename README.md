@@ -42,8 +42,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   - ⌘B, ⌘I and ⇧⌘K for bold, italic and links. ⌘Z undoes anything in the form.
   - ⌘F finds words anywhere in the form, folded cards too, and replaces them one by one or all at once.
 - **Design.** Eleven templates, each shown with your own resume in it, plus accent colors, fonts, text size, spacing and
-  paper. "Keep on one page" tightens and loosens the spacing for you, and a half-empty page can be filled with larger
-  text in one press. New resumes start on the paper of your Mac's region.
+  paper. "Keep on one page" tightens and loosens the spacing for you, a half-empty page can be filled with larger text
+  in one press, and longer resumes can have page numbers. New ones start on the paper of your Mac's region.
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
 - **Applications.** Copy your resume for a job with its company, role and post, then track it from preparing to offer.
   Anything quiet for a week moves to "Time to follow up", with a count in the sidebar and an email ready to look over
@@ -59,7 +59,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   catalog (about 2,000 families) downloaded on demand. Downloaded and added fonts keep working offline.
 - **Cover letter.** Kept with the resume, in the same design. Start from an outline, an AI draft that marks what only you
   can fill in, or a letter you wrote for another job: the names change, and you're asked about what was only true there.
-  A letter that still names another company gets a warning before it goes out. Export it as PDF or Word, or copy it as text.
+  A letter that still names another company gets a warning before it goes out. Export it as PDF or Word, copy it as
+  text, or put the letter and the resume in one PDF for a form with a single upload box.
 - **Online application forms.** Export → Copy for online forms opens a small window that stays above the browser, with
   your resume in pieces: first and last name, each job's title, company and dates, every skill. One click copies a
   piece, and a tick shows how far you got.

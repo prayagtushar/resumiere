@@ -111,6 +111,7 @@ export function diffResumes(a: ResumeDoc, b: ResumeDoc, templateName = (id: stri
   field('Design', 'Font', a.font ? fontName(a.font.family) : 'Template font', b.font ? fontName(b.font.family) : 'Template font')
   field('Design', 'Color', a.accent ? `#${a.accent}` : 'Template default', b.accent ? `#${b.accent}` : 'Template default')
   field('Design', 'Paper', a.page?.paper === 'a4' ? 'A4' : 'US Letter', b.page?.paper === 'a4' ? 'A4' : 'US Letter')
+  field('Design', 'Page numbers', a.page?.numbers ? 'On' : 'Off', b.page?.numbers ? 'On' : 'Off')
   field('Design', 'Text size', TEXT_SIZES[a.page?.size ?? 'normal'].name, TEXT_SIZES[b.page?.size ?? 'normal'].name)
   field('Design', 'Spacing', FIT_STEPS[a.page?.fit ?? 0].does, FIT_STEPS[b.page?.fit ?? 0].does)
 

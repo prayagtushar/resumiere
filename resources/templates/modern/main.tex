@@ -3,17 +3,17 @@
 \usepackage{fontspec}
 \usepackage{xcolor}
 \usepackage{enumitem}
-\usepackage{amssymb}
 \usepackage[hidelinks]{hyperref}
 \setmainfont{SourceSansPro-Regular.otf}[BoldFont=SourceSansPro-Bold.otf,ItalicFont=SourceSansPro-RegularIt.otf,BoldItalicFont=SourceSansPro-BoldIt.otf]
 \newfontfamily\semibold{SourceSansPro-Semibold.otf}
+\newfontfamily\arrow{SourceSansPro-Regular.otf}
 \definecolor{accent}{HTML}{0F766E}
 \definecolor{band}{HTML}{134E4A}
 \definecolor{muted}{HTML}{5B6470}
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0pt}
-\setlist[itemize]{leftmargin=1.1em,label={\color{accent}\small$\blacktriangleright$},labelsep=.45em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt,beginpenalty=10000}
+\setlist[itemize]{leftmargin=1.1em,label={\color{accent}\arrow\small ▶},labelsep=.45em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt,beginpenalty=10000}
 \newsavebox\spreadl\newsavebox\spreadr
 \newcommand{\brk}{ }
 \newcommand{\spread}[2]{\par{\sbox\spreadl{#1}\sbox\spreadr{#2}\dimen0=\dimexpr\linewidth\ifdim\wd\spreadr>0pt-\wd\spreadr-1em\fi\relax\leavevmode

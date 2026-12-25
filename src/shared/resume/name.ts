@@ -1,3 +1,6 @@
+/** The name alone, without the ", RN, BSN" after it, for a file or the foot of a page. */
+export const plainName = (person: string): string => calmName(person.split(',')[0].trim())
+
 /** A name that is set in capitals, as one writes it: JORDAN ELLIS is Jordan Ellis. Initials and "III" stay in capitals; "DE LA" becomes small. */
 export function calmName(who: string): string {
   if (who !== who.toUpperCase() || !/\p{Lu}{3}/u.test(who)) return who

@@ -1,4 +1,5 @@
 use crate::compile::{last_pdf, CompileState};
+use crate::join::join;
 use crate::paths;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -432,6 +433,8 @@ pub async fn save_file_as<R: Runtime>(
 #[serde(rename_all = "camelCase")]
 pub struct Payload {
     doc_id: Option<String>,
+    /// Another PDF, to follow the first in one file.
+    then: Option<String>,
     text: Option<String>,
     base64: Option<String>,
 }
@@ -448,10 +451,15 @@ pub async fn export_file<R: Runtime>(
 ) -> Result<Option<String>, String> {
     let Payload {
         doc_id,
+        then,
         text,
         base64,
     } = payload;
-    let bytes = export_bytes(&state, &kind, doc_id.as_deref(), text, base64)?;
+    let mut bytes = export_bytes(&state, &kind, doc_id.as_deref(), text, base64)?;
+    if let (Some(then), "pdf") = (then, kind.as_str()) {
+        let then = export_bytes(&state, "pdf", Some(&then), None, None)?;
+        bytes = join(&bytes, &then, &suggested)?;
+    }
     let start = start_dir(elsewhere.0.lock().unwrap().clone(), folder.as_deref());
     let Some(path) = save_dialog(&app, &kind, &suggested, start) else {
         return Ok(None);

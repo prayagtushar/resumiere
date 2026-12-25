@@ -1,7 +1,8 @@
 import type { PageSetup, ResumeDoc, Section } from '../types'
 import { accentTex } from '../accent'
 import { mainFontLine } from '../fonts'
-import { FALLBACK_PREAMBLE, EMOJI_PREAMBLE } from '../tex'
+import { plainName } from '../name'
+import { EMOJI_PREAMBLE, esc, FALLBACK_PREAMBLE } from '../tex'
 import { clean, type TemplateRenderer } from './common'
 import { classic } from './classic'
 import { executive } from './executive'
@@ -91,8 +92,18 @@ export function renderResume(doc: ResumeDoc, what = 'Resume'): string {
   // Roomy margins leave Sidebar's panel a little narrower too.
   const scale = doc.page?.size === 'large' || doc.page?.fit === -1 ? TEXT_SIZES[doc.page.size ?? 'normal'].by * (doc.page.fit === -1 ? 1.05 : 1) : 1
   const tex = accentTex(r.render({ data: clean(doc.data), fontLine: mainFontLine(doc.font), scale }), r.id, doc.accent)
-  return about(applyPage(withFallback(stretchy(tex)), doc.page), doc.data.basics.name, what)
+  const page = applyPage(withFallback(stretchy(tex)), doc.page)
+  return about(doc.page?.numbers ? numbered(page, plainName(doc.data.basics.name)) : page, doc.data.basics.name, what)
 }
+
+/** "Jordan Ellis · Page 2" at the foot of every page after the first, clear of the text. */
+const numbered = (tex: string, person: string): string =>
+  tex
+    .replace(/(\\usepackage\[[^\]]*bottom=)([\d.]+)in/, (_m, pre: string, n: string) => `${pre}${Math.max(0.5, Number(n)).toFixed(2)}in`)
+    .replace(
+      '\\begin{document}',
+      () => `\\AddToHook{shipout/foreground}{\\ifnum\\value{page}>1 \\put(\\dimexpr1in+\\hoffset+\\oddsidemargin+\\textwidth\\relax,-\\dimexpr\\paperheight-0.28in\\relax){\\makebox[0pt][r]{\\normalfont\\fontsize{8.5}{10}\\selectfont\\color[HTML]{666666}${person ? `${esc(person)} · ` : ''}Page \\thepage}}\\fi}\n\\begin{document}`
+    )
 
 /** What a step of the spacing is called, and what it does. */
 export const FIT_STEPS: Record<PageSetup['fit'], { name: string; does: string }> = {

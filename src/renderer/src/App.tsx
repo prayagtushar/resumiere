@@ -73,6 +73,7 @@ import {
   FilePlus2,
   FileText,
   FileType2,
+  Files,
   FolderOpen,
   FolderOutput,
   Monitor,
@@ -683,8 +684,16 @@ export default function App(): React.JSX.Element {
     const p = await window.api.exportFile(kind, input, sentAs('Cover Letter'), folder)
     exported(p)
   }
+  /** The letter and then the resume, for a form that takes one file. */
+  const exportBoth = async (): Promise<void> => {
+    if (!doc || !printed?.letter || !(await letterReady()) || !(await drawnNow(finishPdf))) return
+    const letter = `${doc.key}-letter`
+    // Away from its page the letter hasn't been drawn, or is as old as the last visit there.
+    if (letterOn ? !(await drawnNow(letterPdf.finish)) : (await window.api.compile(letter, renderLetter(printed))).status !== 'ok') return
+    exported(await window.api.exportFile('pdf', { docId: letter, then: doc.key }, sentAs('Cover Letter and Resume'), folder))
+  }
   /** What a file is called that goes to someone: after the person, and the company it was made for. */
-  const sentAs = (what: 'Resume' | 'Cover Letter'): string => {
+  const sentAs = (what: 'Resume' | 'Cover Letter' | 'Cover Letter and Resume'): string => {
     const who = resumeFileName(person ?? '')?.replace(/Resume$/, what)
     return who ? [who, applicationName(job.company, '')].filter(Boolean).join(' – ') : what === 'Resume' ? name : `${name} – ${what}`
   }
@@ -1423,7 +1432,15 @@ export default function App(): React.JSX.Element {
   const notices = shown.filter((d) => d.severity === 'warning' && d.line === null)
   const margin = diagnostics.filter((d) => d.severity === 'warning' && d.message.startsWith('Text runs'))
   const contentList = useMemo(() => (printed ? contentChecks(printed) : []), [printed])
-  const canFill = !!resume && !(resume.page?.size === 'large' && resume.page.fit === -1)
+  /** What one press can do about how much of the page is used. */
+  const pageFix = (c: ResumeCheck): { label: string; run(): void }[] | undefined => {
+    if (!resume || doc?.mode !== 'form') return
+    const page = resume.page
+    if (c.id === 'underfill' && !(page?.size === 'large' && page.fit === -1)) return [{ label: 'Larger text, more space', run: () => fillPage() }]
+    if (c.id === 'overflow' && c.level === 'warning' && canTighten) return [{ label: 'Fit to one page', run: () => fitOnePage() }]
+    if (c.id === 'overflow' && c.level === 'info' && !page?.numbers) return [{ label: 'Number the pages', run: () => numberPages(true) }]
+  }
+  const canTighten = (resume?.page?.fit ?? 0) < 3 || resume?.page?.size === 'large'
   /** A fix from the review, on the whole resume, hidden parts too. */
   const putRight = (fix: NonNullable<ResumeCheck['fixes']>[number]): void => {
     const now = resumeRef.current
@@ -1447,7 +1464,7 @@ export default function App(): React.JSX.Element {
   const onlyResumes = useMemo(() => resumeFiles.filter((f) => f.node.name.endsWith('.resume')), [resumeFiles])
   const docs = useResumes(onlyResumes)
   const allChecks: ResumeCheck[] = [
-    ...layoutChecks(layout).map((c) => (c.id === 'underfill' && canFill ? { ...c, actions: [{ label: 'Larger text, more space', fix: true, run: () => fillPage() }] } : c)),
+    ...layoutChecks(layout).map((c) => ({ ...c, actions: pageFix(c)?.map((a) => ({ ...a, fix: true })) })),
     ...(margin.length
       ? [
           {
@@ -1712,7 +1729,11 @@ export default function App(): React.JSX.Element {
     setPage({ size: 'large', fit: -1 })
     undoable('Larger text, and more space around it.')
   }
-  const fitKey = resume?.page?.onePage && doc?.mode === 'form' ? JSON.stringify([printed?.data, resume.template, resume.font, resume.page.paper, resume.page.size]) : null
+  function numberPages(on: boolean): void {
+    setPage({ numbers: on })
+    undoable(on ? 'Your name and the page number are at the foot, from page 2 on.' : 'Took the page numbers off.')
+  }
+  const fitKey = resume?.page?.onePage && doc?.mode === 'form' ? JSON.stringify([printed?.data, resume.template, resume.font, resume.page.paper, resume.page.size, resume.page.numbers]) : null
   useEffect(() => {
     if (!fitKey || !doc) return
     const run = ++fitRun.current
@@ -1743,6 +1764,7 @@ export default function App(): React.JSX.Element {
   }, [fitKey, doc?.key])
 
   const lately = recents.filter((p) => p !== doc?.path).slice(0, 5)
+  const written = isWritten(resume?.letter)
   const allCommands: Command[] = [
     { id: 'write', group: 'Go to', label: 'Write', hint: '⌘1', icon: <PenLine size={14} />, keywords: 'form edit text', run: () => setPane('write') },
     { id: 'design', group: 'Go to', label: 'Design: template, color, font, page', hint: '⌘2', icon: <LayoutTemplate size={14} />, keywords: 'template color colour accent paper spacing look style', run: () => setPane('design') },
@@ -1758,6 +1780,7 @@ export default function App(): React.JSX.Element {
     { id: 'find', group: 'Edit', label: 'Find and replace…', hint: '⌥⌘F', icon: <Search size={14} />, keywords: 'search text word change everywhere', run: () => actions.current.replace() },
     { id: 'fit', group: 'Page', label: 'Fit to one page', icon: <Gauge size={14} />, keywords: 'shrink margins overflow squeeze', run: fitOnePage },
     { id: 'fit-reset', group: 'Page', label: 'Reset page fit', icon: <Gauge size={14} />, keywords: 'margins default one page off', run: () => setPage({ fit: 0, onePage: false }) },
+    ...(resume ? [{ id: 'numbers', group: 'Page', label: resume.page?.numbers ? 'Turn off page numbers' : 'Number the pages', icon: <FileText size={14} />, keywords: 'page number footer name second page', run: () => numberPages(!resume.page?.numbers) }] : []),
     ...(['small', 'normal', 'large'] as const).map((size) => ({ id: `text-${size}`, group: 'Page', label: `Text size: ${TEXT_SIZES[size].name}${resume && (resume.page?.size ?? 'normal') === size ? ' (current)' : ''}`, icon: <Type size={14} />, keywords: 'font size bigger smaller larger points pt', run: () => setPage({ size: size === 'normal' ? undefined : size }) })),
     { id: 'paper-a4', group: 'Page', label: `Paper size: A4${resume?.page?.paper === 'a4' ? ' (current)' : ''}`, icon: <FileText size={14} />, keywords: 'europe india paper', run: () => setPage({ paper: 'a4' }) },
     { id: 'paper-letter', group: 'Page', label: `Paper size: US Letter${resume && (resume.page?.paper ?? 'letter') === 'letter' ? ' (current)' : ''}`, icon: <FileText size={14} />, keywords: 'paper', run: () => setPage({ paper: 'letter' }) },
@@ -1769,6 +1792,7 @@ export default function App(): React.JSX.Element {
     { id: 'share', group: 'Export', label: 'Share by mail, message or AirDrop…', icon: <Share size={14} />, keywords: 'send email attach pdf', run: () => actions.current.share() },
     { id: 'print', group: 'Export', label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, keywords: 'paper printer', run: () => actions.current.print() },
     { id: 'export-pdf-as', group: 'Export', label: 'Export PDF to another folder…', icon: <FolderOutput size={14} />, keywords: 'save as name', run: () => actions.current['export-pdf-as']() },
+    ...(written ? [{ id: 'export-both', group: 'Export', label: 'Export letter and resume in one PDF…', icon: <Files size={14} />, keywords: 'cover letter combined together merge single file', run: exportBoth }] : []),
     { id: 'forms', group: 'Export', label: 'Copy for online forms', icon: <ClipboardList size={14} />, keywords: 'workday greenhouse portal application fields paste text', run: () => actions.current.forms() },
     { id: 'export-txt', group: 'Export', label: 'Export plain text (.txt)', icon: <FileText size={14} />, keywords: 'txt portal', run: () => actions.current['export-txt']() },
     { id: 'copy-letter', group: 'Export', label: 'Copy the cover letter as text', icon: <FileText size={14} />, keywords: 'letter application', run: copyLetter },
@@ -1942,6 +1966,7 @@ export default function App(): React.JSX.Element {
                 letterOn
                   ? [
                       { label: 'Letter as PDF…', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
+                      { label: 'Letter and resume in one PDF…', icon: <Files size={14} />, onSelect: () => runSafe(exportBoth) },
                       { label: 'Letter as Word (.docx)…', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
                       { label: 'Copy as plain text', icon: <Copy size={14} />, onSelect: () => runSafe(copyLetter) },
                       { separator: true },
@@ -1953,6 +1978,7 @@ export default function App(): React.JSX.Element {
                   : [
                 { label: doc.path ? 'PDF' : 'PDF…', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
                 ...(doc.path ? [{ label: 'PDF to another folder…', icon: <FolderOutput size={14} />, onSelect: () => actions.current['export-pdf-as']() }] : []),
+                ...(written ? [{ label: 'PDF with the cover letter…', icon: <Files size={14} />, onSelect: () => runSafe(exportBoth) }] : []),
                 { label: 'Word (.docx)…', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
                 { label: 'Copy for online forms', icon: <ClipboardList size={14} />, onSelect: () => actions.current.forms() },
                 { separator: true },
@@ -2107,7 +2133,7 @@ export default function App(): React.JSX.Element {
             {pane === 'design' && (
               <div className="min-h-0 flex-1">
                 {doc.mode === 'form' && resume ? (
-                  <DesignPane doc={resume} docKey={doc.key} active templates={templates} onChange={editResume} onOpenFonts={() => setDialog('fonts')} />
+                  <DesignPane doc={resume} docKey={doc.key} active pages={layout?.pages} templates={templates} onChange={editResume} onOpenFonts={() => setDialog('fonts')} />
                 ) : (
                   <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
                     <FileCode2 size={24} className="text-fg-faint" />
@@ -2241,7 +2267,7 @@ export default function App(): React.JSX.Element {
             onLayout={setLayout}
             onLocate={(c) => void locate(c)}
             handleRef={preview}
-            info={<PageInfo status={status} errorCount={errors.length} layout={layout} onFit={doc.mode === 'form' && resume && ((resume.page?.fit ?? 0) < 3 || resume.page?.size === 'large') ? fitOnePage : undefined} />}
+            info={<PageInfo status={status} errorCount={errors.length} layout={layout} onFit={doc.mode === 'form' && resume && canTighten ? fitOnePage : undefined} />}
           />
           )
         }
@@ -2489,14 +2515,15 @@ function PageInfo({ status, errorCount, layout, onFit }: { status: CompileStatus
       </span>
     )
   if (!layout) return <span className="whitespace-nowrap text-fg-muted" data-testid="status">Updating…</span>
+  // A few stray lines are a mistake, a second page of its own is a choice.
   const spill = layout.pages === 2 && layout.lastPageLines <= SMALL_OVERFLOW_LINES
   return (
     <span className="flex items-center gap-2 whitespace-nowrap" data-testid="status" data-state={status.kind} role="status">
-      <span className={layout.pages > 1 ? 'font-medium text-warning' : 'text-fg-muted'} data-testid={layout.pages > 1 ? 'overflow-badge' : undefined}>
+      <span className={spill ? 'font-medium text-warning' : 'text-fg-muted'} data-testid={layout.pages > 1 ? 'overflow-badge' : undefined}>
         {layout.pages === 1 ? '1 page' : spill ? `${layout.lastPageLines} line${layout.lastPageLines === 1 ? '' : 's'} over` : `${layout.pages} pages`}
       </span>
       {layout.pages > 1 && onFit && (
-        <button className="rounded-md bg-warning px-2 py-0.5 text-[11.5px] font-semibold text-warning-fg hover:opacity-90" onClick={onFit} data-testid="fit-page">
+        <button className={spill ? 'rounded-md bg-warning px-2 py-0.5 text-[11.5px] font-semibold text-warning-fg hover:opacity-90' : 'rounded-md px-1.5 py-0.5 text-[11.5px] font-medium text-fg hover:bg-surface-2'} onClick={onFit} data-testid="fit-page">
           Fit to one page
         </button>
       )}

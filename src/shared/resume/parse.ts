@@ -52,8 +52,9 @@ function page(v: unknown): { page?: PageSetup } {
   const fit = [-1, 0, 1, 2, 3].includes(o.fit as number) ? (o.fit as PageSetup['fit']) : 0
   const size = o.size === 'small' || o.size === 'large' ? o.size : undefined
   const onePage = o.onePage === true
-  if (paper === 'letter' && fit === 0 && !size && !onePage) return {}
-  return { page: { paper, fit, ...(size ? { size } : {}), ...(onePage ? { onePage } : {}) } }
+  const numbers = o.numbers === true
+  if (paper === 'letter' && fit === 0 && !size && !onePage && !numbers) return {}
+  return { page: { paper, fit, ...(size ? { size } : {}), ...(onePage ? { onePage } : {}), ...(numbers ? { numbers } : {}) } }
 }
 
 function font(v: unknown): FontChoice | null {

@@ -6,17 +6,17 @@ const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper
 \\usepackage{fontspec}
 \\usepackage{xcolor}
 \\usepackage{enumitem}
-\\usepackage{amssymb}
 \\usepackage[hidelinks]{hyperref}
 ${fontLine}
 \\newfontfamily\\semibold{SourceSansPro-Semibold.otf}
+\\newfontfamily\\arrow{SourceSansPro-Regular.otf}
 \\definecolor{accent}{HTML}{0F766E}
 \\definecolor{band}{HTML}{134E4A}
 \\definecolor{muted}{HTML}{5B6470}
 \\pagestyle{empty}
 \\setlength{\\parindent}{0pt}
 \\setlength{\\parskip}{0pt}
-\\setlist[itemize]{leftmargin=1.1em,label={\\color{accent}\\small$\\blacktriangleright$},labelsep=.45em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt,beginpenalty=10000}
+\\setlist[itemize]{leftmargin=1.1em,label={\\color{accent}\\arrow\\small ▶},labelsep=.45em,itemsep=1.5pt,topsep=2pt,parsep=0pt,partopsep=0pt,beginpenalty=10000}
 ${SPREAD}
 ${CSEP}
 \\newcommand{\\sect}[1]{\\par\\addvspace{9pt}\\rneed{4\\baselineskip}{\\color{accent}\\semibold\\fontsize{12}{14}\\selectfont\\MakeUppercase{#1}\\par}\\nobreak\\vspace{2pt}}

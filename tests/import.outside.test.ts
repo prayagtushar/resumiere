@@ -230,6 +230,14 @@ describe('links behind words', () => {
     // An employer's page is not hers.
     expect(pdfResumeText([page], [[{ ...icon, url: 'https://www.linkedin.com/company/pucp' }]])).not.toContain('linkedin')
   })
+  it('leaves out what stands at the top or foot of page two', () => {
+    const one = [line('Luca Moretti', 50, 750, 20), line('luca@example.com | (503) 555-0119', 50, 725), line('EXPERIENCE', 50, 700, 12), line('Chef, The Alder Room', 50, 685), line('2019 – Present', 400, 685)]
+    const two = [line('Line Cook, Trattoria Nove', 50, 700), line('2010 – 2014', 400, 700), line('Cooked for 80 guests a night', 50, 685), line('Ran the grill on weekends', 50, 670), line('Trained two apprentices', 50, 655)]
+    for (const said of ['Page 2 of 2', '2', 'Luca Moretti | Page 2', 'Luca Moretti · Page 2', 'Moretti, 2', 'Résumé of Luca Moretti, page 2', 'Luca Moretti (503) 555-0119'])
+      for (const y of [780, 20]) expect(pdfResumeText([one, y > 700 ? [line(said, 50, y), ...two] : [...two, line(said, 50, y)]]).split('\n').slice(-5).join('\n'), `${said} at ${y}`).toBe(pdfResumeText([one, two]).split('\n').slice(-5).join('\n'))
+    // A line of the resume that happens to have the number in it stays.
+    expect(pdfResumeText([one, [...two, line('Moretti Prize, 2 years running', 50, 20)]])).toContain('Moretti Prize')
+  })
   it('leaves dates in a column of their own', () => {
     const page = [line('Clerk, City Hall', 50, 700), line('Filed the archive', 50, 685), line('BA History', 400, 700), line('2010 – 2014', 400, 688)]
     expect(pdfResumeText([page]).split('\n')).toContain('2010 – 2014')

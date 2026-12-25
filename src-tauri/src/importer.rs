@@ -4,6 +4,7 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::LazyLock;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::DialogExt;
@@ -300,6 +301,7 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
             .split("<Relationship ")
             .skip(1)
             .filter_map(|r| Some((attr(r, "Id")?, attr(r, "Target")?)))
+            .filter(|(_, target)| target.len() <= 2048)
             .collect()
     };
     let body_links = links("document");
@@ -355,18 +357,38 @@ fn lines(all: &[Para]) -> String {
 const UNREADABLE: &str =
     "That file couldn’t be read. Save it as a PDF in the app it was made in, then import that.";
 
-/// macOS's own converter.
-fn textutil(path: &Path, to: &[&str]) -> Result<Vec<u8>, String> {
-    let out = std::process::Command::new("/usr/bin/textutil")
-        .args(to)
-        .args(["-stdout", "-noload", "--"])
-        .arg(path)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() && !out.stdout.is_empty() {
-        return Ok(out.stdout);
+/// Runs one of macOS's converters on a file, for ten seconds at most, in a folder of its own.
+/// `to` is what it is told to write there, `made` what it then wrote.
+fn convert(program: &str, args: &[&str], to: &str, path: &Path, made: &str) -> Option<String> {
+    static RUNS: AtomicU32 = AtomicU32::new(0);
+    let (id, run) = (std::process::id(), RUNS.fetch_add(1, Ordering::Relaxed));
+    let out = std::env::temp_dir().join(format!("resumiere-import-{id}-{run}"));
+    std::fs::create_dir_all(&out).ok()?;
+    let child = std::process::Command::new(program)
+        .args(args)
+        .args([&out.join(to), path])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    if let Ok(mut child) = child {
+        let started = std::time::Instant::now();
+        while matches!(child.try_wait(), Ok(None)) {
+            if started.elapsed().as_secs() >= 10 {
+                let _ = child.kill();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
     }
-    Err(UNREADABLE.into())
+    let mut text = Vec::new();
+    let read = std::fs::File::open(out.join(made))
+        .and_then(|f| f.take(MAX_PART_BYTES).read_to_end(&mut text));
+    let _ = std::fs::remove_dir_all(&out);
+    (read.ok()? > 0).then(|| String::from_utf8_lossy(&text).into_owned())
+}
+
+fn textutil(path: &Path, args: &[&str]) -> Option<String> {
+    let args = [args, &["-encoding", "UTF-8", "-noload", "-output"]].concat();
+    convert("/usr/bin/textutil", &args, "text", path, "text")
 }
 
 /// Quick Look reads Word files from before 2007 best: `textutil` loses their bullets.
@@ -374,85 +396,58 @@ fn quick_look(path: &Path) -> Option<String> {
     static TAB: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new("<span style=\"padding-left:[^\"]*\">\u{200b}</span>").unwrap()
     });
-    let page = format!("{}.qlpreview/Preview.html", path.file_name()?.to_str()?);
-    let out = std::env::temp_dir().join(format!("resumiere-doc-{}", std::process::id()));
-    std::fs::create_dir_all(&out).ok()?;
-    let mut run = std::process::Command::new("/usr/bin/qlmanage")
-        .args(["-p", "-c", "com.microsoft.word.doc", "-o"])
-        .args([&out, path])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .ok()?;
-    let started = std::time::Instant::now();
-    while matches!(run.try_wait(), Ok(None)) {
-        if started.elapsed().as_secs() > 10 {
-            let _ = run.kill();
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    let html = std::fs::read_to_string(out.join(page));
-    let _ = std::fs::remove_dir_all(&out);
-    Some(TAB.replace_all(&html.ok()?, "\t").into_owned())
+    let args = ["-p", "-c", "com.microsoft.word.doc", "-o"];
+    let made = format!("{}.qlpreview/Preview.html", path.file_name()?.to_str()?);
+    let html = convert("/usr/bin/qlmanage", &args, "", path, &made)?;
+    Some(TAB.replace_all(&html, "\t").into_owned())
 }
 
 /// Word files from before 2007, and those of other word processors, by way of a web page:
 /// `textutil` keeps lists and links in one, and drops them when it writes .docx.
-fn converted(path: &Path, bytes: &[u8]) -> Result<String, String> {
+fn converted(path: &Path, bytes: &[u8]) -> Option<String> {
+    // A small zip can unpack into gigabytes.
+    let swollen = zip::ZipArchive::new(std::io::Cursor::new(bytes)).is_ok_and(|mut z| {
+        (0..z.len()).any(|i| z.by_index(i).is_ok_and(|f| f.size() > MAX_PART_BYTES))
+    });
+    if swollen {
+        return None;
+    }
     let old_word = bytes.starts_with(b"\xd0\xcf\x11\xe0");
-    let html = match old_word.then(|| quick_look(path)).flatten() {
-        Some(html) => html,
-        None => {
-            let html = textutil(path, &["-convert", "html", "-encoding", "UTF-8"])?;
-            String::from_utf8_lossy(&html).into_owned()
-        }
-    };
-    Ok(lines(&paragraphs(
-        &html,
-        &Styles::default(),
-        &HashMap::new(),
-    )))
+    let html = old_word
+        .then(|| quick_look(path))
+        .flatten()
+        .or_else(|| textutil(path, &["-convert", "html"]))?;
+    let all = paragraphs(&html, &Styles::default(), &HashMap::new());
+    Some(lines(&all))
 }
 
 /// Text files made on Windows are often not UTF-8.
-fn plain_text(path: &Path, bytes: Vec<u8>) -> Result<String, String> {
+fn plain_text(path: &Path, bytes: Vec<u8>) -> Option<String> {
     let wide = bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff");
-    let text = match String::from_utf8(bytes) {
-        Ok(text) => text,
-        Err(_) => {
-            let from = if wide { "UTF-16" } else { "windows-1252" };
-            let to = [
-                "-convert",
-                "txt",
-                "-encoding",
-                "UTF-8",
-                "-inputencoding",
-                from,
-            ];
-            String::from_utf8_lossy(&textutil(path, &to)?).into_owned()
-        }
-    };
-    Ok(text
-        .trim_start_matches('\u{feff}')
-        .replace("\r\n", "\n")
-        .replace('\r', "\n"))
+    let from = if wide { "UTF-16" } else { "windows-1252" };
+    let text = String::from_utf8(bytes)
+        .ok()
+        .or_else(|| textutil(path, &["-convert", "txt", "-inputencoding", from]))?;
+    let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+    Some(text.replace('\r', "\n"))
 }
 
 /// Some Pages files carry a PDF of themselves for Quick Look.
 fn pages_preview(path: &Path) -> Option<Vec<u8>> {
     const PREVIEW: &str = "QuickLook/Preview.pdf";
-    let pdf = if path.is_dir() {
-        std::fs::read(path.join(PREVIEW)).ok()?
+    let mut pdf = Vec::new();
+    if path.is_dir() {
+        let inside = path.join(PREVIEW).canonicalize().ok()?;
+        if !inside.starts_with(path.canonicalize().ok()?) {
+            return None;
+        }
+        let file = std::fs::File::open(inside).ok()?;
+        file.take(MAX_IMPORT_BYTES).read_to_end(&mut pdf).ok()?;
     } else {
         let mut zip = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
-        let mut pdf = Vec::new();
-        zip.by_name(PREVIEW)
-            .ok()?
-            .take(MAX_IMPORT_BYTES)
-            .read_to_end(&mut pdf)
-            .ok()?;
-        pdf
-    };
+        let file = zip.by_name(PREVIEW).ok()?;
+        file.take(MAX_IMPORT_BYTES).read_to_end(&mut pdf).ok()?;
+    }
     pdf.starts_with(b"%PDF").then_some(pdf)
 }
 
@@ -485,7 +480,7 @@ pub fn read_import(path: &Path) -> Result<ImportFile, String> {
         Some("pdf") => Err(UNREADABLE.into()),
         Some("txt") => Ok(ImportFile::Docx {
             name,
-            text: plain_text(path, bytes)?,
+            text: plain_text(path, bytes).ok_or(UNREADABLE)?,
         }),
         Some("json") => Ok(ImportFile::Json {
             name,
@@ -494,7 +489,10 @@ pub fn read_import(path: &Path) -> Result<ImportFile, String> {
         // The name often lies: a web page saved as .doc, an old .doc renamed to .docx.
         Some("docx" | "doc" | "rtf" | "odt") => Ok(ImportFile::Docx {
             name,
-            text: docx_text(&bytes).or_else(|_| converted(path, &bytes))?,
+            text: docx_text(&bytes)
+                .ok()
+                .or_else(|| converted(path, &bytes))
+                .ok_or(UNREADABLE)?,
         }),
         _ => Err("Choose a PDF, a Word file or a JSON Resume file.".into()),
     }
@@ -697,6 +695,31 @@ mod tests {
             &none,
         );
         assert!(started.elapsed().as_secs() < 10);
+    }
+
+    /// Files made to stall or fill the machine are turned away.
+    #[test]
+    fn refuses_a_file_that_swells() {
+        let dir = std::env::temp_dir().join(format!("rb-swell-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("x.pages/QuickLook")).unwrap();
+        let mut buf = std::io::Cursor::new(Vec::new());
+        let mut z = zip::ZipWriter::new(&mut buf);
+        z.start_file("content.xml", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        z.write_all(&vec![b' '; MAX_PART_BYTES as usize + 1])
+            .unwrap();
+        z.finish().unwrap();
+        std::fs::write(dir.join("big.odt"), buf.into_inner()).unwrap();
+        assert!(read_import(&dir.join("big.odt")).is_err());
+        // A preview that is really a file somewhere else.
+        std::fs::write(dir.join("other.pdf"), "%PDF-1.4").unwrap();
+        let link = dir.join("x.pages/QuickLook/Preview.pdf");
+        std::os::unix::fs::symlink(dir.join("other.pdf"), &link).unwrap();
+        assert!(pages_preview(&dir.join("x.pages")).is_none());
+        std::fs::remove_file(&link).unwrap();
+        std::fs::write(&link, "%PDF-1.4").unwrap();
+        assert!(pages_preview(&dir.join("x.pages")).is_some());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// An old Word file, or one from another word processor, reads like the .docx it was made from.

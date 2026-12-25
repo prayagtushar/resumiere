@@ -419,7 +419,7 @@ function entries(lines: string[], wrapped: boolean, kind: Kind = 'experience', g
       prose = true
       continue
     }
-    if (!body.length && header.length && DATE.test(header.join(' ')) && DATE.test(raw)) flush()
+    if (header.length > 12 || (!body.length && header.length && DATE.test(header.join(' ')) && DATE.test(raw))) flush()
     // The town may have the line under the dates to itself.
     if (!body.length && header.length > 1 && isArea(clean(raw)) && !header.some((h) => h.split('\t').some((c) => isArea(clean(c))))) {
       header.push(raw)
@@ -1354,6 +1354,8 @@ function listItems(ls: string[], wrapped: boolean): string[] {
   })
 }
 
+const LONGEST = 3000
+
 /** Text files and old Word resumes break lines by hand at the edge of the page: puts those back together. */
 function unwrap(lines: string[]): string[] {
   const out: string[] = []
@@ -1364,11 +1366,11 @@ function unwrap(lines: string[]): string[] {
   let above = ''
   for (const l of lines) {
     const line = l.trim()
-    const word = line.split(/\s/)[0]
+    const word = line.split(/\s/)[0].slice(0, 200)
     const under = BULLET.test(first.trim()) && indent(l) > indent(first)
     const midSentence = /^\p{Ll}/u.test(line) && !/^\p{Ll}/u.test(first.trim()) && !/[.!?:;|]$/.test(above) && !/^\p{Ll}+\p{Lu}/u.test(word) && !EMAIL.test(word) && !word.match(URL)
     // A line only runs on when the one above it is full. A wide gap sets a date on the right.
-    if (line && (under || midSentence) && above.length > 45 && above.length < 130 && !BULLET.test(line) && !gap.test(line) && !gap.test(above.trim().replace(BULLET, ''))) out[out.length - 1] += `${/\p{L}-$/u.test(above) ? '' : ' '}${line}`
+    if (line && (under || midSentence) && (out[out.length - 1]?.length ?? 0) < LONGEST && above.length > 45 && above.length < 130 && !BULLET.test(line) && !gap.test(line) && !gap.test(above.trim().replace(BULLET, ''))) out[out.length - 1] += `${/\p{L}-$/u.test(above) ? '' : ' '}${line}`
     else {
       out.push(l)
       first = l
@@ -1416,7 +1418,8 @@ function sideHeadings(lines: string[]): string[] {
 
 /** `wrapped`: long lines are broken to fit a page, as in a PDF. Word text has whole paragraphs. */
 export function parseResumeText(input: string, wrapped = true): ResumeData {
-  const given = input.split(/\r?\n/)
+  // No resume runs this long, nor does a line in one; a file made to stall the import might.
+  const given = input.slice(0, 500_000).split(/\r?\n/).flatMap((l) => (l.length > LONGEST ? l.match(new RegExp(`.{1,${LONGEST}}`, 'gsu'))! : [l]))
   const tidied = joinWrappedDates((wrapped ? given : unwrap(given)).map(tidy).filter((l) => l && !RULE.test(l)))
   const lines = wrapped ? tidied.flatMap((l, i) => (i ? splitHeading(l) : [l])) : sideHeadings(tidied)
   const found = lines.findIndex((l, i) => i > 0 && headingKind(l, false))
@@ -1487,7 +1490,7 @@ export function parseResumeText(input: string, wrapped = true): ResumeData {
   let capsHeadings: boolean | null = null
   const caps = (l: string): boolean => l === l.toUpperCase() && /[A-Z]/.test(l)
   for (const line of lines.slice(top.length)) {
-    const again = CONTINUED.test(line) && headingKind(line.replace(CONTINUED, ''))
+    const again = line.length < 80 && CONTINUED.test(line) && headingKind(line.replace(CONTINUED, ''))
     if (again && again[0] === current?.kind) continue
     const l = again ? line.replace(CONTINUED, '') : line
     const h = capsHeadings && !caps(l) ? null : headingKind(l)
@@ -1501,7 +1504,7 @@ export function parseResumeText(input: string, wrapped = true): ResumeData {
   settle(guesses)
   // "Relevant Experience" and "Additional Experience" would both be "Experience": keep their own names.
   const titles = sections.map((s) => s.title)
-  sections.forEach((s, i) => {
+  sections.slice(0, 100).forEach((s, i) => {
     if (headings[i] && sections.some((o) => o !== s && o.title.toLowerCase().includes(s.title.toLowerCase()))) titles[i] = headings[i]
   })
   sections.forEach((s, i) => (s.title = titles[i]))

@@ -402,14 +402,27 @@ fn quick_look(path: &Path) -> Option<String> {
     Some(TAB.replace_all(&html, "\t").into_owned())
 }
 
+/// Whether a zip unpacks to more than a resume could hold: measured, as it can lie about its size.
+/// One that can't be checked counts too.
+fn swells(bytes: &[u8]) -> bool {
+    let Ok(mut zip) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) else {
+        return bytes.starts_with(b"PK");
+    };
+    let mut room = 2 * MAX_PART_BYTES;
+    (0..zip.len()).any(|i| {
+        let unpacked = zip
+            .by_index(i)
+            .ok()
+            .and_then(|f| std::io::copy(&mut f.take(room), &mut std::io::sink()).ok());
+        room -= unpacked.unwrap_or(room);
+        room == 0
+    })
+}
+
 /// Word files from before 2007, and those of other word processors, by way of a web page:
 /// `textutil` keeps lists and links in one, and drops them when it writes .docx.
 fn converted(path: &Path, bytes: &[u8]) -> Option<String> {
-    // A small zip can unpack into gigabytes.
-    let swollen = zip::ZipArchive::new(std::io::Cursor::new(bytes)).is_ok_and(|mut z| {
-        (0..z.len()).any(|i| z.by_index(i).is_ok_and(|f| f.size() > MAX_PART_BYTES))
-    });
-    if swollen {
+    if swells(bytes) {
         return None;
     }
     let old_word = bytes.starts_with(b"\xd0\xcf\x11\xe0");
@@ -706,11 +719,21 @@ mod tests {
         let mut z = zip::ZipWriter::new(&mut buf);
         z.start_file("content.xml", zip::write::SimpleFileOptions::default())
             .unwrap();
-        z.write_all(&vec![b' '; MAX_PART_BYTES as usize + 1])
+        z.write_all(&vec![b' '; 2 * MAX_PART_BYTES as usize])
             .unwrap();
         z.finish().unwrap();
-        std::fs::write(dir.join("big.odt"), buf.into_inner()).unwrap();
+        let mut big = buf.into_inner();
+        std::fs::write(dir.join("big.odt"), &big).unwrap();
         assert!(read_import(&dir.join("big.odt")).is_err());
+        // The same, saying it is small: the size stands in the header and in the list at the end.
+        let says = (2 * MAX_PART_BYTES as u32).to_le_bytes();
+        for i in 0..big.len() - 4 {
+            if big[i..i + 4] == says {
+                big[i..i + 4].copy_from_slice(&100u32.to_le_bytes());
+            }
+        }
+        assert!(swells(&big) && swells(b"PK\x03\x04 broken"));
+        assert!(!swells(b"{\\rtf1 text}"));
         // A preview that is really a file somewhere else.
         std::fs::write(dir.join("other.pdf"), "%PDF-1.4").unwrap();
         let link = dir.join("x.pages/QuickLook/Preview.pdf");

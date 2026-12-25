@@ -399,6 +399,18 @@ describe('job and employer, whichever comes first', () => {
   })
 })
 
+describe('where a job was', () => {
+  const jobs = (...lines: string[]): string[] => outline(parseResumeText(['Ana Ruiz', 'ana@example.com', 'EXPERIENCE', ...lines, '• Ran the shop'].join('\n'))).slice(1)
+  it('knows the towns of Colorado, though "Co" also ends the name of a company', () => {
+    expect(jobs('Shop Manager', 'Harbour Signs', 'Jun 2023 - Present\tDenver, CO')).toEqual(['Shop Manager @ Harbour Signs | Jun 2023 - Present | Denver, CO (1)'])
+    expect(jobs('Shop Manager\tJun 2023 - Present', 'Harbour Signs, Co.\tBoulder, CO')).toEqual(['Shop Manager @ Harbour Signs, Co. | Jun 2023 - Present | Boulder, CO (1)'])
+  })
+  it('takes a town on a line of its own for the job above it', () => {
+    expect(jobs('Shop Manager', 'Harbour Signs', 'Jun 2023 - Present', 'Reno, NV')).toEqual(['Shop Manager @ Harbour Signs | Jun 2023 - Present | Reno, NV (1)'])
+    expect(jobs('Shop Manager', 'Harbour Signs', 'Jun 2023 - Present', 'Remote')).toEqual(['Shop Manager @ Harbour Signs | Jun 2023 - Present | Remote (1)'])
+  })
+})
+
 describe('contact lines', () => {
   const top = (...lines: string[]): string => contact(parseResumeText([...lines, 'EDUCATION', 'BA History\t2020'].join('\n'), false))
   it('does not take a town or an address on the web for what someone does', () => {

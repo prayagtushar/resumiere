@@ -103,7 +103,8 @@ const isPlace = (s: string): boolean => {
   const parts = s.replace(/\s\d{5}(?:-\d{4})?$/, '').split(/,\s*/)
   const end = parts[parts.length - 1]
   const region = COUNTRIES.has(end) || (parts.length === 2 && (STATES.has(end) || (/^[A-Z]{2}$/.test(end) && !NOT_REGION.test(end))))
-  return parts.length > 1 && parts.length < 4 && region && parts.every((p) => CITY.test(p) && !NOT_CITY.test(p)) && !SCHOOL.test(parts[0]) && !ROLE.test(parts[0])
+  // Not of the last part: "CO" is Colorado there, not a company.
+  return parts.length > 1 && parts.length < 4 && region && parts.every((p, i) => CITY.test(p) && (i === parts.length - 1 || !NOT_CITY.test(p))) && !SCHOOL.test(parts[0]) && !ROLE.test(parts[0])
 }
 /** A place that isn't a town and its state: "Greater Seattle Area", "Ohio", "Remote". */
 const isArea = (s: string): boolean =>
@@ -231,7 +232,7 @@ function entryFrom(rows: string[], body: string[], kind: Kind, guesses: Guess[])
   }
   for (const line of lines) {
     if (location && line === location) continue
-    if (!location && (isPlace(line) || /^(Remote|Hybrid)$/.test(line))) {
+    if (!location && (isPlace(line) || (parts.length ? isArea(line) : REMOTE.test(line)))) {
       location = line
       continue
     }
@@ -415,6 +416,11 @@ function entries(lines: string[], wrapped: boolean, kind: Kind = 'experience', g
       continue
     }
     if (!body.length && header.length && DATE.test(header.join(' ')) && DATE.test(raw)) flush()
+    // The town may have the line under the dates to itself.
+    if (!body.length && header.length > 1 && isArea(clean(raw)) && !header.some((h) => h.split('\t').some((c) => isArea(clean(c))))) {
+      header.push(raw)
+      continue
+    }
     // A date on its own line (a timeline's date column) does not complete a header.
     const named = header.filter((h) => h.replace(DATE, '').replace(/[\s,–—-]/g, '')).length
     if (body.length || (named >= 2 && DATE.test(header.join(' ')) && !DATE.test(raw))) {
@@ -1298,12 +1304,22 @@ function skillRows(ls: string[], wrapped: boolean): { label: string; value: stri
   // Labels set in their own column come out on a line of their own:
   // "Languages" then "Python, SQL". Pair them back up.
   const isLabel = (r: { label: string; value: string }): boolean => !r.label && r.value.split(' ').length <= 3 && !r.value.includes(',')
-  return rows.filter((row, i) => {
+  const under = new Set<{ label: string; value: string }>()
+  const paired = rows.filter((row, i) => {
     const next = rows[i + 1]
     if (!isLabel(row) || !next || next.label || isLabel(next)) return true
     next.label = row.value
+    under.add(next)
     return false
   })
+  if (!wrapped || under.size < 2) return paired
+  // Where each one has its label above it, a line without one is the rest of the line before.
+  return paired.reduce<typeof rows>((out, row) => {
+    const prev = out[out.length - 1]
+    if (prev && !row.label && under.has(prev)) prev.value += ` ${row.value}`
+    else out.push(row)
+    return out
+  }, [])
 }
 
 /** What stands between items set one after the other: "Hydrology | Building Design | GIS". */

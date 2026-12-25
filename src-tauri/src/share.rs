@@ -55,6 +55,17 @@ pub fn write_mail<R: Runtime>(
         .map_err(|e| e.to_string())
 }
 
+/// A job post the user saved the address of, in their browser. Nothing but the web opens this way.
+#[tauri::command]
+pub fn open_link<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("That is not a web address.".into());
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 fn mail_link(to: &str, subject: &str, body: &str) -> String {
     let part = |s: &str| -> String {
         s.replace('\n', "\r\n")

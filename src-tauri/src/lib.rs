@@ -304,6 +304,7 @@ pub fn run() {
             print::print_pdf,
             share::share_pdf,
             share::write_mail,
+            share::open_link,
             files::load_template,
             files::list_templates,
             files::list_recents,

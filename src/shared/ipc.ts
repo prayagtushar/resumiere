@@ -214,6 +214,8 @@ export interface RendererApi {
   workspaceCopy(paths: string[], called?: string): Promise<void>
   /** A new message in the user's mail app. */
   writeMail(to: string, subject: string, body: string): Promise<void>
+  /** A web address, in the user's browser. */
+  openLink(url: string): Promise<void>
   pasteboardFiles(): Promise<string[]>
 
   getSettings(): Promise<Settings>

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Briefcase, FolderOpen, Mail, Plus } from 'lucide-react'
 import type { FileNode } from '../../../shared/ipc'
-import { daysSince, hasFollowed, isApplication, needsFollowUp, STATUSES, today, withStatus } from '../../../shared/resume/job'
+import { daysSince, hasFollowed, isApplication, needsFollowUp, STATUSES, today, webLink, withStatus } from '../../../shared/resume/job'
 import { matchJob, resumeText } from '../../../shared/resume/jd'
 import { shownResume } from '../../../shared/resume/shown'
 import type { NoteKind } from '../../../shared/resume/note'
 import type { JobInfo, JobStatus, ResumeDoc } from '../../../shared/resume/types'
-import { Spinner } from './ui'
+import { OpenLink, Spinner } from './ui'
 
 export interface ResumeFile {
   node: FileNode
@@ -81,7 +81,7 @@ export function Applications(p: Props) {
 
   const [filter, setFilter] = useState('')
   const wanted = filter.toLowerCase().split(/\s+/).filter(Boolean)
-  const shown = rows.filter((r) => wanted.every((w) => `${r.job.company} ${r.job.role} ${r.file}`.toLowerCase().includes(w)))
+  const shown = rows.filter((r) => wanted.every((w) => `${r.job.company} ${r.job.role} ${r.file} ${r.job.notes}`.toLowerCase().includes(w)))
 
   const put = (r: Row, job: JobInfo): void => {
     setChanged((c) => ({ ...c, [r.abs]: job }))
@@ -151,24 +151,22 @@ export function Applications(p: Props) {
                   <h2 className="mb-2 text-[13px] font-semibold">
                     {g.title} <span className="font-normal text-fg-muted">{list.length}</span>
                   </h2>
-                  <ul className="panel divide-y divide-line">
+                  <ul className="panel @container divide-y divide-line">
                     {list.map((r) => (
-                      <li key={r.abs} data-abs={r.abs} data-application={r.job.company} className="flex items-center gap-4 pr-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-surface-2">
+                      <li key={r.abs} data-abs={r.abs} data-application={r.job.company} className="flex items-center gap-3 pr-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-surface-2">
                         <button className="min-w-0 flex-1 rounded-xl py-3 pl-4 text-left" onClick={() => p.onOpen(r.abs)} title={`Open ${r.file}`}>
                           <span className="block truncate text-[13.5px] font-medium">{r.job.company || r.file}</span>
-                          <span className="block truncate text-xs text-fg-muted">{r.job.role || r.file}</span>
+                          <span className="block truncate text-xs text-fg-muted">{[r.job.role || r.file, sentLabel(r.job)].filter(Boolean).join(' · ')}</span>
+                          {r.job.notes.trim() && <span className="mt-0.5 block truncate text-xs text-fg-muted">{r.job.notes.trim().split('\n')[0]}</span>}
                         </button>
                         {r.match !== null && (
-                          <span className="w-20 shrink-0 text-right text-xs tabular-nums text-fg-muted" title="Keywords from the job post your resume shows">
+                          <span className="hidden shrink-0 text-right text-xs tabular-nums text-fg-muted @2xl:block" title="Keywords from the job post your resume shows">
                             {r.match}% match
                           </span>
                         )}
-                        <span className="w-32 shrink-0 text-right text-xs text-fg-muted">{sentLabel(r.job)}</span>
+                        <span className="w-7 shrink-0">{webLink(r.job.link) && <OpenLink url={webLink(r.job.link)!} />}</span>
                         {(needsFollowUp(r.job) || r.job.status === 'interview') && (
-                          <button
-                            className={`btn h-7 shrink-0 text-xs ${needsFollowUp(r.job) ? 'btn-outline' : 'text-fg-muted'}`}
-                            onClick={() => writeTo(r)}
-                          >
+                          <button className={`btn h-7 shrink-0 text-xs ${needsFollowUp(r.job) ? 'btn-outline' : 'text-fg-muted'}`} onClick={() => writeTo(r)}>
                             <Mail size={12} /> {needsFollowUp(r.job) ? 'Follow up' : 'Say thanks'}
                           </button>
                         )}

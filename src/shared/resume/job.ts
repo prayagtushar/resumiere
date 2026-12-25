@@ -113,6 +113,13 @@ export function readPost(post: string): { company: string; role: string } {
   return { company, role }
 }
 
+/** The web address in a saved link, or null when it is something else ("LinkedIn", "from Ana"). */
+export function webLink(link: string): string | null {
+  const l = link.trim()
+  if (!/^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?::\d+)?(?:[/?#]\S*)?$/i.test(l)) return null
+  return /^https?:/i.test(l) ? l : `https://${l}`
+}
+
 /** A file name for an application: "Acme – Platform Engineer". */
 export const applicationName = (company: string, role: string): string =>
   [company, role]

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { applicationName, daysSince, emptyJob, isApplication, needsFollowUp, readPost, withStatus } from '../src/shared/resume/job'
+import { applicationName, daysSince, emptyJob, isApplication, needsFollowUp, readPost, webLink, withStatus } from '../src/shared/resume/job'
 import { parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { sampleFor } from '../src/shared/resume/samples'
 
@@ -29,6 +29,11 @@ describe('job applications', () => {
     expect(isApplication({ ...emptyJob(), post: 'We need Go' })).toBe(false)
     expect(isApplication({ ...emptyJob(), company: 'Acme' })).toBe(true)
     expect(isApplication(undefined)).toBe(false)
+  })
+  it('knows a web address from a note about where the post was', () => {
+    expect(webLink('https://jobs.example.com/123?src=li#apply')).toBe('https://jobs.example.com/123?src=li#apply')
+    expect(webLink(' www.example.com/careers ')).toBe('https://www.example.com/careers')
+    for (const x of ['', 'LinkedIn', 'from Ana, 2.5 days', 'javascript:alert(1)', 'file:///etc/passwd', 'ana@example.com']) expect(webLink(x)).toBeNull()
   })
   it('makes a safe file name', () => {
     expect(applicationName('Acme / EU', '..Lead: Data')).toBe('Acme - EU – Lead- Data')

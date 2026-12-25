@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { ExternalLink, X } from 'lucide-react'
 
 interface DialogProps {
   title: ReactNode
@@ -194,4 +194,14 @@ export function useExit<T>(value: T | null | false | undefined, ms = 180): { sho
     return () => clearTimeout(t)
   }, [value, ms])
   return { shown: value || shown, leaving: !value && leaving }
+}
+
+/** Opens a saved job post in the browser. */
+export function OpenLink({ url, className = '' }: { url: string; className?: string }) {
+  const fail = (e: unknown): void => void window.dispatchEvent(new CustomEvent('rb-error', { detail: String(e) }))
+  return (
+    <button type="button" className={`btn btn-icon h-7 w-7 shrink-0 text-fg-muted ${className}`} title={`Open the job post\n${url}`} aria-label="Open the job post" onClick={() => void window.api.openLink(url).catch(fail)}>
+      <ExternalLink size={13} />
+    </button>
+  )
 }

@@ -103,6 +103,7 @@ export const api: RendererApi = {
   },
   workspaceDragOut: (paths, called) => invoke('workspace_drag_out', { paths, called }),
   workspaceCopy: (paths, called) => invoke('workspace_copy', { paths, called }),
+  openLink: (url) => invoke('open_link', { url }),
   writeMail: (to, subject, body) => invoke('write_mail', { to, subject, body }),
   pasteboardFiles: () => invoke('pasteboard_files'),
   onOpenRequest: (cb) => {

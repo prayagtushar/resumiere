@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useState } from 'react'
 import { Briefcase, Check, ClipboardCopy, Plus, X } from 'lucide-react'
-import { Ring } from './ui'
-import { STATUSES, isApplication, readPost, today, withStatus } from '../../../shared/resume/job'
+import { OpenLink, Ring } from './ui'
+import { STATUSES, isApplication, readPost, today, webLink, withStatus } from '../../../shared/resume/job'
 import type { JobInfo, JobStatus } from '../../../shared/resume/types'
 import { matchJob, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
 
@@ -81,11 +81,14 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
             </label>
             <label className="block">
               <span className="label">Link</span>
-              <input className="field" value={job.link} placeholder="Where it was posted" onChange={(e) => onJobChange({ ...job, link: e.target.value })} />
+              <span className="relative block">
+                <input className={`field ${webLink(job.link) ? 'pr-9' : ''}`} value={job.link} placeholder="Where it was posted" onChange={(e) => onJobChange({ ...job, link: e.target.value })} />
+                {webLink(job.link) && <OpenLink url={webLink(job.link)!} className="absolute right-1 top-1/2 -translate-y-1/2" />}
+              </span>
             </label>
             <label className="block">
               <span className="label">Notes</span>
-              <input className="field" value={job.notes} placeholder="Contact, salary, next step" onChange={(e) => onJobChange({ ...job, notes: e.target.value })} />
+              <textarea className="field block" rows={1} value={job.notes} placeholder="Contact, salary, next step" onChange={(e) => onJobChange({ ...job, notes: e.target.value })} />
             </label>
           </div>
         )}

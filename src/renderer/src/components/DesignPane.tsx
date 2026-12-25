@@ -2,7 +2,7 @@ import { useMemo, useRef, type ReactNode } from 'react'
 import { Check, Type } from 'lucide-react'
 import type { TemplateInfo } from '../../../shared/ipc'
 import { ACCENTS, hasAccent, ownAccent } from '../../../shared/resume/accent'
-import { FIT_STEPS, renderResume, SIDE_COLUMN } from '../../../shared/resume/templates'
+import { fillSide, FIT_STEPS, renderResume, SIDE_COLUMN, withTemplate } from '../../../shared/resume/templates'
 import { isDraft } from '../../../shared/resume/score'
 import { shownResume } from '../../../shared/resume/shown'
 import type { PageSetup, ResumeDoc } from '../../../shared/resume/types'
@@ -34,8 +34,7 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
   const setPage = (patch: Partial<PageSetup>): void => set({ page: { ...page, ...patch } })
   const current = templates.find((t) => t.id === doc.template)
   const side = SIDE_COLUMN[doc.template]
-  const short = doc.data.sections.some((s) => s.kind === 'skills' || s.kind === 'list')
-  const sideEmpty = side && short && !doc.data.sections.some((s) => s.column === 'side')
+  const filled = side && !doc.data.sections.some((s) => s.column === 'side') ? fillSide(doc.data.sections, doc.template) : null
   const own = useMemo(() => ownAccent(renderResume({ ...doc, accent: undefined }), doc.template), [doc])
   const colored = hasAccent(doc.template)
   const scroller = useRef<HTMLDivElement>(null)
@@ -52,13 +51,13 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
       </nav>
       <div ref={scroller} className="@container min-h-0 flex-1 overflow-auto" data-testid="design-pane">
       <div className="mx-auto max-w-3xl space-y-8 px-6 pb-16 pt-5 @max-lg:px-4">
-        <Part title="Template" note={`${current?.description ?? ''}${draft ? ' Shown with sample text until yours has more in it.' : ''}`}>
+        <Part title="Template" steady note={`${current?.description ?? ''}${draft ? ' Shown with sample text until yours has more in it.' : ''}`}>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-x-4 gap-y-5 @max-lg:grid-cols-3 @max-lg:gap-x-3" role="radiogroup" aria-label="Template">
             {templates.map((t) => {
               const thumb = draft ? undefined : thumbs[t.id]
               const on = t.id === doc.template
               return (
-                <button key={t.id} role="radio" aria-checked={on} data-template={t.id} title={t.description} className="group text-left" onClick={() => !on && set({ template: t.id })}>
+                <button key={t.id} role="radio" aria-checked={on} data-template={t.id} title={t.description} className="group text-left" onClick={() => !on && onChange(withTemplate(doc, t.id), true)}>
                   <span
                     className={`relative block overflow-hidden rounded-lg bg-white transition-shadow duration-150 ${page.paper === 'a4' ? 'aspect-[210/297]' : 'aspect-[8.5/11]'} ${
                       on ? 'shadow-[0_0_0_2px_var(--surface),0_0_0_4px_var(--accent)]' : 'shadow-[0_0_0_1px_var(--line-strong)] group-hover:shadow-[0_0_0_1px_var(--fg-faint),var(--shadow)]'
@@ -84,14 +83,11 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
               )
             })}
           </div>
-          {sideEmpty && (
+          {filled && (
             <div className="anim-rise mt-4 flex items-center gap-3 rounded-lg bg-accent-soft px-3 py-2.5 text-[12.5px]">
               <span className="min-w-0 flex-1">{side === 'right' ? 'The right column is empty, so everything runs full width.' : 'The sidebar only holds your contact details.'}</span>
-              <button
-                className="btn btn-primary shrink-0"
-                onClick={() => set({ data: { ...doc.data, sections: doc.data.sections.map((s) => (s.kind === 'skills' || s.kind === 'list' ? { ...s, column: 'side' } : s)) } })}
-              >
-                Move skills and lists there
+              <button className="btn btn-primary shrink-0" onClick={() => set({ data: { ...doc.data, sections: filled } })}>
+                {side === 'right' ? 'Use both columns' : 'Move skills and lists there'}
               </button>
             </div>
           )}
@@ -143,11 +139,12 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
   )
 }
 
-function Part({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+/** `steady`: the note keeps room for two lines, so what's below doesn't move when it changes. */
+function Part({ title, note, steady, children }: { title: string; note?: string; steady?: boolean; children: ReactNode }) {
   return (
     <section data-anchor={title} className="scroll-mt-5">
       <h2 className="text-[14px] font-semibold">{title}</h2>
-      {note && <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">{note}</p>}
+      {note && <p className={`mt-0.5 text-xs leading-relaxed text-fg-muted ${steady ? 'min-h-[2lh]' : ''}`}>{note}</p>}
       <div className="mt-3">{children}</div>
     </section>
   )

@@ -1,4 +1,4 @@
-import type { PageSetup, ResumeDoc } from '../types'
+import type { PageSetup, ResumeDoc, Section } from '../types'
 import { accentTex } from '../accent'
 import { mainFontLine } from '../fonts'
 import { FALLBACK_PREAMBLE, EMOJI_PREAMBLE } from '../tex'
@@ -21,6 +21,50 @@ export const renderers: Record<string, TemplateRenderer> = Object.fromEntries(
 
 /** Templates that place `column: 'side'` sections in a second column, and where it sits. */
 export const SIDE_COLUMN: Record<string, 'left' | 'right'> = { 'two-column': 'right', sidebar: 'left' }
+
+/** Skills and lists of short things: what a narrow column is for. */
+const isShort = (s: Section): boolean => s.kind === 'skills' || (s.kind === 'list' && s.items.every((l) => l.text.length <= 90))
+/** Sections that read well beside the jobs. The jobs themselves stay in the wide column. */
+const BESIDE_JOBS = /educat|degree|leadership|involvement|volunteer|communit|activit|organi[sz]ation|membership|affiliation|certif|licen[cs]|award|hono[u]?r|scholarship|training|course/i
+
+/** Roughly how many lines a section takes in Two Column, where this many letters fit on one. */
+function linesOf(s: Section, letters: number): number {
+  const lines = (t: string): number => Math.ceil(t.length / letters)
+  const sum = (ns: number[]): number => ns.reduce((a, b) => a + b, 0)
+  if (s.kind === 'text') return 2 + lines(s.body)
+  if (s.kind === 'skills') return 2 + sum(s.items.map((r) => lines(`${r.label}: ${r.value}`)))
+  if (s.kind === 'list') return 2 + sum(s.items.map((l) => lines(l.text)))
+  return 2 + sum(s.items.map((e) => 0.6 + lines(e.title) + lines(e.subtitle) + (e.date || e.location ? 1 : 0) + sum(e.bullets.map(lines))))
+}
+
+/** Which sections to set in the second column, or null when it is better left out. The sidebar takes the short ones.
+ *  Two Column needs both sides about as long: a column of white space only costs a page. */
+export function fillSide(sections: Section[], template: string): Section[] | null {
+  const shown = sections.filter((s) => !s.hidden)
+  const side = shown.filter(isShort)
+  if (!side.length || side.length === shown.length) return null
+  if (SIDE_COLUMN[template] === 'right') {
+    const heights = (inSide: Section[]): [number, number] => [shown.reduce((n, s) => n + (inSide.includes(s) ? 0 : linesOf(s, 62)), 0), inSide.reduce((n, s) => n + linesOf(s, 36), 0)]
+    // The shortest first, while each one evens out the two.
+    for (const s of shown.filter((x) => !side.includes(x) && x.kind === 'entries' && BESIDE_JOBS.test(x.title)).sort((a, b) => linesOf(a, 36) - linesOf(b, 36)))
+      if (Math.max(...heights([...side, s])) < Math.max(...heights(side))) side.push(s)
+    const [wide, narrow] = heights(side)
+    if (narrow < wide * 0.45) return null
+  }
+  return sections.map((s) => (side.includes(s) ? { ...s, column: 'side' } : s))
+}
+
+/** The resume in another template. One with a second column looks like its picture only with something in
+ *  it, so what suits it goes there, unless someone has said what goes where. */
+export function withTemplate(doc: ResumeDoc, template: string): ResumeDoc {
+  const { sections } = doc.data
+  const bare = sections.map(({ column: _, ...s }) => s as Section)
+  const sides = (list: Section[] | null): string => (list ?? bare).map((s) => s.column === 'side').join()
+  // Sections placed here for the last template are placed again for this one.
+  const byHand = sections.some((s) => s.column === 'main') || !Object.keys(SIDE_COLUMN).some((t) => sides(fillSide(bare, t)) === sides(sections))
+  if (!SIDE_COLUMN[template] || (byHand && sections.some((s) => s.column))) return { ...doc, template }
+  return { ...doc, template, data: { ...doc.data, sections: fillSide(bare, template) ?? bare } }
+}
 
 /** Adds the fallback-font macro to a document that uses it (and only then). */
 export function withFallback(tex: string): string {

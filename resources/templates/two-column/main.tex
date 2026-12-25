@@ -34,7 +34,7 @@
 \newsavebox\spreadl\newsavebox\spreadr
 \newcommand{\brk}{ }
 \newcommand{\spread}[2]{\par{\sbox\spreadl{#1}\sbox\spreadr{#2}\dimen0=\dimexpr\linewidth\ifdim\wd\spreadr>0pt-\wd\spreadr-1em\fi\relax\leavevmode
-  \ifdim\wd\spreadl>\dimen0 \ifdim\dimen0>.5\linewidth \parbox[t]{\dimen0}{\raggedright\def\brk{\penalty-200\space}#1\strut}\hfill\mbox{#2}%
+  \ifdim\wd\spreadl>\dimen0 \ifdim\dimen0>.5\linewidth \parbox[t]{\dimen0}{\raggedright\leavevmode\def\brk{\penalty-200\space}#1\strut}\hfill\mbox{#2}%
     \else#1\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#2}\parfillskip=0pt\fi
   \else#1\hfill\mbox{#2}\fi\par}\nobreak}
 \makeatletter\clubpenalty=10000 \@clubpenalty=10000 \widowpenalty=10000 \@secpenalty=0 \makeatother
@@ -45,6 +45,8 @@
 \newcommand{\org}[1]{{\color{navy}\bfseries #1}}
 \newcommand{\stack}[1]{{\small\color{muted}\itshape #1}}
 \newcommand{\meta}[1]{{\small\color{muted}#1}}
+% A date and a town too long for one line of the narrow column take one each.
+\newcommand{\when}[2]{\par\sbox\spreadl{#1}\sbox\spreadr{#2}\ifdim\dimexpr\wd\spreadl+\wd\spreadr+1em\relax>\linewidth\ifdim\wd\spreadl>0pt\spread{#1}{}\fi\ifdim\wd\spreadr>0pt\spread{#2}{}\fi\else\spread{#1}{#2}\fi}
 \newcommand{\lnk}[2]{\href{#1}{\small\color{link}#2}}
 \newsavebox{\chipbox}
 \newcommand{\chip}[1]{{\setlength{\fboxsep}{1.8pt}\sbox{\chipbox}{\color{pill}\fbox{\color{ink}\small #1}}\ifdim\wd\chipbox>\linewidth{\small #1}\else\usebox{\chipbox}\fi}}
@@ -67,7 +69,7 @@
 \sect{Experience}
 \spread{\job{iOS Engineer}}{}
 \spread{\org{Pulsepoint Fitness}}{}
-\spread{\meta{\icCalendar\enspace Jun 2023 - Present}}{\meta{\icPin\enspace Denver, CO}}
+\when{\meta{\icCalendar\enspace Jun 2023 - Present}}{\meta{\icPin\enspace Denver, CO}}
 \begin{itemize}
   \item Rebuilt the workout player in SwiftUI, cutting the crash rate from 1.8\% to 0.2\% of sessions.
   \item Shipped the Apple Watch companion app, now used by 90,000 athletes every week.
@@ -77,7 +79,7 @@
 \gap
 \spread{\job{Mobile Developer}}{}
 \spread{\org{Brightloop Studio}}{}
-\spread{\meta{\icCalendar\enspace Jul 2021 - May 2023}}{\meta{\icPin\enspace Remote}}
+\when{\meta{\icCalendar\enspace Jul 2021 - May 2023}}{\meta{\icPin\enspace Remote}}
 \begin{itemize}
   \item Built 9 client apps in Swift and Kotlin, from food ordering to museum audio guides.
   \item Created a shared design-system package that cut new-app setup from two weeks to three days.
@@ -86,7 +88,7 @@
 \gap
 \spread{\job{Engineering Intern}}{}
 \spread{\org{Cedar Health}}{}
-\spread{\meta{\icCalendar\enspace Jun 2020 - Aug 2020}}{\meta{\icPin\enspace Boston, MA}}
+\when{\meta{\icCalendar\enspace Jun 2020 - Aug 2020}}{\meta{\icPin\enspace Boston, MA}}
 \begin{itemize}
   \item Prototyped a medication-reminder app that was tested with 40 patients in a clinical pilot.
   \item Wrote the pilot’s usage report, which led the team to fund a full version.
@@ -112,7 +114,7 @@
 \sect{Education}
 \spread{\job{Coastal State University}}{}
 \spread{\org{B.S., Computer Engineering}}{}
-\spread{\meta{\icCalendar\enspace 2017 - 2021}}{\meta{\icPin\enspace Denver, CO}}
+\when{\meta{\icCalendar\enspace 2017 - 2021}}{\meta{\icPin\enspace Denver, CO}}
 \begin{itemize}
   \item Minor in Music Technology
   \item \textbf{Senior project:} a gesture-controlled synthesizer built with an Apple Watch and Core Motion

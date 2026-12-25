@@ -22,11 +22,12 @@ export const RNEED = `\\makeatletter\\clubpenalty=10000 \\@clubpenalty=10000 \\w
 
 /** \\spread{title}{date}: the title on the left and the date flush right on its first line. A
  *  title too long for that wraps beside the date, at \\brk if there is one; a date too wide goes
- *  on a line of its own. Templates that include it also get \\rneed. */
+ *  on a line of its own. Templates that include it also get \\rneed. (\\leavevmode: a color that comes
+ *  first would count as the title's first line, and the date would stand above it.) */
 export const SPREAD = `\\newsavebox\\spreadl\\newsavebox\\spreadr
 \\newcommand{\\brk}{ }
 \\newcommand{\\spread}[2]{\\par{\\sbox\\spreadl{#1}\\sbox\\spreadr{#2}\\dimen0=\\dimexpr\\linewidth\\ifdim\\wd\\spreadr>0pt-\\wd\\spreadr-1em\\fi\\relax\\leavevmode
-  \\ifdim\\wd\\spreadl>\\dimen0 \\ifdim\\dimen0>.5\\linewidth \\parbox[t]{\\dimen0}{\\raggedright\\def\\brk{\\penalty-200\\space}#1\\strut}\\hfill\\mbox{#2}%
+  \\ifdim\\wd\\spreadl>\\dimen0 \\ifdim\\dimen0>.5\\linewidth \\parbox[t]{\\dimen0}{\\raggedright\\leavevmode\\def\\brk{\\penalty-200\\space}#1\\strut}\\hfill\\mbox{#2}%
     \\else#1\\unskip\\nobreak\\hfill\\penalty50\\hskip1em\\hbox{}\\nobreak\\hfill\\mbox{#2}\\parfillskip=0pt\\fi
   \\else#1\\hfill\\mbox{#2}\\fi\\par}\\nobreak}
 ${RNEED}`

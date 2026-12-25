@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import * as pdfjs from 'pdfjs-dist'
-import { renderResume } from '../../../shared/resume/templates'
+import { renderResume, withTemplate } from '../../../shared/resume/templates'
 import type { ResumeDoc } from '../../../shared/resume/types'
 
 export interface Thumb {
@@ -39,7 +39,7 @@ export function useTemplateThumbs(resume: ResumeDoc | null, ids: string[], docKe
     if (!active || !resume) return
     let stale = false
     const order = [resume.template, ...ids.filter((id) => id !== resume.template)]
-    const jobs = order.map((id) => ({ id, source: renderResume({ ...resume, template: id }) }))
+    const jobs = order.map((id) => ({ id, source: renderResume(id === resume.template ? resume : withTemplate(resume, id)) }))
     // Show what is already drawn; a template whose picture is out of date keeps it until the new one is ready.
     setThumbs((old) => {
       const next = { ...old }

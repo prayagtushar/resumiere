@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { esc, inline, prettyUrl } from '../src/shared/resume/tex'
 import { mainFontLine, replaceMainFont } from '../src/shared/resume/fonts'
-import { renderResume, renderers } from '../src/shared/resume/templates'
+import { renderResume, renderers, withTemplate } from '../src/shared/resume/templates'
 import { samples } from '../src/shared/resume/samples'
-import type { ResumeDoc } from '../src/shared/resume/types'
+import { blankData } from '../src/shared/resume/blank'
+import type { ResumeDoc, Section } from '../src/shared/resume/types'
 
 describe('escaping user text for LaTeX', () => {
   it('escapes every special character', () => {
@@ -107,6 +108,38 @@ describe('generators', () => {
 })
 
 import { parseResume } from '../src/shared/resume/parse'
+
+describe('choosing a template with a second column', () => {
+  const lorem = (n: number): string => 'word '.repeat(n / 5).trim()
+  const jobs = (title: string, n: number, bullets = 3): Section => ({ id: title, kind: 'entries', title, items: Array.from({ length: n }, (_, i) => ({ id: `${title}${i}`, title: 'Manager', subtitle: 'Acme', date: '2020 – 2024', location: 'Reno, NV', url: '', urlLabel: '', bullets: Array.from({ length: bullets }, () => lorem(90)) })) })
+  const doc = (...sections: Section[]): ResumeDoc => ({ format: 'resume-builder', version: 1, template: 'classic', font: null, data: { basics: blankData().basics, sections } })
+  const skills: Section = { id: 'skills', kind: 'skills', title: 'Skills', items: [{ id: 'a', label: 'Tools', value: 'Excel, SQL' }] }
+  const awards: Section = { id: 'awards', kind: 'list', title: 'Awards', items: [{ id: 'b', text: 'Dean’s List' }] }
+  const talks: Section = { id: 'talks', kind: 'list', title: 'Publications', items: [{ id: 'c', text: lorem(200) }] }
+  const side = (d: ResumeDoc): string[] => d.data.sections.filter((s) => s.column === 'side').map((s) => s.title)
+
+  it('puts skills and short lists in the sidebar', () => {
+    const before = doc(jobs('Experience', 3), jobs('Education', 1), talks, skills, awards)
+    const kept = structuredClone(before)
+    expect(side(withTemplate(before, 'sidebar'))).toEqual(['Skills', 'Awards'])
+    expect(before).toEqual(kept)
+    expect(side(withTemplate(before, 'modern'))).toEqual([])
+    expect(side(withTemplate(doc(skills, awards), 'sidebar'))).toEqual([])
+  })
+  it('fills both columns of Two Column evenly, or leaves it one', () => {
+    expect(side(withTemplate(doc(jobs('Experience', 3), jobs('Education', 2), jobs('Volunteering', 1), skills), 'two-column'))).toEqual(expect.arrayContaining(['Education', 'Skills']))
+    expect(side(withTemplate(doc(jobs('Experience', 6), skills), 'two-column'))).toEqual([])
+  })
+  it('places them again for the next template, but never moves what was placed by hand', () => {
+    const two = withTemplate(doc(jobs('Experience', 3), jobs('Education', 2), skills), 'two-column')
+    expect(side(two)).toContain('Education')
+    expect(side(withTemplate(withTemplate(two, 'classic'), 'sidebar'))).toEqual(['Skills'])
+    const hand = structuredClone(two)
+    hand.data.sections[0].column = 'side'
+    hand.data.sections[1].column = 'main'
+    expect(withTemplate(hand, 'sidebar').data).toEqual(hand.data)
+  })
+})
 
 describe('loading .resume files safely', () => {
   const ids = Object.keys(renderers)

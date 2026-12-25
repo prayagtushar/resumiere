@@ -43,6 +43,8 @@ ${SPREAD}
 \\newcommand{\\org}[1]{{\\color{navy}\\bfseries #1}}
 \\newcommand{\\stack}[1]{{\\small\\color{muted}\\itshape #1}}
 \\newcommand{\\meta}[1]{{\\small\\color{muted}#1}}
+% A date and a town too long for one line of the narrow column take one each.
+\\newcommand{\\when}[2]{\\par\\sbox\\spreadl{#1}\\sbox\\spreadr{#2}\\ifdim\\dimexpr\\wd\\spreadl+\\wd\\spreadr+1em\\relax>\\linewidth\\ifdim\\wd\\spreadl>0pt\\spread{#1}{}\\fi\\ifdim\\wd\\spreadr>0pt\\spread{#2}{}\\fi\\else\\spread{#1}{#2}\\fi}
 \\newcommand{\\lnk}[2]{\\href{#1}{\\small\\color{link}#2}}
 \\newsavebox{\\chipbox}
 \\newcommand{\\chip}[1]{{\\setlength{\\fboxsep}{1.8pt}\\sbox{\\chipbox}{\\color{pill}\\fbox{\\color{ink}\\small #1}}\\ifdim\\wd\\chipbox>\\linewidth{\\small #1}\\else\\usebox{\\chipbox}\\fi}}
@@ -60,13 +62,14 @@ function linkOf(e: Entry): string {
 
 /** The lines at the top of an entry, each a left and a right half. In a column the date and
  *  place get a line of their own; a page-wide line has room for them beside the title. */
-function heading(e: Entry, wide: boolean): [string, string][] {
+function heading(e: Entry, wide: boolean): string {
   const title = nonEmpty(e.title) ? `\\job{${nonEmpty(e.url) ? `\\textbf{${esc(e.title)}}` : esc(e.title)}}` : ''
   const sub = nonEmpty(e.subtitle) ? `\\${nonEmpty(e.url) ? 'stack' : 'org'}{${esc(e.subtitle)}}` : ''
-  if (!wide) return [[title, linkOf(e)], [sub, ''], [dateOf(e), placeOf(e)]]
+  const row = (left: string, right: string, how = 'spread'): string => (left || right ? `\\${how}{${left}}{${right}}\n` : '')
+  if (!wide) return row(title, linkOf(e)) + row(sub, '') + row(dateOf(e), placeOf(e), 'when')
   const right = [linkOf(e), placeOf(e), dateOf(e)].filter(Boolean)
   const [first, second] = title ? [title, sub] : [sub, '']
-  return second ? [[first, right.pop() ?? ''], [second, right.join('\\quad ')]] : [[first, right.join('\\quad ')]]
+  return second ? row(first, right.pop() ?? '') + row(second, right.join('\\quad ')) : row(first, right.join('\\quad '))
 }
 
 function linkIcon(l: Link): string {
@@ -87,8 +90,7 @@ function renderSection(s: Section, wide: boolean): string {
   else if (s.kind === 'entries')
     s.items.forEach((e, i) => {
       if (i) out.push(slim(s.items, i) ? '\\smallgap\n' : '\\gap\n')
-      for (const [left, right] of heading(e, wide)) if (left || right) out.push(`\\spread{${left}}{${right}}\n`)
-      out.push(bullets(e.bullets))
+      out.push(heading(e, wide), bullets(e.bullets))
     })
   else if (s.kind === 'skills')
     out.push(

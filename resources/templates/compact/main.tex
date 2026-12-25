@@ -16,7 +16,7 @@
 \newsavebox\spreadl\newsavebox\spreadr
 \newcommand{\brk}{ }
 \newcommand{\spread}[2]{\par{\sbox\spreadl{#1}\sbox\spreadr{#2}\dimen0=\dimexpr\linewidth\ifdim\wd\spreadr>0pt-\wd\spreadr-1em\fi\relax\leavevmode
-  \ifdim\wd\spreadl>\dimen0 \ifdim\dimen0>.5\linewidth \parbox[t]{\dimen0}{\raggedright\def\brk{\penalty-200\space}#1\strut}\hfill\mbox{#2}%
+  \ifdim\wd\spreadl>\dimen0 \ifdim\dimen0>.5\linewidth \parbox[t]{\dimen0}{\raggedright\leavevmode\def\brk{\penalty-200\space}#1\strut}\hfill\mbox{#2}%
     \else#1\unskip\nobreak\hfill\penalty50\hskip1em\hbox{}\nobreak\hfill\mbox{#2}\parfillskip=0pt\fi
   \else#1\hfill\mbox{#2}\fi\par}\nobreak}
 \makeatletter\clubpenalty=10000 \@clubpenalty=10000 \widowpenalty=10000 \@secpenalty=0 \makeatother

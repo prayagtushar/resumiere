@@ -48,8 +48,9 @@ ${CSEP}
 \\newcommand{\\besidelabel}{\\leavevmode\\vspace*{-\\dimexpr\\baselineskip+2pt\\relax}}
 `
 
+/** "LEADERSHIP/INVOLVEMENT" may break after its slash, rather than shrink to fit the column. */
 const label = (title: string): string =>
-  title.trim().split(/\s+/).map((w) => `\\lw{${esc(w)}}`).join(' ')
+  title.trim().split(/\s+/).map((w) => w.split(/(?<=[/-])(?=.)/).map((p) => `\\lw{${esc(p)}}`).join('\\allowbreak{}')).join(' ')
 
 export const minimal: TemplateRenderer = {
   id: 'minimal',

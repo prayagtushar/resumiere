@@ -85,7 +85,7 @@ import type { FileNode, ImportFile, MenuCommand, OpenedFile, Settings, TemplateI
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
 import { LetterPane } from './components/LetterPane'
-import { FIT_STEPS, renderResume, renderers } from '../../shared/resume/templates'
+import { FIT_STEPS, renderResume, renderers, withTemplate } from '../../shared/resume/templates'
 import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyResumeEdit, applyTextEdit, type EditResult } from '../../shared/resume/applyEdit'
 import { linesPrinting, movedPlace } from '../../shared/resume/places'
@@ -467,7 +467,7 @@ export default function App(): React.JSX.Element {
   const startBlank = async (template = resume?.template ?? 'classic'): Promise<void> => {
     if (!(await confirmDiscard())) return
     setDialog(null)
-    const fresh: ResumeDoc = { ...newResume(template), data: blankData() }
+    const fresh = withTemplate({ ...newResume(template), data: blankData() }, template)
     loadForm(fresh, null)
     reveal({ at: 'basics.name' })
   }
@@ -1516,7 +1516,7 @@ export default function App(): React.JSX.Element {
       label: doc?.mode === 'form' ? `Use template: ${t.name}` : `New from template: ${t.name}`,
       icon: <LayoutTemplate size={14} />,
       run: async () => {
-        if (doc?.mode === 'form' && resume) return editResume({ ...resume, template: t.id })
+        if (doc?.mode === 'form' && resume) return editResume(withTemplate(resume, t.id), true)
         if (await confirmDiscard()) loadForm(newResume(t.id), null)
       }
     })),
@@ -2009,7 +2009,7 @@ export default function App(): React.JSX.Element {
           onImport={async (data: ResumeData, template: string) => {
             if (!(await confirmDiscard())) return
             setDialog(null)
-            loadForm({ format: 'resume-builder', version: 1, template, font: null, data }, null)
+            loadForm(withTemplate({ format: 'resume-builder', version: 1, template, font: null, data }, template), null)
             setSaved('')
             notify(`Imported ${importing.file.name}. Check each section, then save.`)
           }}

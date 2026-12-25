@@ -363,7 +363,7 @@ export function Sidebar(p: Props) {
             <FolderOpen size={20} />
           </span>
           <div className="text-[13px] font-medium">Keep your resumes together</div>
-          <p className="text-xs leading-relaxed text-fg-muted">Choose a folder and every resume, version and cover letter in it appears here.</p>
+          <p className="text-xs leading-relaxed text-fg-muted">Choose a folder for them. What you write is saved there by itself, and listed here.</p>
           <button className="btn btn-outline" onClick={p.onChoose} data-testid="choose-workspace">
             Choose folder…
           </button>

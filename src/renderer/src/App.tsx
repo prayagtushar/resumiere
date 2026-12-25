@@ -1105,7 +1105,8 @@ export default function App(): React.JSX.Element {
     const root = ws?.root ?? null
     if (wsRootRef.current === undefined || wsRootRef.current === root) return
     wsRootRef.current = root
-    if (!root || (doc?.path && doc.path.startsWith(root + '/'))) return
+    // What you're writing stays open. Without a file yet, it gets one in this folder.
+    if (!root || (doc?.path ? doc.path.startsWith(root + '/') : dirty)) return
     const last = lastFile(root, true)
     if (!last) return
     void (async () => {

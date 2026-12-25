@@ -481,7 +481,7 @@ function AiReview(p: Props) {
 function AtsTab({ text, onUseAtsLayout, atsLayout }: { text: string | null; onUseAtsLayout?(): void; atsLayout: boolean }) {
   const report = useMemo(() => (text ? analyzeAtsText(text) : null), [text])
   const [showText, setShowText] = useState(false)
-  if (!text || !report) return <p className="p-4 text-xs text-fg-muted">The parser view appears once the preview has compiled.</p>
+  if (!text || !report) return <p className="p-4 text-xs text-fg-muted">This appears once the preview is ready.</p>
   const warnings = report.checks.filter((c) => c.level === 'warning').length
   return (
     <div className="pb-10 pt-2" data-testid="ats-checks">
@@ -490,12 +490,12 @@ function AtsTab({ text, onUseAtsLayout, atsLayout }: { text: string | null; onUs
           {warnings ? <TriangleAlert size={18} /> : <ShieldCheck size={18} />}
         </span>
         <div>
-          <div className="text-[13px] font-semibold">{warnings ? `${warnings} parsing problem${warnings === 1 ? '' : 's'}` : 'Parses cleanly'}</div>
-          <div className="text-xs leading-relaxed text-fg-muted">What an applicant tracking system reads from your PDF, the way automated screening reads it.</div>
+          <div className="text-[13px] font-semibold">{warnings ? `${warnings} thing${warnings === 1 ? '' : 's'} an ATS may get wrong` : 'Job sites can read this resume'}</div>
+          <div className="text-xs leading-relaxed text-fg-muted">What an applicant tracking system (ATS) gets when it reads your PDF.</div>
         </div>
       </div>
 
-      <Section title="What a parser finds">
+      <Section title="What it finds">
         <ul className="space-y-0.5">
           <Found ok={!!report.email} label="Email" value={report.email ?? 'not found'} />
           <Found ok={!!report.phone} label="Phone" value={report.phone ?? 'not recognized'} />
@@ -524,15 +524,15 @@ function AtsTab({ text, onUseAtsLayout, atsLayout }: { text: string | null; onUs
       {onUseAtsLayout && (
         <Section title="ATS-safe layout">
           <p className="text-xs leading-relaxed text-fg-muted">Single column, standard headings, no icons or color, and a font that software reads without mistakes. Your words stay the same.</p>
-          <button data-testid="use-ats-layout" className="btn btn-primary mt-2.5" disabled={atsLayout} onClick={onUseAtsLayout}>
-            {atsLayout ? (
-              <>
-                <Check size={13} /> Using the ATS-safe layout
-              </>
-            ) : (
-              'Switch to ATS-safe layout'
-            )}
-          </button>
+          {atsLayout ? (
+            <p role="status" className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-success">
+              <Check size={13} /> You’re using it.
+            </p>
+          ) : (
+            <button data-testid="use-ats-layout" className="btn btn-primary mt-2.5" onClick={onUseAtsLayout}>
+              Switch to ATS-safe layout
+            </button>
+          )}
         </Section>
       )}
 

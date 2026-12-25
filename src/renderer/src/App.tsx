@@ -1527,7 +1527,7 @@ export default function App(): React.JSX.Element {
     { id: 'design', group: 'Go to', label: 'Design: template, color, font, page', hint: '⌘2', icon: <LayoutTemplate size={14} />, keywords: 'template color colour accent paper spacing look style', run: () => setPane('design') },
     { id: 'review-score', group: 'Go to', label: 'Review: score and what to fix', hint: '⌘3', icon: <Gauge size={14} />, keywords: 'rating grade warnings overflow problems checks spelling', run: () => openReview('score') },
     { id: 'review-job', group: 'Go to', label: 'Match a job description', hint: '⌘J', icon: <Target size={14} />, keywords: 'jd keywords', run: () => openReview('job') },
-    { id: 'review-ats', group: 'Go to', label: 'ATS parser view', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking parse', run: () => openReview('ats') },
+    { id: 'review-ats', group: 'Go to', label: 'ATS view', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking parse', run: () => openReview('ats') },
     { id: 'ask', group: 'Go to', label: 'Ask the resume coach', icon: <MessageSquareText size={14} />, keywords: 'chat ai assistant question help coach', run: () => openReview('ask') },
     { id: 'live-spell', group: 'Edit', label: liveSpell ? 'Turn off spelling underlines while typing' : 'Underline spelling while typing (macOS)', icon: <ListChecks size={14} />, keywords: 'spell check typo dictionary', run: () => setLiveSpell((v) => !v) },
     { id: 'spell-reset', group: 'Edit', label: `Forget ignored spellings (${learned.length})`, icon: <ListChecks size={14} />, keywords: 'spell dictionary', run: () => { setLearned([]); try { localStorage.removeItem('rb-spell-ignore') } catch {} } },
@@ -1723,10 +1723,10 @@ export default function App(): React.JSX.Element {
                   : [
                 { label: 'PDF', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
                 { label: 'Word (.docx)', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
-                { label: 'LaTeX source (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() },
+                { label: 'Plain text, for web forms', icon: <FileText size={14} />, onSelect: () => actions.current['export-txt']() },
                 { separator: true },
                 { label: 'Web page (.html)', icon: <Globe size={14} />, onSelect: () => actions.current['export-html']() },
-                { label: 'Plain text, for web forms', icon: <FileText size={14} />, onSelect: () => actions.current['export-txt']() },
+                { label: 'LaTeX source (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() },
                 { label: 'Markdown', icon: <FileText size={14} />, onSelect: () => actions.current['export-md']() },
                 { label: 'JSON Resume', icon: <Braces size={14} />, onSelect: () => actions.current['export-json']() }
               ]

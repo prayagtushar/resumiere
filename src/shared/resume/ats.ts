@@ -56,13 +56,13 @@ export function analyzeAtsText(text: string): AtsReport {
       detail: `“${wrapped}” is too long for its column, so a parser reads it as two pieces. Use a shorter address or a template with a full-width header.`
     })
   else if (!email)
-    checks.push({ id: 'ats-email', level: 'warning', title: 'A parser can’t find your email', detail: 'Write it as plain text (name@domain.com), not only as a link or icon.' })
+    checks.push({ id: 'ats-email', level: 'warning', title: 'An ATS can’t find your email', detail: 'Write it as plain text (name@domain.com), not only as a link or icon.' })
   if (!phone && phoneLine && ODD_DASH.test(phoneLine))
     checks.push({
       id: 'ats-phone',
       level: 'warning',
       title: 'Your phone number may not be recognized',
-      detail: 'This font turns "-" into a special hyphen in the PDF text, which some parsers don’t accept. Use spaces between digit groups (+1 555 019 6630) or an ATS-safe font.'
+      detail: 'This font turns "-" into a special hyphen in the PDF text, which some systems don’t accept. Use spaces between digit groups (+1 555 019 6630) or an ATS-safe font.'
     })
 
   const headings: string[] = []
@@ -83,7 +83,7 @@ export function analyzeAtsText(text: string): AtsReport {
       id: 'ats-headings',
       level: 'info',
       title: `No “${missing.join('” or “')}” heading`,
-      detail: 'Parsers sort your content by heading. If you have it under another name, such as “Where I’ve worked”, use the plain word.'
+      detail: 'These systems sort your content by heading. If you have it under another name, such as “Where I’ve worked”, use the plain word.'
     })
 
   const junk = [...new Set(text.match(JUNK) ?? [])]

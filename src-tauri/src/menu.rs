@@ -30,10 +30,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         &[
             &item("export-pdf", "PDF…", Some("CmdOrCtrl+E"))?,
             &item("export-docx", "Word Document (.docx)…", None)?,
-            &item("export-tex", "LaTeX Source (.tex)…", None)?,
+            &item("export-txt", "Plain Text (.txt)…", None)?,
             &PredefinedMenuItem::separator(app)?,
             &item("export-html", "Web Page (.html)…", None)?,
-            &item("export-txt", "Plain Text (.txt)…", None)?,
+            &item("export-tex", "LaTeX Source (.tex)…", None)?,
             &item("export-md", "Markdown (.md)…", None)?,
             &item("export-json", "JSON Resume (.json)…", None)?,
         ],

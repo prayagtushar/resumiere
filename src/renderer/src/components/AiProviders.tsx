@@ -209,9 +209,7 @@ export function AiProviders({ settings, save }: Props) {
             )}
           </div>
           <p className="text-[11px] leading-relaxed text-fg-faint">
-            Runs headless in an empty folder. Claude Code gets no tools; Codex, Antigravity and
-            OpenCode run inside a macOS sandbox that blocks running commands, writing outside their
-            own folders and reading your documents.
+            It works in an empty folder, and can’t run commands, change your files or read your documents.
           </p>
         </div>
       )}

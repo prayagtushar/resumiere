@@ -28,7 +28,7 @@ import { useResumes } from './hooks/useResumes'
 import type { NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { CompareDialog, type CompareWith } from './components/CompareDialog'
-import { needsFollowUp, applicationName, emptyJob, isApplication } from '../../shared/resume/job'
+import { needsFollowUp, applicationName, emptyJob, isApplication, withStatus } from '../../shared/resume/job'
 import { hasAccent } from '../../shared/resume/accent'
 import { toWebPage } from '../../shared/resume/webpage'
 import { redactContacts } from '../../shared/resume/redact'
@@ -311,6 +311,11 @@ export default function App(): React.JSX.Element {
       localStorage.removeItem(jdKey)
     } catch {
     }
+  }
+  const markSent = (): void => {
+    const { status, sent } = job
+    setJob(withStatus(job, 'sent'))
+    notify('Marked as sent. After a quiet week it moves to “Time to follow up”.', false, { label: 'Undo', run: () => setJob({ ...(resumeRef.current?.job ?? job), status, sent }) })
   }
   const setJd = (v: string): void => {
     if (resume) return setJob({ ...job, post: v })
@@ -2154,6 +2159,8 @@ export default function App(): React.JSX.Element {
                   onJdChange={setJd}
                   onAddSkill={doc.mode === 'form' && resume ? (k) => editResume(addSkill(resume, k), true) : undefined}
                   onCopyForJob={startApplication}
+                  onForms={() => runSafe(() => actions.current.forms())}
+                  onSent={markSent}
                   onUseAtsLayout={doc.mode === 'form' && resume ? () => editResume({ ...resume, template: ATS_TEMPLATE, font: null }, true) : undefined}
                   atsLayout={resume?.template === ATS_TEMPLATE && !resume.font}
                   settings={settings}

@@ -197,10 +197,11 @@ export function useExit<T>(value: T | null | false | undefined, ms = 180): { sho
 }
 
 /** Opens a saved job post in the browser. */
+export const openPost = (url: string): void => void window.api.openLink(url).catch((e) => window.dispatchEvent(new CustomEvent('rb-error', { detail: String(e) })))
+
 export function OpenLink({ url, className = '' }: { url: string; className?: string }) {
-  const fail = (e: unknown): void => void window.dispatchEvent(new CustomEvent('rb-error', { detail: String(e) }))
   return (
-    <button type="button" className={`btn btn-icon h-7 w-7 shrink-0 text-fg-muted ${className}`} title={`Open the job post\n${url}`} aria-label="Open the job post" onClick={() => void window.api.openLink(url).catch(fail)}>
+    <button type="button" className={`btn btn-icon h-7 w-7 shrink-0 text-fg-muted ${className}`} title={`Open the job post\n${url}`} aria-label="Open the job post" onClick={() => openPost(url)}>
       <ExternalLink size={13} />
     </button>
   )

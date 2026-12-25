@@ -130,7 +130,8 @@ export const applicationName = (company: string, role: string): string =>
 
 /** The list of applications as a table, for a spreadsheet or a work-search report: as cells, and with tabs between. */
 export function applicationTable(jobs: JobInfo[]): { html: string; text: string } {
-  const one = (t: string): string => t.replace(/\s+/g, ' ').trim()
+  // A spreadsheet runs what starts like a formula, and a company's name may come from somebody else's job post.
+  const one = (t: string): string => t.replace(/\s+/g, ' ').trim().replace(/^(?=[=+\-@])/, "'")
   const rows = [
     ['Company', 'Role', 'Status', 'Sent', 'Followed up', 'Job post', 'Notes'],
     ...jobs.map((j) => [j.company, j.role, statusLabel(j.status), j.sent, hasFollowed(j) ? j.followed! : '', webLink(j.link) ?? j.link, j.notes].map(one))

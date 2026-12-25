@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo, useState } from 'react'
-import { Briefcase, Check, ClipboardCopy, Plus, X } from 'lucide-react'
-import { OpenLink, Ring } from './ui'
+import { Briefcase, Check, ClipboardCopy, ClipboardList, ExternalLink, Plus, X } from 'lucide-react'
+import { OpenLink, openPost, Ring } from './ui'
 import { STATUSES, isApplication, readPost, today, webLink, withStatus } from '../../../shared/resume/job'
 import type { JobInfo, JobStatus } from '../../../shared/resume/types'
 import { matchJob, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
@@ -27,9 +27,12 @@ interface Props {
   onAddSkill?(k: KeywordMatch): void
   /** Make a copy of this resume for the job. */
   onCopyForJob?(): void
+  /** The window with the resume in pieces, for an application form. */
+  onForms?(): void
+  onSent?(): void
 }
 
-export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob }: Props) {
+export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onSent }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (deferredJd.trim() ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
@@ -88,8 +91,24 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
             </label>
             <label className="block">
               <span className="label">Notes</span>
-              <textarea className="field block" rows={1} value={job.notes} placeholder="Contact, salary, next step" onChange={(e) => onJobChange({ ...job, notes: e.target.value })} />
+              <textarea className="field block" rows={1} value={job.notes} placeholder="Contact, salary…" onChange={(e) => onJobChange({ ...job, notes: e.target.value })} />
             </label>
+          </div>
+        )}
+        {job && onForms && onSent && isApplication(job) && job.status === 'preparing' && (
+          <div className="mx-4 mt-4 flex flex-wrap items-center gap-x-1 rounded-xl bg-accent-soft px-1.5 pb-1.5 pt-2" data-testid="apply">
+            <div className="w-full px-2 text-[12.5px] font-medium">Ready to apply?</div>
+            {webLink(job.link) && (
+              <button className="btn h-7 px-2" onClick={() => openPost(webLink(job.link)!)} title={webLink(job.link)!}>
+                <ExternalLink size={13} /> Open the post
+              </button>
+            )}
+            <button className="btn h-7 px-2" onClick={onForms} title="Copy for online forms: a small window over your browser with this resume in pieces, one click to copy each">
+              <ClipboardList size={13} /> Fill in the form
+            </button>
+            <button className="btn h-7 px-2" onClick={onSent}>
+              <Check size={13} /> Mark as sent
+            </button>
           </div>
         )}
         <div className="flex flex-col p-4 pb-2">

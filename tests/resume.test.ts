@@ -237,7 +237,7 @@ describe('resume checks', () => {
     expect(ids(doc)).toContain('sample')
     const d2 = structuredClone(doc) as never as { data: { basics: { name: string; email: string; phone: string; links: [] }; sections: { kind: string; items: { bullets: string[] }[] }[] } }
     Object.assign(d2.data.basics, { name: '', email: '', phone: '', links: [] })
-    d2.data.sections.find((s) => s.kind === 'entries')!.items[0].bullets.push('x'.repeat(300))
+    d2.data.sections.find((s) => s.kind === 'entries')!.items[0].bullets.push(`${'x'.repeat(300)}.`)
     // The sample's project links are still example.com, so that is flagged too.
     expect(ids(d2 as never)).toEqual(['name', 'contact', 'sample', 'long-bullets'])
     for (const s of (d2 as never as { data: { sections: { kind: string; items: { url: string }[] }[] } }).data.sections)

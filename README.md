@@ -141,13 +141,15 @@ bun run test         # includes a check that every template compiles offline to 
 - **Overview:** an instant, offline score out of 100 and a list of what to do next. It covers measurable impact, clear
   bullets, links, structure, length and skills, plus page overflow, text past the margin, leftover sample details,
   spelling and ATS problems. "Show" goes to the field; when several share a problem, press it again for the next.
+  Dates written in different ways, bullets with and without a period, and "References available on request" are put right
+  in one press; it also warns about ID numbers and personal details that don't belong on a resume.
   The **deep review** scores against a hiring rubric with evidence, using your coding agent (Settings → AI). The
   "Software intern" rubric is adapted from HackerRank's MIT-licensed [hiring-agent](https://github.com/interviewstreet/hiring-agent).
 - **Job match:** the application this version is for, and a required / nice-to-have keyword checklist from its job post.
 - **ATS view:** the PDF's text exactly as a parser reads it, and one-click ATS-safe layout.
 - **Coach:** ask about your resume and apply the edits it suggests.
 
-The rules live in `src/shared/resume/score.ts`, `checks.ts`, `ats.ts` and `jd.ts`. Page layout is measured from the
+The rules live in `src/shared/resume/score.ts`, `checks.ts`, `alike.ts`, `ats.ts` and `jd.ts`. Page layout is measured from the
 compiled PDF in `PdfPreview.tsx`.
 
 ## Import (⇧⌘I)

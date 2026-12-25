@@ -254,6 +254,7 @@ body {
     line-height: 1.45;
     outline: none;
     user-select: text;
+    text-overflow: ellipsis;
     transition:
       border-color 140ms ease,
       box-shadow 140ms ease,

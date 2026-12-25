@@ -5,7 +5,7 @@
 - New layout: Write, Design and Review beside a full-size page.
 - Bullets that work as a list, drag to reorder, fold, hide, set aside, and one undo for the whole form.
 - Templates previewed with your own resume, and accent colors.
-- One list of what to fix, each item linked to its field.
+- One list of what to fix, each item linked to its field, and some put right in one press.
 - Reuse bullets from your other resumes.
 - Hints on the bullet you're writing.
 - Applications: a copy per job, status, follow-up reminders with an email ready to send, and keyword match.

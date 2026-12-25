@@ -35,6 +35,9 @@ describe('pieces for online forms', () => {
     expect(name('John Smith Jr.')).toEqual(['John', 'Smith', 'John Smith Jr.'])
     expect(name('Jane Doe, RN, BSN')).toEqual(['Jane', 'Doe', 'Jane Doe'])
     expect(name('Cher')).toEqual(['Cher'])
+    // Set in capitals on the resume, which no form wants.
+    expect(name('MARIA DE LA CRUZ, RN')).toEqual(['Maria', 'de la Cruz', 'Maria de la Cruz'])
+    expect(name('JT MILLER')).toEqual(['JT', 'Miller', 'JT Miller'])
   })
   it('leaves a place it can’t split alone', () => {
     const at = (location: string): string[] => group('Contact', data({ name: '', location, links: [], email: '', phone: '' }))?.items[0].small.map((p) => p.text) ?? []

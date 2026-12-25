@@ -75,10 +75,10 @@ describe.each(['PDF', 'Word'])('resumes made outside the app: %s', (from) => {
       '# Summary',
       'Product manager who has taken …',
       '# Experience',
-      'Senior Product Manager @ Brightpay | Jan 2021 - Present |  (3)',
-      'Product Manager @ Harbour Bank | Sep 2017 - Dec 2020 |  (2)',
+      'Senior Product Manager @ Brightpay | Jan 2021 – Present |  (3)',
+      'Product Manager @ Harbour Bank | Sep 2017 – Dec 2020 |  (2)',
       '# Education',
-      'BSc Economics @ University of Leeds | 2013 - 2016 |  (0)',
+      'BSc Economics @ University of Leeds | 2013 – 2016 |  (0)',
       '# Certifications & Training',
       'Certified Scrum Product Owner, 2019',
       'Reforge Growth Series, 2022',
@@ -156,8 +156,8 @@ describe.each(['PDF', 'Word'])('resumes made outside the app: %s', (from) => {
       '# Summary',
       'Chef with fifteen years in kit…',
       '# Experience',
-      'Executive Chef @ The Alder Room | 2019–present | Portland, OR (2)',
-      'Sous Chef @ Hotel Vesper | 2014–2019 | Seattle, WA (2)',
+      'Executive Chef @ The Alder Room | 2019 – present | Portland, OR (2)',
+      'Sous Chef @ Hotel Vesper | 2014 – 2019 | Seattle, WA (2)',
       '# Education',
       'Associate of Applied Science, Culinary Arts @ Oregon Coast Culinary Institute | 2010 |  (0)',
       '# Certificates',
@@ -319,7 +319,7 @@ describe('the same, as a PDF', () => {
   it('joins a skill row that wrapped, and keeps the months of a summer job', () => {
     expect(
       pdf(['EXPERIENCE', 'Camp Coach\tMay - August, 2022 - 2023 (Seasonal)', 'Pinewood Day Camp', '• Led 40 campers', 'SKILLS', 'Technical: Salesforce, WordPress, Microsoft Access, Adobe Photoshop, Amazon Web', 'Services', 'Languages: Spanish'])
-    ).toEqual(['# Experience', 'Camp Coach (Seasonal) @ Pinewood Day Camp | May - August, 2022 - 2023 |  (1)', '# Skills', 'Technical: Salesforce, WordPress, Microsoft Access, Adobe Photoshop, Amazon Web Services', 'Languages: Spanish'])
+    ).toEqual(['# Experience', 'Camp Coach (Seasonal) @ Pinewood Day Camp | May – August, 2022 – 2023 |  (1)', '# Skills', 'Technical: Salesforce, WordPress, Microsoft Access, Adobe Photoshop, Amazon Web Services', 'Languages: Spanish'])
   })
   it('breaks a line where the text goes back to the left', () => {
     const at = (str: string, x: number, y: number): object => ({ str, hasEOL: false, transform: [10, 0, 0, 10, x, y], width: str.length * 5, height: 10, fontName: 'f' })
@@ -337,13 +337,13 @@ describe('designs that set a side column', () => {
       '# Summary',
       'I run food plants that hit the…',
       '# Experience',
-      'Operations Manager @ Larkfield Foods | March 2021 - Present | Columbus, Ohio, United States (4)',
-      'Shift Supervisor @ Larkfield Foods | October 2018 - February 2021 | Columbus, Ohio, United States (2)',
-      'Warehouse Team Lead, Inbound Receiving and Returns, Midwest Distribution Center @ Brightline Logistics | June 2015 - September 2018 | Dayton, Ohio Metropolitan Area (1)',
-      'Cashier @ Corner Market Co-op | May 2013 - May 2015 |  (0)',
+      'Operations Manager @ Larkfield Foods | March 2021 – Present | Columbus, Ohio, United States (4)',
+      'Shift Supervisor @ Larkfield Foods | October 2018 – February 2021 | Columbus, Ohio, United States (2)',
+      'Warehouse Team Lead, Inbound Receiving and Returns, Midwest Distribution Center @ Brightline Logistics | June 2015 – September 2018 | Dayton, Ohio Metropolitan Area (1)',
+      'Cashier @ Corner Market Co-op | May 2013 – May 2015 |  (0)',
       '# Education',
-      'Bachelor of Science - BS, Business Administration and Management @ Larkspur State University | 2011 - 2015 |  (0)',
-      'High School Diploma @ Alder Creek High School | September 2007 - June 2011 |  (0)',
+      'Bachelor of Science - BS, Business Administration and Management @ Larkspur State University | 2011 – 2015 |  (0)',
+      'High School Diploma @ Alder Creek High School | September 2007 – June 2011 |  (0)',
       '# Skills',
       ': Supply Chain Management, Team Leadership, Inventory Control',
       '# Languages',
@@ -368,11 +368,11 @@ describe('designs that set a side column', () => {
       '# Summary',
       'Event planner with nine years …',
       '# Experience',
-      'Senior Event Planner @ Alder & Finch Events | 2021 - PRESENT |  (3)',
-      'Event Coordinator @ Rosewater Hall | 2017 - 2021 |  (2)',
-      'Banquet Server @ Hotel Vesper | 2015 - 2017 |  (1)',
+      'Senior Event Planner @ Alder & Finch Events | 2021 – PRESENT |  (3)',
+      'Event Coordinator @ Rosewater Hall | 2017 – 2021 |  (2)',
+      'Banquet Server @ Hotel Vesper | 2015 – 2017 |  (1)',
       '# Education',
-      'BA Hospitality Management @ Larkspur State University | 2011 - 2015 |  (0)',
+      'BA Hospitality Management @ Larkspur State University | 2011 – 2015 |  (0)',
       '# Skills',
       ': Budgets, Vendor contracts, Floor plans, Menu planning, Social Tables',
       '# Languages',
@@ -402,12 +402,12 @@ describe('job and employer, whichever comes first', () => {
 describe('where a job was', () => {
   const jobs = (...lines: string[]): string[] => outline(parseResumeText(['Ana Ruiz', 'ana@example.com', 'EXPERIENCE', ...lines, '• Ran the shop'].join('\n'))).slice(1)
   it('knows the towns of Colorado, though "Co" also ends the name of a company', () => {
-    expect(jobs('Shop Manager', 'Harbour Signs', 'Jun 2023 - Present\tDenver, CO')).toEqual(['Shop Manager @ Harbour Signs | Jun 2023 - Present | Denver, CO (1)'])
-    expect(jobs('Shop Manager\tJun 2023 - Present', 'Harbour Signs, Co.\tBoulder, CO')).toEqual(['Shop Manager @ Harbour Signs, Co. | Jun 2023 - Present | Boulder, CO (1)'])
+    expect(jobs('Shop Manager', 'Harbour Signs', 'Jun 2023 - Present\tDenver, CO')).toEqual(['Shop Manager @ Harbour Signs | Jun 2023 – Present | Denver, CO (1)'])
+    expect(jobs('Shop Manager\tJun 2023 - Present', 'Harbour Signs, Co.\tBoulder, CO')).toEqual(['Shop Manager @ Harbour Signs, Co. | Jun 2023 – Present | Boulder, CO (1)'])
   })
   it('takes a town on a line of its own for the job above it', () => {
-    expect(jobs('Shop Manager', 'Harbour Signs', 'Jun 2023 - Present', 'Reno, NV')).toEqual(['Shop Manager @ Harbour Signs | Jun 2023 - Present | Reno, NV (1)'])
-    expect(jobs('Shop Manager', 'Harbour Signs', 'Jun 2023 - Present', 'Remote')).toEqual(['Shop Manager @ Harbour Signs | Jun 2023 - Present | Remote (1)'])
+    expect(jobs('Shop Manager', 'Harbour Signs', 'Jun 2023 - Present', 'Reno, NV')).toEqual(['Shop Manager @ Harbour Signs | Jun 2023 – Present | Reno, NV (1)'])
+    expect(jobs('Shop Manager', 'Harbour Signs', 'Jun 2023 - Present', 'Remote')).toEqual(['Shop Manager @ Harbour Signs | Jun 2023 – Present | Remote (1)'])
   })
 })
 

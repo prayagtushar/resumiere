@@ -1423,6 +1423,13 @@ export default function App(): React.JSX.Element {
   const notices = shown.filter((d) => d.severity === 'warning' && d.line === null)
   const margin = diagnostics.filter((d) => d.severity === 'warning' && d.message.startsWith('Text runs'))
   const contentList = useMemo(() => (printed ? contentChecks(printed) : []), [printed])
+  /** A fix from the review, on the whole resume, hidden parts too. */
+  const putRight = (fix: NonNullable<ResumeCheck['fixes']>[number]): void => {
+    const now = resumeRef.current
+    if (!now) return
+    editResume({ ...now, data: fix.apply(now.data) }, true)
+    undoable(fix.done)
+  }
   const atsWarnings = useMemo(() => (layout?.text ? analyzeAtsText(layout.text).checks.filter((c) => c.level === 'warning') : []), [layout])
   const draft = useMemo(() => !!printed && isDraft(printed), [printed])
   const resumeFiles = useMemo((): ResumeFile[] => {
@@ -1452,7 +1459,7 @@ export default function App(): React.JSX.Element {
           }
         ]
       : []),
-    ...(doc?.mode === 'form' ? contentList : []),
+    ...(doc?.mode === 'form' ? contentList.map((c) => (c.fixes ? { ...c, actions: c.fixes.map((f) => ({ label: f.label, fix: true, run: () => putRight(f) })) } : c)) : []),
     ...(uniqTypos.length
       ? [
           {
@@ -2316,7 +2323,7 @@ export default function App(): React.JSX.Element {
           key={toast.msg}
           data-leaving={toast.leaving || undefined}
           role={toast.kind === 'error' ? 'alert' : 'status'}
-          className="anim-toast fixed bottom-6 left-1/2 z-[60] flex max-w-[560px] -translate-x-1/2 items-center gap-2 rounded-xl border border-white/10 bg-neutral-900/95 px-4 py-2.5 text-[13px] text-white shadow-pop backdrop-blur dark:bg-neutral-800/95"
+          className="anim-toast fixed bottom-6 left-1/2 z-[60] flex max-w-[560px] -translate-x-1/2 items-center gap-2 rounded-xl border border-white/10 bg-neutral-900 px-4 py-2.5 text-[13px] text-white shadow-pop dark:bg-neutral-800"
         >
           {toast.kind === 'busy' ? (
             <Spinner size={13} />

@@ -1,5 +1,6 @@
 import { STREET } from './address'
 import { kindOf, unmark } from './exports'
+import { calmName } from './name'
 import { clean, visible } from './templates/common'
 import { linkTo, prettyUrl } from './tex'
 import type { Entry, ResumeData } from './types'
@@ -20,9 +21,9 @@ export interface PieceGroup {
 const piece = (label: string, text: string): Piece[] => (text.trim() ? [{ label, text: text.trim() }] : [])
 
 const PARTICLE = /^(?:van|von|de|del|della|der|den|la|le|da|dos|du|di|al|el|bin|ibn|st\.?|ter|ten)$/i
-/** Forms want first and last name apart. "Jane Doe, RN" and "John Smith Jr." have more than that. */
+/** Forms want first and last name apart, and not in capitals. "Jane Doe, RN" and "John Smith Jr." have more than that. */
 function nameParts(name: string): Piece[] {
-  const full = name.split(',')[0].trim()
+  const full = calmName(name.split(',')[0].trim())
   const words = full.split(/\s+/).filter(Boolean)
   if (words.length > 2 && /^(?:jr|sr|ii|iii|iv)\.?$/i.test(words.at(-1)!)) words.pop()
   if (words.length < 2) return piece('Full name', full)

@@ -1,5 +1,6 @@
 import type { Entry, ResumeData, Section } from './types'
 import { STREET, streetOf } from './address'
+import { evenDash } from './alike'
 import { redactContacts } from './redact'
 import { opensWithAction } from './score'
 import { newId } from './types'
@@ -302,7 +303,7 @@ function entryFrom(rows: string[], body: string[], kind: Kind, guesses: Guess[])
     id: newId(),
     title: `${named[0] ?? ''}${aside}`,
     subtitle: named.slice(1, fits ? undefined : 3).join(', '),
-    date: clean(date),
+    date: evenDash(clean(date)),
     location,
     url: urls[0] ? (urls[0].startsWith('http') ? urls[0] : `https://${urls[0]}`) : '',
     urlLabel: urls[0] ? urls[0].replace(/^https?:\/\/(www\.)?/, '') : '',

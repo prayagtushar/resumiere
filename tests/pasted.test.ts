@@ -110,25 +110,25 @@ describe('text pasted from elsewhere', () => {
     const r = read(textOf(linkedin))
     expect([r.name, r.headline, r.location]).toEqual(['Dana Whitfield', 'Warehouse Supervisor at Alpine Outfitters', 'Denver, Colorado, United States'])
     expect(r.rows('Experience')).toEqual([
-      'Warehouse Supervisor | Alpine Outfitters | Jun 2020 - Present | Denver, Colorado, United States | Lead a team of 14 across two shifts | Cut late shipments by 31%',
-      'Shipping Lead | Front Range Supply | Mar 2017 - May 2020 | ',
-      'Shipping Clerk | Front Range Supply | Jun 2015 - Mar 2017 | '
+      'Warehouse Supervisor | Alpine Outfitters | Jun 2020 – Present | Denver, Colorado, United States | Lead a team of 14 across two shifts | Cut late shipments by 31%',
+      'Shipping Lead | Front Range Supply | Mar 2017 – May 2020 | ',
+      'Shipping Clerk | Front Range Supply | Jun 2015 – Mar 2017 | '
     ])
-    expect(r.rows('Education')).toEqual(['Associate of Applied Science, Logistics | Red Rocks Community College | 2014 - 2016 | '])
+    expect(r.rows('Education')).toEqual(['Associate of Applied Science, Logistics | Red Rocks Community College | 2014 – 2016 | '])
     expect(r.rows('Skills')).toEqual(['Inventory control, Forklift operation, SAP'])
   })
 
   it('tells the text of one job from the name of the next, and leaves out the buttons', () => {
     const r = read(page)
     expect(r.rows('Experience')).toEqual([
-      'Warehouse Supervisor | Alpine Outfitters | Jun 2020 - Present | Denver, Colorado, United States | I lead a team of 14 across two shifts, and cut late shipments by 31%. | Skills: Leadership · Logistics',
-      'Shipping Lead | Front Range Supply | Mar 2017 - May 2020 |  | Packed and labelled 180 orders a day, with an error rate under one in a thousand',
-      'Senior Clerk | Rocky Mountain Parcel | Jan 2016 - Mar 2017 | Remote',
-      'Clerk | Rocky Mountain Parcel | Mar 2014 - Jan 2016 | '
+      'Warehouse Supervisor | Alpine Outfitters | Jun 2020 – Present | Denver, Colorado, United States | I lead a team of 14 across two shifts, and cut late shipments by 31%. | Skills: Leadership · Logistics',
+      'Shipping Lead | Front Range Supply | Mar 2017 – May 2020 |  | Packed and labelled 180 orders a day, with an error rate under one in a thousand',
+      'Senior Clerk | Rocky Mountain Parcel | Jan 2016 – Mar 2017 | Remote',
+      'Clerk | Rocky Mountain Parcel | Mar 2014 – Jan 2016 | '
     ])
-    expect(r.rows('Education')).toEqual(['Associate of Applied Science, Logistics | Red Rocks Community College | 2012 - 2014 |  | Grade: 3.8'])
+    expect(r.rows('Education')).toEqual(['Associate of Applied Science, Logistics | Red Rocks Community College | 2012 – 2014 |  | Grade: 3.8'])
     expect(r.rows('Licenses & certifications')).toEqual(['Forklift Operator, OSHA (Mar 2021), Credential ID 99-1234'])
-    expect(r.rows('Volunteering')).toEqual(['Food Bank Driver | Food Bank of the Rockies | Jan 2019 - Present | '])
+    expect(r.rows('Volunteering')).toEqual(['Food Bank Driver | Food Bank of the Rockies | Jan 2019 – Present | '])
     expect(r.rows('Skills')).toEqual(['Inventory control, SAP'])
   })
 

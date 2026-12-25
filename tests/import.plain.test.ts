@@ -45,11 +45,11 @@ Languages: English, Spanish
       ['Summary', 'Operations manager with nine years in food distribution. Known for calm shift handovers and for cutting waste without cutting corners.'],
       [
         'Experience',
-        'Operations Manager / Harbor Foods / Mar 2019 - Present / Austin, TX',
+        'Operations Manager / Harbor Foods / Mar 2019 – Present / Austin, TX',
         '• Run a 40-person night shift across two docks and a cold store, with the fewest late trucks in the region for three years',
         '• Cut spoilage by 18% by moving the orders for fresh produce to Wednesday afternoon',
         '• Train new leads',
-        'Shift Lead / Prairie Grocers / Jun 2015 - Mar 2019 / Waco, TX',
+        'Shift Lead / Prairie Grocers / Jun 2015 – Mar 2019 / Waco, TX',
         '• Led a crew of 12 and wrote the schedule'
       ],
       ['Education', 'B.S., Supply Chain Management / Texas State University / 2014 / '],

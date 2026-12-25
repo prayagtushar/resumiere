@@ -175,7 +175,7 @@ function Overview(p: Props) {
             </div>
           </div>
         ) : (
-          <ul className="panel divide-y divide-line" data-testid="checks-list">
+          <ul className="panel divide-y divide-line outline-none" data-testid="checks-list" tabIndex={-1}>
             {fixes.map((f) => (
               <FixRow key={f.key} fix={f} onShow={p.resume ? p.onShow : undefined} />
             ))}
@@ -253,7 +253,12 @@ function FixRow({ fix: f, onShow }: { fix: Fix; onShow?(at: string): void }) {
         {f.actions && f.actions.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-1">
             {f.actions.map((a) => (
-              <button key={a.label} className="rounded-md border border-line px-1.5 py-0.5 text-[11.5px] text-fg-muted transition-colors hover:border-accent hover:text-accent" onClick={a.run}>
+              <button key={a.label} className={a.fix ? 'btn btn-outline h-6 px-2 text-[12px]' : 'rounded-md border border-line px-1.5 py-0.5 text-[11.5px] text-fg-muted transition-colors hover:border-accent hover:text-accent'} onClick={(e) => {
+                const list = e.currentTarget.closest('ul')
+                a.run()
+                // The row goes with what it was about; the keyboard stays in the list.
+                requestAnimationFrame(() => document.activeElement === document.body && list?.focus())
+              }}>
                 {a.label}
               </button>
             ))}

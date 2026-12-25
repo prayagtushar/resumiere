@@ -162,6 +162,9 @@ function arrowKeys(e: KeyboardEvent, el: HTMLTextAreaElement): void {
 export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tools }: Props) {
   const edit = useEdit(doc, onChange)
   const b = doc.data.basics
+  const jobs = doc.data.sections.find((s) => s.kind === 'entries' && wordsFor(s.title).one === 'job')
+  // "Charge Nurse" of "Charge Nurse, Cardiac ICU".
+  const lastJob = jobs?.kind === 'entries' && jobs.items.find((e) => e.title.trim())?.title.split(/\s*[,|(–—]|\s+-\s/)[0].trim()
   const scroller = useRef<HTMLDivElement>(null)
   const sections = doc.data.sections
   const removed = useRef(onRemoved)
@@ -254,7 +257,7 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tool
                 {/* Too narrow for two long texts side by side: they get a row each. */}
                 <div className="grid grid-cols-2 gap-3 @max-md:grid-cols-[3fr_2fr]">
                   <Field className="@max-md:col-span-2" at="basics.name" label="Full name" value={b.name} onChange={(v) => edit((d) => void (d.data.basics.name = v))} />
-                  <Field className="@max-md:col-span-2" at="basics.headline" label="Headline" value={b.headline} placeholder="Product Designer" onChange={(v) => edit((d) => void (d.data.basics.headline = v))} />
+                  <Field className="@max-md:col-span-2" at="basics.headline" label="Headline" value={b.headline} placeholder={lastJob ? `Such as ${lastJob}` : 'Your job title'} onChange={(v) => edit((d) => void (d.data.basics.headline = v))} />
                   <Field at="basics.email" label="Email" value={b.email} onChange={(v) => edit((d) => void (d.data.basics.email = v))} />
                   <Field at="basics.phone" label="Phone" value={b.phone} onChange={(v) => edit((d) => void (d.data.basics.phone = v))} />
                   <div className="col-span-2">

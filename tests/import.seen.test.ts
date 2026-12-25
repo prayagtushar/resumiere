@@ -26,9 +26,9 @@ describe('a resume read off a picture', () => {
       expect(sections.map((s) => s.title)).toEqual(['Summary', 'Experience', 'Education', 'Licenses & Certifications', 'Skills', 'References'])
       const jobs = (sections[1] as { items: Entry[] }).items
       expect(jobs.map((j) => [j.title, j.subtitle, j.date])).toEqual([
-        ['Charge Nurse, Cardiac ICU', "St. David's Medical Center", 'March 2021 - Present'],
-        ['Staff Nurse, Medical ICU', "St. David's Medical Center", 'June 2018 - February 2021'],
-        ['Registered Nurse, Step-Down', 'Dell Seton Medical Center', '07/2016 - 05/2018']
+        ['Charge Nurse, Cardiac ICU', "St. David's Medical Center", 'March 2021 – Present'],
+        ['Staff Nurse, Medical ICU', "St. David's Medical Center", 'June 2018 – February 2021'],
+        ['Registered Nurse, Step-Down', 'Dell Seton Medical Center', '07/2016 – 05/2018']
       ])
       // The bullet that goes on over a second line is one bullet.
       expect(jobs[0].bullets).toHaveLength(3)

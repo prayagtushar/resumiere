@@ -1,6 +1,7 @@
 import { hasStreet } from './address'
+import { mixedDates, mixedStops, withDates, withStops, writeMonth, type MonthStyle } from './alike'
 import { bulletPlace, place } from './places'
-import type { ResumeDoc } from './types'
+import type { ResumeData, ResumeDoc } from './types'
 
 export type CheckLevel = 'warning' | 'info'
 
@@ -9,7 +10,10 @@ export interface Check {
   level: CheckLevel
   title: string
   detail?: string
-  actions?: { label: string; run(): void }[]
+  /** `fix` puts it right; the others only answer it. */
+  actions?: { label: string; fix?: boolean; run(): void }[]
+  /** Ways to put it right in one go, and what to say then. */
+  fixes?: { label: string; done: string; apply(data: ResumeData): ResumeData }[]
   /** The fields it is about (see places.ts), in reading order. */
   at?: string[]
 }
@@ -76,6 +80,26 @@ export function layoutChecks(layout: PdfLayout | null): Check[] {
 
 const SAMPLE_EMAIL = /@example\.(com|org|net)$/i
 
+const ON_REQUEST = /^\W*(?:(?:professional |personal )?references?(?: are| is| will be)?|excellent references)\b.{0,24}\b(?:available|provided|furnished|supplied|given|on|upon)\b.{0,24}\b(?:request|demand)\b\W*$/i
+/** Under the heading "References", the rest of the sentence is enough. */
+const REQUEST_ONLY = /^\W*(?:(?:will be |are |is |gladly )*(?:available|provided|furnished|supplied|given) )?(?:on|upon|by) request\W*$/i
+const SECRET = /\b(?:social security (?:number|no\b|#)|ssn\b|national insurance (?:number|no\b)|passport (?:number|no\b))/i
+const PERSONAL = /^\W*(?:date of birth\b|d\.?o\.?b\.?\s*[:–-]|birth ?date\b|born(?: on)?\s*[:–-]?\s*\d|marital status\b|(?:gender|sex|religion|age)\s*[:–-]\s*\S|aged? \d\d\b\W*$)/i
+
+/** Every line of the resume with its place in the form. */
+function lines(data: ResumeData): { text: string; at: string; under: string; without(d: ResumeData): ResumeData }[] {
+  const change = (id: string, edit: (s: ResumeData['sections'][number]) => ResumeData['sections'][number] | null) => (d: ResumeData): ResumeData => ({ ...d, sections: d.sections.flatMap((s) => (s.id === id ? (edit(s) ?? []) : s)) })
+  return data.sections.flatMap((s) => {
+    if (s.kind === 'text')
+      return s.body.split('\n').filter((l) => l.trim()).map((text, _i, all) => ({ text, at: place(s.id, 'body'), under: s.title, without: change(s.id, (x) => (all.length > 1 && x.kind === 'text' ? { ...x, body: x.body.split('\n').filter((l) => l !== text).join('\n').trim() } : null)) }))
+    if (s.kind === 'list')
+      return s.items.map((l, i) => ({ text: l.text, at: bulletPlace(s.id, i), under: s.title, without: change(s.id, (x) => (x.kind === 'list' && x.items.filter((y) => y.text.trim()).length > 1 ? { ...x, items: x.items.filter((y) => y.id !== l.id) } : null)) }))
+    if (s.kind === 'skills')
+      return s.items.map((r) => ({ text: [r.label, r.value].filter((x) => x.trim()).join(': '), at: place(r.id, 'label'), under: s.title, without: change(s.id, (x) => (x.kind === 'skills' && x.items.length > 1 ? { ...x, items: x.items.filter((y) => y.id !== r.id) } : null)) }))
+    return s.items.flatMap((e) => e.bullets.map((text, i) => ({ text, at: bulletPlace(e.id, i), under: s.title, without: change(s.id, (x) => (x.kind === 'entries' ? { ...x, items: x.items.map((y) => (y.id === e.id ? { ...y, bullets: y.bullets.filter((_b, n) => n !== i) } : y)) } : x)) })))
+  })
+}
+
 export function contentChecks(doc: ResumeDoc | null): Check[] {
   if (!doc) return []
   const out: Check[] = []
@@ -115,6 +139,62 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
       detail: `In ${withEmoji.slice(0, 3).join(', ')}. Many applicant tracking systems drop them, so don’t let one carry meaning on its own.`,
       at: emojiAt
     })
+  const all = lines(doc.data)
+  const secret = all.filter((l) => SECRET.test(l.text) && /\d[\d -]{4,}/.test(l.text))
+  const personal = all.filter((l) => PERSONAL.test(l.text) && !secret.includes(l))
+  if (secret.length)
+    out.push({
+      id: 'personal',
+      level: 'warning',
+      title: 'Take the ID number out',
+      detail: 'A social security, insurance or passport number never belongs on a resume: whoever gets the file could use it.',
+      at: secret.map((l) => l.at)
+    })
+  else if (personal.length)
+    out.push({
+      id: 'personal',
+      level: 'info',
+      title: 'Leave out personal details',
+      detail: 'Employers in the US, UK, Canada and Australia don’t ask for age, gender or marital status, and many would rather not see them.',
+      at: personal.map((l) => l.at)
+    })
+  const request = all.find((l) => ON_REQUEST.test(l.text) || (/^\W*references?\W*$/i.test(l.under) && REQUEST_ONLY.test(l.text)))
+  if (request)
+    out.push({
+      id: 'references',
+      level: 'info',
+      title: '“References available on request” can go',
+      detail: 'Employers take it for granted. The line is better spent on something you did.',
+      at: [request.at],
+      fixes: [{ label: 'Take it out', done: 'Took the line out.', apply: request.without }]
+    })
+  const dates = mixedDates(doc.data)
+  if (dates) {
+    const ways: MonthStyle[] = dates.styles.length ? [...new Set<MonthStyle>([...dates.styles, 'short'])] : []
+    const [usual, other] = dates.examples
+    out.push({
+      id: 'dates',
+      level: 'info',
+      title: 'Dates are written in different ways',
+      detail: ways.length
+        ? `“${usual}” and “${other}”. Written alike, they are quicker to read, for people and for applicant tracking systems.`
+        : `The dash is not the same everywhere: “${usual}”, but “${other}”.`,
+      at: doc.data.sections.flatMap((s) => (s.kind === 'entries' ? s.items.filter((e) => e.date.includes(other)).slice(0, 1).map((e) => place(e.id, 'date')) : [])).slice(0, 1),
+      fixes: ways.length ? ways.map((w) => ({ label: `Like “${writeMonth(3, '2021', w)}”`, done: 'All dates are written alike now.', apply: (d) => withDates(d, w) })) : [{ label: 'Make them alike', done: 'All dates are written alike now.', apply: (d) => withDates(d, null) }]
+    })
+  }
+  const stops = mixedStops(doc.data)
+  if (stops) {
+    const { on, odd, rest } = stops
+    out.push({
+      id: 'stops',
+      level: 'info',
+      title: on ? `${odd} bullet${odd === 1 ? ' has' : 's have'} no period at the end, the other ${rest} do` : `${odd} bullet${odd === 1 ? ' ends' : 's end'} with a period, the other ${rest} don’t`,
+      detail: 'Either is fine, as long as they all do the same.',
+      at: stops.at.map((x) => bulletPlace(x.entry, x.index)),
+      fixes: [{ label: on ? (odd === 1 ? 'Add it' : 'Add them') : odd === 1 ? 'Take it out' : 'Take them out', done: on ? 'Every bullet ends with a period now.' : 'No bullet ends with a period now.', apply: (d) => withStops(d, on) }]
+    })
+  }
   const long: string[] = []
   const longAt: string[] = []
   for (const s of doc.data.sections) {

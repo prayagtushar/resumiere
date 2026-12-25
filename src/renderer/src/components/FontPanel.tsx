@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, use, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogFont, InstalledFont } from '../../../shared/fonts'
 import type { FontChoice } from '../../../shared/resume/types'
 import { BUNDLED_FONTS, fontName } from '../../../shared/resume/fonts'
@@ -382,7 +382,7 @@ function Row({ name, detail, active, onUse, onRemove, preview, lazy, busy, disab
             className={`truncate text-lg transition-opacity duration-300 ${family ? 'text-fg-muted opacity-100' : 'text-fg-faint opacity-40'}`}
             style={family ? { fontFamily: `"${family}"` } : undefined}
           >
-            {useContext(Sample)}
+            {use(Sample)}
           </div>
         )}
       </div>

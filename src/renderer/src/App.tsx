@@ -1452,7 +1452,7 @@ export default function App(): React.JSX.Element {
   const loadLibrary = useCallback(async () => [...(docs ?? [])].filter(([abs]) => abs !== doc?.path).slice(0, 200).map(([abs, d]) => ({ name: stem(abs), doc: d })), [docs, doc?.path])
   // Applications that have waited a week for an answer.
   const due = useMemo(() => [...(docs ?? [])].filter(([abs, d]) => ((j) => j && needsFollowUp(j))(abs === doc?.path && resume ? resume.job : d.job)).length, [docs, doc?.path, resume?.job])
-  /** Updates the job kept in a file that isn't open, leaving everything else in it alone. */
+  /** Updates the job kept in a file that isn't open, leaving everything else in it alone. Says so and fails if it can't. */
   const setJobIn = async (abs: string, next: JobInfo): Promise<void> => {
     if (abs === doc?.path && resume) return setJob(next)
     try {
@@ -1461,6 +1461,7 @@ export default function App(): React.JSX.Element {
       await refreshWs()
     } catch (e) {
       notify(String(e), true)
+      throw e
     }
   }
   const newApplication = async (input: NewApplicationInput): Promise<void> => {

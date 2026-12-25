@@ -62,13 +62,13 @@ const workOut = (r: ResumeDoc): void => {
 }
 
 export function Applications(p: Props) {
-  // A new status shows at once, before its file is written and read again.
-  const [changed, setChanged] = useState<Record<string, JobInfo>>({})
+  // A new status shows at once, until its file has been written and read again.
+  const [changed, setChanged] = useState<Record<string, { doc: ResumeDoc; job: JobInfo } | undefined>>({})
   const rows = useMemo(
     () =>
       [...new Map([...(p.docs ?? []), ...(p.open ? [[p.open.abs, p.open.resume] as const] : [])])]
         .flatMap(([abs, doc]): Row[] => {
-          const job = (abs !== p.open?.abs && changed[abs]) || doc.job
+          const job = changed[abs]?.doc === doc ? changed[abs].job : doc.job
           return isApplication(job) ? [{ abs, file: abs.split('/').pop()!.replace(/\.resume$/, ''), job, doc }] : []
         })
         .sort((a, b) => (b.job.sent || '9').localeCompare(a.job.sent || '9') || a.job.company.localeCompare(b.job.company)),
@@ -100,8 +100,8 @@ export function Applications(p: Props) {
   const shown = rows.filter((r) => wanted.every((w) => `${r.job.company} ${r.job.role} ${r.file} ${r.job.notes}`.toLowerCase().includes(w)))
 
   const put = (r: Row, job: JobInfo): void => {
-    setChanged((c) => ({ ...c, [r.abs]: job }))
-    void p.onSetJob(r.abs, job)
+    setChanged((c) => ({ ...c, [r.abs]: { doc: r.doc, job } }))
+    void p.onSetJob(r.abs, job).catch(() => setChanged((c) => ({ ...c, [r.abs]: undefined })))
   }
   // The row is drawn anew in its other group; the keyboard goes along with it.
   const list = useRef<HTMLDivElement>(null)

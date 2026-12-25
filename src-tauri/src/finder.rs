@@ -111,7 +111,8 @@ mod mac {
     use objc2::{define_class, msg_send, AllocAnyThread, MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{
         NSApplication, NSDragOperation, NSDraggingContext, NSDraggingItem, NSDraggingSession,
-        NSDraggingSource, NSEventType, NSPasteboard, NSPasteboardWriting, NSView, NSWorkspace,
+        NSDraggingSource, NSEvent, NSEventModifierFlags, NSEventType, NSPasteboard,
+        NSPasteboardWriting, NSView, NSWorkspace,
     };
     use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSString, NSURL};
     use std::cell::RefCell;
@@ -150,17 +151,28 @@ mod mac {
         let Some(view) = (view as *const NSView).as_ref() else {
             return;
         };
-        let app = NSApplication::sharedApplication(mtm);
-        let Some(event) = app.currentEvent() else {
+        // By now the button may be up again.
+        let (Some(window), 1) = (view.window(), NSEvent::pressedMouseButtons() & 1) else {
             return;
         };
-        if !matches!(
-            event.r#type(),
-            NSEventType::LeftMouseDragged | NSEventType::LeftMouseDown
-        ) {
+        // The last event is often one of the trackpad's own (how hard it is pressed), and no drag starts
+        // from that. So it gets one of its own, for where the pointer is.
+        let at = window.mouseLocationOutsideOfEventStream();
+        let last = NSApplication::sharedApplication(mtm).currentEvent();
+        let Some(event) = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            NSEventType::LeftMouseDragged,
+            at,
+            NSEventModifierFlags::empty(),
+            last.map_or(0.0, |e| e.timestamp()),
+            window.windowNumber(),
+            None,
+            0,
+            1,
+            1.0,
+        ) else {
             return;
-        }
-        let at = view.convertPoint_fromView(event.locationInWindow(), None);
+        };
+        let at = view.convertPoint_fromView(at, None);
         let ws = NSWorkspace::sharedWorkspace();
         let items: Vec<Retained<NSDraggingItem>> = files
             .iter()

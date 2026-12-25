@@ -101,8 +101,9 @@ export const api: RendererApi = {
       })
     )
   },
-  workspaceDragOut: (paths) => invoke('workspace_drag_out', { paths }),
-  workspaceCopy: (paths) => invoke('workspace_copy', { paths }),
+  workspaceDragOut: (paths, called) => invoke('workspace_drag_out', { paths, called }),
+  workspaceCopy: (paths, called) => invoke('workspace_copy', { paths, called }),
+  writeMail: (to, subject, body) => invoke('write_mail', { to, subject, body }),
   pasteboardFiles: () => invoke('pasteboard_files'),
   onOpenRequest: (cb) => {
     invoke<OpenedFile[]>('take_pending_opens').then((files) => files.forEach(cb))

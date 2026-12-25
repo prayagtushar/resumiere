@@ -4,7 +4,8 @@ use crate::compile::{last_pdf, CompileState};
 use crate::workspace::valid_name;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{Runtime, State, WebviewWindow};
+use tauri::{AppHandle, Runtime, State, WebviewWindow};
+use tauri_plugin_opener::OpenerExt;
 
 /// `at` is where the button is that opens the menu: left, top, width and height in the page.
 #[tauri::command]
@@ -25,7 +26,7 @@ pub async fn share_pdf<R: Runtime>(
 
 /// The file stays until macOS empties its folder for temporary files: a message may be sent much later.
 /// It has a folder of its own there, so what arrives is called just `name`.
-async fn write(name: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
+pub async fn write(name: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
     let name = if valid_name(name) {
         name.trim()
     } else {
@@ -39,6 +40,37 @@ async fn write(name: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
     let file = dir.join(format!("{name}.pdf"));
     tokio::fs::write(&file, pdf).await?;
     Ok(file)
+}
+
+/// A new message in the user's own mail app, for them to look over and send.
+#[tauri::command]
+pub fn write_mail<R: Runtime>(
+    app: AppHandle<R>,
+    to: String,
+    subject: String,
+    body: String,
+) -> Result<(), String> {
+    app.opener()
+        .open_url(mail_link(&to, &subject, &body), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+fn mail_link(to: &str, subject: &str, body: &str) -> String {
+    let part = |s: &str| -> String {
+        s.replace('\n', "\r\n")
+            .bytes()
+            .map(|b| match b {
+                b if b.is_ascii_alphanumeric() || b"-_.~@".contains(&b) => (b as char).to_string(),
+                b => format!("%{b:02X}"),
+            })
+            .collect()
+    };
+    format!(
+        "mailto:{}?subject={}&body={}",
+        part(to),
+        part(subject),
+        part(body)
+    )
 }
 
 mod mac {
@@ -76,6 +108,14 @@ mod mac {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_survives_the_trip_to_mail() {
+        assert_eq!(
+            mail_link("ana@example.com", "Hi & bye?", "One\n\nTwo – 50% + more"),
+            "mailto:ana@example.com?subject=Hi%20%26%20bye%3F&body=One%0D%0A%0D%0ATwo%20%E2%80%93%2050%25%20%2B%20more"
+        );
+    }
 
     #[tokio::test]
     async fn the_file_is_called_what_it_was_given() {

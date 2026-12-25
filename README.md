@@ -38,7 +38,8 @@ app: Résumière → Check for Updates…, or say yes when it offers to look onc
   "Keep on one page" tightens and loosens the spacing for you.
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
 - **Applications.** Copy your resume for a job with its company, role and post, then track it from preparing to offer.
-  Anything quiet for a week moves to "Time to follow up". ⌘F filters a long list. It's all in your `.resume` files.
+  Anything quiet for a week moves to "Time to follow up", with a count in the sidebar and an email ready to look over
+  and send; there's a thank-you note for after an interview too. ⌘F filters a long list. It's all in your `.resume` files.
 - **Version history and compare.** Go back to any earlier version, or see word by word how two resumes differ.
 - **LaTeX mode** (⌘L). Turns the resume into a plain LaTeX document you can edit freely; going back restores the
   form and drops LaTeX edits (you're warned first).
@@ -52,7 +53,9 @@ app: Résumière → Check for Updates…, or say yes when it offers to look onc
 - **Files.** `.resume` (form data, JSON) and `.tex`. Double-click either in Finder to open it.
 - **Project folder.** Choose a folder (sidebar, ⌃⌘S) to manage every resume, version and cover letter in one place:
   - Create, rename, duplicate, drag to move, trash and filter.
-  - Click a PDF or DOCX to import it.
+  - Each resume's PDF is a tag on its row: click to open it, or drag it into an email or an upload box, where it's
+    called after you ("Jane Doe Resume.pdf").
+  - Click any other PDF or DOCX to import it.
 - **Autosave and recovery.** Saved files autosave as you type (Settings). Unsaved work is restored after a crash.
 - **Spell check** that knows technical terms.
 - **Font files of any common kind.** `.ttf`, `.otf`, collections (`.ttc`/`.otc`, split into styles) and

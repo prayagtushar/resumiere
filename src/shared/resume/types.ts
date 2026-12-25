@@ -111,6 +111,8 @@ export interface JobInfo {
   status: JobStatus
   /** YYYY-MM-DD, or empty. */
   sent: string
+  /** The last day you followed up, once you have. */
+  followed?: string
   notes: string
   /** The job post's text, for keyword matching. */
   post: string

@@ -48,13 +48,27 @@ pub fn user_supplied(sources: &[String]) -> bool {
         .all(|s| canon(std::path::Path::new(s)).is_some_and(|c| allowed.contains(&c)))
 }
 
+/// A resume's PDF is called after the person when it goes to another app, whatever its file is called here.
+async fn renamed(files: Vec<PathBuf>, called: Option<String>) -> Result<Vec<PathBuf>, String> {
+    let (Some(name), [file]) = (called, &files[..]) else {
+        return Ok(files);
+    };
+    if file.file_name().is_some_and(|f| *f == *name) {
+        return Ok(files);
+    }
+    let pdf = tokio::fs::read(file).await.map_err(|e| e.to_string())?;
+    let copy = crate::share::write(name.trim_end_matches(".pdf"), &pdf).await;
+    Ok(vec![copy.map_err(|e| e.to_string())?])
+}
+
 #[tauri::command]
-pub fn workspace_drag_out<R: tauri::Runtime>(
+pub async fn workspace_drag_out<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     window: tauri::WebviewWindow<R>,
     paths: Vec<String>,
+    called: Option<String>,
 ) -> Result<(), String> {
-    let files = checked(&app, &paths)?;
+    let files = renamed(checked(&app, &paths)?, called).await?;
     #[cfg(target_os = "macos")]
     {
         let view = window.ns_view().map_err(|e| e.to_string())? as usize;
@@ -68,11 +82,12 @@ pub fn workspace_drag_out<R: tauri::Runtime>(
 }
 
 #[tauri::command]
-pub fn workspace_copy<R: tauri::Runtime>(
+pub async fn workspace_copy<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     paths: Vec<String>,
+    called: Option<String>,
 ) -> Result<(), String> {
-    let files = checked(&app, &paths)?;
+    let files = renamed(checked(&app, &paths)?, called).await?;
     #[cfg(target_os = "macos")]
     mac::write_pasteboard(&files);
     #[cfg(not(target_os = "macos"))]

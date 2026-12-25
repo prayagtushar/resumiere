@@ -23,9 +23,12 @@ import { CommandPalette, type Command } from './components/CommandPalette'
 import { ImportDialog } from './components/ImportDialog'
 import { Start } from './components/Start'
 import { Applications, type ResumeFile } from './components/Applications'
+import { NoteDialog } from './components/NoteDialog'
+import { useResumes } from './hooks/useResumes'
+import type { NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { CompareDialog, type CompareWith } from './components/CompareDialog'
-import { applicationName, emptyJob, isApplication } from '../../shared/resume/job'
+import { needsFollowUp, applicationName, emptyJob, isApplication } from '../../shared/resume/job'
 import { hasAccent } from '../../shared/resume/accent'
 import { toWebPage } from '../../shared/resume/webpage'
 import { redactContacts } from '../../shared/resume/redact'
@@ -220,7 +223,8 @@ export default function App(): React.JSX.Element {
   const [formBackup, setFormBackup] = useState<{ resume: ResumeDoc; path: string | null; saved: string } | null>(null)
   const [templates, setTemplates] = useState<TemplateInfo[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
-  const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | 'application' | 'compare' | null>(null)
+  const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | 'application' | 'compare' | 'note' | null>(null)
+  const [note, setNote] = useState<{ kind: NoteKind; doc: ResumeDoc; sent(): void } | null>(null)
   const [pane, setPane] = useState<Pane>('write')
   const [reviewTab, setReviewTab] = useState<ReviewTab>(() => stored('rb-review-tab', ['score', 'job', 'ats', 'ask'], 'score'))
   const openLetter = (): void => {
@@ -1444,18 +1448,10 @@ export default function App(): React.JSX.Element {
     return out
   }, [ws])
   const onlyResumes = useMemo(() => resumeFiles.filter((f) => f.node.name.endsWith('.resume')), [resumeFiles])
-  const loadLibrary = useCallback(async () => {
-    const read = await Promise.all(
-      onlyResumes
-        .filter((f) => f.abs !== doc?.path)
-        .slice(0, 200)
-        .map(async (f) => {
-          const parsed = await window.api.peekFile(f.abs).then((c) => parseResume(c, Object.keys(renderers))).catch(() => null)
-          return parsed && { name: f.node.name.replace(/\.resume$/, ''), doc: parsed }
-        })
-    )
-    return read.filter((x) => x !== null)
-  }, [onlyResumes, doc?.path])
+  const docs = useResumes(onlyResumes)
+  const loadLibrary = useCallback(async () => [...(docs ?? [])].filter(([abs]) => abs !== doc?.path).slice(0, 200).map(([abs, d]) => ({ name: stem(abs), doc: d })), [docs, doc?.path])
+  // Applications that have waited a week for an answer.
+  const due = useMemo(() => [...(docs ?? [])].filter(([abs, d]) => ((j) => j && needsFollowUp(j))(abs === doc?.path && resume ? resume.job : d.job)).length, [docs, doc?.path, resume?.job])
   /** Updates the job kept in a file that isn't open, leaving everything else in it alone. */
   const setJobIn = async (abs: string, next: JobInfo): Promise<void> => {
     if (abs === doc?.path && resume) return setJob(next)
@@ -1880,6 +1876,8 @@ export default function App(): React.JSX.Element {
           activePath={view === 'doc' ? relOf(doc?.path) : null}
           dirty={dirty}
           ownPdfs={ownPdfSet}
+          pdfName={(pdf) => `${resumeFileName(docs?.get(absOf(pdf.path.replace(/\.pdf$/i, '.resume')))?.data.basics.name ?? '') ?? pdf.name.replace(/\.pdf$/i, '')}.pdf`}
+          due={due}
           onChoose={() => void chooseFolder()}
           applicationsOpen={view === 'applications'}
           onApplications={() => actions.current.applications()}
@@ -1941,7 +1939,7 @@ export default function App(): React.JSX.Element {
       {view === 'applications' && (
         <main className="min-w-0 flex-1">
           <Applications
-            files={onlyResumes}
+            docs={docs}
             hasFolder={!!ws && !ws.missing}
             open={doc?.path && resume ? { abs: doc.path, resume } : null}
             backTo={doc ? `Back to ${name}` : 'Back to start'}
@@ -1951,6 +1949,10 @@ export default function App(): React.JSX.Element {
             onChooseFolder={() => void chooseFolder()}
             onSetJob={setJobIn}
             onMoved={(text, undo) => notify(text, false, { label: 'Undo', run: undo })}
+            onNote={(kind, about, sent) => {
+              setNote({ kind, doc: about, sent })
+              setDialog('note')
+            }}
           />
         </main>
       )}
@@ -2154,6 +2156,7 @@ export default function App(): React.JSX.Element {
       {dialog === 'fonts' && (
         <FontPanel current={doc?.mode === 'form' ? (resume?.font ?? null) : null} sample={[person || 'Alex Morgan', (resume ?? formBackup?.resume)?.data.basics.headline || 'Office Manager', '2019 – 2026'].join('  ·  ')} onUse={useFontLatest} onClose={() => setDialog(null)} />
       )}
+      {dialog === 'note' && note && <NoteDialog kind={note.kind} doc={note.doc} onSent={note.sent} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
       {dialog === 'application' && (

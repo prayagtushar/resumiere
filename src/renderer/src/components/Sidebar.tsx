@@ -29,6 +29,10 @@ interface Props {
   dirty: boolean
   /** The PDFs the app wrote next to its resumes, by full path. */
   ownPdfs: ReadonlySet<string>
+  /** What a resume's PDF is called outside the app: “Jane Doe Resume.pdf”, whatever its file is called here. */
+  pdfName(pdf: FileNode): string
+  /** Applications to follow up on. */
+  due: number
   onChoose(): void
   onOpen(node: FileNode): void
   onNewResume(dir: string): void
@@ -192,10 +196,13 @@ export function Sidebar(p: Props) {
     return all.filter((n) => !all.some((o) => o !== n && o.isDir && n.path.startsWith(o.path + '/')))
   }
 
+  /** Set when it is a resume's own PDF that leaves the app. */
+  const outside = (items: FileNode[]): string | undefined => (findNode(whole, items[0].path) ? undefined : p.pdfName(items[0]))
   const copy = async (nodes: FileNode[]): Promise<void> => {
     try {
-      await window.api.workspaceCopy(nodes.map((n) => n.path))
-      p.notify(`Copied ${nodes.length === 1 ? `“${nodes[0].name}”` : `${nodes.length} items`}. Paste here, in Finder or in an email.`)
+      const called = outside(nodes)
+      await window.api.workspaceCopy(nodes.map((n) => n.path), called)
+      p.notify(`Copied ${nodes.length === 1 ? `“${called ?? nodes[0].name}”` : `${nodes.length} items`}. Paste here, in Finder or in an email.`)
     } catch (e) {
       p.notify(String(e), true)
     }
@@ -267,7 +274,7 @@ export function Sidebar(p: Props) {
       if (out) {
         setDrag(null)
         endHover()
-        void window.api.workspaceDragOut(d.items.map((x) => x.path)).catch((err) => p.notify(String(err), true))
+        void window.api.workspaceDragOut(d.items.map((x) => x.path), d.toOthers ? p.pdfName(d.items[0]) : undefined).catch((err) => p.notify(String(err), true))
         return
       }
       setDrag({ ...d, x: e.clientX, y: e.clientY })
@@ -429,10 +436,15 @@ export function Sidebar(p: Props) {
       <button
         className={`mx-1.5 mb-1.5 flex h-8 items-center gap-2 rounded-md px-2 text-[12.5px] transition-colors ${p.applicationsOpen ? 'bg-accent-soft font-medium text-accent' : 'text-fg hover:bg-surface-2'}`}
         aria-pressed={p.applicationsOpen}
-        title="Where you’ve applied, and what’s next (⇧⌘A)"
+        title={p.due ? `${p.due} to follow up on (⇧⌘A)` : 'Where you’ve applied, and what’s next (⇧⌘A)'}
         onClick={p.onApplications}
       >
         <Briefcase size={14} className={p.applicationsOpen ? '' : 'text-fg-muted'} /> Track applications
+        {p.due > 0 && (
+          <span className="ml-auto min-w-4 rounded-full bg-warning px-1 text-center text-[10px] font-bold leading-4 text-warning-fg" aria-label={`${p.due} to follow up on`}>
+            {p.due}
+          </span>
+        )}
       </button>
       <div className="px-2.5 pb-2" hidden={!query && countFiles(whole) < FILTER_FROM}>
         <div className="relative">
@@ -497,7 +509,7 @@ export function Sidebar(p: Props) {
             data-testid="drag-ghost"
           >
             <FileText size={12} className="text-fg-muted" />
-            {drag.items.length === 1 ? drag.items[0].name.replace(/\.resume$/, '') : `${drag.items.length} items`}
+            {drag.toOthers ? p.pdfName(drag.items[0]) : drag.items.length === 1 ? drag.items[0].name.replace(/\.resume$/, '') : `${drag.items.length} items`}
             {dropTarget !== null && <span className="text-fg-faint">→ {dropTarget ? dropTarget.split('/').pop() : p.ws!.name}</span>}
           </div>,
           document.body

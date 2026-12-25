@@ -209,8 +209,11 @@ export interface RendererApi {
   systemFonts(): Promise<string[]>
   onDropPaths(cb: (paths: string[], x: number, y: number) => void): () => void
   onFileDrag(cb: (e: FileDrag) => void): () => void
-  workspaceDragOut(paths: string[]): Promise<void>
-  workspaceCopy(paths: string[]): Promise<void>
+  /** With `called`, a single file goes out under that name. */
+  workspaceDragOut(paths: string[], called?: string): Promise<void>
+  workspaceCopy(paths: string[], called?: string): Promise<void>
+  /** A new message in the user's mail app. */
+  writeMail(to: string, subject: string, body: string): Promise<void>
   pasteboardFiles(): Promise<string[]>
 
   getSettings(): Promise<Settings>

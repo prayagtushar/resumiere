@@ -34,7 +34,8 @@ pub struct Node {
     pub path: String,
     is_dir: bool,
 
-    modified: u64,
+    /// Seconds, with their fraction: two saves can fall in one.
+    modified: f64,
     pub children: Vec<Node>,
 }
 
@@ -124,8 +125,8 @@ impl Ws {
                     .ok()
                     .and_then(|m| m.modified().ok())
                     .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs())
-                    .unwrap_or(0)
+                    .map(|d| d.as_secs_f64())
+                    .unwrap_or(0.0)
             };
             if ft.is_dir() {
                 if SKIP_DIRS.contains(&name.as_str()) || name.ends_with(".app") {

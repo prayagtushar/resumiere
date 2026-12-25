@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Briefcase, FolderOpen, Plus } from 'lucide-react'
+import { ArrowLeft, Briefcase, FolderOpen, Mail, Plus } from 'lucide-react'
 import type { FileNode } from '../../../shared/ipc'
-import { daysSince, isApplication, needsFollowUp, STATUSES, withStatus } from '../../../shared/resume/job'
+import { daysSince, hasFollowed, isApplication, needsFollowUp, STATUSES, today, withStatus } from '../../../shared/resume/job'
 import { matchJob, resumeText } from '../../../shared/resume/jd'
-import { parseResume } from '../../../shared/resume/parse'
 import { shownResume } from '../../../shared/resume/shown'
-import { renderers } from '../../../shared/resume/templates'
+import type { NoteKind } from '../../../shared/resume/note'
 import type { JobInfo, JobStatus, ResumeDoc } from '../../../shared/resume/types'
 import { Spinner } from './ui'
 
@@ -15,7 +14,8 @@ export interface ResumeFile {
 }
 
 interface Props {
-  files: ResumeFile[]
+  /** The resumes in the folder by full path, or null while they are read. */
+  docs: ReadonlyMap<string, ResumeDoc> | null
   hasFolder: boolean
   /** The open document, whose edits may not be on disk yet. */
   open: { abs: string; resume: ResumeDoc } | null
@@ -27,12 +27,15 @@ interface Props {
   onSetJob(abs: string, job: JobInfo): Promise<void>
   /** A new status put a row in another group: say which, and offer to take it back. */
   onMoved(text: string, undo: () => void): void
+  /** Write to them; `sent` is for when that is done. */
+  onNote(kind: NoteKind, doc: ResumeDoc, sent: () => void): void
 }
 
 interface Row {
   abs: string
   file: string
   job: JobInfo
+  doc: ResumeDoc
   match: number | null
 }
 
@@ -47,56 +50,41 @@ const GROUPS: { title: string; has(j: JobInfo): boolean }[] = [
 
 const groupOf = (j: JobInfo): string => GROUPS.find((g) => g.has(j))!.title
 
-const rowOf = (abs: string, name: string, r: ResumeDoc): Row | null => {
-  if (!isApplication(r.job)) return null
+const matches = new WeakMap<ResumeDoc, number | null>()
+/** How many of the post's keywords the resume shows, worked out once for each version of it. */
+const matchOf = (r: ResumeDoc): number | null => {
+  if (!r.job?.post.trim()) return null
+  if (matches.has(r)) return matches.get(r)!
   let m: ReturnType<typeof matchJob> | null = null
   try {
-    m = r.job.post.trim() ? matchJob(r.job.post, resumeText(shownResume(r))) : null
+    m = matchJob(r.job.post, resumeText(shownResume(r)))
   } catch {
     // One post that can't be read must not empty the whole list.
   }
-  return { abs, file: name.replace(/\.resume$/, ''), job: r.job, match: m?.keywords.length ? m.score : null }
+  matches.set(r, m?.keywords.length ? m.score : null)
+  return matches.get(r)!
 }
 
 export function Applications(p: Props) {
-  const [disk, setDisk] = useState<Record<string, Row | null> | null>(null)
-  // Reread only what changed: the key carries each file's modified time.
-  const key = p.files.map((f) => `${f.abs}:${f.node.modified}`).join('|')
-  useEffect(() => {
-    let stale = false
-    void (async () => {
-      const next: Record<string, Row | null> = {}
-      await Promise.all(
-        p.files.map(async (f) => {
-          const r = await window.api
-            .peekFile(f.abs)
-            .then((c) => parseResume(c, Object.keys(renderers)))
-            .catch(() => null)
-          next[f.abs] = r && rowOf(f.abs, f.node.name, r)
+  // A new status shows at once, before its file is written and read again.
+  const [changed, setChanged] = useState<Record<string, JobInfo>>({})
+  const rows = useMemo(
+    () =>
+      [...new Map([...(p.docs ?? []), ...(p.open ? [[p.open.abs, p.open.resume] as const] : [])])]
+        .flatMap(([abs, doc]): Row[] => {
+          const job = (abs !== p.open?.abs && changed[abs]) || doc.job
+          return isApplication(job) ? [{ abs, file: abs.split('/').pop()!.replace(/\.resume$/, ''), job, doc, match: matchOf(doc) }] : []
         })
-      )
-      if (!stale) setDisk(next)
-    })()
-    return () => {
-      stale = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
-
-  const rows = useMemo(() => {
-    const all = { ...disk }
-    if (p.open) all[p.open.abs] = rowOf(p.open.abs, p.open.abs.split('/').pop()!, p.open.resume)
-    return Object.values(all)
-      .filter((r): r is Row => !!r)
-      .sort((a, b) => (b.job.sent || '9').localeCompare(a.job.sent || '9') || a.job.company.localeCompare(b.job.company))
-  }, [disk, p.open])
+        .sort((a, b) => (b.job.sent || '9').localeCompare(a.job.sent || '9') || a.job.company.localeCompare(b.job.company)),
+    [p.docs, p.open, changed]
+  )
 
   const [filter, setFilter] = useState('')
   const wanted = filter.toLowerCase().split(/\s+/).filter(Boolean)
   const shown = rows.filter((r) => wanted.every((w) => `${r.job.company} ${r.job.role} ${r.file}`.toLowerCase().includes(w)))
 
   const put = (r: Row, job: JobInfo): void => {
-    setDisk((d) => ({ ...d, [r.abs]: { ...r, job } }))
+    setChanged((c) => ({ ...c, [r.abs]: job }))
     void p.onSetJob(r.abs, job)
   }
   // The row is drawn anew in its other group; the keyboard goes along with it.
@@ -107,8 +95,10 @@ export function Applications(p: Props) {
     went.current = null
   })
   const setStatus = (r: Row, status: JobStatus, el: HTMLElement): void => {
-    const job = withStatus(r.job, status)
     if (document.activeElement === el) went.current = r.abs
+    change(r, withStatus(r.job, status))
+  }
+  const change = (r: Row, job: JobInfo): void => {
     put(r, job)
     if (groupOf(job) !== groupOf(r.job)) p.onMoved(`${r.job.company || r.file} is now under “${groupOf(job)}”.`, () => put(r, r.job))
   }
@@ -138,7 +128,7 @@ export function Applications(p: Props) {
 
         {!p.hasFolder ? (
           <Blank icon={<FolderOpen size={22} />} title="Choose a folder first" text="Applications are resume files in a folder you pick, so you always have them." action="Choose folder…" onAction={p.onChooseFolder} />
-        ) : disk === null ? (
+        ) : !p.docs ? (
           <div className="flex justify-center py-16 text-fg-muted">
             <Spinner size={18} />
           </div>
@@ -167,7 +157,15 @@ export function Applications(p: Props) {
                             {r.match}% match
                           </span>
                         )}
-                        <span className="w-28 shrink-0 text-right text-xs text-fg-muted">{sentLabel(r.job)}</span>
+                        <span className="w-32 shrink-0 text-right text-xs text-fg-muted">{sentLabel(r.job)}</span>
+                        {(needsFollowUp(r.job) || r.job.status === 'interview') && (
+                          <button
+                            className={`btn h-7 shrink-0 text-xs ${needsFollowUp(r.job) ? 'btn-outline' : 'text-fg-muted'}`}
+                            onClick={() => (needsFollowUp(r.job) ? p.onNote('follow-up', { ...r.doc, job: r.job }, () => change(r, { ...r.job, followed: today() })) : p.onNote('thanks', { ...r.doc, job: r.job }, () => undefined))}
+                          >
+                            <Mail size={12} /> {needsFollowUp(r.job) ? 'Follow up' : 'Say thanks'}
+                          </button>
+                        )}
                         <select className="select w-32 shrink-0" aria-label={`Status of ${r.job.company || r.file}`} value={r.job.status} onChange={(e) => setStatus(r, e.target.value as JobStatus, e.target)}>
                           {STATUSES.map((s) => (
                             <option key={s.id} value={s.id}>
@@ -189,9 +187,10 @@ export function Applications(p: Props) {
 }
 
 function sentLabel(j: JobInfo): string {
-  const d = daysSince(j.sent)
+  const again = j.status === 'sent' && hasFollowed(j)
+  const d = daysSince(again ? j.followed! : j.sent)
   if (d === null || j.status === 'preparing') return ''
-  return d <= 0 ? 'Sent today' : d === 1 ? 'Sent yesterday' : `Sent ${d} days ago`
+  return `${again ? 'Followed up' : 'Sent'} ${d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`}`
 }
 
 function Blank({ icon, title, text, action, onAction }: { icon: React.ReactNode; title: string; text: string; action: string; onAction(): void }) {

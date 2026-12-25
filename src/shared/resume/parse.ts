@@ -85,12 +85,14 @@ const MAX_POST = 60_000
 function job(v: unknown): { job?: JobInfo } {
   if (!v || typeof v !== 'object') return {}
   const j = obj(v)
+  const day = (x: unknown): string => (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : '')
   const out: JobInfo = {
     company: str(j.company, 300),
     role: str(j.role, 300),
     link: str(j.link, 2000),
     status: STATUSES.find((s) => s.id === j.status)?.id ?? 'preparing',
-    sent: typeof j.sent === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(j.sent) ? j.sent : '',
+    sent: day(j.sent),
+    ...(day(j.followed) && { followed: day(j.followed) }),
     notes: str(j.notes, MAX_POST),
     post: str(j.post, MAX_POST)
   }

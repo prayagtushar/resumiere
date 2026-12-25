@@ -23,9 +23,10 @@ export function daysSince(date: string, now = new Date()): number | null {
   return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) / 86_400_000)
 }
 
-/** Sent, and quiet for this long: time to follow up. */
+/** Sent or last followed up, and quiet for this long: time to follow up. */
 export const FOLLOW_UP_DAYS = 7
-export const needsFollowUp = (j: JobInfo, now = new Date()): boolean => j.status === 'sent' && (daysSince(j.sent, now) ?? 0) >= FOLLOW_UP_DAYS
+export const hasFollowed = (j: JobInfo): boolean => !!j.followed && j.followed >= j.sent
+export const needsFollowUp = (j: JobInfo, now = new Date()): boolean => j.status === 'sent' && (daysSince(hasFollowed(j) ? j.followed! : j.sent, now) ?? 0) >= FOLLOW_UP_DAYS
 
 /** Moving to "Sent" fills in today, unless a date is already there. */
 export function withStatus(j: JobInfo, status: JobStatus, now = new Date()): JobInfo {

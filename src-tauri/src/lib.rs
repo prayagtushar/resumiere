@@ -303,6 +303,7 @@ pub fn run() {
             files::reveal_file,
             print::print_pdf,
             share::share_pdf,
+            share::write_mail,
             files::load_template,
             files::list_templates,
             files::list_recents,

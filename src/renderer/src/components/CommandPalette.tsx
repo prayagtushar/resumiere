@@ -86,7 +86,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
             aria-expanded
             aria-controls="palette-list"
             aria-activedescendant={results.length ? `palette-${active}` : undefined}
-            className="no-ring h-12 flex-1 bg-transparent text-[14px] outline-none placeholder:text-fg-faint"
+            className="no-ring h-12 flex-1 bg-transparent text-[14px] outline-none"
             placeholder="Search your resumes and everything here…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

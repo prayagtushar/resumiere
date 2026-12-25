@@ -9,6 +9,7 @@ export default defineConfig({
   resolve: { alias: { '@renderer': resolve(import.meta.dirname, 'src/renderer/src') } },
   clearScreen: false,
   server: { port: 5173, strictPort: true },
+  worker: { format: 'es' },
   build: {
     outDir: resolve(import.meta.dirname, 'dist-web'),
     emptyOutDir: true,

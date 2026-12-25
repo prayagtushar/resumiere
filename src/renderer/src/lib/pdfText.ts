@@ -26,7 +26,7 @@ async function look(width: number, height: number, pixels: number, draw: (canvas
 
 /** `onLook` runs before the first page that has to be read off its picture, which takes longer. */
 export async function pdfText(bytes: Uint8Array, onLook: () => void): Promise<FileText> {
-  const pdfjs = await import('pdfjs-dist')
+  const pdfjs = await import('./pdfjs')
   const task = pdfjs.getDocument({ data: bytes })
   const doc = await task.promise.catch((e: { name?: string }) => {
     throw e.name === 'PasswordException'
@@ -68,7 +68,7 @@ export async function pictureText(bytes: Uint8Array<ArrayBuffer>, onLook: () => 
 }
 
 export async function pdfPageCount(bytes: Uint8Array): Promise<number> {
-  const pdfjs = await import('pdfjs-dist')
+  const pdfjs = await import('./pdfjs')
   const task = pdfjs.getDocument({ data: bytes.slice() })
   const n = (await task.promise).numPages
   void task.destroy()

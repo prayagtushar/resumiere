@@ -181,6 +181,13 @@ body {
   background: transparent;
 }
 
+/* Tailwind's own color for these brings down the web engine of macOS 13. */
+@layer base {
+  ::placeholder {
+    color: var(--fg-faint);
+  }
+}
+
 @layer components {
   .btn {
     display: inline-flex;
@@ -251,10 +258,6 @@ body {
       border-color 140ms ease,
       box-shadow 140ms ease,
       background-color 140ms ease;
-  }
-  .field::placeholder,
-  .find-field::placeholder {
-    color: var(--fg-faint);
   }
   .field:hover,
   .find-field:hover {

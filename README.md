@@ -19,7 +19,7 @@ works without internet.
 
 ## Install
 
-You need a Mac with Apple Silicon (M1 or later) and macOS 12 or later.
+You need a Mac with Apple Silicon (M1 or later) and macOS 13.3 or later.
 
 1. Download the `.dmg` from the [latest release](https://github.com/prayagtushar/resumiere/releases/latest), open it
    and drag Résumière into Applications.
@@ -186,6 +186,8 @@ tests/                Vitest tests (generators, escaping, offline one-page compi
 
 ## Notes
 
+- The window runs in the web engine that comes with macOS, so a new web feature can stop the app on an older one. It's
+  meant for Safari 16.4's engine (macOS 13.3) and later: `lib/older.ts` and `lib/grow.ts` fill in what that lacks.
 - Builds have an ad-hoc signature over the whole app (`signingIdentity` in `tauri.conf.json`). Without it macOS calls
   a downloaded copy damaged and offers no way to open it, so `build:dist` ends by checking it.
 - Builds are not notarized yet. That needs an Apple Developer ID (`APPLE_SIGNING_IDENTITY` and notarization

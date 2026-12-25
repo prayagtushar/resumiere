@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import * as pdfjs from 'pdfjs-dist'
+import * as pdfjs from '../lib/pdfjs'
 import { renderResume, withTemplate } from '../../../shared/resume/templates'
 import type { ResumeDoc } from '../../../shared/resume/types'
 

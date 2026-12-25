@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import * as pdfjs from '../lib/pdfjs'
 import { Minus, Plus } from 'lucide-react'
 import { Spinner } from './ui'
 import type { PdfLayout } from '../../../shared/resume/checks'
 import { pdfItemsText } from '../../../shared/resume/importer'
 import { pointerWords, type SyncSpot, type TextRun } from '../../../shared/resume/synctex'
-
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 /** A double-click in the PDF: page (1-based), point in PDF points from the
  *  page's top-left corner, and the text printed there. */

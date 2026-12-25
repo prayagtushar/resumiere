@@ -274,7 +274,7 @@ function FixRow({ fix: f, onShow }: { fix: Fix; onShow?(at: string): void }) {
             setN(n + 1)
           }}
         >
-          {places.length === 1 ? 'Show' : `Show ${(n % places.length) + 1} of ${places.length}`}
+          {places.length > 1 ? `Show ${(n % places.length) + 1} of ${places.length}` : places[0].startsWith('add:') ? 'Add it' : 'Show'}
         </button>
       )}
     </li>

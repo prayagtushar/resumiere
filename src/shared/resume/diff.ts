@@ -1,5 +1,5 @@
 import { fontName } from './fonts'
-import { FIT_STEPS, SIDE_COLUMN } from './templates'
+import { FIT_STEPS, SIDE_COLUMN, TEXT_SIZES } from './templates'
 import type { Entry, ResumeDoc, Section } from './types'
 
 export interface Change {
@@ -111,7 +111,8 @@ export function diffResumes(a: ResumeDoc, b: ResumeDoc, templateName = (id: stri
   field('Design', 'Font', a.font ? fontName(a.font.family) : 'Template font', b.font ? fontName(b.font.family) : 'Template font')
   field('Design', 'Color', a.accent ? `#${a.accent}` : 'Template default', b.accent ? `#${b.accent}` : 'Template default')
   field('Design', 'Paper', a.page?.paper === 'a4' ? 'A4' : 'US Letter', b.page?.paper === 'a4' ? 'A4' : 'US Letter')
-  field('Design', 'Spacing', FIT_STEPS[a.page?.fit ?? 0], FIT_STEPS[b.page?.fit ?? 0])
+  field('Design', 'Text size', TEXT_SIZES[a.page?.size ?? 'normal'].name, TEXT_SIZES[b.page?.size ?? 'normal'].name)
+  field('Design', 'Spacing', FIT_STEPS[a.page?.fit ?? 0].does, FIT_STEPS[b.page?.fit ?? 0].does)
 
   for (const [k, label] of BASICS) field('Personal details', label, a.data.basics[k], b.data.basics[k])
   list('Personal details', 'Link', a.data.basics.links.map((l) => l.url), b.data.basics.links.map((l) => l.url))

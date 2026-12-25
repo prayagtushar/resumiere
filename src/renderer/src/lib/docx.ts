@@ -17,6 +17,7 @@ import { MARKS, paragraphs } from '../../../shared/resume/exports'
 import { letterBlocks, letterHead } from '../../../shared/resume/letter'
 import type { Basics, Entry, PageSetup, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { linkTo, prettyUrl } from '../../../shared/resume/tex'
+import { STEP } from '../../../shared/resume/templates'
 import { clean, linkOnly, tidyAll, visible } from '../../../shared/resume/templates/common'
 
 /** On every Windows PC and Mac, and as wide as the PDF's Classic. Calibri comes only with Office. */
@@ -38,17 +39,21 @@ interface Look {
   gap(n: number): number
 }
 
-/** Takes the PDF's fit steps (templates/index.ts), so a resume kept to one page stays on one in Word. */
+/** Text sizes in half points: small, the template's own, large. */
+const TEXT = { small: 20, normal: 21, large: 23 }
+
+/** Takes the PDF's text size and fit steps (templates/index.ts), so a resume kept to one page stays on one in Word. */
 function look(page?: PageSetup): Look {
   const fit = page?.fit ?? 0
-  const margin = (n: number): number => Math.round(n * (1 - 0.15 * fit))
+  const step = STEP[fit]
+  const margin = (n: number): number => Math.round(n * step.margin)
   return {
     paper: page?.paper === 'a4' ? PAPER.a4 : PAPER.letter,
     language: page?.paper === 'a4' ? 'en-GB' : 'en-US',
     margin: { top: margin(720), bottom: margin(720), left: margin(864), right: margin(864) },
-    size: fit < 3 ? 21 : 19,
-    line: fit < 2 ? 240 : 226,
-    gap: (n) => Math.round(n * (1 - 0.2 * fit))
+    size: TEXT[page?.size ?? 'normal'] - (fit === 3 ? 2 : 0),
+    line: Math.round(240 * (step.line ?? 1)),
+    gap: (n) => Math.round(n * step.gap)
   }
 }
 
@@ -198,7 +203,7 @@ export function letterDocument(raw: ResumeDoc): Document {
   const doc = tidyAll(raw)
   const h = letterHead(doc)
   const letter = doc.letter!
-  const l: Look = { ...look(doc.page && { ...doc.page, fit: 0 }), size: 22, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } }
+  const l: Look = { ...look(doc.page && { ...doc.page, fit: 0 }), size: TEXT[doc.page?.size ?? 'normal'] + 1, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } }
   const para = (lines: ParagraphChild[][], before = 0): Paragraph[] =>
     lines.length ? [new Paragraph({ spacing: { before, after: 200 }, children: lines.flatMap((x, i) => (i ? [new TextRun({ break: 1 }), ...x] : x)) })] : []
   const said = (text: string): ParagraphChild[][] => (text.trim() ? [runs(text.trim())] : [])
@@ -217,11 +222,11 @@ export function letterDocument(raw: ResumeDoc): Document {
 export const resumeToDocx = (raw: ResumeData, page?: PageSetup, pages?: number): Promise<Uint8Array> => pack(resumeDocument(raw, page, pages))
 
 export function resumeDocument(raw: ResumeData, page?: PageSetup, pages = page?.onePage ? 1 : 0): Document {
-  const at = (fit: number): PageSetup => ({ paper: page?.paper ?? 'letter', fit: fit as PageSetup['fit'] })
+  const at = (fit: PageSetup['fit']): PageSetup => ({ paper: 'letter', ...page, fit })
   const own = page?.fit ?? 0
   // With a line to spare, as no two copies of Word wrap quite alike.
-  const holds = (fit: number): boolean => layoutDocument(resumeAt(raw, at(fit), [new Paragraph({})]), { guess: true }).pages.length <= pages
-  return resumeAt(raw, at((pages && [0, 1, 2, 3].find((fit) => fit >= own && holds(fit))) || own))
+  const holds = (fit: PageSetup['fit']): boolean => layoutDocument(resumeAt(raw, at(fit), [new Paragraph({})]), { guess: true }).pages.length <= pages
+  return resumeAt(raw, at((pages ? ([-1, 0, 1, 2, 3] as const).find((fit) => fit >= own && holds(fit)) : undefined) ?? own))
 }
 
 function resumeAt(raw: ResumeData, page: PageSetup, spare: Paragraph[] = []): Document {

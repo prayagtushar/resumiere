@@ -69,9 +69,9 @@ function main(s: Section): string {
 }
 
 /** The panel is about 1.9in wide: shrink the name until its longest word fits. */
-function nameSize(name: string): number {
+function nameSize(name: string, scale = 1): number {
   const longest = Math.max(...name.split(/[\s-]+/).map((w) => [...w].length))
-  return Math.max(9, Math.min(21, Math.floor(230 / Math.max(1, longest))))
+  return Math.max(9, Math.min(21, Math.floor(230 / Math.max(1, longest) / scale)))
 }
 
 export const sidebar: TemplateRenderer = {
@@ -79,6 +79,7 @@ export const sidebar: TemplateRenderer = {
   render(input) {
     const { basics, sections } = input.data
     const shown = visible(sections)
+    const nameAt = nameSize(basics.name, input.scale)
     const contact = [
       nonEmpty(basics.email) ? href(`mailto:${basics.email}`, breakable(basics.email)) : '',
       nonEmpty(basics.phone) ? esc(basics.phone) : '',
@@ -88,7 +89,7 @@ export const sidebar: TemplateRenderer = {
     const out = [
       PREAMBLE(font(input, '\\setmainfont{SourceSansPro-Regular.otf}[BoldFont=SourceSansPro-Bold.otf,ItalicFont=SourceSansPro-RegularIt.otf,BoldItalicFont=SourceSansPro-BoldIt.otf]')),
       '\n\\begin{document}\n\\fontsize{10.3}{12.7}\\selectfont\\raggedright\n\\begin{paracol}{2}\n',
-      nonEmpty(basics.name) ? `{\\semibold\\fontsize{${nameSize(basics.name)}}{${nameSize(basics.name) + 3}}\\selectfont ${esc(basics.name).replace(/-/g, '-\\allowbreak{}')}\\par}\\vspace{5pt}\n` : '',
+      nonEmpty(basics.name) ? `{\\semibold\\fontsize{${nameAt}}{${nameAt + 3}}\\selectfont ${esc(basics.name).replace(/-/g, '-\\allowbreak{}')}\\par}\\vspace{5pt}\n` : '',
       nonEmpty(basics.headline) ? `{\\color{accent}\\fontsize{11.5}{14}\\selectfont ${esc(basics.headline)}\\par}\n` : '',
       contact.length ? `\\sidesect{Contact}\n{\\small\n${contact.map((c) => `${c}\\par\\vspace{2pt}\n`).join('')}}\n` : '',
       ...shown.filter((s) => s.column === 'side').map(side),

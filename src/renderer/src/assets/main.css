@@ -479,6 +479,12 @@ body {
     border-radius: 6px;
     transition: color 160ms ease;
   }
+  /* Five choices beside a preview in a small window. */
+  @container (max-width: 380px) {
+    .segmented > button {
+      padding: 0 7px;
+    }
+  }
   .segmented > button[aria-pressed='true'] {
     color: var(--fg);
   }

@@ -98,7 +98,7 @@ import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter
 import { isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
 import { formPieces } from '../../shared/resume/pieces'
 import { LetterPane, type EarlierLetter } from './components/LetterPane'
-import { FIT_STEPS, renderResume, renderers, withTemplate } from '../../shared/resume/templates'
+import { FIT_STEPS, renderResume, renderers, TEXT_SIZES, withTemplate } from '../../shared/resume/templates'
 import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyResumeEdit, applyTextEdit, type EditResult } from '../../shared/resume/applyEdit'
 import { linesPrinting, movedPlace } from '../../shared/resume/places'
@@ -1423,6 +1423,7 @@ export default function App(): React.JSX.Element {
   const notices = shown.filter((d) => d.severity === 'warning' && d.line === null)
   const margin = diagnostics.filter((d) => d.severity === 'warning' && d.message.startsWith('Text runs'))
   const contentList = useMemo(() => (printed ? contentChecks(printed) : []), [printed])
+  const canFill = !!resume && !(resume.page?.size === 'large' && resume.page.fit === -1)
   /** A fix from the review, on the whole resume, hidden parts too. */
   const putRight = (fix: NonNullable<ResumeCheck['fixes']>[number]): void => {
     const now = resumeRef.current
@@ -1446,7 +1447,7 @@ export default function App(): React.JSX.Element {
   const onlyResumes = useMemo(() => resumeFiles.filter((f) => f.node.name.endsWith('.resume')), [resumeFiles])
   const docs = useResumes(onlyResumes)
   const allChecks: ResumeCheck[] = [
-    ...layoutChecks(layout),
+    ...layoutChecks(layout).map((c) => (c.id === 'underfill' && canFill ? { ...c, actions: [{ label: 'Larger text, more space', fix: true, run: () => fillPage() }] } : c)),
     ...(margin.length
       ? [
           {
@@ -1706,7 +1707,12 @@ export default function App(): React.JSX.Element {
     fitAnnounce.current = true
     setPage({ onePage: true })
   }
-  const fitKey = resume?.page?.onePage && doc?.mode === 'form' ? JSON.stringify([printed?.data, resume.template, resume.font, resume.page.paper]) : null
+  /** The other way round: a short resume with larger text and more space looks less empty. */
+  function fillPage(): void {
+    setPage({ size: 'large', fit: -1 })
+    undoable('Larger text, and more space around it.')
+  }
+  const fitKey = resume?.page?.onePage && doc?.mode === 'form' ? JSON.stringify([printed?.data, resume.template, resume.font, resume.page.paper, resume.page.size]) : null
   useEffect(() => {
     if (!fitKey || !doc) return
     const run = ++fitRun.current
@@ -1724,11 +1730,13 @@ export default function App(): React.JSX.Element {
       const found = await findFit(page.fit, pagesAt)
       if (!found || run !== fitRun.current) return
       const cur = resumeRef.current
+      // Asked to fit, large text gives way before the page gets tight. This runs again for that.
+      if (fitAnnounce.current && cur?.page?.size === 'large' && (found.fit > 1 || !found.fits)) return setResume({ ...cur, page: { ...cur.page, fit: 0, size: undefined } })
       if (cur?.page?.onePage && cur.page.fit !== found.fit) setResume({ ...cur, page: { ...cur.page, fit: found.fit } })
       if (!fitAnnounce.current) return
       fitAnnounce.current = false
-      if (!found.fits) notify('Still runs onto page 2 at the tightest setting. Cut a few lines to fit.', true)
-      else notify(found.fit === 0 ? 'Fits on one page.' : `Fits on one page: ${FIT_STEPS[found.fit].toLowerCase()}.`)
+      if (!found.fits) notify(`Still runs onto page 2 at the tightest setting. Cut a few lines${cur?.page?.size === 'small' ? '' : ', or pick a smaller text size in Design'}.`, true)
+      else notify(found.fit <= 0 ? 'Fits on one page.' : `Fits on one page: ${FIT_STEPS[found.fit].does.toLowerCase()}.`)
     }, fitAnnounce.current ? 0 : Math.max(400, (settings?.compileDelayMs ?? 1000) - 200))
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1750,6 +1758,7 @@ export default function App(): React.JSX.Element {
     { id: 'find', group: 'Edit', label: 'Find and replace…', hint: '⌥⌘F', icon: <Search size={14} />, keywords: 'search text word change everywhere', run: () => actions.current.replace() },
     { id: 'fit', group: 'Page', label: 'Fit to one page', icon: <Gauge size={14} />, keywords: 'shrink margins overflow squeeze', run: fitOnePage },
     { id: 'fit-reset', group: 'Page', label: 'Reset page fit', icon: <Gauge size={14} />, keywords: 'margins default one page off', run: () => setPage({ fit: 0, onePage: false }) },
+    ...(['small', 'normal', 'large'] as const).map((size) => ({ id: `text-${size}`, group: 'Page', label: `Text size: ${TEXT_SIZES[size].name}${resume && (resume.page?.size ?? 'normal') === size ? ' (current)' : ''}`, icon: <Type size={14} />, keywords: 'font size bigger smaller larger points pt', run: () => setPage({ size: size === 'normal' ? undefined : size }) })),
     { id: 'paper-a4', group: 'Page', label: `Paper size: A4${resume?.page?.paper === 'a4' ? ' (current)' : ''}`, icon: <FileText size={14} />, keywords: 'europe india paper', run: () => setPage({ paper: 'a4' }) },
     { id: 'paper-letter', group: 'Page', label: `Paper size: US Letter${resume && (resume.page?.paper ?? 'letter') === 'letter' ? ' (current)' : ''}`, icon: <FileText size={14} />, keywords: 'paper', run: () => setPage({ paper: 'letter' }) },
     { id: 'new-application', group: 'File', label: 'New application: copy this resume for a job…', icon: <Briefcase size={14} />, keywords: 'job company tailor variant apply', run: startApplication },
@@ -2232,7 +2241,7 @@ export default function App(): React.JSX.Element {
             onLayout={setLayout}
             onLocate={(c) => void locate(c)}
             handleRef={preview}
-            info={<PageInfo status={status} errorCount={errors.length} layout={layout} onFit={doc.mode === 'form' && resume && (resume.page?.fit ?? 0) < 3 ? fitOnePage : undefined} />}
+            info={<PageInfo status={status} errorCount={errors.length} layout={layout} onFit={doc.mode === 'form' && resume && ((resume.page?.fit ?? 0) < 3 || resume.page?.size === 'large') ? fitOnePage : undefined} />}
           />
           )
         }

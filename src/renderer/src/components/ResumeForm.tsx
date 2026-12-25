@@ -176,6 +176,8 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tool
       const t = (e as CustomEvent<RevealTarget>).detail
       const root = scroller.current
       if (!root) return
+      // "add:Skills": the button that adds one also goes to it.
+      if ('at' in t && t.at.startsWith('add:')) return root.querySelector<HTMLElement>(`[data-add-section="${t.at.slice(4)}"]`)?.click()
       let el: HTMLElement | undefined
       if ('at' in t) {
         el = root.querySelector<HTMLElement>(`[data-at="${CSS.escape(t.at)}"]`) ?? undefined
@@ -301,7 +303,7 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tool
 
             <div>
               <h2 className="mb-2 px-1.5 text-[14px] font-semibold">Add a section</h2>
-              <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-3" data-at="add">
+              <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-3">
                 {ADD.map((a) => (
                   <button
                     key={a.label}

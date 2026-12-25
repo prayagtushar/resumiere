@@ -2,7 +2,7 @@ import { useMemo, useRef, type ReactNode } from 'react'
 import { Check, Type } from 'lucide-react'
 import type { TemplateInfo } from '../../../shared/ipc'
 import { ACCENTS, hasAccent, ownAccent } from '../../../shared/resume/accent'
-import { fillSide, FIT_STEPS, renderResume, SIDE_COLUMN, withTemplate } from '../../../shared/resume/templates'
+import { bodySize, fillSide, FIT_STEPS, renderResume, SIDE_COLUMN, TEXT_SIZES, withTemplate } from '../../../shared/resume/templates'
 import { fontName } from '../../../shared/resume/fonts'
 import { isDraft } from '../../../shared/resume/score'
 import { shownResume } from '../../../shared/resume/shown'
@@ -20,7 +20,8 @@ interface Props {
   onOpenFonts(): void
 }
 
-const STEP_NAME = ['Roomy', 'Snug', 'Tight', 'Tightest']
+const STEPS = ([-1, 0, 1, 2, 3] as const).map((fit) => ({ value: String(fit), label: FIT_STEPS[fit].name, title: FIT_STEPS[fit].does }))
+const SIZES = (['small', 'normal', 'large'] as const).map((value) => ({ value, label: TEXT_SIZES[value].name }))
 const PARTS = ['Template', 'Color', 'Font and page']
 
 export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFonts }: Props) {
@@ -110,6 +111,20 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
                 <Type size={13} className="text-fg-muted" /> {doc.font ? fontName(doc.font.family) : 'Template font'}
               </button>
             </Setting>
+            <Setting label="Text size" hint={`About ${Math.round(bodySize(doc) * 2) / 2} pt`}>
+              <Segmented label="Text size" value={page.size ?? 'normal'} onChange={(size) => setPage({ size: size === 'normal' ? undefined : size })} options={SIZES} />
+            </Setting>
+            <Setting label="Spacing" hint={page.onePage ? `Set for you: ${FIT_STEPS[page.fit].name.toLowerCase()}` : FIT_STEPS[page.fit].does}>
+              <Segmented
+                label="Spacing"
+                value={String(page.fit)}
+                onChange={(v) => setPage({ fit: Number(v) as PageSetup['fit'], onePage: false })}
+                options={STEPS}
+              />
+            </Setting>
+            <Setting label="Keep on one page" hint="Tightens or loosens the spacing for you as you write">
+              <Switch label="Keep on one page" on={!!page.onePage} onChange={(onePage) => setPage({ onePage })} />
+            </Setting>
             <Setting label="Paper">
               <Segmented
                 label="Paper"
@@ -119,17 +134,6 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
                   { value: 'letter', label: 'US Letter' },
                   { value: 'a4', label: 'A4' }
                 ]}
-              />
-            </Setting>
-            <Setting label="Keep on one page" hint="Tightens or loosens the spacing for you as you write">
-              <Switch label="Keep on one page" on={!!page.onePage} onChange={(onePage) => setPage({ onePage })} />
-            </Setting>
-            <Setting label="Spacing" hint={page.onePage ? `Set for you: ${STEP_NAME[page.fit].toLowerCase()}` : FIT_STEPS[page.fit]}>
-              <Segmented
-                label="Spacing"
-                value={String(page.fit)}
-                onChange={(v) => setPage({ fit: Number(v) as PageSetup['fit'], onePage: false })}
-                options={STEP_NAME.map((label, i) => ({ value: String(i), label, title: FIT_STEPS[i] }))}
               />
             </Setting>
           </div>

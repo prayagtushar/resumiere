@@ -5,6 +5,8 @@ import { esc, href, inline, nonEmpty, prettyUrl, tidy } from '../tex'
 export interface RenderInput {
   data: ResumeData
   fontLine: string | null
+  /** How much larger the text will be made afterwards, for what has to fit a width of its own. */
+  scale?: number
 }
 
 export interface TemplateRenderer {

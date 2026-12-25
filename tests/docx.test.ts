@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { resumeToDocx } from '../src/renderer/src/lib/docx'
 import { samples } from '../src/shared/resume/samples'
 import { parseResumeText } from '../src/shared/resume/importer'
+import type { PageSetup } from '../src/shared/resume/types'
 import { cases } from './helpers/edgeCases'
 
 function docxText(bytes: Uint8Array): { xml: string; text: string } {
@@ -101,6 +102,20 @@ describe('Word export, opened by someone else', () => {
     expect(await margin(1)).toBeLessThan(720)
     expect(await margin(2)).toBe(720)
     expect(await margin()).toBe(720)
+  })
+
+  it('takes the text size and the space of the PDF along', async () => {
+    const look = async (page?: PageSetup, pages?: number): Promise<number[]> => {
+      const bytes = await resumeToDocx(samples.classic, page, pages)
+      return [part(bytes, 'word/styles.xml').match(/w:sz w:val="(\d+)"/)![1], docxText(bytes).xml.match(/w:pgMar[^>]*w:top="(\d+)"/)![1]].map(Number)
+    }
+    expect(await look()).toEqual([21, 720])
+    expect(await look({ paper: 'letter', fit: -1, size: 'large' })).toEqual([23, 972])
+    expect(await look({ paper: 'letter', fit: 3, size: 'small' })).toEqual([18, 396])
+    // Closer again where that much space would take a page more than the PDF has.
+    const [size, margin] = await look({ paper: 'letter', fit: -1, size: 'large' }, 1)
+    expect(size).toBeGreaterThanOrEqual(21)
+    expect(margin).toBeLessThan(972)
   })
 
   it('keeps a date whole beside a long title', async () => {

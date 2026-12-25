@@ -39,8 +39,8 @@ function pageCount(pdf: Uint8Array): number {
   return Math.max(1, ...parts.flatMap((p) => [...p.matchAll(/\/Type\s*\/Page\b/g)].length ? [[...p.matchAll(/\/Type\s*\/Page\b/g)].length] : []))
 }
 
-async function pages(template: string, data: ResumeData, fit: PageSetup['fit']): Promise<{ pages: number; overfull: number }> {
-  const doc: ResumeDoc = { format: 'resume-builder', version: 1, template, font: null, page: { paper: 'letter', fit }, data }
+async function pages(template: string, data: ResumeData, fit: PageSetup['fit'], size?: PageSetup['size']): Promise<{ pages: number; overfull: number }> {
+  const doc: ResumeDoc = { format: 'resume-builder', version: 1, template, font: null, page: { paper: 'letter', fit, ...(size && { size }) }, data }
   const r = await runTectonic(paths, { source: renderResume(doc), workDir: mkdtempSync(join(tmpdir(), `fit-${template}-`)) })
   if (r.status !== 'ok') throw new Error(`${template} fit ${fit}: ${JSON.stringify(r)}`.slice(0, 800))
   const count = pageCount(r.pdf)
@@ -59,6 +59,12 @@ describe('fit to one page', () => {
       const last = await pages(id, spill, 3)
       expect(last.pages, `${id} still spills at the last fit step`).toBe(1)
       for (const step of [1, 2, 3] as const) expect((await pages(id, base, step)).overfull, `${id} step ${step} overflows its column`).toBe(0)
+    }, 120_000)
+    // The smallest text needs no font that isn't in the offline bundle, and the largest stays in its columns.
+    it(`${id}: prints in every text size, and with more space`, async () => {
+      const base = sampleFor(id)
+      for (const [fit, size] of [[-1, undefined], [-1, 'large'], [0, 'large'], [3, 'large'], [0, 'small'], [3, 'small']] as const)
+        expect((await pages(id, base, fit, size)).overfull, `${id} ${size ?? 'normal'} text, step ${fit}`).toBe(0)
     }, 120_000)
   }
 })

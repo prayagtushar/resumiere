@@ -120,7 +120,10 @@ export interface JobInfo {
 
 export interface PageSetup {
   paper: 'letter' | 'a4'
-  fit: 0 | 1 | 2 | 3
+  /** Margins and space between lines: 0 is the template's own, -1 has more and 1 to 3 have less. */
+  fit: -1 | 0 | 1 | 2 | 3
+  /** Of the text. Without it, the template's own. */
+  size?: 'small' | 'large'
   /** Keep this resume on one page: fit tightens and loosens on its own as it changes. */
   onePage?: boolean
 }

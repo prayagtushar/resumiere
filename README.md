@@ -41,8 +41,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   - Hide an entry or section, or set a bullet aside, without losing the text.
   - ⌘B, ⌘I and ⇧⌘K for bold, italic and links. ⌘Z undoes anything in the form.
   - ⌘F finds words anywhere in the form, folded cards too, and replaces them one by one or all at once.
-- **Design.** Eleven templates, each shown with your own resume in it, plus accent colors, fonts, paper and spacing.
-  "Keep on one page" tightens and loosens the spacing for you. New resumes start on the paper of your Mac's region.
+- **Design.** Eleven templates, each shown with your own resume in it, plus accent colors, fonts, text size, spacing and
+  paper. "Keep on one page" tightens and loosens the spacing for you, and a half-empty page can be filled with larger
+  text in one press. New resumes start on the paper of your Mac's region.
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
 - **Applications.** Copy your resume for a job with its company, role and post, then track it from preparing to offer.
   Anything quiet for a week moves to "Time to follow up", with a count in the sidebar and an email ready to look over

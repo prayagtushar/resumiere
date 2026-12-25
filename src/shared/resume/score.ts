@@ -167,10 +167,10 @@ export function firstSteps(doc: ResumeDoc): Step[] {
   const writeIn = work.find((e) => e.title.trim()) ?? work[0]
   return [
     { label: 'Your name, and an email or phone number', done: !!b.name.trim() && !!(b.email.trim() || b.phone.trim()), at: b.name.trim() ? 'basics.email' : 'basics.name' },
-    { label: 'Your latest job or project, and where it was', done: named(work), at: writeIn ? place(writeIn.id, writeIn.title.trim() ? 'subtitle' : 'title') : 'add' },
-    { label: 'Three bullets on what you did there and what changed', done: bullets >= 3, at: writeIn ? bulletPlace(writeIn.id, Math.max(0, writeIn.bullets.findIndex((x) => !x.trim()))) : 'add' },
-    { label: 'Your education', done: named(school), at: school[0] ? place(school[0].id, 'title') : 'add' },
-    { label: 'Skills the job asks for', done: !!skills && visible([skills]).length > 0 && (skills.kind !== 'skills' || skills.items.some((r) => r.value.trim())), at: skills ? place(skills.kind === 'skills' && skills.items[0] ? skills.items[0].id : skills.id, skills.kind === 'skills' && skills.items[0] ? 'value' : 'title') : 'add' }
+    { label: 'Your latest job or project, and where it was', done: named(work), at: writeIn ? place(writeIn.id, writeIn.title.trim() ? 'subtitle' : 'title') : 'add:Experience' },
+    { label: 'Three bullets on what you did there and what changed', done: bullets >= 3, at: writeIn ? bulletPlace(writeIn.id, Math.max(0, writeIn.bullets.findIndex((x) => !x.trim()))) : 'add:Experience' },
+    { label: 'Your education', done: named(school), at: school[0] ? place(school[0].id, 'title') : 'add:Education' },
+    { label: 'Skills the job asks for', done: !!skills && visible([skills]).length > 0 && (skills.kind !== 'skills' || skills.items.some((r) => r.value.trim())), at: skills ? place(skills.kind === 'skills' && skills.items[0] ? skills.items[0].id : skills.id, skills.kind === 'skills' && skills.items[0] ? 'value' : 'title') : 'add:Skills' }
   ]
 }
 
@@ -280,7 +280,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     ...(academic ? [] : [['Skills', /skill|technolog|competenc|expertise/i]])
   ].filter(([, re]) => !has(re as RegExp)).map(([n, re]) => ({ name: n as string, empty: doc.data.sections.find((s) => (re as RegExp).test(s.title)) }))
   const fillIn = (m: (typeof missingSections)[number]): string =>
-    m.empty ? at(`Fill in your “${m.empty.title}” section; it’s still empty.`, [place(m.empty.id, 'title')]) : at(`Add ${/^[AEIOU]/.test(m.name) ? 'an' : 'a'} “${m.name}” section.`, ['add'])
+    m.empty ? at(`Fill in your “${m.empty.title}” section; it’s still empty.`, [place(m.empty.id, 'title')]) : at(`Add ${/^[AEIOU]/.test(m.name) ? 'an' : 'a'} “${m.name}” section.`, [`add:${m.name}`])
   // Outside engineering, listing no skills costs most under Skill coverage, so it is said there.
   const noSkills = technical ? undefined : missingSections.find((m) => m.name === 'Skills')
   const contact = [b.name.trim(), b.email.trim(), b.phone.trim(), b.location.trim()].filter(Boolean).length

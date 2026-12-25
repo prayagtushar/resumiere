@@ -88,16 +88,40 @@ function about(tex: string, person: string, what: string): string {
 
 export function renderResume(doc: ResumeDoc, what = 'Resume'): string {
   const r = renderers[doc.template] ?? classic
-  const tex = accentTex(r.render({ data: clean(doc.data), fontLine: mainFontLine(doc.font) }), r.id, doc.accent)
+  // Roomy margins leave Sidebar's panel a little narrower too.
+  const scale = doc.page?.size === 'large' || doc.page?.fit === -1 ? TEXT_SIZES[doc.page.size ?? 'normal'].by * (doc.page.fit === -1 ? 1.05 : 1) : 1
+  const tex = accentTex(r.render({ data: clean(doc.data), fontLine: mainFontLine(doc.font), scale }), r.id, doc.accent)
   return about(applyPage(withFallback(stretchy(tex)), doc.page), doc.data.basics.name, what)
 }
 
-export const FIT_STEPS = ['Template default', 'Smaller margins', 'Smaller margins, tighter lines', 'Smaller margins, tighter lines, smaller text'] as const
+/** What a step of the spacing is called, and what it does. */
+export const FIT_STEPS: Record<PageSetup['fit'], { name: string; does: string }> = {
+  [-1]: { name: 'Roomy', does: 'Wider margins, more space between lines' },
+  0: { name: 'Normal', does: 'Template default' },
+  1: { name: 'Snug', does: 'Smaller margins' },
+  2: { name: 'Tight', does: 'Smaller margins, tighter lines' },
+  3: { name: 'Tightest', does: 'Smaller margins, tighter lines, smaller text' }
+}
+/** What each step multiplies: margins, gaps, line height and text. */
+export const STEP: Record<PageSetup['fit'], { margin: number; gap: number; line?: number; text: number }> = {
+  [-1]: { margin: 1.35, gap: 1.6, line: 1.08, text: 1 },
+  0: { margin: 1, gap: 1, text: 1 },
+  1: { margin: 0.85, gap: 0.8, text: 1 },
+  2: { margin: 0.7, gap: 0.6, line: 0.94, text: 1 },
+  3: { margin: 0.55, gap: 0.4, line: 0.94, text: 0.94 }
+}
+
+export const TEXT_SIZES = { small: { name: 'Small', by: 0.93 }, normal: { name: 'Normal', by: 1 }, large: { name: 'Large', by: 1.1 } } as const
+
+/** The text of a job, in points, as each template sets it. */
+const BODY: Record<string, number> = { classic: 11, executive: 10.4, 'two-column': 10.4, modern: 10.5, compact: 10.2, academic: 11.5, minimal: 10, sidebar: 10.3, timeline: 10.4, engineer: 10, bold: 9.6 }
+export const bodySize = (doc: ResumeDoc): number => (BODY[doc.template] ?? BODY.classic) * TEXT_SIZES[doc.page?.size ?? 'normal'].by * STEP[doc.page?.fit ?? 0].text
 
 export function applyPage(tex: string, page: PageSetup | undefined): string {
   if (!page) return tex
   let out = page.paper === 'a4' ? tex.replace(/\\documentclass\[([^\]]*)letterpaper/, '\\documentclass[$1a4paper') : tex
-  if (page.fit > 0) out = fit(out, page.fit as 1 | 2 | 3)
+  if (page.size) out = resize(out, TEXT_SIZES[page.size].by * STEP[page.fit].text)
+  if (page.fit) out = fit(out, page.fit, !page.size)
   return out
 }
 
@@ -106,16 +130,38 @@ const LABEL_COLUMN_IN = 1.15
 
 const num = (n: number): string => String(Number(n.toFixed(2)))
 
+/** LaTeX's named sizes and their line heights, by the size of the class. */
+const NAMED: Record<string, Record<string, [number, number]>> = {
+  10: { normalsize: [10, 12], small: [9, 11], large: [12, 14] },
+  11: { normalsize: [10.95, 13.6], small: [10, 12], large: [12, 14], LARGE: [17.28, 22], Huge: [24.88, 30] }
+}
+/** Nothing named gets smaller than this. Below it Modern's bullets would need a font that isn't there offline, too. */
+const SMALLEST = 8
+const FONTSIZE = /\\fontsize\{([\d.]+)\}\{([\d.]+)\}/g
+const sized = (tex: string, by: number): string => tex.replace(FONTSIZE, (_m, a: string, b: string) => `\\fontsize{${num(Number(a) * by)}}{${num(Number(b) * by)}}`)
+
+/** All text larger or smaller by the same amount: the sizes in points, and the named ones. */
+function resize(tex: string, by: number): string {
+  const named = Object.entries(NAMED[tex.match(/\\documentclass\[(\d+)pt/)?.[1] ?? ''] ?? {})
+    .filter(([name]) => name === 'normalsize' || new RegExp(`\\\\${name}(?![a-zA-Z])`).test(tex))
+    .map(([name, [size, line]]) => `\\renewcommand\\${name}{\\@setfontsize\\${name}{${num(Math.max(SMALLEST, size * by))}}{${num(line * by)}}}`)
+  return (
+    sized(tex, by)
+      // A column of dates is as wide as its text needs.
+      .replace(/(\\setlength\\(?:datew|bodyin)\{)([\d.]+)in\}/g, (_m, pre: string, n: string) => `${pre}${num(Number(n) * Math.max(1, by))}in}`)
+      .replace('\\begin{document}', () => (named.length ? `\\makeatletter\n${named.join('\n')}\n\\makeatother\n\\normalsize\n\\begin{document}` : '\\begin{document}'))
+  )
+}
+
 /**
- * Each step squeezes the whole layout, not just the outer margins: margins and
- * the gap between columns, every fixed vertical gap, and (last step) every
- * font size, including the explicit \fontsize ones most templates use.
+ * Each step squeezes or loosens the whole layout, not just the outer margins:
+ * margins and the gap between columns, every fixed vertical gap, and (last step)
+ * every font size, including the explicit \fontsize ones most templates use.
  * Column ratios are relative, so both columns widen together.
  */
-function fit(tex: string, step: 1 | 2 | 3): string {
-  const margin = 1 - 0.15 * step
-  const gap = 1 - 0.2 * step
-  const text = step >= 3 ? 0.94 : 1
+function fit(tex: string, step: PageSetup['fit'], ownText: boolean): string {
+  const { margin, gap, line } = STEP[step]
+  const text = ownText ? STEP[step].text : 1
   // A template with a hanging label column keeps that column at full width.
   const hanging = tex.includes('\\newlength\\labelw') ? LABEL_COLUMN_IN : 0
   let out = tex.replace(/\\usepackage\[([^\]]*)\]\{geometry\}/, (_m, opts: string) =>
@@ -130,12 +176,12 @@ function fit(tex: string, step: 1 | 2 | 3): string {
   // Fixed vertical gaps: \vspace{4pt}, \addvspace{9pt}, itemsep=2pt, \\[3pt], titlesec spacing.
   out = out.replace(/(\\(?:add)?vspace\*?\{|itemsep=|topsep=|\\\\\[)([\d.]+)pt/g, (_m, pre: string, n: string) => `${pre}${num(Number(n) * gap)}pt`)
   out = out.replace(/(\\titlespacing\*?\{\\\w+\}\{[^}]*\})\{([\d.]+)pt\}\{([\d.]+)pt\}/g, (_m, pre: string, a: string, b: string) => `${pre}{${num(Number(a) * gap)}pt}{${num(Number(b) * gap)}pt}`)
-  if (text < 1) out = out.replace(/\\fontsize\{([\d.]+)\}\{([\d.]+)\}/g, (_m, a: string, b: string) => `\\fontsize{${num(Number(a) * text)}}{${num(Number(b) * text)}}`)
+  if (text < 1) out = sized(out, text)
   // An 11pt template steps its class down a size, which also shrinks text it
   // sets with a local \small; a 10pt one switches the body to \small.
-  const classDown = step >= 3 && /\\documentclass\[11pt/.test(out)
+  const classDown = text < 1 && /\\documentclass\[11pt/.test(out)
   if (classDown) out = out.replace(/\\documentclass\[11pt/, '\\documentclass[10pt')
-  const extra = [step >= 2 ? '\\linespread{0.94}' : '', step >= 3 && !classDown ? '\\AtBeginDocument{\\small}' : ''].filter(Boolean).join('\n')
+  const extra = [line ? `\\linespread{${line}}` : '', text < 1 && !classDown ? '\\AtBeginDocument{\\small}' : ''].filter(Boolean).join('\n')
   if (extra) out = out.replace('\\begin{document}', `${extra}\n\\begin{document}`)
   return out
 }

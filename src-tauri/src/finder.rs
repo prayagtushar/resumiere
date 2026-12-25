@@ -192,10 +192,14 @@ mod mac {
 
     pub fn read_pasteboard() -> Vec<String> {
         let pb = NSPasteboard::generalPasteboard();
+        let ty = NSString::from_str("public.file-url");
+        // What kinds are there can always be asked; macOS may ask the user before the contents are read.
+        if !pb.types().is_some_and(|t| t.containsObject(&ty)) {
+            return vec![];
+        }
         let Some(items) = pb.pasteboardItems() else {
             return vec![];
         };
-        let ty = NSString::from_str("public.file-url");
         items
             .iter()
             .filter_map(|it| it.stringForType(&ty))

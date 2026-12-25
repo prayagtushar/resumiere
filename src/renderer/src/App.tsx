@@ -530,7 +530,7 @@ export default function App(): React.JSX.Element {
   const name = doc?.path || madeFrom ? stem((doc?.path || madeFrom)!) : (resumeFileName(person ?? '') ?? 'Resume')
 
   const beginImport = async (file: ImportFile): Promise<void> => {
-    const reading: Toast = { kind: 'busy', msg: 'Reading the words off the picture. The first time, macOS takes about half a minute to get ready.' }
+    const reading: Toast = { kind: 'busy', msg: 'Reading the words off the picture. The first time, macOS needs a minute or two to get ready.' }
     const read = async (): Promise<Read> => {
       if ('text' in file) return { text: file.kind === 'json' ? file.text : fromLinkedInPage(file.text), pictured: false }
       const bytes = 'bytes' in file ? file.bytes : Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))

@@ -22,7 +22,7 @@ interface Props {
   onRemoved?(what: string): void
   /** “Replace all” ran, and changed this many places. */
   onReplaced?(count: number): void
-  jd?: string
+  jd?: string | null
   /** Sits at the end of the section bar. */
   tools?: ReactNode
 }

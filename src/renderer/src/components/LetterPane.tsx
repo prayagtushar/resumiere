@@ -123,7 +123,7 @@ export function LetterPane(p: Props) {
         </button>
       </span>
     ) : (
-      <button className={`btn ${main ? 'btn-primary' : ''}`} onClick={() => (ai ? void draft() : p.onOpenSettings())} title={ai ? 'Uses your resume and the job post. ⌘Z brings the old text back' : 'Pick an AI agent in Settings first'}>
+      <button className={`btn ${main ? 'btn-primary' : ''}`} onClick={() => (ai ? void draft() : p.onOpenSettings())} title={ai ? 'Uses your resume and the job post. ⌘Z brings the old text back' : 'Needs an AI app on this Mac. Settings shows which'}>
         <Sparkles size={13} /> {letter?.body.trim() ? 'Redraft with AI' : 'Draft with AI'}
       </button>
     )
@@ -147,12 +147,13 @@ export function LetterPane(p: Props) {
           {jobFields}
           {postHint}
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {draftButton(true)}
+            {ai && draftButton(true)}
             {!busy && (
-              <button className="btn btn-outline" onClick={start}>
+              <button className={`btn ${ai ? 'btn-outline' : 'btn-primary'}`} onClick={start}>
                 Start with an outline
               </button>
             )}
+            {!ai && draftButton(false)}
           </div>
           {error && <p className="anim-rise text-center text-xs text-danger [overflow-wrap:anywhere]">{error}</p>}
         </div>

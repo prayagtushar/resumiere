@@ -43,6 +43,7 @@ import { resumeText, texText, type KeywordKind, type KeywordMatch } from '../../
 import { newId } from '../../shared/resume/types'
 import { useCompile, type CompileStatus } from './hooks/useCompile'
 import { Segmented, Spinner, useExit } from './components/ui'
+import { aiReady } from './lib/ai'
 import { useTheme } from './lib/theme'
 import {
   Check,
@@ -1985,7 +1986,7 @@ export default function App(): React.JSX.Element {
             <div key={doc.mode} hidden={pane !== 'write'} className="min-h-0 flex-1">
               {doc.mode === 'form' && resume && (
                 <LibraryContext.Provider value={onlyResumes.some((f) => f.abs !== doc.path) ? loadLibrary : null}>
-                  <ResumeForm key={doc.key} doc={resume} jd={jd} onChange={editResume} onRemoved={offerUndo} onReplaced={onReplaced} tools={modeButton} />
+                  <ResumeForm key={doc.key} doc={resume} jd={aiReady(settings) ? jd : null} onChange={editResume} onRemoved={offerUndo} onReplaced={onReplaced} tools={modeButton} />
                 </LibraryContext.Provider>
               )}
               {doc.mode === 'latex' && (

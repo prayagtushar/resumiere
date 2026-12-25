@@ -7,7 +7,8 @@ import { isUrl, makeLink, toggleMark, type Edited } from '../../../../shared/res
 import { redactContacts } from '../../../../shared/resume/redact'
 import { Spinner } from '../ui'
 
-export const JobContext = createContext('')
+/** The job post, for rewriting towards it. Null while there is no AI to do the rewriting. */
+export const JobContext = createContext<string | null>('')
 
 export type FormatMark = 'bold' | 'italic' | 'link'
 
@@ -34,7 +35,9 @@ interface Props {
 
 /** A text box that takes **bold**, *italic* and [links](…), with AI rewriting on the side. */
 export function RichText({ value, rows, label, target, placeholder, rewrite = true, onChange, onKeyDown, onPaste }: Props) {
-  const jd = useContext(JobContext)
+  const post = useContext(JobContext)
+  const jd = post ?? ''
+  const pen = rewrite && post !== null
   const [menu, setMenu] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -125,7 +128,7 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
       <textarea
         ref={area}
         aria-label={label}
-        className={`field block ${rewrite ? 'pr-9' : ''} ${busy ? 'animate-pulse' : ''}`}
+        className={`field block ${pen ? 'pr-9' : ''} ${busy ? 'animate-pulse' : ''}`}
         rows={rows}
         style={{ minHeight: `${rows * 1.45 + 1.1}em` }}
         value={value}
@@ -153,7 +156,7 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
           onPaste?.(e)
         }}
       />
-      {rewrite && <button
+      {pen && <button
         title="Rewrite with AI"
         aria-label="Rewrite with AI"
         aria-haspopup="menu"

@@ -51,6 +51,9 @@ function escText(text: string): string {
   // A font has all of a CJK run or none of it; Greek and Cyrillic coverage is often
   // partial (Heros has Ε but not ά), so those are checked letter by letter.
   return plain
+    // A bracket or star that comes first is an option to the command before it: \\item [X%] would
+    // print X% where the bullet goes, off the page, and \\\\ [Company] would stop the build.
+    .replace(/^(\s*)([[*])/, '$1{$2}')
     .replace(FALLBACK_RUN, (run) => (/^[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/.test(run) ? wrap(run) : [...run].map(wrap).join('')))
     .replace(/\u0000(\d+)\u0000/g, (_, i) => `\\rbemoji{${emoji[Number(i)]}}`)
 }

@@ -65,7 +65,7 @@ describe('cover letters compile in every template', () => {
   for (const template of Object.keys(renderers)) {
     it(template, async () => {
       for (const data of [samples[template], cases['special characters everywhere'], cases.empty]) {
-        const letter = { ...newLetter('For the C# Developer job at Acme & Co 株式会社, 100% & more_or_less #1 {x} ~ ^ \\ $5'), to: 'Ms. Ωmega' }
+        const letter = { ...newLetter('For the C# Developer job at Acme & Co 株式会社, 100% & more_or_less #1 {x} ~ ^ \\ $5\n[Another line]\n*and one more\n\n- [A gap]'), to: 'Ms. Ωmega\n[Company]\n[Street address]' }
         const doc = { format: 'resume-builder', version: 1, template, font: null, data, letter } as const
         // A recipient in a script the resume does not use still needs the fallback font.
         const source = renderLetter(doc)

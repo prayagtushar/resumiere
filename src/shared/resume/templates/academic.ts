@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { CSEP, RNEED, blankPage, bullets, columnDate, contactLine, esc, font, href, inline, joined, linkLabel, nonEmpty, skillText, visible } from './common'
+import { CSEP, RNEED, blankPage, breakable, bullets, columnDate, contactLine, esc, font, href, inline, joined, linkLabel, nonEmpty, skillText, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.5in,bottom=0.45in,left=0.7in,right=0.7in]{geometry}
@@ -59,7 +59,7 @@ export const academic: TemplateRenderer = {
           out.push(bullets(points))
         })
       else if (s.kind === 'skills')
-        out.push(s.items.map((r) => (nonEmpty(r.label) && nonEmpty(r.value) ? `\\dated{${esc(r.label)}}{${inline(r.value)}}\n` : `${skillText(r)}\\par\n`)).join('\\gap\n'))
+        out.push(s.items.map((r) => (nonEmpty(r.label) && nonEmpty(r.value) ? `\\dated{${breakable(r.label)}}{${inline(r.value)}}\n` : `${skillText(r)}\\par\n`)).join('\\gap\n'))
       else
         out.push(
           bullets(

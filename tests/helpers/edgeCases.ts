@@ -42,6 +42,24 @@ export const cases: Record<string, ResumeData> = {
       { id: id(), kind: 'list', title: 'Awards', items: [{ id: id(), text: SPECIAL }] }
     ]
   },
+  // LaTeX takes [x] after some commands as an option to them: a bullet would print it off the page.
+  'fields that open with a bracket': {
+    basics: { name: '[Your name]', headline: '[Headline]', email: 'ana@example.com', phone: '[Phone number]', location: '[City, State]', links: [] },
+    sections: [
+      { id: id(), kind: 'text', title: '[Summary]', body: '[One line on who you are] and what you do.\n\n[Another line, with a number]' },
+      {
+        id: id(),
+        kind: 'entries',
+        title: 'Experience',
+        items: [
+          entry({ title: '[Job title]', subtitle: '[Company]', date: '[Month Year] – Present', location: '[Town]', bullets: ['[Action verb] what you did, how you did it and why it mattered to them', '[X%] fewer returns', '*starred, never closed'] }),
+          entry({ title: '', subtitle: '[Another company]', date: '', bullets: ['[Result]'] })
+        ]
+      },
+      { id: id(), kind: 'skills', title: 'Skills', items: [{ id: id(), label: '[Tools]', value: '[Excel, SQL]' }, { id: id(), label: '[Languages]', value: '[Spanish]' }] },
+      { id: id(), kind: 'list', title: 'Awards', items: [{ id: id(), text: '[Name of the award, who gave it and the year in which you won it]' }, { id: id(), text: '[Scholarship]' }] }
+    ]
+  },
   'pasted from other apps': {
     basics: {
       name: 'Ana\u000bRuiz',

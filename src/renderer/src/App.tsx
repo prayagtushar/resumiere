@@ -4,7 +4,7 @@ import { findFit } from '../../shared/resume/fit'
 import { AGENT_ORDER } from './lib/ai'
 import { History } from './lib/history'
 import { ignoreList, spellTargets, texIgnoreList, texProse } from '../../shared/resume/spelling'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { EditorHandle, Typos } from './components/LatexEditor'
 import { PdfPreview, type PdfClick, type PreviewHandle } from './components/PdfPreview'
 import { formTextAt, lineOfText, linesAt, narrowSpot, parseSynctex, placeLine, textLine } from '../../shared/resume/synctex'
@@ -152,16 +152,16 @@ async function writeBeside(docKey: string, path: string): Promise<void> {
 }
 function setOwnPdfs(list: string[]): void {
   try {
-    localStorage.setItem('rb-own-pdfs', JSON.stringify(list.slice(0, 300)))
+    localStorage.setItem('rb-own-pdfs', JSON.stringify(list.slice(0, 1000)))
+    window.dispatchEvent(new Event('rb-own-pdfs'))
   } catch {
   }
 }
-function markOwnPdf(p: string): void {
-  try {
-    localStorage.setItem('rb-own-pdfs', JSON.stringify([p, ...ownPdfs().filter((x) => x !== p)].slice(0, 300)))
-  } catch {
-  }
+const onOwnPdfs = (f: () => void): (() => void) => {
+  window.addEventListener('rb-own-pdfs', f)
+  return () => window.removeEventListener('rb-own-pdfs', f)
 }
+const markOwnPdf = (p: string): void => setOwnPdfs([p, ...ownPdfs().filter((x) => x !== p)])
 
 const LatexEditor = lazy(() => import('./components/LatexEditor').then((m) => ({ default: m.LatexEditor })))
 
@@ -328,7 +328,7 @@ export default function App(): React.JSX.Element {
       .catch((e) => String(e) !== 'Error: cancelled' && notifyRef.current(String(e), true))
   const notifyRef = useRef<(m: string, e?: boolean) => void>(() => {})
   const notify = useCallback((msg: string, how: boolean | 'hint' = false, action?: Answer) => {
-    const t: Toast = { msg, kind: how === true ? 'error' : how || 'done', action }
+    const t: Toast = { msg: msg.replace(/(\p{L})'(?=\p{L})/gu, '$1’'), kind: how === true ? 'error' : how || 'done', action }
     setToast(t)
     // Long enough to be read.
     if (how !== true) window.setTimeout(() => dismissToast(t), Math.max(action ? 7000 : 3500, msg.length * 65))
@@ -462,7 +462,7 @@ export default function App(): React.JSX.Element {
         const lost = resumeLosses(f.content, Object.keys(renderers))
         if (lost.length) {
           lossy.current.set(f.path, lost)
-          notify(`${basename(f.path)} has content this app can't keep: ${lost.join('; ')}. Autosave is off for it. Use Save As to keep the original.`, true)
+          notify(`${basename(f.path)} has content this app can’t keep: ${lost.join('; ')}. Autosave is off for it. Use Save As to keep the original.`, true)
         } else lossy.current.delete(f.path)
       } else loadTex(f.content, f.path)
       diskRef.current = f.content
@@ -526,7 +526,8 @@ export default function App(): React.JSX.Element {
   }
 
   const person = (resume ?? formBackup?.resume)?.data.basics.name
-  const name = doc?.path ? stem(doc.path) : (resumeFileName(person ?? '') ?? 'Resume')
+  const madeFrom = doc?.mode === 'latex' ? formBackup?.path : null
+  const name = doc?.path || madeFrom ? stem((doc?.path || madeFrom)!) : (resumeFileName(person ?? '') ?? 'Resume')
 
   const beginImport = async (file: ImportFile): Promise<void> => {
     const reading: Toast = { kind: 'busy', msg: 'Reading the words off the picture. The first time, macOS takes about half a minute to get ready.' }
@@ -1063,7 +1064,7 @@ export default function App(): React.JSX.Element {
       }
     }
     keepRecovery()
-    if (await confirm(`Quit with unsaved changes?\n\n“${name}” hasn't been saved. Next time you open the app you can restore it.`, 'Quit')) await window.api.quitNow(reopen)
+    if (await confirm(`Quit with unsaved changes?\n\n“${name}” hasn’t been saved. Next time you open the app you can restore it.`, 'Quit')) await window.api.quitNow(reopen)
   }
   useEffect(() => window.api.onQuitRequested(() => void quitFlow.current()), [])
   /** A copy of the unsaved text, for the next launch. In LaTeX it holds the form it came from too. */
@@ -1091,7 +1092,7 @@ export default function App(): React.JSX.Element {
     const { path, mode, content, form, at: when } = rec
     recovering.current = true
     void (async () => {
-      const ok = await confirm(`Restore unsaved changes?\n\n${path ? basename(path) : 'An untitled resume'} had edits that weren't saved (${new Date(when).toLocaleString()}).`, 'Restore', true)
+      const ok = await confirm(`Restore unsaved changes?\n\n${path ? basename(path) : 'An untitled resume'} had edits that weren’t saved (${new Date(when).toLocaleString()}).`, 'Restore', true)
       const read = (text: string): ResumeDoc | null => parseResume(text, Object.keys(renderers))
       const r = ok && mode === 'form' ? read(content) : null
       const now = ok && path ? await window.api.peekFile(path).catch(() => null) : null
@@ -1103,7 +1104,7 @@ export default function App(): React.JSX.Element {
           if (form && from) setFormBackup({ ...form, resume: from })
         }
         setSaved('')
-        // What the file holds now is read first: one with content this app can't keep isn't saved over unasked.
+        // What the file holds now is read first: one with content this app can’t keep isn't saved over unasked.
         if (path && now !== null) {
           diskRef.current = now
           const lost = mode === 'form' ? resumeLosses(now, Object.keys(renderers)) : []
@@ -1126,7 +1127,7 @@ export default function App(): React.JSX.Element {
   }, [doc?.path])
 
   // A warning about a missing file belongs to that file: clear it once another is open.
-  useEffect(() => setToast((t) => (t?.kind === 'error' && /outside the app|can't be reached/.test(t.msg) ? null : t)), [doc?.path])
+  useEffect(() => setToast((t) => (t?.kind === 'error' && /outside the app|can’t be reached/.test(t.msg) ? null : t)), [doc?.path])
   /** Something else may have written the open file since it was read or saved here (another Mac, another
    *  app). With edits here too, you pick which one goes on; the other one stays in the version history. */
   const asking = useRef<Promise<'mine' | 'theirs'> | null>(null)
@@ -1182,7 +1183,7 @@ export default function App(): React.JSX.Element {
         if (warned !== path)
           notify(
             away
-              ? `${basename(path)} can't be reached: its folder is missing or on a drive that isn't connected. Your text is still here; use Save As to keep a copy elsewhere.`
+              ? `${basename(path)} can’t be reached: its folder is missing or on a drive that isn’t connected. Your text is still here; use Save As to keep a copy elsewhere.`
               : `${basename(path)} was moved or deleted outside the app. Save to keep your copy.`,
             true
           )
@@ -1412,6 +1413,8 @@ export default function App(): React.JSX.Element {
   recentRef.current = openRecent
 
   const sideExit = useExit(sidebar && true, 180)
+  const ownList = useSyncExternalStore(onOwnPdfs, () => localStorage.getItem('rb-own-pdfs'))
+  const ownPdfSet = useMemo(() => new Set(ownPdfs()), [ownList])
   const refreshWs = useCallback(async () => setWs(await window.api.workspace()), [])
   useEffect(() => {
     if (!ws) return
@@ -1876,6 +1879,7 @@ export default function App(): React.JSX.Element {
           ws={ws}
           activePath={view === 'doc' ? relOf(doc?.path) : null}
           dirty={dirty}
+          ownPdfs={ownPdfSet}
           onChoose={() => void chooseFolder()}
           applicationsOpen={view === 'applications'}
           onApplications={() => actions.current.applications()}
@@ -1902,11 +1906,14 @@ export default function App(): React.JSX.Element {
           }}
           onTrash={async (nodes) => {
             if (!nodes.length) return
-            const what = nodes.length === 1 ? `“${nodes[0].name}”` : `${nodes.length} items`
+            // A resume's own PDF goes with it.
+            const pdfs = nodes.flatMap((n) => (n.pdf ? [n.pdf.path] : []))
+            const what = nodes.length === 1 ? `“${nodes[0].name.replace(/\.resume$/, '')}”${pdfs.length ? ' and its PDF' : ''}` : `${nodes.length} items`
             if (!(await confirm(`Move ${what} to the Trash?`, 'Move to Trash'))) return
             const holds = (path: string | null | undefined): boolean => !!path && nodes.some((n) => absOf(n.path) === path || (n.isDir && path.startsWith(absOf(n.path) + '/')))
             const failed: string[] = []
             for (const n of nodes) await window.api.workspaceOp('trash', n.path).catch((e) => failed.push(`${n.name}: ${e}`))
+            if (!failed.length) for (const path of pdfs) await window.api.workspaceOp('trash', path).catch(() => {})
             await refreshWs()
             if (failed.length) notify(failed.join('\n'), true)
             // Still here with its text, but no longer a file.
@@ -2145,7 +2152,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {dialog === 'fonts' && (
-        <FontPanel current={doc?.mode === 'form' ? (resume?.font ?? null) : null} onUse={useFontLatest} onClose={() => setDialog(null)} />
+        <FontPanel current={doc?.mode === 'form' ? (resume?.font ?? null) : null} sample={[person || 'Alex Morgan', (resume ?? formBackup?.resume)?.data.basics.headline || 'Office Manager', '2019 – 2026'].join('  ·  ')} onUse={useFontLatest} onClose={() => setDialog(null)} />
       )}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}

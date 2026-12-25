@@ -270,7 +270,7 @@ export function AskTab(p: Props) {
                     )}
                     {e.state === 'missing' && (
                       <span className="text-[11px] text-warning">
-                        That text isn't in the resume anymore.
+                        That text isn’t in the resume anymore.
                       </span>
                     )}
                   </div>

@@ -3,6 +3,7 @@ import { Check, Type } from 'lucide-react'
 import type { TemplateInfo } from '../../../shared/ipc'
 import { ACCENTS, hasAccent, ownAccent } from '../../../shared/resume/accent'
 import { fillSide, FIT_STEPS, renderResume, SIDE_COLUMN, withTemplate } from '../../../shared/resume/templates'
+import { fontName } from '../../../shared/resume/fonts'
 import { isDraft } from '../../../shared/resume/score'
 import { shownResume } from '../../../shared/resume/shown'
 import type { PageSetup, ResumeDoc } from '../../../shared/resume/types'
@@ -106,7 +107,7 @@ export function DesignPane({ doc, docKey, active, templates, onChange, onOpenFon
           <div className="panel divide-y divide-line">
             <Setting label="Font" hint={doc.font ? undefined : 'The one this template was designed with'}>
               <button className="btn btn-outline" data-field="font" onClick={onOpenFonts}>
-                <Type size={13} className="text-fg-muted" /> {doc.font?.family ?? 'Template font'}
+                <Type size={13} className="text-fg-muted" /> {doc.font ? fontName(doc.font.family) : 'Template font'}
               </button>
             </Setting>
             <Setting label="Paper">

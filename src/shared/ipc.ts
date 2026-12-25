@@ -53,6 +53,8 @@ export interface FileNode {
   isDir: boolean
   modified: number
   children: FileNode[]
+  /** A resume's own PDF, kept beside it. The file list shows the two as one. */
+  pdf?: FileNode
 }
 
 export type AgentId = 'claude-code' | 'codex' | 'opencode' | 'antigravity'

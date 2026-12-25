@@ -25,7 +25,7 @@ export function greetingFor(letter: Letter): string | null {
 export const letterOutline = (job?: Pick<JobInfo, 'company' | 'role'>): string => {
   const company = job?.company.trim() || '[Company]'
   return [
-    `I am applying for the ${job?.role.trim() || '[role]'} position at ${company}. [One sentence: why this job, in your own words.]`,
+    `I am applying for the ${job?.role.trim() || '[Role]'} position at ${company}. [One sentence: why this job, in your own words.]`,
     `[Your most relevant result, with a number, and how it helps ${company}.]`,
     '[A second result, or a skill the job post asks for and where you used it.]',
     `I would be glad to talk through how I can help ${company}. Thank you for your time.`
@@ -138,7 +138,7 @@ Rules:
     aiNote(),
     `RESUME:\n<<<\n${aiText(doc.data).slice(0, 30000)}\n>>>`,
     job.post.trim() ? `JOB POST:\n<<<\n${job.post.slice(0, 12000)}\n>>>` : '',
-    `COMPANY: ${job.company.trim() || 'not given; write [Company]'}\nROLE: ${job.role.trim() || (job.post.trim() ? 'see the job post' : 'not given; write [role]')}`,
+    `COMPANY: ${job.company.trim() || 'not given; write [Company]'}\nROLE: ${job.role.trim() || (job.post.trim() ? 'see the job post' : 'not given; write [Role]')}`,
     draft && draft !== letterOutline(job) ? `THEIR DRAFT SO FAR (keep what is personal or specific in it):\n<<<\n${draft.slice(0, 8000)}\n>>>` : '',
     'Write the letter body.'
   ]

@@ -27,6 +27,8 @@ interface Props {
   ws: Workspace | null
   activePath: string | null
   dirty: boolean
+  /** The PDFs the app wrote next to its resumes, by full path. */
+  ownPdfs: ReadonlySet<string>
   onChoose(): void
   onOpen(node: FileNode): void
   onNewResume(dir: string): void
@@ -69,10 +71,20 @@ function filterTree(nodes: FileNode[], q: string): FileNode[] {
   return out
 }
 
+const bare = (name: string): string => name.replace(/\.[^./]+$/, '')
+const isDocName = (name: string): boolean => /\.(resume|tex)$/i.test(name)
+/** A resume and the PDF the app keeps of it take one row. */
+function withPdfs(nodes: FileNode[], isOwn: (path: string) => boolean): FileNode[] {
+  const docs = new Set(nodes.filter((n) => !n.isDir && isDocName(n.name)).map((n) => bare(n.name)))
+  const pdfs = new Map(nodes.filter((n) => /\.pdf$/i.test(n.name) && docs.has(bare(n.name)) && isOwn(n.path)).map((n) => [bare(n.name), n]))
+  return nodes.flatMap((n) => (n.isDir ? { ...n, children: withPdfs(n.children, isOwn) } : pdfs.get(bare(n.name)) === n ? [] : isDocName(n.name) ? { ...n, pdf: pdfs.get(bare(n.name)) } : n))
+}
+
 /** A short list is quicker to read than to filter. */
 const FILTER_FROM = 9
 const countFiles = (nodes: FileNode[]): number => nodes.reduce((n, x) => n + 1 + countFiles(x.children), 0)
 
+const openPdf = (pdf: FileNode): void => void window.api.workspaceOp('open-default', pdf.path)
 const parentOf = (p: string): string => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 /** Resumes go by their name alone; other files keep their ending. */
 const shownName = (n: FileNode): string => (n.isDir ? n.name : n.name.replace(/\.resume$/, ''))
@@ -157,7 +169,8 @@ export function Sidebar(p: Props) {
     if (changed) p.onRename(node, name)
   }
 
-  const tree = useMemo(() => filterTree(p.ws?.tree ?? [], query.trim().toLowerCase()), [p.ws, query])
+  const whole = useMemo(() => withPdfs(p.ws?.tree ?? [], (path) => p.ownPdfs.has(`${p.ws!.root}/${path}`)), [p.ws, p.ownPdfs])
+  const tree = useMemo(() => filterTree(whole, query.trim().toLowerCase()), [whole, query])
   const focusPath = [selected, p.activePath].find((x) => x && findNode(tree, x)) ?? tree[0]?.path
   const toggle = (path: string): void =>
     setExpanded((e) => {
@@ -174,7 +187,7 @@ export function Sidebar(p: Props) {
   /** The selected nodes if `node` is one of them, otherwise just `node` (Finder's rule). */
   const targets = (node: FileNode): FileNode[] => {
     if (!selection.has(node.path) || selection.size < 2) return [node]
-    const all = [...selection].map((x) => findNode(p.ws?.tree ?? [], x)).filter((x): x is FileNode => !!x)
+    const all = [...selection].map((x) => findNode(whole, x)).filter((x): x is FileNode => !!x)
     // Drop children whose folder is also selected, so nothing is handled twice.
     return all.filter((n) => !all.some((o) => o !== n && o.isDir && n.path.startsWith(o.path + '/')))
   }
@@ -182,7 +195,7 @@ export function Sidebar(p: Props) {
   const copy = async (nodes: FileNode[]): Promise<void> => {
     try {
       await window.api.workspaceCopy(nodes.map((n) => n.path))
-      p.notify(nodes.length === 1 ? `Copied “${nodes[0].name}”. Paste here or in Finder.` : `Copied ${nodes.length} items. Paste here or in Finder.`)
+      p.notify(`Copied ${nodes.length === 1 ? `“${nodes[0].name}”` : `${nodes.length} items`}. Paste here, in Finder or in an email.`)
     } catch (e) {
       p.notify(String(e), true)
     }
@@ -227,7 +240,7 @@ export function Sidebar(p: Props) {
       const n = findNode(p.ws?.tree ?? [], rel)
       if (!n || parentOf(rel) === target || rel === target) continue
       if (n.isDir && target.startsWith(rel + '/')) {
-        p.notify(`“${n.name}” can't be moved into itself.`, true)
+        p.notify(`“${n.name}” can’t be moved into itself.`, true)
         continue
       }
       await p.onMove(n, target)
@@ -239,10 +252,10 @@ export function Sidebar(p: Props) {
   // Drags that start in the list are handled here (fast, exact). Only when the
   // pointer leaves the window does it become a native drag, so Finder, the
   // Desktop or Mail can take the files.
-  const [drag, setDrag] = useState<{ items: FileNode[]; x: number; y: number } | null>(null)
+  const [drag, setDrag] = useState<{ items: FileNode[]; x: number; y: number; /** A resume's PDF: it stays where it is, and is dragged to give it to another app. */ toOthers: boolean } | null>(null)
   const dragRef = useRef(drag)
   dragRef.current = drag
-  const startDrag = (items: FileNode[], x: number, y: number): void => setDrag({ items, x, y })
+  const startDrag = (items: FileNode[], x: number, y: number): void => setDrag({ items, x, y, toOthers: !findNode(whole, items[0].path) })
   useEffect(() => {
     if (!drag) return
     document.body.style.userSelect = 'none'
@@ -258,14 +271,14 @@ export function Sidebar(p: Props) {
         return
       }
       setDrag({ ...d, x: e.clientX, y: e.clientY })
-      showHover(e.clientX, e.clientY)
+      if (!d.toOthers) showHover(e.clientX, e.clientY)
     }
     const up = (e: PointerEvent): void => {
       const d = dragRef.current
       setDrag(null)
       const { target } = hoverAt(e.clientX, e.clientY)
       endHover()
-      if (d && target !== null) void moveInto(d.items.map((x) => x.path), target)
+      if (d && !d.toOthers && target !== null) void moveInto(d.items.map((x) => x.path), target)
     }
     const key = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
@@ -336,6 +349,12 @@ export function Sidebar(p: Props) {
       ...(n === 1 && !node.isDir
         ? [
             { label: isImport ? 'Import…' : 'Open', hint: '⌘O', icon: isImport ? <FileInput size={13} /> : <FileText size={13} />, run: () => p.onOpen(node) },
+            ...(node.pdf
+              ? [
+                  { label: 'Open PDF', icon: <SquareArrowOutUpRight size={13} />, run: () => openPdf(node.pdf!) },
+                  { label: 'Copy PDF', icon: <Copy size={13} />, run: () => void copy([node.pdf!]) }
+                ]
+              : []),
             ...(isImport ? [{ label: `Open in ${node.name.toLowerCase().endsWith('.pdf') ? 'Preview' : 'default app'}`, icon: <SquareArrowOutUpRight size={13} />, run: () => void window.api.workspaceOp('open-default', node.path) }] : []),
             { label: 'Quick Look', hint: 'Space', icon: <Eye size={13} />, run: () => void window.api.workspaceOp('quick-look', node.path) },
             { sep: true as const }
@@ -415,7 +434,7 @@ export function Sidebar(p: Props) {
       >
         <Briefcase size={14} className={p.applicationsOpen ? '' : 'text-fg-muted'} /> Track applications
       </button>
-      <div className="px-2.5 pb-2" hidden={!query && countFiles(p.ws.tree) < FILTER_FROM}>
+      <div className="px-2.5 pb-2" hidden={!query && countFiles(whole) < FILTER_FROM}>
         <div className="relative">
           <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-fg-faint" />
           <input className="field h-7 py-0 pl-6 text-[12px]" aria-label="Filter files" placeholder="Filter files" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
@@ -588,7 +607,7 @@ function Nodes(n: NodesProps) {
                 if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_SLOP) return
                 d.started = true
                 const items = n.targets(d.node)
-                if (!n.selection.has(d.node.path)) select(true)
+                if (!n.selection.has(node.path)) select(true)
                 n.startDrag(items, e.clientX, e.clientY)
               }}
               onPointerUp={() => {
@@ -712,6 +731,26 @@ function Nodes(n: NodesProps) {
                 </span>
               )}
               {active && p.dirty && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-warning" title="Unsaved changes" />}
+              {node.pdf && n.renaming !== node.path && (
+                <button
+                  tabIndex={-1}
+                  className={`shrink-0 rounded border border-current/25 px-1 text-[10px] font-semibold leading-4 text-fg-muted hover:border-accent hover:text-accent ${active ? '' : 'hidden group-hover:block group-focus-visible:block'} ${active && p.dirty ? '' : 'ml-auto'}`}
+                  title="Open the PDF. Drag it into an email or an upload box."
+                  aria-label={`Open the PDF of ${shownName(node)}`}
+                  onPointerDown={(e) => {
+                    e.stopPropagation()
+                    if (e.button === 0) press.current = { x: e.clientX, y: e.clientY, node: node.pdf!, started: false }
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    const wasDrag = press.current?.started
+                    press.current = null
+                    if (!wasDrag) openPdf(node.pdf!)
+                  }}
+                >
+                  PDF
+                </button>
+              )}
             </div>
             {node.isDir && (
               <div className="collapsible" data-open={open} inert={!open}>

@@ -95,6 +95,13 @@ export function LetterPane(p: Props) {
     el.scrollIntoView({ block: 'nearest' })
   }
 
+  /** The gap after the caret, or the first one. */
+  const nextGap = (): void => {
+    const el = form.current?.querySelector<HTMLTextAreaElement>('[data-letter-body] textarea')
+    const after = el ? letterGaps(el.value).findIndex((g) => g.at >= el.selectionEnd) : -1
+    selectGap(Math.max(after, 0))
+  }
+
   const jobFields = (
     <div className="grid grid-cols-2 gap-3" data-own-undo>
       <label className="block">
@@ -135,7 +142,7 @@ export function LetterPane(p: Props) {
               <Mail size={20} />
             </span>
             <h2 className="text-[15px] font-semibold">Write a cover letter</h2>
-            <p className="text-[12.5px] leading-relaxed text-fg-muted">It’s saved with this resume and gets the same heading, fonts and color.</p>
+            <p className="text-balance text-[12.5px] leading-relaxed text-fg-muted">It’s saved with this resume and gets the same heading, fonts and color.</p>
           </div>
           {jobFields}
           {postHint}
@@ -159,7 +166,6 @@ export function LetterPane(p: Props) {
   const company = job.company.trim()
   const hello = greetingFor(letter)
   const tips: { text: string; action?: { label: string; run(): void } }[] = [
-    ...(gaps.length ? [{ text: gaps.length === 1 ? 'One gap left to fill in.' : `${gaps.length} gaps left to fill in.`, action: { label: 'Go to it', run: () => selectGap(0) } }] : []),
     ...(p.pages && p.pages > 1 ? [{ text: 'It runs onto a second page. Aim for one.' }] : []),
     ...(company && words > 40 && !`${letter.greeting} ${letter.to} ${letter.body}`.toLowerCase().includes(company.toLowerCase()) ? [{ text: `${company} isn’t mentioned anywhere in the letter.` }] : []),
     ...(added.length ? [{ text: `Check ${added.join(', ')}: not in your resume or the job post.` }] : []),
@@ -168,8 +174,16 @@ export function LetterPane(p: Props) {
   return (
     <div className="flex h-full flex-col" data-testid="letter-pane">
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line bg-surface pl-4 pr-3">
-        <span className="min-w-0 flex-1 truncate text-[12.5px] text-fg-muted" aria-live="polite">
+        <span className="shrink-0 text-[12.5px] text-fg-muted" aria-live="polite">
           {words} {words === 1 ? 'word' : 'words'}
+        </span>
+        <span className="flex min-w-0 flex-1 pl-2">
+          {gaps.length > 0 && (
+            <button className="flex min-w-0 items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-[12px] text-warning hover:underline" title="Go to the next [gap] in the letter" onClick={nextGap}>
+              <CircleAlert size={12} className="shrink-0" />
+              <span className="truncate">{gaps.length === 1 ? '1 gap to fill in' : `${gaps.length} gaps to fill in`}</span>
+            </button>
+          )}
         </span>
         {draftButton(false)}
         <button className="btn btn-icon text-fg-muted" onClick={p.onRemove} title="Delete this letter" aria-label="Delete this letter">

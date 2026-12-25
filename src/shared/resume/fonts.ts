@@ -1,18 +1,21 @@
 import type { FontChoice, FontFiles } from './types'
 
-export const BUNDLED_FONTS: { family: string; category: string; files: FontFiles }[] = [
+export const BUNDLED_FONTS: { family: string; /** The name people know it by. */ like?: string; category: string; files: FontFiles }[] = [
   { family: 'Lato', category: 'sans-serif', files: { regular: 'Lato-Regular.ttf', bold: 'Lato-Bold.ttf', italic: 'Lato-Italic.ttf', boldItalic: 'Lato-BoldItalic.ttf' } },
   { family: 'Source Sans Pro', category: 'sans-serif', files: { regular: 'SourceSansPro-Regular.otf', bold: 'SourceSansPro-Bold.otf', italic: 'SourceSansPro-RegularIt.otf', boldItalic: 'SourceSansPro-BoldIt.otf' } },
-  { family: 'TeX Gyre Heros (Helvetica-like)', category: 'sans-serif', files: { regular: 'texgyreheros-regular.otf', bold: 'texgyreheros-bold.otf', italic: 'texgyreheros-italic.otf', boldItalic: 'texgyreheros-bolditalic.otf' } },
-  { family: 'TeX Gyre Adventor (Avant Garde-like)', category: 'sans-serif', files: { regular: 'texgyreadventor-regular.otf', bold: 'texgyreadventor-bold.otf', italic: 'texgyreadventor-italic.otf', boldItalic: 'texgyreadventor-bolditalic.otf' } },
-  { family: 'XCharter', category: 'serif', files: { regular: 'XCharter-Roman.otf', bold: 'XCharter-Bold.otf', italic: 'XCharter-Italic.otf', boldItalic: 'XCharter-BoldItalic.otf' } },
+  { family: 'TeX Gyre Heros (Helvetica-like)', like: 'Helvetica style', category: 'sans-serif', files: { regular: 'texgyreheros-regular.otf', bold: 'texgyreheros-bold.otf', italic: 'texgyreheros-italic.otf', boldItalic: 'texgyreheros-bolditalic.otf' } },
+  { family: 'TeX Gyre Adventor (Avant Garde-like)', like: 'Avant Garde style', category: 'sans-serif', files: { regular: 'texgyreadventor-regular.otf', bold: 'texgyreadventor-bold.otf', italic: 'texgyreadventor-italic.otf', boldItalic: 'texgyreadventor-bolditalic.otf' } },
+  { family: 'XCharter', like: 'Charter', category: 'serif', files: { regular: 'XCharter-Roman.otf', bold: 'XCharter-Bold.otf', italic: 'XCharter-Italic.otf', boldItalic: 'XCharter-BoldItalic.otf' } },
   { family: 'EB Garamond', category: 'serif', files: { regular: 'EBGaramond-Regular.otf', bold: 'EBGaramond-Bold.otf', italic: 'EBGaramond-Italic.otf', boldItalic: 'EBGaramond-BoldItalic.otf' } },
-  { family: 'TeX Gyre Termes (Times-like)', category: 'serif', files: { regular: 'texgyretermes-regular.otf', bold: 'texgyretermes-bold.otf', italic: 'texgyretermes-italic.otf', boldItalic: 'texgyretermes-bolditalic.otf' } },
-  { family: 'TeX Gyre Pagella (Palatino-like)', category: 'serif', files: { regular: 'texgyrepagella-regular.otf', bold: 'texgyrepagella-bold.otf', italic: 'texgyrepagella-italic.otf', boldItalic: 'texgyrepagella-bolditalic.otf' } },
-  { family: 'TeX Gyre Schola (Century-like)', category: 'serif', files: { regular: 'texgyreschola-regular.otf', bold: 'texgyreschola-bold.otf', italic: 'texgyreschola-italic.otf', boldItalic: 'texgyreschola-bolditalic.otf' } },
-  { family: 'Latin Modern Roman (classic LaTeX)', category: 'serif', files: { regular: 'lmroman10-regular.otf', bold: 'lmroman10-bold.otf', italic: 'lmroman10-italic.otf', boldItalic: 'lmroman10-bolditalic.otf' } },
-  { family: 'TeX Gyre Cursor (Courier-like)', category: 'monospace', files: { regular: 'texgyrecursor-regular.otf', bold: 'texgyrecursor-bold.otf', italic: 'texgyrecursor-italic.otf', boldItalic: 'texgyrecursor-bolditalic.otf' } }
+  { family: 'TeX Gyre Termes (Times-like)', like: 'Times style', category: 'serif', files: { regular: 'texgyretermes-regular.otf', bold: 'texgyretermes-bold.otf', italic: 'texgyretermes-italic.otf', boldItalic: 'texgyretermes-bolditalic.otf' } },
+  { family: 'TeX Gyre Pagella (Palatino-like)', like: 'Palatino style', category: 'serif', files: { regular: 'texgyrepagella-regular.otf', bold: 'texgyrepagella-bold.otf', italic: 'texgyrepagella-italic.otf', boldItalic: 'texgyrepagella-bolditalic.otf' } },
+  { family: 'TeX Gyre Schola (Century-like)', like: 'Century Schoolbook style', category: 'serif', files: { regular: 'texgyreschola-regular.otf', bold: 'texgyreschola-bold.otf', italic: 'texgyreschola-italic.otf', boldItalic: 'texgyreschola-bolditalic.otf' } },
+  { family: 'Latin Modern Roman (classic LaTeX)', like: 'Classic LaTeX', category: 'serif', files: { regular: 'lmroman10-regular.otf', bold: 'lmroman10-bold.otf', italic: 'lmroman10-italic.otf', boldItalic: 'lmroman10-bolditalic.otf' } },
+  { family: 'TeX Gyre Cursor (Courier-like)', like: 'Courier style', category: 'monospace', files: { regular: 'texgyrecursor-regular.otf', bold: 'texgyrecursor-bold.otf', italic: 'texgyrecursor-italic.otf', boldItalic: 'texgyrecursor-bolditalic.otf' } }
 ]
+
+/** What to call a font on screen. Resumes keep the full name. */
+export const fontName = (family: string): string => BUNDLED_FONTS.find((b) => b.family === family)?.like ?? family
 
 const f = (s: string): string => s.replace(/[\\{}%#&$^_~\[\],=\/\r\n]/g, '').replace(/\.\.+/g, '.').trim()
 const safeDir = (s: string): string => s.replace(/[^A-Za-z0-9_-]/g, '')

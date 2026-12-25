@@ -1,3 +1,4 @@
+import { fontName } from './fonts'
 import { FIT_STEPS, SIDE_COLUMN } from './templates'
 import type { Entry, ResumeDoc, Section } from './types'
 
@@ -107,7 +108,7 @@ export function diffResumes(a: ResumeDoc, b: ResumeDoc, templateName = (id: stri
   }
 
   field('Design', 'Template', templateName(a.template), templateName(b.template))
-  field('Design', 'Font', a.font?.family ?? 'Template font', b.font?.family ?? 'Template font')
+  field('Design', 'Font', a.font ? fontName(a.font.family) : 'Template font', b.font ? fontName(b.font.family) : 'Template font')
   field('Design', 'Color', a.accent ? `#${a.accent}` : 'Template default', b.accent ? `#${b.accent}` : 'Template default')
   field('Design', 'Paper', a.page?.paper === 'a4' ? 'A4' : 'US Letter', b.page?.paper === 'a4' ? 'A4' : 'US Letter')
   field('Design', 'Spacing', FIT_STEPS[a.page?.fit ?? 0], FIT_STEPS[b.page?.fit ?? 0])

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogFont, InstalledFont } from '../../../shared/fonts'
 import type { FontChoice } from '../../../shared/resume/types'
-import { BUNDLED_FONTS } from '../../../shared/resume/fonts'
+import { BUNDLED_FONTS, fontName } from '../../../shared/resume/fonts'
 import { previewBundled, previewCatalog, previewInstalled } from '../lib/fontPreview'
 import { confirm } from '../lib/confirm'
 import { Check, Download, FolderPlus, Search, Trash2, Upload } from 'lucide-react'
@@ -11,14 +11,16 @@ type Tab = 'bundled' | 'system' | 'mine' | 'google'
 
 interface Props {
   current: FontChoice | null
+  /** The user's own name and title, to see them in each font. */
+  sample: string
   onUse(font: FontChoice | null): void
   onClose(): void
 }
 
-const SAMPLE = 'Senior Engineer — Built systems used by 2M people'
+const Sample = createContext('')
 const PAGE = 80
 
-export function FontPanel({ current, onUse, onClose }: Props) {
+export function FontPanel({ current, sample, onUse, onClose }: Props) {
   const [tab, setTab] = useState<Tab>('bundled')
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE)
@@ -114,9 +116,10 @@ export function FontPanel({ current, onUse, onClose }: Props) {
   const isCurrent = (family: string): boolean => current?.family === family
 
   return (
+    <Sample.Provider value={sample}>
     <Dialog
       title="Fonts"
-      subtitle={<>Current: <span className="text-fg">{current ? current.family : 'Template default'}</span></>}
+      subtitle={<>Current: <span className="text-fg">{current ? fontName(current.family) : 'Template default'}</span></>}
       onClose={onClose}
       width="max-w-3xl"
       tall
@@ -174,9 +177,9 @@ export function FontPanel({ current, onUse, onClose }: Props) {
               {BUNDLED_FONTS.filter((f) => match(f.family)).map((f) => (
                 <Row
                   key={f.family}
-                  name={f.family}
+                  name={f.like ?? f.family}
                   preview={previewBundled(f.files.regular)}
-                  detail={f.category}
+                  detail={f.like ? `${f.family.replace(/ \(.*/, '')}, ${f.category}` : f.category}
                   active={isCurrent(f.family)}
                   onUse={() => onUse({ family: f.family, source: 'bundled', files: f.files })}
                 />
@@ -287,6 +290,7 @@ export function FontPanel({ current, onUse, onClose }: Props) {
         </div>
       </div>
     </Dialog>
+    </Sample.Provider>
   )
 }
 
@@ -378,7 +382,7 @@ function Row({ name, detail, active, onUse, onRemove, preview, lazy, busy, disab
             className={`truncate text-lg transition-opacity duration-300 ${family ? 'text-fg-muted opacity-100' : 'text-fg-faint opacity-40'}`}
             style={family ? { fontFamily: `"${family}"` } : undefined}
           >
-            {SAMPLE}
+            {useContext(Sample)}
           </div>
         )}
       </div>

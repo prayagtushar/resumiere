@@ -292,7 +292,7 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
         {!ready && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] text-fg-faint">
             {renderError ? (
-              <span className="max-w-64 text-center leading-relaxed">The preview couldn't be drawn. Export the PDF to check it, or make another edit to try again.</span>
+              <span className="max-w-64 text-center leading-relaxed">The preview couldn’t be drawn. Export the PDF to check it, or make another edit to try again.</span>
             ) : failed && !compiling ? (
               <span className="max-w-64 text-center leading-relaxed">No preview yet. Fix the errors on the left and it will show up here.</span>
             ) : (

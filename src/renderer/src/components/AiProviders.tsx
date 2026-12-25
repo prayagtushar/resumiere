@@ -169,7 +169,7 @@ export function AiProviders({ settings, save }: Props) {
             <div className="flex items-center gap-2">
               <p className="min-w-0 flex-1 text-xs text-warning">
                 {current.id === 'opencode'
-                  ? "OpenCode's free models only work inside OpenCode. Connect a provider to use it here."
+                  ? "OpenCode’s free models only work inside OpenCode. Connect a provider to use it here."
                   : `${current.name} is installed but not signed in.`}
               </p>
               <button

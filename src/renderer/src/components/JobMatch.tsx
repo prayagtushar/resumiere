@@ -95,7 +95,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
             data-testid="jd-input"
             aria-label="Job post"
             className="field h-36 resize-y font-[inherit] text-[12.5px] [field-sizing:fixed]"
-            placeholder={'Paste the full job post here, including the requirements and "nice to have" sections.'}
+            placeholder="Paste the full job post here, including the requirements and “nice to have” sections."
             value={jd}
             onChange={(e) => onJdChange(e.target.value)}
           />

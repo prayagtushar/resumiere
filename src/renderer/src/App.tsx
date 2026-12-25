@@ -93,7 +93,8 @@ import type { PageSetup } from '../../shared/resume/types'
 import { IMPORTS, UNLISTED, type FileNode, type ImportFile, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
-import { LetterPane } from './components/LetterPane'
+import { isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
+import { LetterPane, type EarlierLetter } from './components/LetterPane'
 import { FIT_STEPS, renderResume, renderers, withTemplate } from '../../shared/resume/templates'
 import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyResumeEdit, applyTextEdit, type EditResult } from '../../shared/resume/applyEdit'
@@ -692,9 +693,16 @@ export default function App(): React.JSX.Element {
     if (!id || view !== 'doc' || (letterOn && !(await letterReady()))) return
     if (await drawnNow(letterOn ? letterPdf.finish : finishPdf, verb)) await give(id)
   }
+  /** Letters that name another company on purpose. That is asked once. */
+  const meantIt = useRef(new Set<string>())
   const letterReady = async (): Promise<boolean> => {
     const gaps = letterGaps(resume?.letter?.body ?? '')
-    return !gaps.length || confirm(`The letter still has ${gaps.length === 1 ? 'a gap' : `${gaps.length} gaps`} to fill in.\n\n${gaps.slice(0, 3).map((g) => g.text).join('\n')}`, 'Use it anyway')
+    if (gaps.length && !(await confirm(`The letter still has ${gaps.length === 1 ? 'a gap' : `${gaps.length} gaps`} to fill in.\n\n${gaps.slice(0, 3).map((g) => g.text).join('\n')}`, 'Use it anyway'))) return false
+    const meant = `${docKeyRef.current} ${stray}`
+    if (!stray || meantIt.current.has(meant)) return true
+    if (!(await confirm(`The letter names ${stray}.\n\nThat is another application${job.company.trim() ? `; this one is for ${job.company.trim()}` : ''}.`, 'Use it anyway'))) return false
+    meantIt.current.add(meant)
+    return true
   }
   const copyLetter = async (): Promise<void> => {
     if (!resume?.letter) return notify('This resume has no cover letter yet.', 'hint')
@@ -1373,6 +1381,19 @@ export default function App(): React.JSX.Element {
   const contentList = useMemo(() => (printed ? contentChecks(printed) : []), [printed])
   const atsWarnings = useMemo(() => (layout?.text ? analyzeAtsText(layout.text).checks.filter((c) => c.level === 'warning') : []), [layout])
   const draft = useMemo(() => !!printed && isDraft(printed), [printed])
+  const resumeFiles = useMemo((): ResumeFile[] => {
+    const out: ResumeFile[] = []
+    const walk = (nodes: FileNode[]): void => {
+      for (const node of nodes) {
+        if (node.isDir) walk(node.children)
+        else if (/\.(resume|tex)$/i.test(node.name)) out.push({ node, abs: `${ws!.root}/${node.path}` })
+      }
+    }
+    if (ws && !ws.missing) walk(ws.tree)
+    return out
+  }, [ws])
+  const onlyResumes = useMemo(() => resumeFiles.filter((f) => f.node.name.endsWith('.resume')), [resumeFiles])
+  const docs = useResumes(onlyResumes)
   const allChecks: ResumeCheck[] = [
     ...layoutChecks(layout),
     ...(margin.length
@@ -1404,6 +1425,18 @@ export default function App(): React.JSX.Element {
       : []),
     ...atsWarnings
   ]
+  // A name from another application: in the letter, or in a summary that came along with a copy.
+  const others = useMemo(() => [...(docs ?? [])].flatMap(([abs, d]) => (abs !== doc?.path && d.job?.company.trim() ? [d.job.company] : [])), [docs, doc?.path])
+  const stray = useMemo(() => (resume?.letter ? strayCompany(resume.letter, job, others, resume.data) : null), [resume?.letter, resume?.data, job.company, job.role, job.post, others])
+  const strayHere = useMemo(() => (printed ? strayInResume(printed.data, job, others) : null), [printed, job.company, job.role, job.post, others])
+  if (strayHere)
+    allChecks.unshift({
+      id: 'stray',
+      level: 'warning',
+      title: `It names ${strayHere.company}, which is another application`,
+      detail: job.company.trim() ? `This one is for ${job.company.trim()}. Change the name before you send it.` : 'Take the name out, or change it to the company this one is for.',
+      at: [strayHere.at]
+    })
   // Review's first steps already ask for these; a new resume isn't full of problems yet.
   const checks = draft ? allChecks.filter((c) => !/^(name|contact|underfill|ats-.*)$/.test(c.id)) : allChecks
   const score = useMemo(() => (printed && !draft ? offlineScore(printed, layout).total : null), [printed, layout, draft])
@@ -1441,20 +1474,19 @@ export default function App(): React.JSX.Element {
   const absOf = (rel: string): string => `${ws!.root}/${rel}`
   const relOf = (abs: string | null | undefined): string | null =>
     ws && abs && abs.startsWith(ws.root + '/') ? abs.slice(ws.root.length + 1) : null
-  const resumeFiles = useMemo((): ResumeFile[] => {
-    const out: ResumeFile[] = []
-    const walk = (nodes: FileNode[]): void => {
-      for (const node of nodes) {
-        if (node.isDir) walk(node.children)
-        else if (/\.(resume|tex)$/i.test(node.name)) out.push({ node, abs: `${ws!.root}/${node.path}` })
-      }
-    }
-    if (ws && !ws.missing) walk(ws.tree)
-    return out
-  }, [ws])
-  const onlyResumes = useMemo(() => resumeFiles.filter((f) => f.node.name.endsWith('.resume')), [resumeFiles])
-  const docs = useResumes(onlyResumes)
   const loadLibrary = useCallback(async () => [...(docs ?? [])].filter(([abs]) => abs !== doc?.path).slice(0, 200).map(([abs, d]) => ({ name: stem(abs), doc: d })), [docs, doc?.path])
+  const letters = useMemo(
+    (): EarlierLetter[] =>
+      pane !== 'letter' || resume?.letter
+        ? []
+        : onlyResumes
+            .flatMap(({ abs, node }) => {
+              const d = abs === doc?.path ? undefined : docs?.get(abs)
+              return isWritten(d?.letter) ? [{ abs, name: applicationName(d!.job?.company ?? '', d!.job?.role ?? '') || stem(abs), at: node.modified * 1000, job: d!.job, letter: d!.letter }] : []
+            })
+            .sort((a, b) => b.at - a.at),
+    [pane, resume?.letter, onlyResumes, docs, doc?.path]
+  )
   // Applications that have waited a week for an answer.
   const due = useMemo(() => [...(docs ?? [])].filter(([abs, d]) => ((j) => j && needsFollowUp(j))(abs === doc?.path && resume ? resume.job : d.job)).length, [docs, doc?.path, resume?.job])
   /** Updates the job kept in a file that isn't open, leaving everything else in it alone. Says so and fails if it can't. */
@@ -2036,6 +2068,8 @@ export default function App(): React.JSX.Element {
                 <LetterPane
                   key={doc.key}
                   doc={resume}
+                  earlier={letters}
+                  stray={stray}
                   job={job}
                   settings={settings}
                   pages={letterLayout?.pages ?? null}

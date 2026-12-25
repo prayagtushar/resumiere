@@ -54,6 +54,7 @@ export interface FileNode {
   name: string
   path: string
   isDir: boolean
+  /** In seconds. */
   modified: number
   children: FileNode[]
   /** A resume's own PDF, kept beside it. The file list shows the two as one. */
@@ -191,8 +192,8 @@ export interface RendererApi {
   readVersion(path: string, id: string): Promise<string>
   saveFileAs(content: string, kind: DocKind, suggestedName?: string): Promise<string | null>
   exportFile(kind: ExportKind, payload: ExportPayload, suggestedName: string): Promise<string | null>
-  /** The words the Mac makes out on a picture of a page. Slow the first time, when macOS gets ready for it. */
-  /** The words in a picture, or on one page of a PDF, counted from 0. */
+  /** The words the Mac makes out on a picture, or on one page of a PDF, counted from 0. Slow the first time,
+   *  when macOS gets ready for it. */
   readPicture(file: Uint8Array, page?: number): Promise<Seen[]>
   /** Shows an exported file in Finder. */
   revealFile(path: string): Promise<void>

@@ -5,7 +5,7 @@ import { bullets, esc, inline, tidyAll } from './templates/common'
 import { prettyUrl } from './tex'
 import type { JobInfo, Letter, ResumeDoc } from './types'
 
-const GREETING = 'Dear Hiring Manager,'
+export const GREETING = 'Dear Hiring Manager,'
 export const newLetter = (body = ''): Letter => ({ to: '', greeting: GREETING, body, closing: 'Sincerely,' })
 
 /** A greeting for the person the letter is addressed to, while it still greets nobody in particular.

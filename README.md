@@ -32,6 +32,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 
 ## Features
 
+- **Import.** Start from the resume you have: a PDF, a Word file, a scan or photo, LinkedIn's "Save to PDF", or text
+  you paste. It becomes form fields you can edit, and anything that didn't fit is listed. See [Import](#import-i).
 - **Write.** A form that keeps up with you:
   - Bullets work like a list: Return adds one, Delete joins two, and a pasted list becomes bullets.
   - Drag sections, entries and bullets into order, or fold what you're done with.
@@ -65,9 +67,10 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **Spell check** that knows technical terms and takes both British and American spelling.
 - **Font files of any common kind.** `.ttf`, `.otf`, collections (`.ttc`/`.otc`, split into styles) and
   web fonts (`.woff`, `.woff2`, decompressed). If a font can't print some characters, the app says which.
-- **Optional AI writing help.** The pen button next to any text field can improve, shorten, show impact or
-  fix grammar using a coding agent you're already signed in to: Claude Code, Codex, Antigravity or OpenCode (with a provider connected; its free models only work in OpenCode itself). No API key.
-  With a job post pasted in Job match, it can also **tailor** a bullet to that job without inventing anything.
+- **Optional AI writing help.** If you're signed in to a coding agent on this Mac (Claude Code, Codex, Antigravity, or
+  OpenCode with a provider connected; its free models only work in OpenCode itself), a pen on each text box can improve,
+  shorten, show impact or fix grammar. No API key. With a job post pasted in Job match, it can also **tailor** a bullet
+  to that job without inventing anything. Without an agent the pens stay away and everything else works the same.
   The **Coach** (in Review) is a chat that knows your resume and can propose edits you apply with one click.
 
 ## Stack

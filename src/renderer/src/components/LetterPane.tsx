@@ -1,18 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, Mail, Sparkles, Target, Trash2, UserRound } from 'lucide-react'
+import { CircleAlert, FileText, Mail, Sparkles, Target, Trash2, UserRound, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
 import { newNumbers } from '../../../shared/resume/applyEdit'
 import { aiText } from '../../../shared/resume/exports'
 import { replaceAll } from '../../../shared/resume/find'
 import { greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
+import { reuseLetter } from '../../../shared/resume/letterReuse'
 import type { JobInfo, Letter, ResumeDoc } from '../../../shared/resume/types'
 import { aiReady } from '../lib/ai'
 import { FindBar } from './form/FindBar'
 import { RichText } from './form/RichText'
 import { Spinner } from './ui'
 
+/** A letter in one of the other resumes. */
+export interface EarlierLetter {
+  abs: string
+  /** "Cedar Clinic – Office Manager", or what the file is called. */
+  name: string
+  /** When its file was last changed, in ms. */
+  at: number
+  job: JobInfo | undefined
+  letter: Letter
+}
+/** How many of them show at first. */
+const FEW = 4
+
 interface Props {
   doc: ResumeDoc
+  /** Letters to start from, the latest first. */
+  earlier: EarlierLetter[]
+  /** The company of another application this letter still names. */
+  stray: string | null
   job: JobInfo
   settings: Settings | null
   /** Pages the letter takes, once it's drawn. */
@@ -39,6 +57,8 @@ export function LetterPane(p: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [drafted, setDrafted] = useState<string | null>(null)
+  const [reused, setReused] = useState<{ from: string; check: string[] } | null>(null)
+  const [all, setAll] = useState(false)
   const request = useRef<string | null>(null)
   const latest = useRef(p)
   latest.current = p
@@ -86,13 +106,22 @@ export function LetterPane(p: Props) {
     p.onChange(newLetter(letterOutline(job)), true)
     window.setTimeout(() => selectGap(0), 60)
   }
+  const reuse = (l: EarlierLetter): void => {
+    const { letter: made, check } = reuseLetter(l.letter, l.job, job, aiText(doc.data))
+    p.onChange(made, true)
+    setReused({ from: l.job?.company.trim() || l.name, check })
+  }
+  const select = (at: number, length: number): void => {
+    const el = form.current?.querySelector<HTMLTextAreaElement>('[data-letter-body] textarea')
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(at, at + length)
+    el.scrollIntoView({ block: 'nearest' })
+  }
   const selectGap = (n: number): void => {
     const el = form.current?.querySelector<HTMLTextAreaElement>('[data-letter-body] textarea')
     const gap = el && letterGaps(el.value)[n]
-    if (!gap) return
-    el.focus()
-    el.setSelectionRange(gap.at, gap.at + gap.text.length)
-    el.scrollIntoView({ block: 'nearest' })
+    if (gap) select(gap.at, gap.text.length)
   }
 
   /** The gap after the caret, or the first one. */
@@ -156,6 +185,31 @@ export function LetterPane(p: Props) {
             {!ai && draftButton(false)}
           </div>
           {error && <p className="anim-rise text-center text-xs text-danger [overflow-wrap:anywhere]">{error}</p>}
+          {!busy && p.earlier.length > 0 && (
+            <section>
+              <h3 className="mb-2 text-center text-[12px] text-fg-muted">Or start from a letter you’ve written</h3>
+              <ul className="panel max-h-72 divide-y divide-line overflow-auto" data-testid="earlier-letters">
+                {(all ? p.earlier : p.earlier.slice(0, FEW)).map((l) => (
+                  <li key={l.abs}>
+                    <button className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-surface-2" onClick={() => reuse(l)}>
+                      <FileText size={14} className="shrink-0 text-fg-muted" />
+                      <span className="min-w-0 flex-1 truncate text-[13px]" title={l.name}>
+                        {l.name}
+                      </span>
+                      <span className="shrink-0 text-xs text-fg-muted">{dayLabel(l.at)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {!all && p.earlier.length > FEW && (
+                <div className="mt-1.5 text-center">
+                  <button className="btn text-fg-muted" onClick={() => setAll(true)}>
+                    Show all {p.earlier.length}
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
         </div>
       </div>
     )
@@ -166,7 +220,14 @@ export function LetterPane(p: Props) {
   const added = drafted ? newNumbers(aiText(doc.data) + job.post, letter.body) : []
   const company = job.company.trim()
   const hello = greetingFor(letter)
+  const show = (text: string): void => {
+    const at = letter.body.indexOf(text)
+    if (at >= 0) select(at, text.length)
+    else form.current?.querySelector<HTMLElement>(`[data-letter-${letter.greeting.includes(text) ? 'greeting' : 'to'}]`)?.focus()
+  }
+  const check = reused?.check.filter((s) => letter.body.includes(s)) ?? []
   const tips: { text: string; action?: { label: string; run(): void } }[] = [
+    ...(p.stray ? [{ text: `It still names ${p.stray}, which is another application.`, action: { label: 'Show', run: () => show(p.stray!) } }] : []),
     ...(p.pages && p.pages > 1 ? [{ text: 'It runs onto a second page. Aim for one.' }] : []),
     ...(company && words > 40 && !`${letter.greeting} ${letter.to} ${letter.body}`.toLowerCase().includes(company.toLowerCase()) ? [{ text: `${company} isn’t mentioned anywhere in the letter.` }] : []),
     ...(added.length ? [{ text: `Check ${added.join(', ')}: not in your resume or the job post.` }] : []),
@@ -204,16 +265,37 @@ export function LetterPane(p: Props) {
       <div ref={form} data-form data-testid="letter-form" className="relative min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-2xl space-y-4 px-6 py-5">
           {error && <p className="anim-rise text-xs text-danger [overflow-wrap:anywhere]">{error}</p>}
+          {reused && (
+            <div className="anim-rise relative rounded-xl bg-accent-soft py-3 pl-3.5 pr-10 text-[12.5px] leading-relaxed" data-testid="letter-reused" role="status">
+              <p>
+                Started from your letter to {reused.from}, with the names changed. {check.length ? `Is this true of ${company} too?` : 'Read it through for anything that was only true there.'}
+              </p>
+              {check.length > 0 && (
+                <ul className="mt-1.5 space-y-1">
+                  {check.map((s) => (
+                    <li key={s}>
+                      <button className="text-left text-accent hover:underline" onClick={() => show(s)}>
+                        “{s}”
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <button className="btn btn-icon absolute right-1.5 top-1.5 h-7 w-7 text-fg-muted" onClick={() => setReused(null)} title="Done" aria-label="Done">
+                <X size={13} />
+              </button>
+            </div>
+          )}
           {jobFields}
           {postHint}
           <label className="block">
             <span className="label">Addressed to</span>
-            <textarea className="field block" rows={2} placeholder="Name, title, address (optional)" value={letter.to} onChange={(e) => set({ to: e.target.value })} />
+            <textarea data-letter-to className="field block" rows={2} placeholder="Name, title, address (optional)" value={letter.to} onChange={(e) => set({ to: e.target.value })} />
           </label>
           <div>
             <label className="block">
               <span className="label">Greeting</span>
-              <input className="field" placeholder="Dear Hiring Manager," value={letter.greeting} onChange={(e) => set({ greeting: e.target.value })} />
+              <input data-letter-greeting className="field" placeholder="Dear Hiring Manager," value={letter.greeting} onChange={(e) => set({ greeting: e.target.value })} />
             </label>
             {hello && (
               <button className="mt-1.5 flex items-center gap-1.5 text-left text-[12px] text-accent hover:underline" onClick={() => p.onChange({ ...letter, greeting: hello }, true)}>
@@ -251,4 +333,10 @@ export function LetterPane(p: Props) {
       </div>
     </div>
   )
+}
+
+const dayLabel = (at: number, now = new Date()): string => {
+  const d = new Date(at)
+  if (d.toDateString() === now.toDateString()) return 'Today'
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
 }

@@ -112,6 +112,8 @@ export function FindBar({ scroller, content, label, onReplaceAll }: Props) {
   )
 
   const looked = useRef('')
+  /** Where the caret was when the search began: it goes on from there. */
+  const origin = useRef<{ el: Box; at: number } | null>(null)
   useLayoutEffect(() => {
     const root = scroller.current
     if (!open || !root) return setHits(NONE)
@@ -121,7 +123,10 @@ export function FindBar({ scroller, content, label, onReplaceAll }: Props) {
     if (looked.current === query) return setAt((i) => (i < found.length ? i : 0))
     looked.current = query
     const top = root.getBoundingClientRect().top
-    const next = Math.max(0, found.findIndex(({ el }) => el.getBoundingClientRect().bottom > top + 8))
+    const from = origin.current?.el.isConnected ? origin.current : null
+    const ahead = ({ el, to }: Hit): boolean =>
+      from ? (el === from.el ? to > from.at : !!(from.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) : el.getBoundingClientRect().bottom > top + 8
+    const next = Math.max(0, found.findIndex(ahead))
     setAt(next)
     show(found[next])
   }, [open, query, content, scroller, show])
@@ -148,7 +153,9 @@ export function FindBar({ scroller, content, label, onReplaceAll }: Props) {
     const el = document.activeElement
     const opening = how === 'open' || how === 'replace'
     if (!opening && open && query.trim()) return goTo(how === 'next' ? at + 1 : at - 1)
-    const picked = opening && isBox(el) && root.contains(el) ? el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0) : ''
+    const box = isBox(el) && root.contains(el) ? el : null
+    const picked = box && opening ? box.value.slice(box.selectionStart ?? 0, box.selectionEnd ?? 0) : ''
+    if (box || !open) origin.current = box && { el: box, at: box.selectionStart ?? 0 }
     if (!open) looked.current = ''
     flushSync(() => {
       setOpen(true)

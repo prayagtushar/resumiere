@@ -20,8 +20,9 @@ works without internet.
 ## Install
 
 Download the `.dmg` from the [latest release](https://github.com/prayagtushar/resumiere/releases/latest) and drag
-Résumière to Applications. Apple Silicon only for now. The app isn't notarized yet, so the first time,
-right-click it and choose **Open**. Updates install from inside the app (Résumière → Check for Updates…).
+Résumière to Applications. Apple Silicon only for now. The app isn't notarized yet, so macOS stops it the first
+time: open it once, then go to System Settings → Privacy & Security and choose **Open Anyway** (on macOS 14 and
+earlier, right-click the app and choose **Open**). Updates install from inside the app (Résumière → Check for Updates…).
 
 ## Features
 
@@ -31,6 +32,7 @@ right-click it and choose **Open**. Updates install from inside the app (Résumi
   - "Reuse…" adds bullets you wrote in your other resumes, the ones from the same job first.
   - Hide an entry or section, or set a bullet aside, without losing the text.
   - ⌘B, ⌘I and ⇧⌘K for bold, italic and links. ⌘Z undoes anything in the form.
+  - ⌘F finds words anywhere in the form, folded cards too, and replaces them one by one or all at once.
 - **Design.** Eleven templates, each shown with your own resume in it, plus accent colors, fonts, paper and spacing.
   "Keep on one page" tightens and loosens the spacing for you.
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
@@ -45,7 +47,7 @@ right-click it and choose **Open**. Updates install from inside the app (Résumi
   font files (Add Font Files… or drag them onto the Fonts window), and the full Google Fonts
   catalog (about 2,000 families) downloaded on demand. Downloaded and added fonts keep working offline.
 - **Cover letter.** Kept with the resume, in the same design. Start from an outline or an AI draft that marks what only you can fill in. Export it as PDF or Word, or copy it as text.
-- **Export.** PDF (⌘E), Word, LaTeX, plain text for web forms, Markdown, [JSON Resume](https://jsonresume.org), and a web page in one HTML file (without your phone number).
+- **Export.** PDF (⌘E), Word, LaTeX, plain text for web forms, Markdown, [JSON Resume](https://jsonresume.org), and a web page in one HTML file (without your phone number). ⌘P prints the page as it is.
 - **Files.** `.resume` (form data, JSON) and `.tex`. Double-click either in Finder to open it.
 - **Project folder.** Choose a folder (sidebar, ⌃⌘S) to manage every resume, version and cover letter in one place:
   - Create, rename, duplicate, drag to move, trash and filter.
@@ -130,7 +132,7 @@ compiled PDF in `PdfPreview.tsx`.
 
 ## Import (⇧⌘I)
 
-Open a PDF, Word or JSON Resume file as editable form data. Parsing is offline and rule-based (`src/shared/resume/importer.ts`): it finds headings, contact details, entries split at date lines, wrapped bullets, and skill rows. It also uses the layout: headings by their style, bullets drawn as shapes by their indent, and side columns. It's tested by round-tripping the templates through PDF and on resumes in other styles (`tests/fixtures/import`). If any words don't fit anywhere, the dialog lists them. An optional AI pass sorts what the rules miss without changing your wording.
+Open a PDF, Word (.docx or the older .doc), RTF, OpenDocument, plain text or JSON Resume file as editable form data. Parsing is offline and rule-based (`src/shared/resume/importer.ts`): it finds headings, contact details, entries split at date lines, wrapped bullets, and skill rows. It also uses the layout: headings by their style, bullets drawn as shapes by their indent, and side columns. It's tested by round-tripping the templates through PDF and on resumes in other styles (`tests/fixtures/import`). If any words don't fit anywhere, the dialog lists them. An optional AI pass sorts what the rules miss without changing your wording.
 
 ## Keyboard
 
@@ -141,12 +143,15 @@ Open a PDF, Word or JSON Resume file as editable form data. Parsing is offline a
 | ⌘J | Job match |
 | ⇧⌘A | Applications |
 | ⌘B ⌘I ⇧⌘K | Bold, italic, link |
+| ⌘F, ⌘G ⇧⌘G | Find, next, previous |
+| ⌥⌘F | Find and replace |
 | ⌃⌘↑ ⌃⌘↓ | Move the current bullet |
 | ⇧⌘J | Show the current field in the PDF |
 | ⌃⌘S | Show or hide the files sidebar |
 | ⌘L | Switch form / LaTeX |
 | ⇧⌘I | Import a resume |
 | ⌘E | Export PDF |
+| ⌘P | Print |
 
 ## Security
 

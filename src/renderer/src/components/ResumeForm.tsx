@@ -6,6 +6,8 @@ import { emptyEntry } from '../../../shared/resume/blank'
 import { bulletPlace, place } from '../../../shared/resume/places'
 import { bulletHint } from '../../../shared/resume/score'
 import { newId, type Entry, type ResumeDoc, type Section } from '../../../shared/resume/types'
+import { replaceAll } from '../../../shared/resume/find'
+import { FindBar } from './form/FindBar'
 import { LibraryContext, LibraryDialog } from './form/Library'
 import { JumpPill, useJump } from './form/jump'
 import { Lines, moved } from './form/Lines'
@@ -18,6 +20,8 @@ interface Props {
   onChange(doc: ResumeDoc, step?: boolean): void
   /** Something was deleted; offer to put it back. */
   onRemoved?(what: string): void
+  /** “Replace all” ran, and changed this many places. */
+  onReplaced?(count: number): void
   jd?: string
   /** Sits at the end of the section bar. */
   tools?: ReactNode
@@ -155,7 +159,7 @@ function arrowKeys(e: KeyboardEvent, el: HTMLTextAreaElement): void {
   to.setSelectionRange(caret, caret)
 }
 
-export function ResumeForm({ doc, onChange, onRemoved, jd = '', tools }: Props) {
+export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tools }: Props) {
   const edit = useEdit(doc, onChange)
   const b = doc.data.basics
   const scroller = useRef<HTMLDivElement>(null)
@@ -231,7 +235,17 @@ export function ResumeForm({ doc, onChange, onRemoved, jd = '', tools }: Props) 
     <JobContext.Provider value={jd}>
       <div className="flex h-full flex-col bg-bg t-colors" data-form>
         <SectionBar sections={sections} scroller={scroller} onMove={(from, to) => edit((d) => void (d.data.sections = moved(d.data.sections, from, to)), true)} tools={tools} />
-        <div className="@container min-h-0 flex-1 overflow-auto select-text" ref={scroller} data-testid="form-scroller" onKeyDownCapture={onKeyDownCapture} onKeyDown={onKeyDown} onClick={onClick}>
+        <FindBar
+          scroller={scroller}
+          content={doc}
+          label="Find in the resume"
+          onReplaceAll={(query, by) => {
+            const { value, count } = replaceAll(doc.data, query, by)
+            if (count) edit((d) => void (d.data = value), true)
+            onReplaced?.(count)
+          }}
+        />
+        <div className="@container relative min-h-0 flex-1 overflow-auto select-text" ref={scroller} data-testid="form-scroller" onKeyDownCapture={onKeyDownCapture} onKeyDown={onKeyDown} onClick={onClick}>
           <div className="mx-auto max-w-2xl space-y-7 px-6 pb-16 pt-5 @max-lg:px-3.5">
             <Block id="personal" title={<h2 className="px-1.5 text-[14px] font-semibold">Personal details</h2>}>
               <div className="panel p-4">

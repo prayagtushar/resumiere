@@ -1,5 +1,10 @@
-use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{
+    AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
+};
 use tauri::{AppHandle, Emitter, Runtime};
+use tauri_plugin_opener::OpenerExt;
+
+const HOME: &str = "https://github.com/prayagtushar/resumiere";
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let item =
@@ -55,6 +60,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("versions", "Version History…", None)?,
             &item("compare", "Compare With…", None)?,
             &PredefinedMenuItem::separator(app)?,
+            &item("print", "Print…", Some("CmdOrCtrl+P"))?,
+            &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::close_window(app, None)?,
         ],
     )?;
@@ -71,6 +78,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &PredefinedMenuItem::copy(app, None)?,
             &PredefinedMenuItem::paste(app, None)?,
             &PredefinedMenuItem::select_all(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("find", "Find…", Some("CmdOrCtrl+F"))?,
+            &item("replace", "Find and Replace…", Some("CmdOrCtrl+Alt+F"))?,
+            &item("find-next", "Find Next", Some("CmdOrCtrl+G"))?,
+            &item("find-previous", "Find Previous", Some("CmdOrCtrl+Shift+G"))?,
         ],
     )?;
     let format = Submenu::with_items(
@@ -109,8 +121,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &PredefinedMenuItem::fullscreen(app, None)?,
         ],
     )?;
-    let window = Submenu::with_items(
+    // By these names macOS finds them: it adds its own window commands to the one, and to the other a
+    // field that searches every menu.
+    let window = Submenu::with_id_and_items(
         app,
+        WINDOW_SUBMENU_ID,
         "Window",
         true,
         &[
@@ -120,9 +135,38 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &PredefinedMenuItem::close_window(app, None)?,
         ],
     )?;
-    Menu::with_items(app, &[&app_menu, &file, &edit, &format, &view, &window])
+    let help = Submenu::with_id_and_items(
+        app,
+        HELP_SUBMENU_ID,
+        "Help",
+        true,
+        &[
+            &item("help", "Résumière Help", None)?,
+            &item("whats-new", "What’s New", None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("report", "Report a Problem…", None)?,
+        ],
+    )?;
+    Menu::with_items(
+        app,
+        &[&app_menu, &file, &edit, &format, &view, &window, &help],
+    )
+}
+
+/// The page a Help item opens in the browser.
+fn page(id: &str) -> Option<String> {
+    match id {
+        "help" => Some(format!("{HOME}#features")),
+        "whats-new" => Some(format!("{HOME}/releases")),
+        "report" => Some(format!("{HOME}/issues/new")),
+        _ => None,
+    }
 }
 
 pub fn forward<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    if let Some(url) = page(id) {
+        let _ = app.opener().open_url(url, None::<&str>);
+        return;
+    }
     let _ = app.emit("menu-command", id);
 }

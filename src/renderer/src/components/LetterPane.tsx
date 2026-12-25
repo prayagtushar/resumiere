@@ -3,9 +3,11 @@ import { CircleAlert, Mail, Sparkles, Target, Trash2, UserRound } from 'lucide-r
 import type { Settings } from '../../../shared/ipc'
 import { newNumbers } from '../../../shared/resume/applyEdit'
 import { aiText } from '../../../shared/resume/exports'
+import { replaceAll } from '../../../shared/resume/find'
 import { greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
 import type { JobInfo, Letter, ResumeDoc } from '../../../shared/resume/types'
 import { aiReady } from '../lib/ai'
+import { FindBar } from './form/FindBar'
 import { RichText } from './form/RichText'
 import { Spinner } from './ui'
 
@@ -21,6 +23,8 @@ interface Props {
   /** `step` makes it its own undo step. */
   onChange(letter: Letter, step?: boolean): void
   onRemove(): void
+  /** “Replace all” ran, and changed this many places. */
+  onReplaced(count: number): void
   onJobChange(job: JobInfo): void
   onPasteJob(): void
   onOpenSettings(): void
@@ -172,7 +176,17 @@ export function LetterPane(p: Props) {
           <Trash2 size={14} />
         </button>
       </div>
-      <div ref={form} data-form data-testid="letter-form" className="min-h-0 flex-1 overflow-auto">
+      <FindBar
+        scroller={form}
+        content={letter}
+        label="Find in the letter"
+        onReplaceAll={(query, by) => {
+          const { value, count } = replaceAll(letter, query, by)
+          if (count) p.onChange(value, true)
+          p.onReplaced(count)
+        }}
+      />
+      <div ref={form} data-form data-testid="letter-form" className="relative min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-2xl space-y-4 px-6 py-5">
           {error && <p className="anim-rise text-xs text-danger [overflow-wrap:anywhere]">{error}</p>}
           {jobFields}

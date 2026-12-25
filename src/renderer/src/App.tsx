@@ -10,9 +10,11 @@ import { PdfPreview, type PdfClick, type PreviewHandle } from './components/PdfP
 import { formTextAt, lineOfText, linesAt, narrowSpot, parseSynctex, placeLine, textLine } from '../../shared/resume/synctex'
 import { SplitPane } from './components/SplitPane'
 import { TemplatePicker } from './components/TemplatePicker'
+import { SKIP_LAST } from './components/Crash'
 import { ResumeForm, type RevealTarget } from './components/ResumeForm'
 import { LibraryContext } from './components/form/Library'
 import { DesignPane } from './components/DesignPane'
+import type { FindStep } from './components/form/FindBar'
 import type { FormatMark } from './components/form/RichText'
 import { FontPanel } from './components/FontPanel'
 import { SettingsDialog } from './components/SettingsDialog'
@@ -52,6 +54,7 @@ import {
   History as HistoryIcon,
   LayoutTemplate,
   PenLine,
+  Printer,
   Search,
   ShieldCheck,
   X,
@@ -368,7 +371,9 @@ export default function App(): React.JSX.Element {
     else window.dispatchEvent(new CustomEvent<RevealTarget>('rb-reveal-field', { detail: { at: went } }))
     return true
   }, [])
-  const offerUndo = useCallback((what: string) => notify(`Deleted “${what.length > 40 ? `${what.slice(0, 40)}…` : what}”.`, false, { label: 'Undo', run: () => void stepHistory('undo') }), [notify, stepHistory])
+  const undoable = useCallback((msg: string) => notify(msg, false, { label: 'Undo', run: () => void stepHistory('undo') }), [notify, stepHistory])
+  const offerUndo = useCallback((what: string) => undoable(`Deleted “${what.length > 40 ? `${what.slice(0, 40)}…` : what}”.`), [undoable])
+  const onReplaced = useCallback((n: number) => (n ? undoable(`Replaced ${n === 1 ? 'one place' : `${n} places`}.`) : notify('Nothing to replace: it already reads that way.')), [undoable, notify])
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (!e.metaKey || e.key.toLowerCase() !== 'z') return
@@ -563,6 +568,14 @@ export default function App(): React.JSX.Element {
     setCompareWith(w)
     setDialog('compare')
   }
+  /** Find works in what you are writing; with nothing open there is the list of commands and files. */
+  const find = (how: FindStep): void => {
+    if (dialogRef.current) return
+    if (!doc || view !== 'doc') return how === 'open' ? setDialog('palette') : undefined
+    if (!letterOn) flushSync(() => setPane('write'))
+    if (doc.mode === 'latex') editor.current?.find(how)
+    else window.dispatchEvent(new CustomEvent<FindStep>('rb-find', { detail: how }))
+  }
   const format = (mark: FormatMark): void => {
     const el = document.activeElement
     if (el instanceof HTMLTextAreaElement && el.closest('[data-form]') && !('plain' in el.dataset)) el.dispatchEvent(new CustomEvent('rb-format', { detail: mark }))
@@ -624,12 +637,12 @@ export default function App(): React.JSX.Element {
     if (p) notify(`Exported ${basename(p)}`)
   }
   /** Waits until the PDF shows the last edit. False when there is none to use, or an older one isn't wanted. */
-  const drawnNow = async (finish: typeof finishPdf): Promise<boolean> => {
+  const drawnNow = async (finish: typeof finishPdf, verb: 'Export' | 'Print' = 'Export'): Promise<boolean> => {
     const key = docKeyRef.current
     const made = await finish()
     if (docKeyRef.current !== key) return false
-    if (made === 'none') notify('Nothing to export yet. Fix the errors so it compiles first.')
-    return made === 'latest' || (made === 'older' && (await confirm('The latest changes have errors.\n\nExport the last version that compiled?', 'Export', true)))
+    if (made === 'none') notify(`Nothing to ${verb.toLowerCase()} yet. Fix the errors so it compiles first.`)
+    return made === 'latest' || (made === 'older' && (await confirm(`The latest changes have errors.\n\n${verb} the last version that compiled?`, verb, true)))
   }
   const letterReady = async (): Promise<boolean> => {
     const gaps = letterGaps(resume?.letter?.body ?? '')
@@ -717,6 +730,10 @@ export default function App(): React.JSX.Element {
       const p = await window.api.exportFile('pdf', { docId: doc.key }, name)
       if (p) notify(`Exported ${basename(p)}`)
     },
+    print: async () => {
+      if (letterOn ? !letterKey || !(await letterReady()) : !doc) return
+      if (await drawnNow(letterOn ? letterPdf.finish : finishPdf, 'Print')) await window.api.printPdf(letterOn ? letterKey! : doc!.key, letterOn ? `${name} – Cover letter` : name)
+    },
     'export-docx': async () => {
       if (letterOn) return exportLetter('docx')
       const data = resume ?? formBackup?.resume
@@ -762,6 +779,10 @@ export default function App(): React.JSX.Element {
     // From the Edit menu; the keys reach the form before the menu does.
     undo: () => undoFrom('undo'),
     redo: () => undoFrom('redo'),
+    find: () => find('open'),
+    replace: () => find('replace'),
+    'find-next': () => find('next'),
+    'find-previous': () => find('previous'),
     bold: () => format('bold'),
     italic: () => format('italic'),
     link: () => format('link'),
@@ -889,13 +910,15 @@ export default function App(): React.JSX.Element {
         return false
       }
     })()
+    const skip = localStorage.getItem(SKIP_LAST)
+    localStorage.removeItem(SKIP_LAST)
     void (async () => {
       const w = await window.api.workspace().catch(() => null)
       setWs(w)
       wsRootRef.current = w?.root ?? null
       await window.api.listRecents().then(setRecents).catch(() => {})
       if (recovering) return setReady(true)
-      const last = lastFile(w?.root ?? null)
+      const last = skip ? null : lastFile(w?.root ?? null)
       if (last && !(w?.missing && last.startsWith(w.root + '/'))) await window.api.openPath(last).then(loadFile).catch(() => forgetLast(last))
       setReady(true)
     })()
@@ -1534,6 +1557,7 @@ export default function App(): React.JSX.Element {
     { id: 'check-updates', group: 'App', label: 'Check for updates…', icon: <Download size={14} />, keywords: 'update version upgrade', run: () => actions.current['check-updates']() },
     { id: 'undo-form', group: 'Edit', label: 'Undo form change', hint: '⌘Z', icon: <Undo2 size={14} />, keywords: 'back revert', run: () => void (stepHistory('undo') || notify('Nothing to undo.')) },
     { id: 'redo-form', group: 'Edit', label: 'Redo form change', hint: '⇧⌘Z', icon: <Redo2 size={14} />, run: () => void (stepHistory('redo') || notify('Nothing to redo.')) },
+    { id: 'find', group: 'Edit', label: 'Find and replace…', hint: '⌥⌘F', icon: <Search size={14} />, keywords: 'search text word change everywhere', run: () => actions.current.replace() },
     { id: 'fit', group: 'Page', label: 'Fit to one page', icon: <Gauge size={14} />, keywords: 'shrink margins overflow squeeze', run: fitOnePage },
     { id: 'fit-reset', group: 'Page', label: 'Reset page fit', icon: <Gauge size={14} />, keywords: 'margins default one page off', run: () => setPage({ fit: 0, onePage: false }) },
     { id: 'paper-a4', group: 'Page', label: `Paper size: A4${resume?.page?.paper === 'a4' ? ' (current)' : ''}`, icon: <FileText size={14} />, keywords: 'europe india paper', run: () => setPage({ paper: 'a4' }) },
@@ -1557,6 +1581,7 @@ export default function App(): React.JSX.Element {
     { id: 'workspace', group: 'File', label: ws ? 'Change workspace folder…' : 'Choose workspace folder…', icon: <FolderOpen size={14} />, keywords: 'project folder', run: () => void chooseFolder() },
     { id: 'save-as', group: 'File', label: 'Save as…', hint: '⇧⌘S', icon: <Save size={14} />, run: () => actions.current['save-as']() },
     { id: 'export-pdf', group: 'Export', label: 'Export PDF', hint: '⌘E', icon: <FileText size={14} />, run: () => actions.current['export-pdf']() },
+    { id: 'print', group: 'Export', label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, keywords: 'paper printer', run: () => actions.current.print() },
     { id: 'export-docx', group: 'Export', label: 'Export Word (.docx)', icon: <FileType2 size={14} />, run: () => actions.current['export-docx']() },
     { id: 'export-tex', group: 'Export', label: 'Export LaTeX (.tex)', icon: <FileCode2 size={14} />, run: () => actions.current['export-tex']() },
     { id: 'show-in-pdf', group: 'View', label: 'Show in PDF', hint: '⇧⌘J', icon: <ScanSearch size={14} />, keywords: 'synctex jump find locate preview line field forward search', run: () => actions.current['show-in-pdf']() },
@@ -1718,7 +1743,8 @@ export default function App(): React.JSX.Element {
                       { label: 'Letter as Word (.docx)', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
                       { label: 'Letter as LaTeX (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() },
                       { separator: true },
-                      { label: 'Copy as plain text', icon: <Copy size={14} />, onSelect: () => runSafe(copyLetter) }
+                      { label: 'Copy as plain text', icon: <Copy size={14} />, onSelect: () => runSafe(copyLetter) },
+                      { label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, onSelect: () => actions.current.print() }
                     ]
                   : [
                 { label: 'PDF', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
@@ -1728,7 +1754,9 @@ export default function App(): React.JSX.Element {
                 { label: 'Web page (.html)', icon: <Globe size={14} />, onSelect: () => actions.current['export-html']() },
                 { label: 'LaTeX source (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() },
                 { label: 'Markdown', icon: <FileText size={14} />, onSelect: () => actions.current['export-md']() },
-                { label: 'JSON Resume', icon: <Braces size={14} />, onSelect: () => actions.current['export-json']() }
+                { label: 'JSON Resume', icon: <Braces size={14} />, onSelect: () => actions.current['export-json']() },
+                { separator: true },
+                { label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, onSelect: () => actions.current.print() }
               ]
               }
             />
@@ -1838,7 +1866,7 @@ export default function App(): React.JSX.Element {
             <div key={doc.mode} hidden={pane !== 'write'} className="min-h-0 flex-1">
               {doc.mode === 'form' && resume && (
                 <LibraryContext.Provider value={onlyResumes.some((f) => f.abs !== doc.path) ? loadLibrary : null}>
-                  <ResumeForm key={doc.key} doc={resume} jd={jd} onChange={editResume} onRemoved={offerUndo} tools={modeButton} />
+                  <ResumeForm key={doc.key} doc={resume} jd={jd} onChange={editResume} onRemoved={offerUndo} onReplaced={onReplaced} tools={modeButton} />
                 </LibraryContext.Provider>
               )}
               {doc.mode === 'latex' && (
@@ -1899,6 +1927,7 @@ export default function App(): React.JSX.Element {
                     editResume(rest, true)
                     offerUndo('Cover letter')
                   }}
+                  onReplaced={onReplaced}
                   onJobChange={setJob}
                   onPasteJob={() => openReview('job')}
                   onOpenSettings={() => setDialog('settings')}

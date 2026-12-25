@@ -21,6 +21,10 @@
   --warning: #9a6400;
   --warning-fg: #ffffff;
   --warning-soft: #fff6e0;
+  /* Words found with ⌘F, and the one it stands at. They lie over the text, so they only darken paper or lighten ink. */
+  --found: #ffef9e;
+  --found-now: #ffd84d;
+  --found-blend: multiply;
   --danger: #c93a2e;
   --danger-soft: #fdeceb;
   --preview: #e9e9e5;
@@ -56,6 +60,9 @@
   --warning: #f0b44c;
   --warning-fg: #1a1300;
   --warning-soft: #33280f;
+  --found: #4d3f08;
+  --found-now: #7a620a;
+  --found-blend: screen;
   --danger: #ff6b5e;
   --danger-soft: #3a1c19;
   --preview: #0f0f0f;
@@ -228,7 +235,8 @@ body {
     color: var(--fg);
   }
 
-  .field {
+  .field,
+  .find-field {
     width: 100%;
     border: 1px solid var(--line);
     background: var(--surface);
@@ -244,13 +252,16 @@ body {
       box-shadow 140ms ease,
       background-color 140ms ease;
   }
-  .field::placeholder {
+  .field::placeholder,
+  .find-field::placeholder {
     color: var(--fg-faint);
   }
-  .field:hover {
+  .field:hover,
+  .find-field:hover {
     border-color: var(--line-strong);
   }
-  .field:focus {
+  .field:focus,
+  .find-field:focus {
     border-color: var(--accent);
     box-shadow: var(--ring);
   }
@@ -559,6 +570,18 @@ body {
 
 .pdf-page {
   transition: opacity 180ms ease;
+}
+
+/* Words found with ⌘F, over the box they stand in. */
+.find-mark {
+  position: absolute;
+  border-radius: 3px;
+  background: var(--found);
+  mix-blend-mode: var(--found-blend);
+}
+.find-mark[data-now] {
+  background: var(--found-now);
+  box-shadow: 0 0 0 1.5px var(--warning);
 }
 
 /* Where a source line or form field was printed, after Show in PDF. */

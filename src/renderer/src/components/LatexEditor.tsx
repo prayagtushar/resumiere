@@ -7,9 +7,10 @@ import { HighlightStyle, StreamLanguage, bracketMatching, syntaxHighlighting } f
 import { tags as t } from '@lezer/highlight'
 import { stex } from '@codemirror/legacy-modes/mode/stex'
 import { lintGutter, setDiagnostics, type Diagnostic as CmDiagnostic } from '@codemirror/lint'
-import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
+import { findNext, findPrevious, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import type { Diagnostic } from '../../../shared/ipc'
 import { texCompletions } from '../lib/texComplete'
+import type { FindStep } from './form/FindBar'
 
 /** Suggestions float above everything, from a box that takes no space: CodeMirror
  *  sizes its own container like an editor, which would make the window scroll. */
@@ -31,6 +32,7 @@ export interface EditorHandle {
   cursorLine(): number | null
   setText(text: string): void
   step(dir: 'undo' | 'redo'): void
+  find(how: FindStep): void
 }
 
 /** Words the macOS dictionary doesn't know, at offsets in `text` (the source they
@@ -77,11 +79,20 @@ const theme = EditorView.theme({
   '&.cm-focused .cm-matchingBracket': { backgroundColor: 'color-mix(in srgb, var(--accent) 20%, transparent)', outline: 'none' },
   '&.cm-focused': { outline: 'none' },
   '.cm-tooltip': { backgroundColor: 'var(--surface)', border: '1px solid var(--line)', borderRadius: '8px', boxShadow: 'var(--shadow-lg)', color: 'var(--fg)' },
-  '.cm-panels': { backgroundColor: 'var(--surface-2)', color: 'var(--fg)' },
-  '.cm-panels.cm-panels-bottom': { borderTop: '1px solid var(--line)' },
-  '.cm-textfield': { backgroundColor: 'var(--surface)', border: '1px solid var(--line)', borderRadius: '6px', color: 'var(--fg)' },
-  '.cm-button': { backgroundImage: 'none', backgroundColor: 'var(--surface)', border: '1px solid var(--line)', borderRadius: '6px', color: 'var(--fg)' },
-  '.cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--warning) 25%, transparent)' },
+  '.cm-panels': { backgroundColor: 'var(--surface)', color: 'var(--fg)' },
+  '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--line)' },
+  '.cm-panel.cm-search': { padding: '6px 32px 6px 12px', fontFamily: 'var(--font-sans)' },
+  '.cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search label': { margin: '2px 6px 2px 0', fontSize: '12.5px' },
+  '.cm-panel.cm-search label': { color: 'var(--fg-muted)' },
+  '.cm-panel.cm-search [name=close]': { top: '7px', right: '10px', margin: '0', fontSize: '18px', color: 'var(--fg-muted)' },
+  // More than a resume's source needs, and without them the panel fits on two lines.
+  '.cm-panel.cm-search [name=select], .cm-panel.cm-search label:has([name=word])': { display: 'none' },
+  '.cm-textfield': { backgroundColor: 'var(--surface)', border: '1px solid var(--line)', borderRadius: '8px', color: 'var(--fg)', padding: '5px 9px', minWidth: '200px' },
+  '.cm-textfield:focus': { borderColor: 'var(--accent)', boxShadow: 'var(--ring)', outline: 'none' },
+  '.cm-button': { backgroundImage: 'none', backgroundColor: 'var(--surface)', border: '1px solid var(--line)', borderRadius: '7px', color: 'var(--fg)', padding: '4px 9px' },
+  '.cm-button:hover': { backgroundColor: 'var(--surface-2)' },
+  '.cm-searchMatch': { backgroundColor: 'var(--found)' },
+  '.cm-searchMatch-selected': { backgroundColor: 'var(--found-now)', outline: '1.5px solid var(--warning)', borderRadius: '2px' },
   '.cm-lint-marker': { width: '0.9em', height: '0.9em' },
   '.cm-diagnostic-error': { borderLeftColor: 'var(--danger)' },
   '.cm-typo': { textDecoration: 'underline wavy color-mix(in srgb, var(--danger) 70%, transparent)', textDecorationSkipInk: 'none', textUnderlineOffset: '3px' },
@@ -136,6 +147,8 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
           closeBrackets(),
           EditorView.contentAttributes.of({ 'aria-label': 'LaTeX source', spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
           highlightSelectionMatches(),
+          search({ top: true }),
+          EditorState.phrases.of({ next: 'Next', previous: 'Previous', 'match case': 'Match case', regexp: 'Regex', replace: 'Replace', 'replace all': 'Replace all', close: 'Close', Replace: 'Replace with' }),
           lintGutter(),
           StreamLanguage.define(stex),
           syntaxHighlighting(highlight),
@@ -199,6 +212,9 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
     handleRef.current = {
       step(dir) {
         if (view.current) (dir === 'undo' ? undo : redo)(view.current)
+      },
+      find(how) {
+        if (view.current) (how === 'next' ? findNext : how === 'previous' ? findPrevious : openSearchPanel)(view.current)
       },
       goToLine(line, select) {
         const v = view.current

@@ -11,6 +11,7 @@ mod importer;
 mod menu;
 mod paths;
 mod pdf_text;
+mod print;
 mod settings;
 mod spell;
 mod updates;
@@ -122,12 +123,19 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
         files::write_pdf_beside(granted, state.clone(), "smoke-glyphs".into(), p, false).await?;
     let pdf_ok = std::fs::read(&pdf).is_ok_and(|b| b == resume);
     let export = files::export_bytes(&state, "pdf", Some("smoke-glyphs"), None, None)?;
+    let printed = dir.join("printed.pdf");
+    let sent = print::To::File(printed.clone());
+    print::print(app, resume, "Résumé – test".into(), sent).await?;
+    let print_ok = std::fs::read(&printed).is_ok_and(|b| b.starts_with(b"%PDF-"));
     let _ = std::fs::remove_dir_all(&dir);
+    if !print_ok {
+        return Err("printing made no pages".into());
+    }
     if !pdf_ok || !export.starts_with(b"%PDF-") {
         return Err("PDF beside the file or export is not a PDF".into());
     }
     Ok(format!(
-        "{compiled} templates, emoji/CJK, letter, save, reopen, PDF beside, export"
+        "{compiled} templates, emoji/CJK, letter, save, reopen, PDF beside, export, print"
     ))
 }
 
@@ -275,6 +283,7 @@ pub fn run() {
             finder::pasteboard_files,
             files::save_file_as,
             files::export_file,
+            print::print_pdf,
             files::load_template,
             files::list_templates,
             files::list_recents,

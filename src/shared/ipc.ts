@@ -117,6 +117,11 @@ export type MenuCommand =
   | 'open'
   | 'save'
   | 'save-as'
+  | 'print'
+  | 'find'
+  | 'replace'
+  | 'find-next'
+  | 'find-previous'
   | 'export-pdf'
   | 'export-docx'
   | 'export-tex'
@@ -169,6 +174,8 @@ export interface RendererApi {
   readVersion(path: string, id: string): Promise<string>
   saveFileAs(content: string, kind: DocKind, suggestedName?: string): Promise<string | null>
   exportFile(kind: ExportKind, payload: ExportPayload, suggestedName: string): Promise<string | null>
+  /** Opens the Mac's print window with the last PDF compiled for this document. */
+  printPdf(docId: string, title: string): Promise<void>
   loadTemplate(name: string): Promise<string>
   listTemplates(): Promise<TemplateInfo[]>
   listRecents(): Promise<string[]>

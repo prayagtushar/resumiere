@@ -665,6 +665,7 @@ function guideOf(page: readonly Row[]): Guide {
   if (page.length > 400) return NO_GUIDE
   // Where a line starts, or goes on after a gap no space between two words would leave.
   const starts = page.flatMap((r) => r.pieces.filter((_, i) => i || !ONLY_MARK.test(r.pieces[0].text)).map((c) => ({ x: c.x, first: c === r.pieces[0] || (c === r.pieces[1] && ONLY_MARK.test(r.pieces[0].text)), wide: r.cells.some((o) => o.x === c.x) })))
+  if (starts.length > 2000) return NO_GUIDE
   const near = (x: number): typeof starts => starts.filter((s) => Math.abs(s.x - x) < 1.5)
   const stops = [...new Set(starts.filter((s) => !s.first && near(s.x).length > 1 && near(s.x).some((o) => o.first || o.wide)).map((s) => s.x))]
   const firsts = starts.filter((s) => s.first)
@@ -771,8 +772,8 @@ function rows(items: readonly unknown[], page: number, links: readonly PdfLink[]
         // Lower down and not further along is a new one.
         const back = before.transform![5] - y > (t.height || 10) * 0.8 && startOf(t) < endOf(before)
         const across = split && y < split.top && y > split.bottom && startOf(before) < split.at !== startOf(t) < split.at
-        const own = seenIn(line)
-        const beside = guide.labels && startOf(t) > guide.labels.at - 1.5 && isLabel(guide, { font: own[0].fontName ?? '', size: most(own, sizeOf), end: endOf(before) })
+        const label = (own: PdfItem[]): boolean => isLabel(guide, { font: own[0].fontName ?? '', size: most(own, sizeOf), end: most(own, endOf) })
+        const beside = guide.labels && startOf(t) > guide.labels.at - 1.5 && endOf(before) < guide.labels.at - 1 && label(seenIn(line))
         if (back || across || beside) close()
       }
       before = t
@@ -1001,6 +1002,8 @@ function isDetail(line: string): boolean {
 const cutAddress = (p: Row, r: Row): boolean => /(?:https?:\/\/|www\.|\w\.(?:com|org|net|io|me|co)\/|@)\S*[-/_.@]$|@[\w-]*$/i.test(p.text) && /^[\w%@./-]+(?:\s|$)/.test(r.text)
 /** "• Led…", "GPA: 3.65" or "Minor: Spanish": never the rest of the line above. */
 const startsNew = (r: Row): boolean => BULLET.test(r.text) || DETAIL.test(r.text) || /^\p{Lu}[\p{L} ]{1,24}:/u.test(r.text)
+/** The room a line's first word takes, with the space before it. */
+const firstWord = (r: Row): number => ((r.end - r.words) / r.text.length) * (r.text.split(' ')[0].length + 1)
 const startsLow = (r: Row): boolean => /^\p{Ll}+[,;:.)]*(?: |$)/u.test(r.text)
 
 /** What the shape of a column tells: how far its lines reach, and whether one only starts where it does because the
@@ -1039,7 +1042,7 @@ function shapeOf(column: readonly Row[]): { wraps(p: Row, r: Row): boolean; reac
     if (Math.abs(r.x + r.end - p.x - p.end) < 4 && Math.abs(r.x - p.x) > 0.1) return p.end - p.x > wide * 0.85
     // In a narrow column every line is short: there only lines closer than the rest belong together.
     if (end - p.x < p.size * 20 && (apart.get(size) ?? 0) < 2) return false
-    return full && p.end + ((r.end - r.words) / r.text.length) * (r.text.split(' ')[0].length + 1) > end - 1
+    return full && p.end + firstWord(r) > end - 1
   }
   return { wraps, reach: (r) => edge(r).end }
 }
@@ -1070,14 +1073,12 @@ function joinWraps(all: Row[], column: Row[] = all): Row[] {
   /** Text beside a label or a date that went on under itself, not a date or a town on the right: those are short. */
   const under = (p: Row, r: Row): boolean => {
     const beside = p.cells[p.cells.length - 1]
-    const word = ((r.end - r.x) / r.text.length) * (r.text.split(' ')[0].length + 1)
-    return p.cells.length > 1 && r.cells.length === 1 && Math.abs(r.x - beside.x) < 2 && beside.end - beside.x > p.size * 14 && p.end + word > margin - r.size * 0.5
+    return p.cells.length > 1 && r.cells.length === 1 && Math.abs(r.x - beside.x) < 2 && beside.end - beside.x > p.size * 14 && p.end + firstWord(r) > margin - r.size * 0.5
   }
   /** A title that went on under itself, with its date or town on the right of the first line. */
   const onward = (p: Row, r: Row): boolean => {
     const [title, right] = p.cells
-    const word = ((r.end - r.x) / r.text.length) * (r.text.split(' ')[0].length + 1)
-    return !!right && p.cells.length === 2 && r.cells.length === 1 && !p.heading && !isHeading(r) && !startsNew(r) && Math.abs(r.x - title.x) < 1.5 && r.font === title.font && Math.abs(r.size - title.size) < 0.3 && p.page === r.page && p.y - r.y > 0 && p.y - r.y < r.size * 1.5 && title.end + word > right.x - r.size * 1.6 && right.end > margin - r.size * 2
+    return !!right && p.cells.length === 2 && r.cells.length === 1 && !p.heading && !isHeading(r) && !startsNew(r) && Math.abs(r.x - title.x) < 1.5 && r.font === title.font && Math.abs(r.size - title.size) < 0.3 && p.page === r.page && p.y - r.y > 0 && p.y - r.y < r.size * 1.5 && title.end + firstWord(r) > right.x - r.size * 1.6 && right.end > margin - r.size * 2
   }
   const joins = (p: Row, r: Row): boolean => {
     // The last word of a line, though it is the name of a section too: "… relating to academic" / "courses".

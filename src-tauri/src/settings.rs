@@ -18,6 +18,9 @@ pub struct Stored {
     pub check_updates: Option<bool>,
     #[serde(skip_deserializing)]
     pub can_update: bool,
+    /// What this Mac prints on, which goes by its region: "a4" or "letter".
+    #[serde(skip_deserializing)]
+    pub paper: String,
 }
 
 impl Default for Stored {
@@ -30,6 +33,7 @@ impl Default for Stored {
             autosave: true,
             check_updates: None,
             can_update: false,
+            paper: String::new(),
         }
     }
 }
@@ -64,9 +68,16 @@ pub fn stored<R: Runtime>(app: &AppHandle<R>) -> Stored {
     s
 }
 
+/// For the commands only: they run on the main thread, where macOS is to be asked about paper.
+fn with_paper(mut s: Stored) -> Settings {
+    let paper = objc2_app_kit::NSPrintInfo::sharedPrintInfo().paperSize();
+    s.paper = if paper.width < 600.0 { "a4" } else { "letter" }.into();
+    s
+}
+
 #[tauri::command]
 pub fn get_settings<R: Runtime>(app: AppHandle<R>) -> Settings {
-    stored(&app)
+    with_paper(stored(&app))
 }
 
 #[tauri::command]
@@ -99,7 +110,7 @@ pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Setti
     }
     std::fs::write(file(&app), serde_json::to_string_pretty(&s).unwrap())
         .map_err(|e| e.to_string())?;
-    Ok(s)
+    Ok(with_paper(s))
 }
 
 pub fn set_workspace<R: Runtime>(app: &AppHandle<R>, root: Option<String>) -> Result<(), String> {

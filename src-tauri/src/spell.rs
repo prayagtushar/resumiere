@@ -13,38 +13,49 @@ pub struct Misspelling {
 #[cfg(target_os = "macos")]
 pub fn check(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
     use objc2_app_kit::NSSpellChecker;
-    use objc2_foundation::{NSArray, NSString};
+    use objc2_foundation::{ns_string, NSArray, NSString};
     let sc = NSSpellChecker::sharedSpellChecker();
     let tag = NSSpellChecker::uniqueSpellDocumentTag();
     let words: Vec<_> = ignore.iter().map(|w| NSString::from_str(w)).collect();
     sc.setIgnoredWords_inSpellDocumentWithTag(&NSArray::from_retained_slice(&words), tag);
+    // `language`: None for the one macOS is set to.
+    let next = |s: &NSString, at: usize, language: Option<&NSString>| unsafe {
+        sc.checkSpellingOfString_startingAt_language_wrap_inSpellDocumentWithTag_wordCount(
+            s,
+            at as isize,
+            language,
+            false,
+            tag,
+            std::ptr::null_mut(),
+        )
+    };
+    // "Organised" is no typo, and neither is "organized", whichever English the Mac speaks.
+    let englishes = [ns_string!("en_US"), ns_string!("en_GB")];
     let mut out = Vec::new();
     for (i, text) in texts.iter().enumerate() {
         let s = NSString::from_str(text);
         let units: Vec<u16> = text.encode_utf16().collect();
         let mut at = 0usize;
         while at < units.len() && out.len() < 500 {
-            let r = unsafe {
-                sc.checkSpellingOfString_startingAt_language_wrap_inSpellDocumentWithTag_wordCount(
-                    &s,
-                    at as isize,
-                    None,
-                    false,
-                    tag,
-                    std::ptr::null_mut(),
-                )
-            };
+            let r = next(&s, at, None);
             if r.length == 0 || r.location >= units.len() {
                 break;
             }
-            let word = String::from_utf16_lossy(&units[r.location..r.location + r.length]);
+            at = r.location + r.length;
+            let word = String::from_utf16_lossy(&units[r.location..at]);
+            let alone = NSString::from_str(&word);
+            if englishes
+                .iter()
+                .any(|l| next(&alone, 0, Some(l)).length == 0)
+            {
+                continue;
+            }
             out.push(Misspelling {
                 text: i,
                 start: r.location,
                 len: r.length,
                 word,
             });
-            at = r.location + r.length;
         }
     }
     sc.closeSpellDocumentWithTag(tag);
@@ -90,6 +101,12 @@ mod tests {
         let words: Vec<_> = found.iter().map(|m| m.word.as_str()).collect();
         assert_eq!(words, ["clustrs"]);
         assert_eq!((found[0].text, found[0].start, found[0].len), (0, 22, 7));
+    }
+
+    #[test]
+    fn british_and_american_spelling_are_both_right() {
+        let both = "Organised the labour programme and analysed behaviour. Organized the color catalog and analyzed traveler data.";
+        assert_eq!(check(&[both.into()], &[]), []);
     }
 
     /// Spell-checks real resumes: RB_SPELL_IN is a JSON list of {texts, ignore};

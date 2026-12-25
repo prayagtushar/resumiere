@@ -1,10 +1,13 @@
 import { pdfLinks, pdfResumeText, type PdfItem, type PdfLink } from '../../../shared/resume/importer'
 import { seenItems } from '../../../shared/resume/seen'
+import type { PageSetup } from '../../../shared/resume/types'
 
 /** What a file says. `pictured`: it holds no text, and the words were read off a picture of it. */
 export interface FileText {
   text: string
   pictured: boolean
+  /** The paper it is laid out for, if that can be told. */
+  paper?: PageSetup['paper']
 }
 
 /** How many of a page's letters are letters. Little or none: a scan, or fonts that don't say what they draw. */
@@ -26,6 +29,8 @@ export async function pdfText(bytes: Uint8Array, onLook: () => void): Promise<Fi
   const pages: unknown[][] = []
   const links: PdfLink[][] = []
   let pictured = false
+  const { width, height } = (await doc.getPage(1)).getViewport({ scale: 1 })
+  const is = (w: number, h: number): boolean => Math.abs(width - w) < 4 && Math.abs(height - h) < 4
   for (let i = 1; i <= doc.numPages; i++) {
     const page = await doc.getPage(i)
     let { items } = (await page.getTextContent()) as { items: unknown[] }
@@ -47,7 +52,7 @@ export async function pdfText(bytes: Uint8Array, onLook: () => void): Promise<Fi
     links.push(pdfLinks(await page.getAnnotations()))
   }
   void task.destroy()
-  return { text: pdfResumeText(pages, links), pictured }
+  return { text: pdfResumeText(pages, links), pictured, paper: is(595, 842) ? 'a4' : is(612, 792) ? 'letter' : undefined }
 }
 
 /** A photo or a screenshot of a resume. */

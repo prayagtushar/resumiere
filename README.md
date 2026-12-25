@@ -40,7 +40,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   - ⌘B, ⌘I and ⇧⌘K for bold, italic and links. ⌘Z undoes anything in the form.
   - ⌘F finds words anywhere in the form, folded cards too, and replaces them one by one or all at once.
 - **Design.** Eleven templates, each shown with your own resume in it, plus accent colors, fonts, paper and spacing.
-  "Keep on one page" tightens and loosens the spacing for you.
+  "Keep on one page" tightens and loosens the spacing for you. New resumes start on the paper of your Mac's region.
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
 - **Applications.** Copy your resume for a job with its company, role and post, then track it from preparing to offer.
   Anything quiet for a week moves to "Time to follow up", with a count in the sidebar and an email ready to look over
@@ -62,7 +62,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
     called after you ("Jane Doe Resume.pdf").
   - Click any other PDF or DOCX to import it.
 - **Autosave and recovery.** Saved files autosave as you type (Settings). Unsaved work is restored after a crash.
-- **Spell check** that knows technical terms.
+- **Spell check** that knows technical terms and takes both British and American spelling.
 - **Font files of any common kind.** `.ttf`, `.otf`, collections (`.ttc`/`.otc`, split into styles) and
   web fonts (`.woff`, `.woff2`, decompressed). If a font can't print some characters, the app says which.
 - **Optional AI writing help.** The pen button next to any text field can improve, shorten, show impact or

@@ -1,3 +1,4 @@
+import type { PageSetup } from './resume/types'
 import type { CatalogFont, FontImportResult, InstalledFont } from './fonts'
 import type { Seen } from './resume/seen'
 
@@ -45,6 +46,8 @@ export interface Settings {
   checkUpdates: boolean | null
   /** This copy knows where newer versions are. One built from source doesn't. */
   readonly canUpdate: boolean
+  /** What this Mac prints on, which goes by its region. New resumes start with it. */
+  readonly paper: PageSetup['paper']
 }
 
 export interface FileNode {

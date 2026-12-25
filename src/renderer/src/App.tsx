@@ -211,8 +211,8 @@ const basename = (p: string): string => p.split('/').pop() ?? p
 const stem = (p: string): string => basename(p).replace(/\.[^.]+$/, '')
 const typingName = (): boolean => document.activeElement?.getAttribute('data-at') === 'basics.name'
 
-function newResume(template: string): ResumeDoc {
-  return { format: 'resume-builder', version: 1, template, font: null, data: sampleFor(template) }
+function newResume(template: string, paper: PageSetup['paper'] = 'letter'): ResumeDoc {
+  return { format: 'resume-builder', version: 1, template, font: null, ...(paper === 'a4' && { page: { paper, fit: 0 } }), data: sampleFor(template) }
 }
 
 export default function App(): React.JSX.Element {
@@ -241,7 +241,7 @@ export default function App(): React.JSX.Element {
   const [compareWith, setCompareWith] = useState<CompareWith>('versions')
   /** False until the last file has been looked for, so the start screen never flashes up before it opens. */
   const [ready, setReady] = useState(false)
-  const [importing, setImporting] = useState<{ file: ImportFile; text: string; pictured: boolean } | null>(null)
+  const [importing, setImporting] = useState<({ file: ImportFile } & Read) | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const toastRef = useRef<Toast | null>(null)
   toastRef.current = toast?.leaving ? null : toast
@@ -517,7 +517,7 @@ export default function App(): React.JSX.Element {
   const startBlank = async (template = resume?.template ?? 'classic'): Promise<void> => {
     if (!(await confirmDiscard())) return
     setDialog(null)
-    const fresh = withTemplate({ ...newResume(template), data: blankData() }, template)
+    const fresh = withTemplate({ ...newResume(template, settings?.paper), data: blankData() }, template)
     loadForm(fresh, null)
     reveal({ at: 'basics.name' })
   }
@@ -526,7 +526,7 @@ export default function App(): React.JSX.Element {
     if (!(await confirmDiscard())) return
     setDialog(null)
     setPane('write')
-    loadForm(newResume(template), null)
+    loadForm(newResume(template, settings?.paper), null)
   }
 
   const person = (resume ?? formBackup?.resume)?.data.basics.name
@@ -540,9 +540,9 @@ export default function App(): React.JSX.Element {
       const bytes = 'bytes' in file ? file.bytes : Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))
       return (file.kind === 'pdf' ? pdfText : pictureText)(bytes, () => setToast(reading))
     }
-    const { text, pictured } = await read().finally(() => dismissToast(reading))
-    if (!text.trim()) return notify(`No words could be made out in ${file.name}.`, true)
-    setImporting({ file, text, pictured })
+    const said = await read().finally(() => dismissToast(reading))
+    if (!said.text.trim()) return notify(`No words could be made out in ${file.name}.`, true)
+    setImporting({ file, ...said })
     setDialog('import')
   }
   const importRef = useRef(beginImport)
@@ -1571,7 +1571,7 @@ export default function App(): React.JSX.Element {
   const newInWorkspace = async (dir: string): Promise<void> => {
     if (!(await confirmDiscard())) return
     // An empty form, with your own details already in it when a resume is open.
-    const fresh: ResumeDoc = { ...newResume(resume?.template ?? 'classic'), data: { ...blankData(), ...(resume ? { basics: structuredClone(resume.data.basics) } : {}) } }
+    const fresh: ResumeDoc = { ...newResume(resume?.template ?? 'classic', resume ? resume.page?.paper : settings?.paper), data: { ...blankData(), ...(resume ? { basics: structuredClone(resume.data.basics) } : {}) } }
     const rel = await wsOp('new-resume', dir, { name: 'Untitled resume', content: fileText(fresh) })
     if (!rel) return
     setPane('write')
@@ -1703,7 +1703,7 @@ export default function App(): React.JSX.Element {
       icon: <LayoutTemplate size={14} />,
       run: async () => {
         if (doc?.mode === 'form' && resume) return editResume(withTemplate(resume, t.id), true)
-        if (await confirmDiscard()) loadForm(newResume(t.id), null)
+        if (await confirmDiscard()) loadForm(newResume(t.id, settings?.paper), null)
       }
     })),
     ...lately.map((p) => ({ id: `recent-${p}`, group: 'Recent', label: basename(p).replace(/\.resume$/, ''), icon: <Clock size={14} />, run: () => void openRecent(p) })),
@@ -2213,7 +2213,7 @@ export default function App(): React.JSX.Element {
           onImport={async (data: ResumeData, template: string) => {
             if (!(await confirmDiscard())) return
             setDialog(null)
-            const made = withTemplate({ format: 'resume-builder', version: 1, template, font: null, data }, template)
+            const made = withTemplate({ ...newResume(template, importing.paper ?? settings?.paper), data }, template)
             const content = fileText(made)
             const rel = autosave && ws && !ws.missing ? await wsOp('new-resume', '', { name: resumeFileName(data.basics.name) ?? stem(importing.file.name), content }) : null
             loadForm(made, rel ? absOf(rel) : null)

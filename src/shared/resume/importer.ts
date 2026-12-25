@@ -46,10 +46,13 @@ const BULLET = /^(?:[•·▪●◦○■□▶►▸➤✓✔§\-*–]\s*)+/
 /** Ends a line in capitals that isn't set like the headings, such as a job title; in a PDF also a bullet
  *  or a long line known to be whole. */
 const NOT_HEADING = '\u2060'
+/** Where a line changes from one font to another at a comma: "**Intern, Mergers & Acquisitions**, Deloitte"
+ *  has its employer after the second comma, and only the bold type tells. */
+const SEAM = '\u2063'
+const unmarked = (s: string): string => s.replace(/[\u2060\u2063]/g, '')
 
 const clean = (s: string): string =>
-  s
-    .replaceAll(NOT_HEADING, '')
+  unmarked(s)
     .replace(/[\u2010-\u2012]/g, '-')
     .replace(/(^|\s)[\u00C0-\u00FF\u0180-\u024F\u0370-\u04FF\uE000-\uF8FF](?=\s|$|[A-Z0-9+(])/g, '$1')
     .replace(/\s+/g, ' ')
@@ -254,6 +257,12 @@ function entryFrom(rows: string[], body: string[], kind: Kind, guesses: Guess[])
   let shape = 'rows'
   let sure = false
   let turned = false
+  // "Intern, Mergers & Acquisitions, Deloitte": where the bold type ends.
+  const bold = named.length === 1 && joined.includes(SEAM) ? clean(joined.split(SEAM)[0].split(/\t|\s\|\s/).pop()!).replace(/,$/, '') : ''
+  if (bold && named[0].startsWith(`${bold}, `)) {
+    named = [bold, named[0].slice(bold.length + 2)]
+    shape = 'line'
+  }
   // "Product Designer at Freightline".
   const at = named.length === 1 ? named[0].match(/^(.{3,60}?)\s+(?:at|@)\s+(\p{Lu}.{1,60})$/u) : null
   if (at && (!named[0].includes(', ') || jobScore(at[1]) === 2)) named = [at[1], at[2]]
@@ -269,9 +278,10 @@ function entryFrom(rows: string[], body: string[], kind: Kind, guesses: Guess[])
     named = pair
     shape = 'line'
   }
-  // "Associate of Science, Culinary Arts, Oregon Institute": the school is the last part.
-  const school = named.length === 1 ? named[0].match(/^(.+?),\s+([^,]+)$/) : null
-  if (school && SCHOOL.test(school[2]) && !SCHOOL.test(school[1])) named = [school[1], school[2]]
+  // "Associate of Science, Culinary Arts, Oregon Institute, Honors College": from the first school on.
+  const said = named.length === 1 ? named[0].split(', ') : []
+  const school = said.findIndex((p, i) => i > 0 && SCHOOL.test(p))
+  if (school > 0 && (!SCHOOL.test(said[0]) || DEGREE.test(said[0]))) named = [said.slice(0, school).join(', '), said.slice(school).join(', ')]
   // The form wants what you did first, then where: put them that way round when it's plain which is which.
   if (named.length >= 2 && !sure) {
     const [a, b] = education ? named.map((p) => (DEGREE.test(p) ? 2 : 0)) : named.map(jobScore)
@@ -486,6 +496,8 @@ interface Row extends Cell {
   /** The font its last words are set in. */
   last: string
   cells: Cell[]
+  /** The same, split at every gap wider than a space. */
+  pieces: Cell[]
   heading?: boolean
   /** Its letters were set apart, and the gaps between its words are lost. */
   run?: boolean
@@ -605,6 +617,18 @@ function closeLetters(line: PdfItem[]): { line: PdfItem[]; run: boolean } {
   return { line, run }
 }
 
+/** Puts a SEAM where the words a line starts with are set in one font and what follows their comma in another. */
+function markSeam(line: PdfItem[]): PdfItem[] {
+  const seen = seenIn(line)
+  const far = seen.findIndex((t, i) => i > 0 && startOf(t) - endOf(seen[i - 1]) > sizeOf(t) * 1.5)
+  const cell = far < 0 ? seen : seen.slice(0, far)
+  const at = cell.findIndex((t) => t.fontName !== cell[0].fontName)
+  if (at < 1 || cell.slice(at).some((t) => t.fontName === cell[0].fontName)) return line
+  const before = cell.slice(0, at).map((t) => t.str).join('')
+  if (!/\p{L}{3}/u.test(before) || !(/,\s*$/.test(before) || /^\s*,/.test(cell[at].str!))) return line
+  return line.map((t) => (t === cell[at] ? { ...t, str: SEAM + t.str } : t))
+}
+
 /** Two columns that each have headings of their own: the x between them, and how far up and down they run. */
 interface Split {
   at: number
@@ -619,33 +643,91 @@ const RULE = /^[_=*\s-]{4,}$/
 const ICON = /[\p{Co}\p{So}\u0000-\u0008\u000E-\u001F]\uFE0F?/u
 const BEFORE_WORDS = new RegExp(`^(?:(?:${ICON.source}|[•·▪●◦○■□▶►▸➤✓✔§*–-])\\s*)+`, 'u')
 
+/** What a first look at a page tells about its columns. */
+interface Guide {
+  /** Where text lines up down the page. A gap before one of these is a jump to that column, however small. */
+  stops: number[]
+  /** Headings set in a column of their own on the left: where the text beside them starts, and how they are set. */
+  labels: { at: number; font: string; size: number } | null
+}
+const NO_GUIDE: Guide = { stops: [], labels: null }
+const lookOf = (c: { font: string; size: number }): string => `${c.font} ${c.size.toFixed(1)}`
+/** Set like the side headings, or smaller: a long word may have been shrunk to fit. */
+const isLabel = ({ labels }: Guide, c: { font: string; size: number; end: number }): boolean => !!labels && c.end < labels.at - 1 && c.font === labels.font && c.size < labels.size + 0.2 && c.size > labels.size * 0.5
+
+function guideOf(page: readonly Row[]): Guide {
+  if (page.length > 400) return NO_GUIDE
+  // Where a line starts, or goes on after a gap no space between two words would leave.
+  const starts = page.flatMap((r) => r.pieces.filter((_, i) => i || !ONLY_MARK.test(r.pieces[0].text)).map((c) => ({ x: c.x, first: c === r.pieces[0] || (c === r.pieces[1] && ONLY_MARK.test(r.pieces[0].text)), wide: r.cells.some((o) => o.x === c.x) })))
+  const near = (x: number): typeof starts => starts.filter((s) => Math.abs(s.x - x) < 1.5)
+  const stops = [...new Set(starts.filter((s) => !s.first && near(s.x).length > 1 && near(s.x).some((o) => o.first || o.wide)).map((s) => s.x))]
+  const firsts = starts.filter((s) => s.first)
+  const at = firsts.reduce((best, s) => (near(s.x).filter((o) => o.first).length > near(best).filter((o) => o.first).length ? s.x : best), firsts[0]?.x ?? 0)
+  // Beside the text, not above it: a heading there ends before the text starts.
+  const beside = page.flatMap((r) => (r.pieces[0].end < at - 1 && r.pieces[0].text.length <= 40 && !DATE.test(r.pieces[0].text) && (!r.pieces[1] || Math.abs(r.pieces[1].x - at) < 1.5) ? [r.pieces[0]] : []))
+  const known = beside.filter((c) => headingKind(c.text, false))
+  const alike = (c: Cell): number => known.filter((k) => lookOf(k) === lookOf(c)).length
+  const look = known.reduce((best, k) => (alike(k) > alike(best) ? k : best), known[0])
+  if (!look || alike(look) < 2 || near(at).length < 5) return { stops, labels: null }
+  // Most of the page's headings are there. "Languages" beside "Spanish" may only be a row of the skills.
+  const all = page.filter((r) => headingKind(r.pieces[0].text, false)).length
+  // And little else is: a side column has text of its own under its headings.
+  const [labels, others] = [beside.filter((c) => c.font === look.font), beside.filter((c) => c.font !== look.font)]
+  return { stops, labels: alike(look) * 2 > all && others.length * 2 <= labels.length ? { at, font: look.font, size: look.size } : null }
+}
+const ONLY_MARK = /^[^\p{L}\p{N}]*$/u
+
+/** A heading that takes two lines in its column, "RELEVANT" over "COURSEWORK", as one. */
+function joinLabels(page: Row[], guide: Guide): Row[] {
+  if (!guide.labels) return page
+  const out: Row[] = []
+  let above: Row | null = null
+  let y = 0
+  for (const r of page) {
+    if (!isLabel(guide, r) || DATE.test(r.text)) {
+      out.push(r)
+      continue
+    }
+    const gap = (y - r.y) / r.size
+    if (above && gap > 0.5 && gap < 1.45) above.text += `${/[/-]$/.test(above.text) ? '' : ' '}${r.text.toUpperCase()}`
+    else out.push((above = { ...r, text: r.text.toUpperCase(), heading: true }))
+    y = r.y
+  }
+  return out
+}
+
 /** The same lines as pdfItemsText, with where each one sits. `split` keeps two columns on one line apart. */
-function rows(items: readonly unknown[], page: number, links: readonly PdfLink[], room: Room, split: Split | null): Row[] {
+function rows(items: readonly unknown[], page: number, links: readonly PdfLink[], room: Room, split: Split | null, guide = NO_GUIDE): Row[] {
   const out: Row[] = []
   let line: PdfItem[] = []
   const close = (): void => {
-    const { line: closed, run } = closeLetters(line)
+    const { line: whole, run } = closeLetters(line)
+    const closed = markSeam(whole)
     line = []
     const seen = seenIn(closed)
     if (!seen.length) return
     const plain = (some: PdfItem[]): string => pdfItemsText(some.map((t) => ({ ...t, hasEOL: false }))).trim()
-    const cells: Cell[] = []
-    let some: PdfItem[] = []
-    const cell = (): void => {
-      const own = seenIn(some)
-      if (own.length) cells.push({ text: plain(some), x: startOf(own[0]), end: most(own, endOf), y: own[0].transform![5], size: most(own, sizeOf), font: own[0].fontName ?? '' })
-      some = []
-    }
-    let end = Infinity
-    for (const t of closed) {
-      if (t.str?.trim() && t.transform) {
-        if (startOf(t) - end > sizeOf(t) * 1.5) cell()
-        end = endOf(t)
+    /** The line in parts, cut where `jumps` says the gap before a piece of text is one. */
+    const cut = (jumps: (t: PdfItem, gap: number) => boolean): Cell[] => {
+      const parts: PdfItem[][] = [[]]
+      let end = Infinity
+      for (const t of closed) {
+        if (t.str?.trim() && t.transform) {
+          if (startOf(t) - end > 0 && jumps(t, startOf(t) - end)) parts.push([])
+          end = endOf(t)
+        }
+        parts[parts.length - 1].push(t)
       }
-      some.push(t)
+      return parts.flatMap((some) => {
+        const own = seenIn(some)
+        return own.length ? [{ text: plain(some), x: startOf(own[0]), end: most(own, endOf), y: own[0].transform![5], size: most(own, sizeOf), font: own[0].fontName ?? '' }] : []
+      })
     }
-    cell()
-    let text = showLinks(plain(closed), closed, links, room)
+    const pieces = cut((t, gap) => gap > sizeOf(t) * 0.7)
+    // Nothing but a bullet stands before the words of a list.
+    const from = ONLY_MARK.test(pieces[0].text) ? pieces[1]?.x ?? Infinity : -Infinity
+    const cells = cut((t, gap) => gap > sizeOf(t) * 1.5 || (gap > sizeOf(t) * 0.7 && startOf(t) > from + 1 && guide.stops.some((x) => Math.abs(x - startOf(t)) < 1.5)))
+    let text = showLinks(cells.map((c) => c.text).join('\t'), closed, links, room)
     // Where the words start: past a bullet or an icon.
     const lead = text.match(BEFORE_WORDS)?.[0] ?? ''
     let skip = [...lead.replace(/\s/g, '')].length
@@ -672,17 +754,20 @@ function rows(items: readonly unknown[], page: number, links: readonly PdfLink[]
     if (lead && !BULLET.test(text)) text = (headingKind(text.slice(lead.length), false) ? '' : '• ') + text.slice(lead.length)
     // A heading in small capitals can come out torn: "RELATED EXPERIENC E".
     if (text.length <= 40 && text === text.toUpperCase() && /(?:^| )[B-HJ-Z](?: |$)/.test(text) && !headingKind(text, false)) text = headingWords(text.replace(/ /g, '')) ?? text
-    if (text && !RULE.test(text)) out.push({ text, x: startOf(seen[0]), words, end: most(seen, endOf), y: seen[0].transform![5], size: size || sizeOf(seen[0]), font, last: seen[seen.length - 1].fontName ?? '', cells, page, run })
+    if (text && !RULE.test(text)) out.push({ text, x: startOf(seen[0]), words, end: most(seen, endOf), y: seen[0].transform![5], size: size || sizeOf(seen[0]), font, last: seen[seen.length - 1].fontName ?? '', cells, pieces, page, run })
   }
   let before: PdfItem | undefined
   for (const t of items as PdfItem[]) {
     if (t.str?.trim() && t.transform) {
       const y = t.transform[5]
       if (before && line.length) {
-        // Some files don't say where a line ends: back to the left and lower down is a new one.
-        const back = before.transform![5] - y > (t.height || 10) * 0.8 && startOf(t) < startOf(before)
+        // Not every line says where it ends, such as a large name with small print right under it.
+        // Lower down and not further along is a new one.
+        const back = before.transform![5] - y > (t.height || 10) * 0.8 && startOf(t) < endOf(before)
         const across = split && y < split.top && y > split.bottom && startOf(before) < split.at !== startOf(t) < split.at
-        if (back || across) close()
+        const own = seenIn(line)
+        const beside = guide.labels && startOf(t) > guide.labels.at - 1.5 && isLabel(guide, { font: own[0].fontName ?? '', size: most(own, sizeOf), end: endOf(before) })
+        if (back || across || beside) close()
       }
       before = t
     }
@@ -733,33 +818,74 @@ function findSplit(page: readonly Row[]): Split | null {
 /** Headings share one look. Where some are known by name, the rest set the same way are headings
  *  too ("Professional Background"); capitals tell the parser so. */
 function styleHeadings(all: Row[]): Row[] {
-  const styleOf = (r: Row): string => `${r.font} ${r.size.toFixed(1)}`
   const size = bodySize(all)
   const headings = new Set<string>()
   const sets = new Map<string, Row[]>()
   for (const r of all) {
     if (BULLET.test(r.text)) continue
-    const set = sets.get(styleOf(r))
+    const set = sets.get(lookOf(r))
     if (set) set.push(r)
-    else sets.set(styleOf(r), [r])
+    else sets.set(lookOf(r), [r])
   }
   for (const [style, set] of sets) {
     const known = set.filter((r) => headingKind(r.text, false)).length
     const plain = set.every((r) => r.text.length <= 40 && !/[\t@.]/.test(r.text) && !DATE.test(r.text))
     if (known && plain && (set[0].size > size + 0.4 || known / set.length > 0.5)) headings.add(style)
   }
-  return all.map((r) =>
-    !BULLET.test(r.text) && headings.has(styleOf(r))
-      ? { ...r, text: r.text.toUpperCase(), heading: true }
-      : headings.size && r.text === r.text.toUpperCase() && /\p{L}/u.test(r.text)
-        ? { ...r, text: r.text + NOT_HEADING, heading: false }
-        : r
-  )
+  return all.map((r) => {
+    if (r.heading) return r
+    if (!BULLET.test(r.text) && headings.has(lookOf(r))) return { ...r, text: r.text.toUpperCase(), heading: true }
+    return headings.size && r.text === r.text.toUpperCase() && /\p{L}/u.test(r.text) ? { ...r, text: r.text + NOT_HEADING, heading: false } : r
+  })
 }
 
-/** Dates set on the right are sometimes drawn before everything else: back beside the line they share. */
+const ONLY_DATE = new RegExp(`^${DATE.source}$`, 'i')
+
+/** What stands in a narrow column on the left may take a few lines: "August 2022 –" over "Present", or
+ *  "Programming" over "Languages". Put together, and beside the text it is set next to, nothing else can take it. */
+function sideCells(page: Row[]): Row[] {
+  const out: Row[] = []
+  const rest = (r: Row): Row => ({ ...r, text: r.text.slice(r.text.indexOf('\t') + 1), x: r.cells[1].x, words: r.cells[1].x, cells: r.cells.slice(1) })
+  // Where headings have a look of their own, "Languages" without it is a label.
+  const styled = page.some((r) => r.heading)
+  const isHead = (r: Row): boolean => (styled ? !!r.heading : isHeading(r))
+  // Above the first heading stand a name and an address, not a table.
+  let table = page[0]?.page > 0
+  for (let i = 0; i < page.length; i++) {
+    const r = page[i]
+    const first = r.cells[0]
+    table ||= isHead(r)
+    let said = first.text
+    let end = first.end
+    let n = 1
+    /** The text beside it, back up at its first line. */
+    const beside = (): boolean => {
+      const t = page[i + n]
+      return !!t && !BULLET.test(t.text) && !isHead(t) && !ONLY_DATE.test(unmarked(t.text)) && !isArea(unmarked(t.text)) && Math.abs(t.y - r.y) < 3 && t.x > end && page.slice(i, i + n).every((l) => l.cells.length === 1 && !isHead(l) && !BULLET.test(l.text))
+    }
+    for (; n < 4 && !ONLY_DATE.test(said) && !beside(); n++) {
+      const [above, next] = [page[i + n - 1].cells[0], page[i + n]?.cells[0]]
+      const gap = next ? (above.y - next.y) / first.size : 0
+      if (!next || Math.abs(next.x - first.x) > 2 || gap < 0.5 || gap > 1.7 || next.text.length > 25) break
+      said += (/[/-]$/.test(said) ? '' : ' ') + next.text
+      end = Math.max(end, next.end)
+    }
+    const dated = ONLY_DATE.test(said)
+    if ((dated || (table && said.length < 60)) && beside()) {
+      const t = page[i + n]
+      out.push({ ...t, text: `${said}\t${t.text}`, x: r.x, words: r.x, cells: [first, ...t.cells] })
+      i += n
+    } else if (dated && n > 1 && r.cells.length > 1) {
+      out.push({ ...r, text: `${said}\t${rest(r).text}` }, ...page.slice(i + 1, i + n).filter((l) => l.cells.length > 1).map(rest))
+      i += n - 1
+    } else out.push(r)
+  }
+  return out
+}
+
+/** Dates and towns set on the right are sometimes drawn before or after everything else: back beside the line they share. */
 function placeDates(page: Row[]): Row[] {
-  const lone = (r: Row): boolean => DATE.test(r.text) && !/[\p{L}\p{N}]/u.test(r.text.replace(DATE, ''))
+  const lone = (r: Row): boolean => (DATE.test(r.text) && !/[\p{L}\p{N}]/u.test(r.text.replace(DATE, ''))) || isPlace(unmarked(r.text))
   const moved = new Set<Row>()
   page.forEach((r, i) => {
     if (!lone(r)) return
@@ -769,6 +895,7 @@ function placeDates(page: Row[]): Row[] {
     if (!beside) return
     beside.text += `\t${r.text}`
     beside.end = r.end
+    beside.cells = [...beside.cells, ...r.cells]
     moved.add(r)
   })
   return page.filter((r) => !moved.has(r))
@@ -866,6 +993,8 @@ function isDetail(line: string): boolean {
 }
 /** "linkedin.com/in/olivia-" with the rest of the address on the next line. */
 const cutAddress = (p: Row, r: Row): boolean => /(?:https?:\/\/|www\.|\w\.(?:com|org|net|io|me|co)\/|@)\S*[-/_.@]$|@[\w-]*$/i.test(p.text) && /^[\w%@./-]+(?:\s|$)/.test(r.text)
+/** "• Led…", "GPA: 3.65" or "Minor: Spanish": never the rest of the line above. */
+const startsNew = (r: Row): boolean => BULLET.test(r.text) || DETAIL.test(r.text) || /^\p{Lu}[\p{L} ]{1,24}:/u.test(r.text)
 const startsLow = (r: Row): boolean => /^\p{Ll}+[,;:.)]*(?: |$)/u.test(r.text)
 
 /** What the shape of a column tells: how far its lines reach, and whether one only starts where it does because the
@@ -931,6 +1060,19 @@ function markBullets(all: Row[]): Row[] {
 /** Lines that only broke because the column ended, back in one piece. `column`: more of the lines it is made of. */
 function joinWraps(all: Row[], column: Row[] = all): Row[] {
   const { wraps, reach } = shapeOf(column)
+  const margin = most(column, (r) => r.end)
+  /** Text beside a label or a date that went on under itself, not a date or a town on the right: those are short. */
+  const under = (p: Row, r: Row): boolean => {
+    const beside = p.cells[p.cells.length - 1]
+    const word = ((r.end - r.x) / r.text.length) * (r.text.split(' ')[0].length + 1)
+    return p.cells.length > 1 && r.cells.length === 1 && Math.abs(r.x - beside.x) < 2 && beside.end - beside.x > p.size * 14 && p.end + word > margin - r.size * 0.5
+  }
+  /** A title that went on under itself, with its date or town on the right of the first line. */
+  const onward = (p: Row, r: Row): boolean => {
+    const [title, right] = p.cells
+    const word = ((r.end - r.x) / r.text.length) * (r.text.split(' ')[0].length + 1)
+    return !!right && p.cells.length === 2 && r.cells.length === 1 && !p.heading && !isHeading(r) && !startsNew(r) && Math.abs(r.x - title.x) < 1.5 && r.font === title.font && Math.abs(r.size - title.size) < 0.3 && p.page === r.page && p.y - r.y > 0 && p.y - r.y < r.size * 1.5 && title.end + word > right.x - r.size * 1.6 && right.end > margin - r.size * 2
+  }
   const joins = (p: Row, r: Row): boolean => {
     // The last word of a line, though it is the name of a section too: "… relating to academic" / "courses".
     const tail = !r.heading && startsLow(r) && p.last === r.font && p.end - p.x > 100
@@ -939,6 +1081,7 @@ function joinWraps(all: Row[], column: Row[] = all): Row[] {
     const gap = p.page === r.page ? (p.y - r.y) / r.size : 1
     if (gap <= 0 || gap > 2.2 || Math.abs(p.size - r.size) > 0.6) return false
     const alike = p.last === r.font || startsLow(r)
+    if (p.text.includes('\t') && alike && !startsNew(r) && under(p, r)) return true
     // Under the words of a bullet, not under the bullet itself.
     if (p.words > p.x + 3 && Math.abs(r.x - p.words) < 2) return alike || p.end - p.words > (reach(p) - p.words) * 0.6
     // A line with a date on its right went as far as it was meant to.
@@ -946,13 +1089,14 @@ function joinWraps(all: Row[], column: Row[] = all): Row[] {
     const flushRight = Math.abs(r.end - p.end) < 1 && Math.abs(r.x - p.x) > 1
     const centred = Math.abs(r.x + r.end - p.x - p.end) < 4
     // At the margin, or a little in from it.
-    const under = r.x - p.x > -r.size * 0.4 && r.x - p.x < 45
-    return !flushRight && (under || centred) && wraps(p, r)
+    const below = r.x - p.x > -r.size * 0.4 && r.x - p.x < 45
+    return !flushRight && (below || centred) && wraps(p, r)
   }
   const out: Row[] = []
   for (const r of all) {
     const p = out[out.length - 1]
-    if (p && joins(p, r)) Object.assign(p, { text: p.text + (cutAddress(p, r) || /\p{L}-$/u.test(p.text) ? '' : ' ') + r.text, end: r.end, y: r.y, page: r.page, last: r.last })
+    if (p && onward(p, r)) Object.assign(p, { text: p.text.replace('\t', () => ` ${r.text}\t`), y: r.y, cells: [{ ...p.cells[0], end: r.end }, p.cells[1]] })
+    else if (p && joins(p, r)) Object.assign(p, { text: p.text + (cutAddress(p, r) || /\p{L}-$/u.test(p.text) ? '' : ' ') + r.text, end: r.end, y: r.y, page: r.page, last: r.last })
     else out.push({ ...r })
   }
   return out
@@ -1022,14 +1166,18 @@ export function pdfResumeText(pages: readonly (readonly unknown[])[], links: rea
   // No page is wider or taller than 200 inches; text placed beyond that was never seen by anyone.
   pages = pages.map((items) => (items as PdfItem[]).filter((t) => !t.transform || [t.transform[4], t.transform[5], t.width ?? 0, t.height ?? 0].every((n) => Math.abs(n) <= 14400)))
   const plain = pages.map((items, n) => (n < 10 ? rows(items, n, [], room, null) : []))
-  const found = plain.map(findSplit)
+  const own = plain.map(guideOf)
+  // Page two may have a single heading beside the text, and is set like page one.
+  const labels = own.find((g) => g.labels)?.labels ?? null
+  const guides = own.map((g) => ({ ...g, labels }))
+  const found = plain.map((p, n) => (guides[n].labels ? null : findSplit(p)))
   const first = found.find((s) => s)
   // Page two may go on in the same columns without a heading to show for it.
   const splits = found.map((s, n) => {
     const cells = first ? plain[n].flatMap((r) => r.cells) : []
     return s ?? (cells.length && cells.filter((c) => c.x < first!.at - 2 && c.end > first!.at + 2).length < cells.length / 20 ? { at: first!.at, top: Infinity, bottom: -Infinity } : null)
   })
-  let page = pages.map((items, n) => rows(items, n, links[n] ?? [], room, splits[n]))
+  let page = pages.map((items, n) => joinLabels(rows(items, n, links[n] ?? [], room, splits[n], guides[n]), guides[n]))
   addIconLinks(page[0] ?? [], (links[0] ?? []).slice(0, 50))
   page = dropPageLines(page)
   // Judged over the whole file: page two may have a single heading.
@@ -1041,7 +1189,7 @@ export function pdfResumeText(pages: readonly (readonly unknown[])[], links: rea
   // The column with the jobs in it is the one to read first; failing that, the one with more to say.
   const weight = (side: 'left' | 'right'): number => flat.reduce((n, r) => (column(r) === side ? n + (isHeading(r) && headingKind(r.text)?.[0] === 'experience' ? 1e6 : r.text.length) : n), 0)
   const wide = weight('left') > weight('right') ? 'left' : 'right'
-  const lay = (part: Row[]): Row[] => markBullets(readingOrder(placeDates(part)))
+  const lay = (part: Row[]): Row[] => markBullets(readingOrder(placeDates(sideCells(part))))
   const main: Row[] = []
   const side: Row[] = []
   const head: Row[] = []
@@ -1091,7 +1239,7 @@ function looksLikeEntries(ls: string[], title = ''): boolean {
         ((dated[i] && bullet[i + 1]) ||
           (header(i + 1) && dated[i + 1] && bullet[i + 2]) ||
           // The dates first, then the organisation, then what was done there.
-          (dated[i] && header(i + 1) && !dated[i + 1] && bullet[i + 2]))
+          (dated[i] && header(i + 1) && !dated[i + 1] && (bullet[i + 2] || (header(i + 2) && !dated[i + 2] && bullet[i + 3] && !/\p{L}{3}/u.test(ls[i].split('\t')[0].replace(DATE, ''))))))
     )
   )
     return true
@@ -1173,7 +1321,11 @@ function listItems(ls: string[], wrapped: boolean): string[] {
   // A section set in rows holds an item between every two marks. Two in a row may be a thing and
   // where it was, and one row among longer items ("ACLS · BLS · PALS") is best left as it is.
   const rows = whole.map((l) => l.replace(BULLET, '').replaceAll('\t', ' ').split(BESIDE).map(clean).filter(Boolean))
-  if (rows.every((r) => r.length > 2 && !r.some((p) => p.length > 90 || EMAIL.test(p) || PHONE.test(p) || DATE.test(p)))) return rows.flat()
+  const apart = (r: string[]): boolean => !r.some((p) => p.length > 90 || EMAIL.test(p) || PHONE.test(p) || DATE.test(p))
+  // Once the first row holds three, the ones it went on in may hold fewer.
+  if (rows.length && rows[0].length > 2 && rows.every((r, i) => (r.length > 1 || i === rows.length - 1) && apart(r))) return rows.flat()
+  // "Chevron Scholarship, October 2018 | Dean's List, Fall 2019": each with a date of its own.
+  if (rows.length && rows[0].length > 1 && rows.flat().every((p) => p.length <= 90 && DATE.test(p) && /\p{L}{3}/u.test(p.replace(DATE, '')))) return rows.flat()
   return whole.flatMap((l) => {
     const cells = l.replace(BULLET, '').split('\t').map(clean).filter(Boolean)
     const own = cells.length > 1 && cells.every((c) => DATE.test(c) && /\p{L}{3}/u.test(c.replace(DATE, '')))
@@ -1191,7 +1343,7 @@ export function parseResumeText(input: string, wrapped = true): ResumeData {
   const contactAt = lines.findIndex((l) => headingKind(l, false)?.[0] === 'contact')
   const contactEnd = contactAt < 0 ? -1 : lines.findIndex((l, i) => i > contactAt && headingKind(l))
   const contactLines = contactAt < 0 ? [] : lines.slice(contactAt + 1, contactEnd < 0 ? undefined : contactEnd)
-  const topText = [...top, ...contactLines].join(' | ').replaceAll(NOT_HEADING, '')
+  const topText = unmarked([...top, ...contactLines].join(' | '))
 
   // An email's domain is not a website.
   const urls = [...new Set(topText.replace(new RegExp(EMAIL, 'g'), ' ').match(URL) ?? [])]
@@ -1318,7 +1470,7 @@ export function fromAiParse(p: AiParsed): ResumeData {
 /** What the AI gets to sort a resume: its text, with placeholders for the email, the phone and the
  *  street. `read` turns the answer into a resume with the real ones back in their places. */
 export function aiImport(text: string, found: ResumeData['basics']): { prompt: string; read(p: AiParsed): ResumeData } {
-  const { text: sent, restore } = redactContacts(text.replaceAll('\u2060', ''), [found.email, found.phone], streetOf(found.location))
+  const { text: sent, restore } = redactContacts(unmarked(text), [found.email, found.phone], streetOf(found.location))
   const back = <T>(v: T): T =>
     (typeof v === 'string' ? restore(v) : Array.isArray(v) ? v.map(back) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, back(x)])) : v) as T
   return {
@@ -1362,4 +1514,3 @@ export function importDrift(source: string, data: ResumeData): { missing: string
   const limit = Math.max(3, inSource.size * 0.03)
   return { missing, added, ok: missing.length <= limit && added.length <= limit }
 }
-export const __rows = rows

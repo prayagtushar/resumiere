@@ -1,11 +1,25 @@
 import { aiNote, aiText, unmark } from './exports'
 import { redactContacts } from './redact'
 import { renderResume, withFallback } from './templates'
-import { bullets, contacts, esc, inline, tidyAll } from './templates/common'
+import { bullets, esc, inline, tidyAll } from './templates/common'
 import { prettyUrl } from './tex'
 import type { JobInfo, Letter, ResumeDoc } from './types'
 
-export const newLetter = (body = ''): Letter => ({ to: '', greeting: 'Dear Hiring Manager,', body, closing: 'Sincerely,' })
+const GREETING = 'Dear Hiring Manager,'
+export const newLetter = (body = ''): Letter => ({ to: '', greeting: GREETING, body, closing: 'Sincerely,' })
+
+/** A greeting for the person the letter is addressed to, while it still greets nobody in particular.
+ *  With no title to go by, the whole name is used: it is never wrong. */
+export function greetingFor(letter: Letter): string | null {
+  if (letter.greeting.trim() !== GREETING) return null
+  const m = /^(?:(Mr|Ms|Mrs|Miss|Mx|Dr|Prof(?:essor)?)\.?\s+)?(\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’.-]*){0,3})(?:,.*)?$/u.exec(letter.to.trim().split('\n')[0].trim())
+  if (!m) return null
+  const [, title, name] = m
+  const words = name.split(/\s+/)
+  // "Willow Bank" and "Hiring Team" have capitals too.
+  if ((!title && words.length < 2) || /\b(?:team|department|dept|hiring|recruit\w*|human|resources|committee|manager|director|head|office|bank|group|inc|llc|ltd|company|corp\w*|university|college|school|hospital|clinic|center|centre|services?|solutions|studio|labs?|the|street|avenue|road)\b/i.test(name)) return null
+  return title ? `Dear ${/^(?:miss|prof(?:essor)?)$/i.test(title) ? title.replace(/^prof$/i, 'Prof.') : `${title}.`} ${words.at(-1)},` : `Dear ${name},`
+}
 
 /** A starting point with its gaps in [brackets], so an unfinished letter shows. */
 export const letterOutline = (job?: Pick<JobInfo, 'company' | 'role'>): string => {
@@ -50,40 +64,41 @@ export function letterDate(doc: ResumeDoc, now = new Date()): string {
 
 const toLines = (l: Letter): string[] => l.to.split('\n').map((x) => x.trim()).filter(Boolean)
 
-const NEUTRAL = /^(muted|rule|ink|band)$/
+/** Letters are set in 11pt, except where the template's font runs small or large. */
+const SIZE: Record<string, number> = { academic: 12, bold: 10.4 }
 
-/** The letter as LaTeX, in the fonts and color of the resume it goes with. */
-export function renderLetter(doc: ResumeDoc, now = new Date()): string {
+/** The letter as LaTeX. Its letterhead is the resume's own: the same page with nothing on it but the
+ *  name and contact details, and with the margins and text size of a letter. */
+export function renderLetter(raw: ResumeDoc, now = new Date()): string {
+  const doc = tidyAll(raw)
   const letter = doc.letter ?? newLetter()
-  const tex = renderResume(doc)
-  const cut = tex.indexOf('\\begin{document}')
-  const preamble = tex
-    .slice(0, cut)
-    // Page decorations (Sidebar's tinted panel) and tight margins belong to the resume.
-    .replace(/^\\AddToHook\{shipout\/background\}.*$/gm, '')
-    .replace(/\\usepackage\[[^\]]*\]\{geometry\}/, '\\usepackage[margin=1in]{geometry}')
-  const accent = [...preamble.matchAll(/\\definecolor\{(\w+)\}/g)].map((m) => m[1]).find((c) => !NEUTRAL.test(c))
-  const b = doc.data.basics
-  const name = esc(b.name.trim() || 'Your Name')
-  const contact = contacts(b, { pretty: true })
+  const name = doc.data.basics.name.trim() || 'Your Name'
+  const page = renderResume({ ...doc, page: { paper: doc.page?.paper ?? 'letter', fit: 0 }, data: { basics: { ...doc.data.basics, name }, sections: [] } })
+  const end = page.search(/(?:\\closesect\n)?(?:\\end\{paracol\}\n)?\\end\{document\}/)
+  // Sidebar has its letterhead beside the text, on a panel measured from the left margin.
+  const beside = page.includes('\\begin{paracol}')
+  const size = SIZE[doc.template] ?? 11
+  const setup = [
+    '\\setlist*[itemize]{leftmargin=1.2em,before={}}',
+    // Minimal hangs its name to the left of the text. A letter has nothing else to hang there.
+    page.includes('\\newlength\\labelw') ? '\\setlength\\labelw{0pt}\\setlength\\labelgap{0pt}' : ''
+  ]
+  const head = page
+    .slice(0, end)
+    .replace(/\\usepackage\[[^\]]*\]\{geometry\}/, `\\usepackage[top=0.8in,bottom=0.8in,left=${beside ? '0.35in,right=0.9in' : '1in,right=1in'}]{geometry}`)
+    .replace('\\begin{document}', `${setup.filter(Boolean).join('\n')}\n\\begin{document}`)
   const parts = [
-    `{\\LARGE\\bfseries ${accent ? `{\\color{${accent}}${name}}` : name}}${b.headline.trim() ? `\\\\[3pt]\n${esc(b.headline.trim())}` : ''}${contact.length ? `\\\\[3pt]\n{\\small ${contact.join(' \\enspace·\\enspace{} ')}}` : ''}`,
-    `\\vspace{1em}\n${esc(letterDate(doc, now))}`,
+    esc(letterDate(doc, now)),
     toLines(letter).map(esc).join('\\\\\n'),
     inline(letter.greeting.trim()),
     ...letterBlocks(letter.body).map((x) => ('list' in x ? bullets(x.list).trim() : x.lines.map(inline).join('\\\\\n'))),
-    `${letter.closing.trim() ? `${inline(letter.closing.trim())}\\\\[1.4em]\n` : ''}${name}`
+    `${letter.closing.trim() ? `${inline(letter.closing.trim())}\\\\[1.4em]\n` : ''}${esc(name)}`
   ].filter((p) => p.trim())
-  return withFallback(`${preamble}\\begin{document}
-\\pagestyle{empty}
-\\setlength{\\parindent}{0pt}
-\\setlength{\\parskip}{0.8em}
-\\raggedright
-
+  return withFallback(`${head}\\par${beside ? '' : '\\vspace{20pt}'}
+\\fontsize{${size}}{${(size * 1.33).toFixed(1)}}\\selectfont\\raggedright\\setlength{\\parskip}{0.7em}
 ${parts.join('\n\n')}
-
-\\end{document}
-`)
+\\par
+${page.slice(end)}`)
 }
 
 /** For the letter box of a job portal, or an email: no address block. */

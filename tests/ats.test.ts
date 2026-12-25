@@ -47,4 +47,11 @@ describe('ATS junk detection', () => {
     const body = 'Experience\nCut latency to 50 μs, 3 × faster. Stage à Paris, Ελληνικά and Русский text.\nEducation\nSkills\n' + 'word '.repeat(40)
     expect(analyzeAtsText(body).checks.map((c) => c.id)).not.toContain('ats-junk')
   })
+
+  it('takes any heading with the word in it, and no sentence that only ends in it', () => {
+    const missing = (...lines: string[]): string | undefined => analyzeAtsText(['Ana Ruiz', 'ana@example.com', 'word '.repeat(40), ...lines].join('\n')).checks.find((c) => c.id === 'ats-headings')?.title
+    expect(missing('Sales & Customer Service Experience', 'Training and Education', 'Skills/Awards')).toBeUndefined()
+    expect(missing('MARKETING EXPERIENCE', 'EDUCATION', 'PROFESSIONAL SKILLS & QUALITIES')).toBeUndefined()
+    expect(missing('ten years of sales experience', 'Education', 'Strong communication skills.')).toBe('No “Experience” or “Skills” heading')
+  })
 })

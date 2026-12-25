@@ -3,7 +3,7 @@ import { CircleAlert, Mail, Sparkles, Target, Trash2 } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
 import { newNumbers } from '../../../shared/resume/applyEdit'
 import { aiText } from '../../../shared/resume/exports'
-import { LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
+import { greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
 import type { JobInfo, Letter, ResumeDoc } from '../../../shared/resume/types'
 import { aiReady } from '../lib/ai'
 import { RichText } from './form/RichText'
@@ -131,7 +131,7 @@ export function LetterPane(p: Props) {
               <Mail size={20} />
             </span>
             <h2 className="text-[15px] font-semibold">Write a cover letter</h2>
-            <p className="text-[12.5px] leading-relaxed text-fg-muted">It’s saved with this resume and uses the same name, contact details, fonts and color.</p>
+            <p className="text-[12.5px] leading-relaxed text-fg-muted">It’s saved with this resume and gets the same heading, fonts and color.</p>
           </div>
           {jobFields}
           {postHint}
@@ -153,8 +153,10 @@ export function LetterPane(p: Props) {
   const words = wordCount(letter.body)
   const added = drafted ? newNumbers(aiText(doc.data) + job.post, letter.body) : []
   const company = job.company.trim()
+  const hello = greetingFor(letter)
   const tips: { text: string; action?: { label: string; run(): void } }[] = [
     ...(gaps.length ? [{ text: gaps.length === 1 ? 'One gap left to fill in.' : `${gaps.length} gaps left to fill in.`, action: { label: 'Go to it', run: () => selectGap(0) } }] : []),
+    ...(hello ? [{ text: `It’s addressed to someone by name, and greets “Hiring Manager”.`, action: { label: `Use “${hello}”`, run: () => p.onChange({ ...letter, greeting: hello }, true) } }] : []),
     ...(p.pages && p.pages > 1 ? [{ text: 'It runs onto a second page. Aim for one.' }] : []),
     ...(company && words > 40 && !`${letter.greeting} ${letter.to} ${letter.body}`.toLowerCase().includes(company.toLowerCase()) ? [{ text: `${company} isn’t mentioned anywhere in the letter.` }] : []),
     ...(added.length ? [{ text: `Check ${added.join(', ')}: not in your resume or the job post.` }] : []),

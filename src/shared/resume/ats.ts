@@ -4,11 +4,14 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
 const PHONE = /(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)?\d{3,4}[\s.-]?\d{3,4}/
 const ODD_DASH = /[\u2010\u2011\u2012\u2212]/
 
+/** Parsers go by the word: "Marketing Experience" and "Skills & Interests" file as well as the plain ones. */
 const HEADINGS: Record<string, RegExp> = {
-  Experience: /^(work |professional |relevant |research |teaching |clinical )?(experience|employment( history)?|work history|career history)$|^(academic )?appointments$/i,
-  Education: /^education( (and|&) (training|certifications?))?$/i,
-  Skills: /^(technical |core |key )?skills( (and|&) (tools|technologies|interests))?$|^technologies$|^tech stack$/i
+  Experience: /\bexperience\b|^(?:employment|work|career)(?: history)?$|^(?:academic )?appointments$|^internships?$/i,
+  Education: /\beducation\b/i,
+  Skills: /\bskills\b|^technologies$|^tech(?:nical)? stack$|\bcompetenc(?:ies|e)$|^(?:areas of )?expertise$/i
 }
+/** A few words, each with a capital: not a sentence that ends in "experience". */
+const titled = (l: string): boolean => l.length <= 48 && !/[.,:;]/.test(l) && l.split(/[\s/]+/).every((w) => /^(?:\p{Lu}|(?:&|and|of|the|in)$)/u.test(w))
 
 // Private-use (icon fonts), replacement and control characters.
 // Icon fonts also come through as a lone letter just before an email, phone or
@@ -71,7 +74,7 @@ export function analyzeAtsText(text: string): AtsReport {
   }
   for (const l of lines)
     for (const [name, re] of Object.entries(HEADINGS))
-      if ((re.test(l) || labels(l).some((x) => re.test(x))) && !headings.includes(name)) headings.push(name)
+      if (!headings.includes(name) && [l, ...labels(l)].some((x) => titled(x) && re.test(x))) headings.push(name)
   // Academic CVs list publications and research in place of a skills block.
   const academic = lines.some((l) => /^(selected )?publications$/i.test(l) || /^(SELECTED )?PUBLICATIONS\b/.test(l))
   const missing = Object.keys(HEADINGS).filter((h) => !headings.includes(h) && !(academic && h === 'Skills'))
@@ -79,8 +82,8 @@ export function analyzeAtsText(text: string): AtsReport {
     checks.push({
       id: 'ats-headings',
       level: 'info',
-      title: `No standard “${missing.join('”, “')}” heading`,
-      detail: 'Parsers sort your content by heading. Custom titles (e.g. “Where I’ve worked”) can leave sections unassigned.'
+      title: `No “${missing.join('” or “')}” heading`,
+      detail: 'Parsers sort your content by heading. If you have it under another name, such as “Where I’ve worked”, use the plain word.'
     })
 
   const junk = [...new Set(text.match(JUNK) ?? [])]

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { diffResumes } from '../src/shared/resume/diff'
-import { letterBlocks, letterDate, letterGaps, letterOutline, letterPrompt, letterText, newLetter, renderLetter, wordCount } from '../src/shared/resume/letter'
+import { greetingFor, letterBlocks, letterDate, letterGaps, letterOutline, letterPrompt, letterText, newLetter, renderLetter, wordCount } from '../src/shared/resume/letter'
 import { emptyJob } from '../src/shared/resume/job'
 import { fileText, parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { renderers, renderResume } from '../src/shared/resume/templates'
@@ -19,7 +19,7 @@ describe('cover letter', () => {
     for (const t of Object.keys(renderers)) {
       const tex = renderLetter(make(t), NOW)
       expect(tex.match(/\\begin\{document\}/g)).toHaveLength(1)
-      expect(tex).toContain('margin=1in')
+      expect(tex.match(/\\end\{document\}/g)).toHaveLength(1)
       for (const s of ['Ana Ruiz\\\\\nHead of Platform', 'Dear Hiring Manager,', '\\textbf{there}', '\\item One \\& two', 'Sincerely,', 'December 24, 2026']) expect(tex).toContain(s)
     }
   })
@@ -38,6 +38,16 @@ describe('cover letter', () => {
   it('finds the gaps left to fill in, but not links', () => {
     expect(letterGaps('At [Company], see [my site](https://a.example).').map((g) => g.text)).toEqual(['[Company]'])
     expect(letterGaps(letterOutline({ company: 'Acme', role: 'SRE' }))).toHaveLength(3)
+  })
+  it('offers a greeting by name when it is addressed to a person', () => {
+    const to = (first: string, greeting = 'Dear Hiring Manager,'): string | null => greetingFor({ ...newLetter(), to: `${first}\nHead of Operations\nWillow Bank`, greeting })
+    expect(to('Ms. Dana Whitfield')).toBe('Dear Ms. Whitfield,')
+    expect(to('Dr Lee')).toBe('Dear Dr. Lee,')
+    expect(to('Professor Ana de la Cruz')).toBe(null)
+    expect(to('Professor Ana Cruz')).toBe('Dear Professor Cruz,')
+    expect(to('Dana Whitfield, Head of Operations')).toBe('Dear Dana Whitfield,')
+    for (const nobody of ['Willow Bank', 'Hiring Team', 'Human Resources', '400 Market Street', '', 'Dana']) expect(to(nobody)).toBeNull()
+    expect(to('Ms. Dana Whitfield', 'Hello Dana,')).toBeNull()
   })
   it('copies as plain text', () => {
     expect(letterText(make())).toBe(`Dear Hiring Manager,\n\nHello there.\n\n- One & two\n- Three\n\nBye.\n\nSincerely,\n${make().data.basics.name}\n`)

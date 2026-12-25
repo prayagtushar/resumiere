@@ -19,4 +19,9 @@ describe('spelling', () => {
     const t = spellTargets({ ...doc, data: { ...doc.data, sections: [{ id: 'x', kind: 'text', title: 'Profile', body: 'Built **fast** [tools](https://x.io) at https://example.org' }] } })
     expect(t.map((x) => x.text)).toEqual(['Data Platform Engineer', 'Profile', 'Built fast tools at '])
   })
+  it('leaves addresses alone, written any way', () => {
+    const text = (body: string): string => spellTargets({ ...doc, data: { ...doc.data, sections: [{ id: 'x', kind: 'text', title: 'Profile', body }] } }).at(-1)!.text
+    expect(text('Ask ana.ruiz@example.com or see anaruiz.dev/work and my_file_name now.')).toBe('Ask  or see  and  now.')
+    expect(text('Led the team.Then left. Used Node.js and ran it.')).toBe('Led the team.Then left. Used Node.js and ran it.')
+  })
 })

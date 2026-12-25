@@ -15,6 +15,7 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'safari16',
     rollupOptions: {
+      input: [resolve(import.meta.dirname, 'src/renderer/index.html'), resolve(import.meta.dirname, 'src/renderer/forms.html')],
       output: {
         manualChunks(id: string) {
           if (id.includes('@codemirror') || id.includes('@lezer')) return 'codemirror'

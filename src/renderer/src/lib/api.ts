@@ -1,7 +1,7 @@
 import { invoke as call } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
-import type { CompileResult, Diagnostic, MenuCommand, OpenedFile, RendererApi } from '../../../shared/ipc'
+import type { CompileResult, Diagnostic, FormsContent, MenuCommand, OpenedFile, RendererApi } from '../../../shared/ipc'
 import { plain } from './plain'
 
 const invoke = <T>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
@@ -45,15 +45,8 @@ export const api: RendererApi = {
   listVersions: (path) => invoke('list_versions', { path }),
   readVersion: (path, id) => invoke('read_version', { path, id }),
   peekFile: (path) => invoke('peek_file', { path }),
-  saveFileAs: (content, kind, suggested = 'resume') => invoke('save_file_as', { content, kind, suggested }),
-  exportFile: (kind, payload, suggested) =>
-    invoke('export_file', {
-      kind,
-      suggested,
-      docId: payload.docId ?? null,
-      text: payload.text ?? null,
-      base64: payload.bytes ? toBase64(payload.bytes) : null
-    }),
+  saveFileAs: (content, kind, suggested = 'resume', folder) => invoke('save_file_as', { content, kind, suggested, folder }),
+  exportFile: (kind, { bytes, ...payload }, suggested, folder) => invoke('export_file', { kind, suggested, folder, payload: { ...payload, base64: bytes && toBase64(bytes) } }),
   readPicture: (file, page) => invoke('read_picture', { base64: toBase64(file), page }),
   revealFile: (path) => invoke('reveal_file', { path }),
   printPdf: (docId, title) => invoke('print_pdf', { docId, title }),
@@ -110,6 +103,10 @@ export const api: RendererApi = {
   workspaceDragOut: (paths, called) => invoke('workspace_drag_out', { paths, called }),
   workspaceCopy: (paths, called) => invoke('workspace_copy', { paths, called }),
   openLink: (url) => invoke('open_link', { url }),
+  showPieces: (content, open) => invoke('show_pieces', { content: JSON.stringify(content), open }),
+  pieces: async () => JSON.parse((await invoke<string>('pieces')) || 'null') as FormsContent | null,
+  onPieces: (cb) => subscribe(() => listen('pieces', () => cb())),
+  copyText: (text) => invoke('copy_text', { text }),
   writeMail: (to, subject, body) => invoke('write_mail', { to, subject, body }),
   pasteboardFiles: () => invoke('pasteboard_files'),
   onOpenRequest: (cb) => {

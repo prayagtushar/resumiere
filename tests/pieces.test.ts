@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import { formPieces } from '../src/shared/resume/pieces'
+import type { ResumeData } from '../src/shared/resume/types'
+
+const data = (over: Partial<ResumeData['basics']> = {}): ResumeData => ({
+  basics: { name: 'Jane Doe', headline: 'Office Manager', email: 'jane@example.com', phone: '(555) 010-0199', location: 'Seattle, WA 98101', links: [{ id: 'l', label: '', url: 'linkedin.com/in/jane' }, { id: 'g', label: 'Site', url: 'https://jane.example' }], ...over },
+  sections: [
+    { id: 's', kind: 'text', title: 'Summary', body: 'Runs a **calm** front desk.\n\nSpeaks Spanish.' },
+    {
+      id: 'x', kind: 'entries', title: 'Experience', items: [
+        { id: 'a', title: 'Office Manager', subtitle: 'Brightside Dental', date: 'Jan 2019 – Present', location: 'Tacoma, WA', url: '', urlLabel: '', bullets: ['Cut no-shows by **a third**', 'Set up [billing](https://b.example)', ''] },
+        { id: 'b', title: 'Receptionist', subtitle: '', date: 'Summer 2015', location: '', url: '', urlLabel: '', bullets: [''] },
+        { id: 'h', title: 'Secret', subtitle: 'Hidden Inc', date: '', location: '', url: '', urlLabel: '', bullets: [''], hidden: true }
+      ]
+    },
+    { id: 'e', kind: 'entries', title: 'Education', items: [{ id: 'c', title: 'BA, Biology', subtitle: 'State University', date: '2011 - 2015', location: '', url: '', urlLabel: '', bullets: [''] }] },
+    { id: 'k', kind: 'skills', title: 'Skills', items: [{ id: '1', label: 'Tools', value: 'Excel, QuickBooks (Online, Desktop); Epic' }, { id: '2', label: 'Languages', value: 'Spanish' }] },
+    { id: 'c', kind: 'list', title: 'Certifications', items: [{ id: '3', text: 'CPR (2024)' }] },
+    { id: 'n', kind: 'text', title: 'Notes', body: 'Not shown', hidden: true }
+  ]
+} as ResumeData)
+const group = (title: string, d = data()) => formPieces(d).find((g) => g.title === title)!
+const words = (title: string, d = data()): string[] => group(title, d).items.flatMap((i) => i.small.map((p) => p.text))
+
+describe('pieces for online forms', () => {
+  it('has the contact details one by one, links in full', () => {
+    expect(words('Contact')).toEqual(['Jane', 'Doe', 'Jane Doe', 'jane@example.com', '(555) 010-0199', 'Seattle', 'WA', '98101', 'Seattle, WA 98101', 'https://linkedin.com/in/jane', 'https://jane.example'])
+    expect(group('Contact').items[0].small.map((p) => p.label)).toEqual(['First name', 'Last name', 'Full name', 'Email', 'Phone', 'City', 'State', 'Zip code', 'Location', 'LinkedIn', 'Site'])
+  })
+  it('splits names people really have', () => {
+    const name = (n: string): string[] => group('Contact', data({ name: n, location: '', links: [], email: '', phone: '' })).items[0].small.map((p) => p.text)
+    expect(name('Mary Ann Smith')).toEqual(['Mary', 'Ann', 'Smith', 'Mary Ann Smith'])
+    expect(name('Ludwig van Beethoven')).toEqual(['Ludwig', 'van Beethoven', 'Ludwig van Beethoven'])
+    expect(name('Maria de la Cruz')).toEqual(['Maria', 'de la Cruz', 'Maria de la Cruz'])
+    expect(name('John Smith Jr.')).toEqual(['John', 'Smith', 'John Smith Jr.'])
+    expect(name('Jane Doe, RN, BSN')).toEqual(['Jane', 'Doe', 'Jane Doe'])
+    expect(name('Cher')).toEqual(['Cher'])
+  })
+  it('leaves a place it can’t split alone', () => {
+    const at = (location: string): string[] => group('Contact', data({ name: '', location, links: [], email: '', phone: '' }))?.items[0].small.map((p) => p.text) ?? []
+    expect(at('Leeds, UK')).toEqual(['Leeds', 'UK', 'Leeds, UK'])
+    expect(at('Remote')).toEqual(['Remote'])
+    expect(at('')).toEqual([])
+  })
+  it('takes a job apart, dates too, and drops the marks', () => {
+    const [job, second, ...rest] = group('Experience').items
+    expect(job.small).toEqual([
+      { label: 'Job title', text: 'Office Manager' },
+      { label: 'Company', text: 'Brightside Dental' },
+      { label: 'Location', text: 'Tacoma, WA' },
+      { label: 'From', text: 'Jan 2019' },
+      { label: 'To', text: 'Present' }
+    ])
+    expect(job.long).toEqual([{ label: 'Description', text: '- Cut no-shows by a third\n- Set up billing (b.example)' }])
+    expect(second).toEqual({ small: [{ label: 'Job title', text: 'Receptionist' }, { label: 'Date', text: 'Summer 2015' }], long: [] })
+    expect(rest).toEqual([])
+  })
+  it('names the parts of a school by what they are', () => {
+    expect(group('Education').items[0].small.map((p) => p.label)).toEqual(['Degree', 'School', 'From', 'To'])
+  })
+  it('lists skills one by one, and all together', () => {
+    expect(words('Skills')).toEqual(['Excel', 'QuickBooks (Online, Desktop)', 'Epic', 'Spanish'])
+    expect(group('Skills').all).toBe('Excel, QuickBooks (Online, Desktop), Epic, Spanish')
+  })
+  it('keeps longer text whole, and leaves out what is hidden', () => {
+    expect(group('Summary').items[0].long[0].text).toBe('Runs a calm front desk.\n\nSpeaks Spanish.')
+    expect(group('Certifications').items[0].long).toEqual([{ label: 'Certifications', text: 'CPR (2024)' }])
+    expect(formPieces(data()).map((g) => g.title)).toEqual(['Contact', 'Summary', 'Experience', 'Education', 'Skills', 'Certifications'])
+  })
+})

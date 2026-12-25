@@ -111,6 +111,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         true,
         &[
             &item("export-pdf", "PDF…", Some("CmdOrCtrl+E"))?,
+            &item("export-pdf-as", "PDF to Another Folder…", None)?,
             &item("export-docx", "Word Document (.docx)…", None)?,
             &item("export-txt", "Plain Text (.txt)…", None)?,
             &PredefinedMenuItem::separator(app)?,
@@ -136,6 +137,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("save-as", "Save As…", Some("CmdOrCtrl+Shift+S"))?,
             &PredefinedMenuItem::separator(app)?,
             &export,
+            &item("forms", "Copy for Online Forms", None)?,
             &item("share", "Share…", None)?,
             &PredefinedMenuItem::separator(app)?,
             &item("versions", "Version History…", None)?,

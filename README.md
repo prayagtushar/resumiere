@@ -55,8 +55,15 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **Fonts.** 11 built-in fonts that always work offline, every font installed on your Mac, your own
   font files (Add Font Files… or drag them onto the Fonts window), and the full Google Fonts
   catalog (about 2,000 families) downloaded on demand. Downloaded and added fonts keep working offline.
-- **Cover letter.** Kept with the resume, in the same design. Start from an outline or an AI draft that marks what only you can fill in. Export it as PDF or Word, or copy it as text.
-- **Export.** PDF (⌘E), Word, LaTeX, plain text for web forms, Markdown, [JSON Resume](https://jsonresume.org), and a web page in one HTML file (without your phone number). ⌘P prints the page as it is.
+- **Cover letter.** Kept with the resume, in the same design. Start from an outline, an AI draft that marks what only you
+  can fill in, or a letter you wrote for another job: the names change, and you're asked about what was only true there.
+  A letter that still names another company gets a warning before it goes out. Export it as PDF or Word, or copy it as text.
+- **Online application forms.** Export → Copy for online forms opens a small window that stays above the browser, with
+  your resume in pieces: first and last name, each job's title, company and dates, every skill. One click copies a
+  piece, and a tick shows how far you got.
+- **Export.** PDF (⌘E), Word, plain text, LaTeX, Markdown, [JSON Resume](https://jsonresume.org), and a web page in one
+  HTML file (without your phone number). What goes to someone is called after you and the company ("Jane Doe Resume –
+  Cedar Clinic.docx"). ⌘P prints the page as it is.
 - **Files.** `.resume` (form data, JSON) and `.tex`. Double-click either in Finder to open it.
 - **Project folder.** Choose a folder (sidebar, ⌃⌘S) to manage every resume, version and cover letter in one place:
   - Create, rename, duplicate, drag to move, trash and filter.

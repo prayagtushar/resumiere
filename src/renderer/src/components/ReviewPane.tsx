@@ -304,6 +304,8 @@ function AiReview(p: Props) {
     setError(null)
     setUser(githubUser(p.plainResume))
   }, [p.docKey])
+  // A nurse has no use for it.
+  const codes = role.id !== 'general' || /\bgithub\b/i.test(p.plainResume)
   const ghFresh = gh && gh.login.toLowerCase() === user.trim().toLowerCase() ? gh : null
   const shownRole = ROLES.find((r) => r.id === result?.roleId) ?? role
 
@@ -327,7 +329,7 @@ function AiReview(p: Props) {
     const rid = crypto.randomUUID()
     request.current = rid
     const r0 = role
-    const g = ghFresh
+    const g = codes ? ghFresh : null
     setBusy(true)
     setError(null)
     try {
@@ -370,6 +372,7 @@ function AiReview(p: Props) {
         <span className="mt-1 block text-[11px] text-fg-faint">{role.description}</span>
       </label>
 
+      {codes && (
       <div className="mt-3">
         <span className="label">GitHub (optional, public data only)</span>
         <div className="flex gap-1.5">
@@ -387,6 +390,7 @@ function AiReview(p: Props) {
           </div>
         )}
       </div>
+      )}
       </>
       )}
 

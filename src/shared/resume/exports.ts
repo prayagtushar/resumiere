@@ -98,7 +98,7 @@ function isoRange(date: string): { startDate?: string; endDate?: string } {
 }
 
 type Kind = 'work' | 'education' | 'projects' | 'volunteer'
-const kindOf = (title: string): Kind | null =>
+export const kindOf = (title: string): Kind | null =>
   /educat|degree|school/i.test(title) ? 'education' : /project|portfolio|open.?source/i.test(title) ? 'projects' : /volunt|leadership|service/i.test(title) ? 'volunteer' : /experience|employ|work|career|intern|appoint|position/i.test(title) ? 'work' : null
 
 export function toJsonResume(raw: ResumeData): Record<string, unknown> {

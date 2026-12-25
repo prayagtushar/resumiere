@@ -244,7 +244,25 @@ fn with_ext(name: &str, ext: &str) -> String {
     format!("{stem}.{ext}")
 }
 
-fn save_dialog<R: Runtime>(app: &AppHandle<R>, kind: &str, suggested: &str) -> Option<PathBuf> {
+/// The folder exports went to, once it was another one than their resume is in.
+#[derive(Default)]
+pub struct Elsewhere(Mutex<Option<PathBuf>>);
+
+/// Where a save window starts: in the folder exports went to last if that was somewhere else,
+/// or else beside the resume.
+fn start_dir(elsewhere: Option<PathBuf>, folder: Option<&str>) -> Option<PathBuf> {
+    let there = |d: &PathBuf| d.is_absolute() && d.is_dir();
+    elsewhere
+        .filter(there)
+        .or_else(|| folder.map(PathBuf::from).filter(there))
+}
+
+fn save_dialog<R: Runtime>(
+    app: &AppHandle<R>,
+    kind: &str,
+    suggested: &str,
+    dir: Option<PathBuf>,
+) -> Option<PathBuf> {
     let (name, exts) = filter(kind);
     let mut d = app
         .dialog()
@@ -254,8 +272,8 @@ fn save_dialog<R: Runtime>(app: &AppHandle<R>, kind: &str, suggested: &str) -> O
 
     if let Some(dir) = std::env::var_os("RB_SAVE_DIR") {
         d = d.set_directory(dir);
-    } else if let Ok(docs) = app.path().document_dir() {
-        d = d.set_directory(docs);
+    } else if let Some(dir) = dir.or_else(|| app.path().document_dir().ok()) {
+        d = d.set_directory(dir);
     }
     let path = d.blocking_save_file().and_then(|p| p.into_path().ok())?;
     app.state::<Granted>().grant(&path);
@@ -397,8 +415,10 @@ pub async fn save_file_as<R: Runtime>(
     content: String,
     kind: String,
     suggested: String,
+    folder: Option<String>,
 ) -> Result<Option<String>, String> {
-    let Some(path) = save_dialog(&app, &kind, &suggested) else {
+    let start = start_dir(None, folder.as_deref());
+    let Some(path) = save_dialog(&app, &kind, &suggested, start) else {
         return Ok(None);
     };
     atomic_write(&path, content.as_bytes()).await?;
@@ -407,20 +427,39 @@ pub async fn save_file_as<R: Runtime>(
     Ok(Some(p))
 }
 
+/// What an export holds: the last PDF of a document, text, or the bytes of a file.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Payload {
+    doc_id: Option<String>,
+    text: Option<String>,
+    base64: Option<String>,
+}
+
 #[tauri::command]
 pub async fn export_file<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, CompileState>,
+    elsewhere: State<'_, Elsewhere>,
     kind: String,
     suggested: String,
-    doc_id: Option<String>,
-    text: Option<String>,
-    base64: Option<String>,
+    folder: Option<String>,
+    payload: Payload,
 ) -> Result<Option<String>, String> {
+    let Payload {
+        doc_id,
+        text,
+        base64,
+    } = payload;
     let bytes = export_bytes(&state, &kind, doc_id.as_deref(), text, base64)?;
-    let Some(path) = save_dialog(&app, &kind, &suggested) else {
+    let start = start_dir(elsewhere.0.lock().unwrap().clone(), folder.as_deref());
+    let Some(path) = save_dialog(&app, &kind, &suggested, start) else {
         return Ok(None);
     };
+    *elsewhere.0.lock().unwrap() = path
+        .parent()
+        .filter(|p| folder.as_deref().map(Path::new) != Some(*p))
+        .map(Path::to_path_buf);
     tokio::fs::write(&path, bytes)
         .await
         .map_err(|e| e.to_string())?;
@@ -547,6 +586,20 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn a_save_window_starts_beside_the_resume_or_where_exports_went_last() {
+        let (home, desk) = (scratch("home"), scratch("desk"));
+        let folder = home.to_str();
+        assert_eq!(start_dir(None, folder), Some(home.clone()));
+        assert_eq!(start_dir(Some(desk.clone()), folder), Some(desk.clone()));
+        // A drive that was unplugged, a resume that was never saved, a path that isn't one.
+        std::fs::remove_dir_all(&desk).unwrap();
+        assert_eq!(start_dir(Some(desk), folder), Some(home.clone()));
+        assert_eq!(start_dir(None, None), None);
+        assert_eq!(start_dir(None, Some("Documents")), None);
+        std::fs::remove_dir_all(&home).unwrap();
     }
 
     #[tokio::test]

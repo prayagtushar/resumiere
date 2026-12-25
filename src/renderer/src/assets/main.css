@@ -290,6 +290,28 @@ body {
   }
 
   /* One flat surface: sections group by heading and space, not by boxes in boxes. */
+  /* In the window for online forms: a bit of the resume that copies itself. */
+  .piece {
+    position: relative;
+    padding: 4px 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    font-size: 12.5px;
+    line-height: 1.5;
+    text-align: left;
+    transition:
+      border-color 120ms,
+      background-color 120ms;
+  }
+  .piece:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .piece:active {
+    background: var(--surface-3);
+  }
+
   .panel {
     background: var(--surface);
     border: 1px solid var(--line);

@@ -1,5 +1,6 @@
 import type { PageSetup } from './resume/types'
 import type { CatalogFont, FontImportResult, InstalledFont } from './fonts'
+import type { PieceGroup } from './resume/pieces'
 import type { Seen } from './resume/seen'
 
 export interface Diagnostic {
@@ -141,6 +142,8 @@ export type MenuCommand =
   | 'find-next'
   | 'find-previous'
   | 'export-pdf'
+  | 'export-pdf-as'
+  | 'forms'
   | 'export-docx'
   | 'export-tex'
   | 'export-txt'
@@ -171,6 +174,15 @@ export type MenuCommand =
   | 'italic'
   | 'link'
 
+/** What the window for online forms shows. */
+export interface FormsContent {
+  /** The resume it is from. */
+  name: string
+  groups: PieceGroup[]
+  /** All of it as plain text. */
+  text: string
+}
+
 export interface ExportPayload {
   docId?: string
   text?: string
@@ -190,8 +202,9 @@ export interface RendererApi {
   /** Earlier versions of a saved file, newest first. Times are in ms. */
   listVersions(path: string): Promise<FileVersion[]>
   readVersion(path: string, id: string): Promise<string>
-  saveFileAs(content: string, kind: DocKind, suggestedName?: string): Promise<string | null>
-  exportFile(kind: ExportKind, payload: ExportPayload, suggestedName: string): Promise<string | null>
+  /** `folder` is where the save window starts, unless exports went somewhere else last. */
+  saveFileAs(content: string, kind: DocKind, suggestedName?: string, folder?: string): Promise<string | null>
+  exportFile(kind: ExportKind, payload: ExportPayload, suggestedName: string, folder?: string): Promise<string | null>
   /** The words the Mac makes out on a picture, or on one page of a PDF, counted from 0. Slow the first time,
    *  when macOS gets ready for it. */
   readPicture(file: Uint8Array, page?: number): Promise<Seen[]>
@@ -220,6 +233,13 @@ export interface RendererApi {
   /** With `called`, a single file goes out under that name. */
   workspaceDragOut(paths: string[], called?: string): Promise<void>
   workspaceCopy(paths: string[], called?: string): Promise<void>
+  /** Fills the window for online forms, and opens it if asked to. False when there is none. */
+  showPieces(content: FormsContent, open: boolean): Promise<boolean>
+  /** For that window: what it shows, and when that changes. */
+  pieces(): Promise<FormsContent | null>
+  onPieces(cb: () => void): () => void
+  /** Works while another app is in front, which a page's own clipboard doesn't. */
+  copyText(text: string): Promise<void>
   /** A new message in the user's mail app. */
   writeMail(to: string, subject: string, body: string): Promise<void>
   /** A web address, in the user's browser. */

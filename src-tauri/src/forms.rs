@@ -1,0 +1,82 @@
+//! A small window with the resume in pieces, to click and copy. It floats over the
+//! browser while an online application form is filled in.
+
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewUrl, WebviewWindowBuilder};
+
+pub const LABEL: &str = "forms";
+const WIDTH: f64 = 340.0;
+const HEIGHT: f64 = 640.0;
+
+/// What the window shows, as the main window last sent it.
+#[derive(Default)]
+pub struct Pieces(Mutex<String>);
+
+/// Shows these pieces. With `open` the window comes up if it isn't there yet; without, only one
+/// that is open changes. Returns whether there is one.
+#[tauri::command]
+pub async fn show_pieces<R: Runtime>(
+    app: AppHandle<R>,
+    pieces: State<'_, Pieces>,
+    content: String,
+    open: bool,
+) -> Result<bool, String> {
+    *pieces.0.lock().unwrap() = content;
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = app.emit_to(LABEL, "pieces", ());
+        if open {
+            let _ = w.set_focus();
+        }
+        return Ok(true);
+    }
+    if !open {
+        return Ok(false);
+    }
+    let mut window = WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("forms.html".into()))
+        .title("Copy for Online Forms")
+        .inner_size(WIDTH, HEIGHT)
+        .min_inner_size(280.0, 320.0)
+        .minimizable(false)
+        .maximizable(false)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        // With the browser in front, the first click copies already.
+        .accept_first_mouse(true);
+    // At the right edge of the screen the app is on, where a form rarely is.
+    let screen = app
+        .get_webview_window("main")
+        .and_then(|w| w.current_monitor().ok().flatten());
+    if let Some(m) = screen {
+        let at = m.position().to_logical::<f64>(m.scale_factor());
+        let size = m.size().to_logical::<f64>(m.scale_factor());
+        window = window.position(at.x + size.width - WIDTH - 16.0, at.y + 64.0);
+    }
+    window.build().map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn pieces(pieces: State<'_, Pieces>) -> String {
+    pieces.0.lock().unwrap().clone()
+}
+
+/// Puts text on the clipboard. A web page may only do that while its window is in front.
+#[tauri::command]
+pub fn copy_text(text: String) -> Result<(), String> {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+    use objc2_foundation::NSString;
+    // Tests copy to a clipboard of their own.
+    let board = match std::env::var("RB_CLIPBOARD") {
+        Ok(name) => NSPasteboard::pasteboardWithName(&NSString::from_str(&name)),
+        Err(_) => NSPasteboard::generalPasteboard(),
+    };
+    board.clearContents();
+    let done = board.setString_forType(&NSString::from_str(&text), unsafe {
+        NSPasteboardTypeString
+    });
+    if done {
+        Ok(())
+    } else {
+        Err("macOS didn’t take the text. Try again.".into())
+    }
+}

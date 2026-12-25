@@ -11,7 +11,8 @@
 - Applications: a copy per job, status, follow-up reminders with an email ready to send, and keyword match.
 - Print, find and replace, share, recent files, and a look for updates once a day if you want it.
 - Downloaded copies open (they were reported as damaged), and the window works from macOS 13.3 on.
-- Cover letters written in a form, saved with the resume and in its design.
+- Cover letters written in a form, saved with the resume and in its design, or started from one you wrote before.
+- A small window over the browser with the resume in pieces, to copy into online application forms.
 - A new resume can start from any design, empty, with first steps to follow until there's enough to score.
 - Import that reads resumes made elsewhere: any heading style, drawn bullets, side columns, several jobs at one employer.
 - Import from scans, photos, older Word files and pasted text too, read on the Mac itself.

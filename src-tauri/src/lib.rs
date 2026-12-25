@@ -6,6 +6,7 @@ mod files;
 mod finder;
 mod fontfmt;
 mod fonts;
+mod forms;
 mod github;
 mod importer;
 mod menu;
@@ -251,8 +252,19 @@ pub fn run() {
         .manage(compile::CompileState::default())
         .manage(files::PendingOpens::default())
         .manage(files::Granted::default())
+        .manage(files::Elsewhere::default())
         .manage(Unsaved::default())
+        .manage(forms::Pieces::default())
         .on_window_event(|window, event| {
+            // The window for online forms only shows what this one has, and goes when it goes.
+            if window.label() != "main" {
+                return;
+            }
+            if let tauri::WindowEvent::Destroyed = event {
+                if let Some(w) = window.get_webview_window(forms::LABEL) {
+                    let _ = w.destroy();
+                }
+            }
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
                 finder::record_drop(paths);
             }
@@ -309,6 +321,9 @@ pub fn run() {
             share::share_pdf,
             share::write_mail,
             share::open_link,
+            forms::show_pieces,
+            forms::pieces,
+            forms::copy_text,
             files::load_template,
             files::list_templates,
             files::list_recents,

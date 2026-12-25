@@ -47,6 +47,7 @@ import { aiReady } from './lib/ai'
 import { useTheme } from './lib/theme'
 import {
   Check,
+  ClipboardList,
   Clock,
   Code2,
   Ellipsis,
@@ -73,6 +74,7 @@ import {
   FileText,
   FileType2,
   FolderOpen,
+  FolderOutput,
   Monitor,
   Save,
   Settings2,
@@ -90,10 +92,11 @@ import {
   Mail
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
-import { IMPORTS, UNLISTED, type FileNode, type ImportFile, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
+import { IMPORTS, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
 import { isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
+import { formPieces } from '../../shared/resume/pieces'
 import { LetterPane, type EarlierLetter } from './components/LetterPane'
 import { FIT_STEPS, renderResume, renderers, withTemplate } from '../../shared/resume/templates'
 import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
@@ -672,9 +675,16 @@ export default function App(): React.JSX.Element {
     if (!(await letterReady())) return
     if (kind === 'pdf' && !(await drawnNow(letterPdf.finish))) return
     const input = kind === 'pdf' ? { docId: letterKey } : kind === 'tex' ? { text: letterTex } : { bytes: await (await import('./lib/docx')).letterToDocx(resume) }
-    const p = await window.api.exportFile(kind, input, `${name} – Cover letter`)
+    const p = await window.api.exportFile(kind, input, sentAs('Cover Letter'), folder)
     exported(p)
   }
+  /** What a file is called that goes to someone: after the person, and the company it was made for. */
+  const sentAs = (what: 'Resume' | 'Cover Letter'): string => {
+    const who = resumeFileName(person ?? '')?.replace(/Resume$/, what)
+    return who ? [who, applicationName(job.company, '')].filter(Boolean).join(' – ') : what === 'Resume' ? name : `${name} – ${what}`
+  }
+  /** Where a save window starts: beside the resume, or in the open folder. */
+  const folder = doc?.path ? doc.path.slice(0, doc.path.lastIndexOf('/')) : ws && !ws.missing ? ws.root : undefined
   /** Says where a file went, and shows it there. */
   const exported = (p: string | null, msg = `Exported ${basename(p ?? '')}.`): void => {
     if (p) notify(msg, false, { label: 'Show in Finder', run: () => runSafe(() => window.api.revealFile(p)) })
@@ -711,6 +721,27 @@ export default function App(): React.JSX.Element {
     notify('Letter copied as plain text.')
   }
 
+  /** What the window for online forms shows: the resume in pieces, and the letter once it is finished. */
+  const pieces = (): FormsContent | null => {
+    const from = resume ?? formBackup?.resume
+    if (!from) return null
+    const letter = from.letter?.body.trim() && !letterGaps(from.letter.body).length ? letterText(from).trim() : ''
+    return {
+      name,
+      groups: [...formPieces(from.data), ...(letter ? [{ title: 'Cover letter', items: [{ small: [], long: [{ label: 'Cover letter', text: letter }] }] }] : [])],
+      text: toPlainText(from.data)
+    }
+  }
+  const formsOpen = useRef(false)
+  useEffect(() => {
+    if (!formsOpen.current) return
+    const t = window.setTimeout(() => {
+      const content = pieces()
+      if (content) void window.api.showPieces(content, false).then((open) => (formsOpen.current = open)).catch(() => {})
+    }, 500)
+    return () => window.clearTimeout(t)
+  }, [resume, formBackup, name])
+
   const owePdf = (path: string): void => {
     if (!autosave || !doc) return
     owedPdf.current = { key: doc.key, path, source }
@@ -730,7 +761,7 @@ export default function App(): React.JSX.Element {
       const kind = doc.mode === 'form' ? 'resume' : 'tex'
       const content = doc.mode === 'form' ? fileText(resume!) : tex
       const key = doc.key
-      const p = await window.api.saveFileAs(content, kind, name).catch((e) => (notify(String(e), true), null))
+      const p = await window.api.saveFileAs(content, kind, name, folder).catch((e) => (notify(String(e), true), null))
       if (!p || docKeyRef.current !== key) return
       savedPaths.current.add(p)
       diskRef.current = content
@@ -784,10 +815,18 @@ export default function App(): React.JSX.Element {
         exported(p, `Saved ${basename(p)} next to ${basename(doc.path)}.`)
         return
       }
-      const p = await window.api.exportFile('pdf', { docId: doc.key }, name)
-      exported(p)
+      exported(await window.api.exportFile('pdf', { docId: doc.key }, sentAs('Resume'), folder))
     },
-    print: () => handOver('Print', (id) => window.api.printPdf(id, letterOn ? `${name} – Cover letter` : name)),
+    'export-pdf-as': async () => {
+      if (letterOn) return exportLetter('pdf')
+      if (doc && (await drawnNow(finishPdf))) exported(await window.api.exportFile('pdf', { docId: doc.key }, sentAs('Resume'), folder))
+    },
+    forms: async () => {
+      const content = pieces()
+      if (!content) return notify('This needs a resume made with the form.', 'hint')
+      formsOpen.current = await window.api.showPieces(content, true)
+    },
+    print: () => handOver('Print', (id) => window.api.printPdf(id, sentAs(letterOn ? 'Cover Letter' : 'Resume'))),
     // What lands in someone's mail is called after the person, not after the file it was made from.
     share: () =>
       handOver('Share', (id) => {
@@ -801,12 +840,12 @@ export default function App(): React.JSX.Element {
       if (!data) return notify('Word export needs a resume made with the form editor. LaTeX-only documents can be exported as PDF.', 'hint')
       if (doc?.mode === 'latex') notify('Word export uses the form data, not your LaTeX edits.', 'hint')
       const { resumeToDocx } = await import('./lib/docx')
-      const p = await window.api.exportFile('docx', { bytes: await resumeToDocx(data.data, data.page, layout?.pages) }, name)
+      const p = await window.api.exportFile('docx', { bytes: await resumeToDocx(data.data, data.page, layout?.pages) }, sentAs('Resume'), folder)
       exported(p)
     },
     'export-tex': async () => {
       if (letterOn) return exportLetter('tex')
-      const p = await window.api.exportFile('tex', { text: source }, name)
+      const p = await window.api.exportFile('tex', { text: source }, name, folder)
       exported(p)
     },
     ...Object.fromEntries(
@@ -822,7 +861,7 @@ export default function App(): React.JSX.Element {
         async () => {
           const data = resume ?? formBackup?.resume
           if (!data) return notify(`${label} export needs a resume made with the form.`, 'hint')
-          const p = await window.api.exportFile(kind, { text: make(data) }, name)
+          const p = await window.api.exportFile(kind, { text: make(data) }, name, folder)
           exported(p, `Exported ${basename(p ?? '')}${kind === 'html' && data.data.basics.phone.trim() ? ', without your phone number' : ''}.`)
         }
       ])
@@ -1708,7 +1747,9 @@ export default function App(): React.JSX.Element {
     { id: 'export-docx', group: 'Export', label: 'Export Word (.docx)', icon: <FileType2 size={14} />, run: () => actions.current['export-docx']() },
     { id: 'share', group: 'Export', label: 'Share by mail, message or AirDrop…', icon: <Share size={14} />, keywords: 'send email attach pdf', run: () => actions.current.share() },
     { id: 'print', group: 'Export', label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, keywords: 'paper printer', run: () => actions.current.print() },
-    { id: 'export-txt', group: 'Export', label: 'Export plain text, for web forms', icon: <FileText size={14} />, keywords: 'txt portal workday copy', run: () => actions.current['export-txt']() },
+    { id: 'export-pdf-as', group: 'Export', label: 'Export PDF to another folder…', icon: <FolderOutput size={14} />, keywords: 'save as name', run: () => actions.current['export-pdf-as']() },
+    { id: 'forms', group: 'Export', label: 'Copy for online forms', icon: <ClipboardList size={14} />, keywords: 'workday greenhouse portal application fields paste text', run: () => actions.current.forms() },
+    { id: 'export-txt', group: 'Export', label: 'Export plain text (.txt)', icon: <FileText size={14} />, keywords: 'txt portal', run: () => actions.current['export-txt']() },
     { id: 'copy-letter', group: 'Export', label: 'Copy the cover letter as text', icon: <FileText size={14} />, keywords: 'letter application', run: copyLetter },
     { id: 'export-html', group: 'Export', label: 'Export a web page', icon: <Globe size={14} />, keywords: 'html website portfolio site online', run: () => actions.current['export-html']() },
     { id: 'export-tex', group: 'Export', label: 'Export LaTeX (.tex)', icon: <FileCode2 size={14} />, run: () => actions.current['export-tex']() },
@@ -1879,26 +1920,29 @@ export default function App(): React.JSX.Element {
               items={
                 letterOn
                   ? [
-                      { label: 'Letter as PDF', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
-                      { label: 'Letter as Word (.docx)', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
-                      { label: 'Letter as LaTeX (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() },
-                      { separator: true },
+                      { label: 'Letter as PDF…', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
+                      { label: 'Letter as Word (.docx)…', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
                       { label: 'Copy as plain text', icon: <Copy size={14} />, onSelect: () => runSafe(copyLetter) },
+                      { separator: true },
                       { label: 'Share…', icon: <Share size={14} />, onSelect: () => actions.current.share() },
-                      { label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, onSelect: () => actions.current.print() }
+                      { label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, onSelect: () => actions.current.print() },
+                      { separator: true },
+                      { label: 'Letter as LaTeX (.tex)…', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() }
                     ]
                   : [
-                { label: 'PDF', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
-                { label: 'Word (.docx)', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
-                { label: 'Plain text, for web forms', icon: <FileText size={14} />, onSelect: () => actions.current['export-txt']() },
-                { separator: true },
-                { label: 'Web page (.html)', icon: <Globe size={14} />, onSelect: () => actions.current['export-html']() },
-                { label: 'LaTeX source (.tex)', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() },
-                { label: 'Markdown', icon: <FileText size={14} />, onSelect: () => actions.current['export-md']() },
-                { label: 'JSON Resume', icon: <Braces size={14} />, onSelect: () => actions.current['export-json']() },
+                { label: doc.path ? 'PDF' : 'PDF…', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
+                ...(doc.path ? [{ label: 'PDF to another folder…', icon: <FolderOutput size={14} />, onSelect: () => actions.current['export-pdf-as']() }] : []),
+                { label: 'Word (.docx)…', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
+                { label: 'Copy for online forms', icon: <ClipboardList size={14} />, onSelect: () => actions.current.forms() },
                 { separator: true },
                 { label: 'Share…', icon: <Share size={14} />, onSelect: () => actions.current.share() },
-                { label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, onSelect: () => actions.current.print() }
+                { label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, onSelect: () => actions.current.print() },
+                { separator: true },
+                { label: 'Plain text (.txt)…', icon: <FileText size={14} />, onSelect: () => actions.current['export-txt']() },
+                { label: 'Web page (.html)…', icon: <Globe size={14} />, onSelect: () => actions.current['export-html']() },
+                { label: 'LaTeX source (.tex)…', icon: <FileCode2 size={14} />, onSelect: () => actions.current['export-tex']() },
+                { label: 'Markdown (.md)…', icon: <FileText size={14} />, onSelect: () => actions.current['export-md']() },
+                { label: 'JSON Resume (.json)…', icon: <Braces size={14} />, onSelect: () => actions.current['export-json']() }
               ]
               }
             />

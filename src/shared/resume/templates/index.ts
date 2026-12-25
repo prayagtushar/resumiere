@@ -79,10 +79,17 @@ export function withFallback(tex: string): string {
 const stretchy = (tex: string): string =>
   tex.includes('\\emergencystretch') ? tex : tex.replace('\\begin{document}', '\\setlength{\\emergencystretch}{2em}\n\\begin{document}')
 
-export function renderResume(doc: ResumeDoc): string {
+/** What the PDF says about itself: the title a browser puts on its tab, and the language a screen reader speaks. */
+function about(tex: string, person: string, what: string): string {
+  const name = person.replace(/[\\{}%#$&^_~]/g, ' ').replace(/\s+/g, ' ').trim()
+  const title = [name, what].filter(Boolean).join(' – ')
+  return tex.replace('\\begin{document}', () => `\\hypersetup{pdftitle={${title}},${name ? `pdfauthor={${name}},` : ''}pdflang={en}}\n\\begin{document}`)
+}
+
+export function renderResume(doc: ResumeDoc, what = 'Resume'): string {
   const r = renderers[doc.template] ?? classic
   const tex = accentTex(r.render({ data: clean(doc.data), fontLine: mainFontLine(doc.font) }), r.id, doc.accent)
-  return applyPage(withFallback(stretchy(tex)), doc.page)
+  return about(applyPage(withFallback(stretchy(tex)), doc.page), doc.data.basics.name, what)
 }
 
 export const FIT_STEPS = ['Template default', 'Smaller margins', 'Smaller margins, tighter lines', 'Smaller margins, tighter lines, smaller text'] as const

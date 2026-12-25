@@ -647,7 +647,11 @@ export default function App(): React.JSX.Element {
     if (kind === 'pdf' && !(await drawnNow(letterPdf.finish))) return
     const input = kind === 'pdf' ? { docId: letterKey } : kind === 'tex' ? { text: letterTex } : { bytes: await (await import('./lib/docx')).letterToDocx(resume) }
     const p = await window.api.exportFile(kind, input, `${name} – Cover letter`)
-    if (p) notify(`Exported ${basename(p)}`)
+    exported(p)
+  }
+  /** Says where a file went, and shows it there. */
+  const exported = (p: string | null, msg = `Exported ${basename(p ?? '')}.`): void => {
+    if (p) notify(msg, false, { label: 'Show in Finder', run: () => runSafe(() => window.api.revealFile(p)) })
   }
   /** Waits until the PDF shows the last edit. False when there is none to use, or an older one isn't wanted. */
   const drawnNow = async (finish: typeof finishPdf, verb: 'Export' | 'Print' | 'Share' = 'Export'): Promise<boolean> => {
@@ -744,11 +748,11 @@ export default function App(): React.JSX.Element {
         if (p === 'EXISTS') return
         if (p !== target) return notify(p, true)
         markOwnPdf(target)
-        notify(`Saved ${basename(p)} next to ${basename(doc.path)}`)
+        exported(p, `Saved ${basename(p)} next to ${basename(doc.path)}.`)
         return
       }
       const p = await window.api.exportFile('pdf', { docId: doc.key }, name)
-      if (p) notify(`Exported ${basename(p)}`)
+      exported(p)
     },
     print: () => handOver('Print', (id) => window.api.printPdf(id, letterOn ? `${name} – Cover letter` : name)),
     // What lands in someone's mail is called after the person, not after the file it was made from.
@@ -765,12 +769,12 @@ export default function App(): React.JSX.Element {
       if (doc?.mode === 'latex') notify('Word export uses the form data, not your LaTeX edits.')
       const { resumeToDocx } = await import('./lib/docx')
       const p = await window.api.exportFile('docx', { bytes: await resumeToDocx(data.data, data.page, layout?.pages) }, name)
-      if (p) notify(`Exported ${basename(p)}`)
+      exported(p)
     },
     'export-tex': async () => {
       if (letterOn) return exportLetter('tex')
       const p = await window.api.exportFile('tex', { text: source }, name)
-      if (p) notify(`Exported ${basename(p)}`)
+      exported(p)
     },
     ...Object.fromEntries(
       (
@@ -786,7 +790,7 @@ export default function App(): React.JSX.Element {
           const data = resume ?? formBackup?.resume
           if (!data) return notify(`${label} export needs a resume made with the form.`)
           const p = await window.api.exportFile(kind, { text: make(data) }, name)
-          if (p) notify(`Exported ${basename(p)}${kind === 'html' && data.data.basics.phone.trim() ? ', without your phone number' : ''}`)
+          exported(p, `Exported ${basename(p ?? '')}${kind === 'html' && data.data.basics.phone.trim() ? ', without your phone number' : ''}.`)
         }
       ])
     ),

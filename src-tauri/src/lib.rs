@@ -295,6 +295,7 @@ pub fn run() {
             finder::pasteboard_files,
             files::save_file_as,
             files::export_file,
+            files::reveal_file,
             print::print_pdf,
             share::share_pdf,
             files::load_template,

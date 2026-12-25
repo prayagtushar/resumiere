@@ -381,6 +381,7 @@ pub async fn write_pdf_beside(
         _ => {}
     }
     atomic_write(&target, &bytes).await?;
+    granted.grant(&target);
     Ok(target.to_string_lossy().to_string())
 }
 
@@ -418,6 +419,23 @@ pub async fn export_file<R: Runtime>(
         .await
         .map_err(|e| e.to_string())?;
     Ok(Some(path.to_string_lossy().to_string()))
+}
+
+/// Shows an exported file in Finder.
+#[tauri::command]
+pub fn reveal_file(granted: State<'_, Granted>, path: String) -> Result<(), String> {
+    let p = Path::new(&path);
+    granted.check_any(p)?;
+    if !p.exists() {
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        return Err(format!("{name} isn’t there any more."));
+    }
+    std::process::Command::new("/usr/bin/open")
+        .arg("-R")
+        .arg(p)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 pub fn export_bytes(

@@ -178,6 +178,8 @@ export interface RendererApi {
   readVersion(path: string, id: string): Promise<string>
   saveFileAs(content: string, kind: DocKind, suggestedName?: string): Promise<string | null>
   exportFile(kind: ExportKind, payload: ExportPayload, suggestedName: string): Promise<string | null>
+  /** Shows an exported file in Finder. */
+  revealFile(path: string): Promise<void>
   /** Opens the Mac's print window with the last PDF compiled for this document. */
   printPdf(docId: string, title: string): Promise<void>
   /** Opens the Mac's Share menu under a button (left, top, width, height) with that PDF, called `name`. */

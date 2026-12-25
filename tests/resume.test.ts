@@ -105,6 +105,13 @@ describe('generators', () => {
     expect(tex).toContain('\\setmainfont{Georgia}')
     expect(tex).not.toContain('texgyreheros')
   })
+
+  it('names the person in the PDF’s own details, once, and in no code', () => {
+    const named = (name: string): string => renderResume(doc('classic', { ...samples.classic, basics: { ...samples.classic.basics, name } })).match(/\\hypersetup\{(.*)\}\n\\begin\{document\}/)?.[1] ?? ''
+    expect(named('José Núñez')).toBe('pdftitle={José Núñez – Resume},pdfauthor={José Núñez},pdflang={en}')
+    expect(named('$& \\input{x} 100%')).toBe('pdftitle={input x 100 – Resume},pdfauthor={input x 100},pdflang={en}')
+    expect(named(' ')).toBe('pdftitle={Resume},pdflang={en}')
+  })
 })
 
 import { parseResume } from '../src/shared/resume/parse'

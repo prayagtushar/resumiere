@@ -183,6 +183,8 @@ const words = (s: string): string[] => s.toLowerCase().normalize('NFKC').match(/
 
 /** Plain words of a LaTeX line: commands and their option brackets dropped. */
 function texWords(line: string): string[] {
+  // What the PDF says about itself is on no page.
+  if (line.startsWith('\\hypersetup')) return []
   return words(
     line
       .replace(/\\fontsize\{[^{}]*\}\{[^{}]*\}/g, ' ')

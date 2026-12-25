@@ -141,6 +141,16 @@ function entry(e: Entry, l: Look, before: number): Paragraph[] {
   ]
 }
 
+/** Name, headline and contact lines, the same on a resume and its letter. */
+function heading(b: Basics, l: Look): Paragraph[] {
+  const center = { alignment: AlignmentType.CENTER }
+  return [
+    ...(b.name.trim() ? [new Paragraph({ ...center, heading: HeadingLevel.TITLE, children: plain(b.name.trim()) })] : []),
+    ...(b.headline.trim() ? [new Paragraph({ ...center, spacing: { after: l.gap(40) }, children: plain(b.headline.trim()) })] : []),
+    ...contacts(b, l).map((x) => new Paragraph({ ...center, children: x }))
+  ]
+}
+
 /** The look is in Word's own styles, so changing one of them changes the whole document. */
 function build(person: string, what: string, l: Look, children: Paragraph[]): Document {
   const name = safe(person).replace(/\s+/g, ' ').trim()
@@ -189,14 +199,12 @@ export function letterDocument(raw: ResumeDoc): Document {
   const h = letterHead(doc)
   const letter = doc.letter!
   const l: Look = { ...look(doc.page && { ...doc.page, fit: 0 }), size: 22, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } }
-  const para = (lines: ParagraphChild[][], after = 200): Paragraph[] =>
-    lines.length ? [new Paragraph({ spacing: { after }, children: lines.flatMap((x, i) => (i ? [new TextRun({ break: 1 }), ...x] : x)) })] : []
+  const para = (lines: ParagraphChild[][], before = 0): Paragraph[] =>
+    lines.length ? [new Paragraph({ spacing: { before, after: 200 }, children: lines.flatMap((x, i) => (i ? [new TextRun({ break: 1 }), ...x] : x)) })] : []
   const said = (text: string): ParagraphChild[][] => (text.trim() ? [runs(text.trim())] : [])
   return build(h.name, 'Cover letter', l, [
-    ...(h.name ? [new Paragraph({ heading: HeadingLevel.TITLE, children: plain(h.name) })] : []),
-    ...para(h.headline ? [plain(h.headline)] : [], 40),
-    ...para(contacts(doc.data.basics, l), 400),
-    ...para([plain(h.date)]),
+    ...heading(doc.data.basics, l),
+    ...para([plain(h.date)], 400),
     ...para(h.to.map((x) => plain(x))),
     ...para(said(letter.greeting)),
     ...letterBlocks(letter.body).flatMap((b) => ('list' in b ? b.list.map((x, i) => bullet(x, i < b.list.length - 1 ? undefined : { after: 200 })) : para(b.lines.map((x) => runs(x))))),
@@ -221,12 +229,7 @@ function resumeAt(raw: ResumeData, page: PageSetup, spare: Paragraph[] = []): Do
   // The same blanks the PDF leaves out: empty entries, bullets, rows and sections.
   const data = clean(raw)
   const b = data.basics
-  const center = { alignment: AlignmentType.CENTER }
-  const children = [
-    ...(b.name.trim() ? [new Paragraph({ ...center, heading: HeadingLevel.TITLE, children: plain(b.name.trim()) })] : []),
-    ...(b.headline.trim() ? [new Paragraph({ ...center, spacing: { after: l.gap(40) }, children: plain(b.headline.trim()) })] : []),
-    ...contacts(b, l).map((x) => new Paragraph({ ...center, children: x }))
-  ]
+  const children = heading(b, l)
   for (const s of visible(data.sections)) {
     // Capitals in the text too, not only in the style: some readers, our own among them, know a long heading by them.
     if (s.title.trim()) children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: plain(s.title.trim().toUpperCase()) }))

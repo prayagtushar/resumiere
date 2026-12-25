@@ -107,3 +107,21 @@ pub fn set_workspace<R: Runtime>(app: &AppHandle<R>, root: Option<String>) -> Re
     s.workspace = root;
     std::fs::write(file(app), serde_json::to_string_pretty(&s).unwrap()).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_from_before_still_load_and_nothing_is_decided_for_you() {
+        let s: Stored =
+            serde_json::from_str(r#"{"compileDelayMs":500,"canUpdate":true,"gone":1}"#).unwrap();
+        assert_eq!(s.compile_delay_ms, 500);
+        assert!(s.autosave && s.check_updates.is_none() && !s.can_update);
+        assert!(serde_json::to_string(&s)
+            .unwrap()
+            .contains(r#""checkUpdates":null"#));
+        let p: Patch = serde_json::from_str(r#"{"checkUpdates":false}"#).unwrap();
+        assert_eq!(p.check_updates, Some(false));
+    }
+}

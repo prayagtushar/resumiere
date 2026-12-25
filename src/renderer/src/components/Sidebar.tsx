@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Briefcase,
   ChevronRight,
@@ -100,16 +100,19 @@ const firstFile = (nodes: FileNode[]): FileNode | null => {
   return null
 }
 
-const ago = (secs: number): string => {
-  const d = Date.now() / 1000 - secs
-  if (d < 60) return 'just now'
-  if (d < 3600) return `${Math.floor(d / 60)} min ago`
-  if (d < 86400) return `${Math.floor(d / 3600)} h ago`
-  if (d < 86400 * 30) return `${Math.floor(d / 86400)} d ago`
-  return new Date(secs * 1000).toLocaleDateString()
+/** Every key typed in the resume redraws the app around this list. The list itself is drawn again only when
+ *  something it shows changes; its callbacks reach the app as it is now all the same. */
+export function Sidebar(p: Props) {
+  const live = useRef(p)
+  live.current = p
+  const [calls] = useState(() => {
+    const names = (Object.keys(p) as (keyof Props)[]).filter((k) => typeof p[k] === 'function')
+    return Object.fromEntries(names.map((k) => [k, (...a: never[]) => (live.current[k] as (...a: never[]) => unknown)(...a)])) as Partial<Props>
+  })
+  return <Files {...p} {...calls} />
 }
 
-export function Sidebar(p: Props) {
+const Files = memo(function Files(p: Props) {
   const [expanded, setExpanded] = useState(loadExpanded)
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<{ x: number; y: number; node: FileNode | null; canPaste: boolean } | null>(null)
@@ -524,7 +527,7 @@ export function Sidebar(p: Props) {
       )}
     </Shell>
   )
-}
+})
 
 function selectedNode(tree: FileNode[], path: string | null): FileNode | null {
   return path ? findNode(tree, path) : null
@@ -604,7 +607,7 @@ function Nodes(n: NodesProps) {
             <div
               data-path={node.path}
               tabIndex={n.focusPath === node.path ? 0 : -1}
-              title={`${node.name}\nModified ${ago(node.modified)}`}
+              title={`${node.name}\nModified ${new Date(node.modified * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`}
               className={`group flex h-7 cursor-default select-none items-center gap-1.5 rounded-md pr-2 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 ${
                 active ? 'bg-accent-soft font-medium text-accent' : picked ? 'bg-surface-3' : 'hover:bg-surface-2'
               } ${n.dropTarget === node.path ? 'ring-2 ring-accent ring-inset' : ''} ${!node.isDir && !isDoc ? 'text-fg-muted' : ''}`}

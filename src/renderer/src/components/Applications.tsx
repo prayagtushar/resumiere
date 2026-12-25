@@ -36,7 +36,6 @@ interface Row {
   file: string
   job: JobInfo
   doc: ResumeDoc
-  match: number | null
 }
 
 const GROUPS: { title: string; has(j: JobInfo): boolean }[] = [
@@ -50,19 +49,16 @@ const GROUPS: { title: string; has(j: JobInfo): boolean }[] = [
 
 const groupOf = (j: JobInfo): string => GROUPS.find((g) => g.has(j))!.title
 
+/** How many of the post's keywords each resume shows, worked out once for each version of it. */
 const matches = new WeakMap<ResumeDoc, number | null>()
-/** How many of the post's keywords the resume shows, worked out once for each version of it. */
-const matchOf = (r: ResumeDoc): number | null => {
-  if (!r.job?.post.trim()) return null
-  if (matches.has(r)) return matches.get(r)!
+const workOut = (r: ResumeDoc): void => {
   let m: ReturnType<typeof matchJob> | null = null
   try {
-    m = matchJob(r.job.post, resumeText(shownResume(r)))
+    m = r.job?.post.trim() ? matchJob(r.job.post, resumeText(shownResume(r))) : null
   } catch {
     // One post that can't be read must not empty the whole list.
   }
   matches.set(r, m?.keywords.length ? m.score : null)
-  return matches.get(r)!
 }
 
 export function Applications(p: Props) {
@@ -73,11 +69,31 @@ export function Applications(p: Props) {
       [...new Map([...(p.docs ?? []), ...(p.open ? [[p.open.abs, p.open.resume] as const] : [])])]
         .flatMap(([abs, doc]): Row[] => {
           const job = (abs !== p.open?.abs && changed[abs]) || doc.job
-          return isApplication(job) ? [{ abs, file: abs.split('/').pop()!.replace(/\.resume$/, ''), job, doc, match: matchOf(doc) }] : []
+          return isApplication(job) ? [{ abs, file: abs.split('/').pop()!.replace(/\.resume$/, ''), job, doc }] : []
         })
         .sort((a, b) => (b.job.sent || '9').localeCompare(a.job.sent || '9') || a.job.company.localeCompare(b.job.company)),
     [p.docs, p.open, changed]
   )
+
+  // Hundreds of posts take a while to read. The list doesn't wait for that, nor does the window.
+  const [, setWorked] = useState(0)
+  useEffect(() => {
+    let timer = 0
+    let shown = performance.now()
+    const work = (): void => {
+      const until = performance.now() + 30
+      const next = (): Row | undefined => rows.find((r) => !matches.has(r.doc))
+      for (let r = next(); r && performance.now() < until; r = next()) workOut(r.doc)
+      const more = !!next()
+      if (!more || performance.now() - shown > 400) {
+        shown = performance.now()
+        setWorked((n) => n + 1)
+      }
+      if (more) timer = window.setTimeout(work)
+    }
+    if (rows.some((r) => !matches.has(r.doc))) timer = window.setTimeout(work)
+    return () => window.clearTimeout(timer)
+  }, [rows])
 
   const [filter, setFilter] = useState('')
   const wanted = filter.toLowerCase().split(/\s+/).filter(Boolean)
@@ -159,9 +175,9 @@ export function Applications(p: Props) {
                           <span className="block truncate text-xs text-fg-muted">{[r.job.role || r.file, sentLabel(r.job)].filter(Boolean).join(' · ')}</span>
                           {r.job.notes.trim() && <span className="mt-0.5 block truncate text-xs text-fg-muted">{r.job.notes.trim().split('\n')[0]}</span>}
                         </button>
-                        {r.match !== null && (
+                        {matches.get(r.doc) != null && (
                           <span className="hidden shrink-0 text-right text-xs tabular-nums text-fg-muted @2xl:block" title="Keywords from the job post your resume shows">
-                            {r.match}% match
+                            {matches.get(r.doc)}% match
                           </span>
                         )}
                         <span className="w-7 shrink-0">{webLink(r.job.link) && <OpenLink url={webLink(r.job.link)!} />}</span>

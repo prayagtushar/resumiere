@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CalendarPlus, Check, Copy, Mail } from 'lucide-react'
 import { and } from '../../../shared/resume/draft'
 import { prepare, prepText } from '../../../shared/resume/interview'
-import { ahead, withStatus } from '../../../shared/resume/job'
+import { ahead, today, withStatus } from '../../../shared/resume/job'
 import type { JobInfo, ResumeDoc } from '../../../shared/resume/types'
 import { DayField, TimeField } from './DayField'
 import { addDay, Dialog } from './ui'
@@ -52,11 +52,13 @@ export function InterviewDialog({ doc, onJob, onThanks, onError, onClose }: { do
       onClose={onClose}
       footer={
         <>
-          <button className="btn -ml-2.5" title="For the day after" onClick={() => (save(), onThanks(job))}>
-            <Mail size={13} /> Say thanks…
-          </button>
+          {!(job.interview && job.interview > today()) && (
+            <button className="btn first:-ml-2.5" title="For the day after" onClick={() => (save(), onThanks(job))}>
+              <Mail size={13} /> Say thanks…
+            </button>
+          )}
           {ahead(job.interview) && (
-            <button className="btn" title="With a reminder the day before" onClick={() => addDay(job, 'interview')}>
+            <button className="btn first:-ml-2.5" title="With a reminder the day before" onClick={() => addDay(job, 'interview')}>
               <CalendarPlus size={13} /> Add to Calendar
             </button>
           )}

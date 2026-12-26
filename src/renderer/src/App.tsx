@@ -8,7 +8,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import type { EditorHandle, Typos } from './components/LatexEditor'
 import { PdfPreview, type PdfClick, type PreviewHandle } from './components/PdfPreview'
 import { formTextAt, lineOfText, linesAt, narrowSpot, parseSynctex, placeLine, textLine } from '../../shared/resume/synctex'
-import { SplitPane } from './components/SplitPane'
+import { SidePane, SplitPane } from './components/SplitPane'
 import { TemplatePicker } from './components/TemplatePicker'
 import { SKIP_LAST } from './components/Crash'
 import { ResumeForm, type RevealTarget } from './components/ResumeForm'
@@ -2168,7 +2168,7 @@ export default function App(): React.JSX.Element {
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
       {sideExit.shown && (
-        <div className="panel-exit-left flex shrink-0" data-leaving={sideExit.leaving || undefined}>
+        <SidePane leaving={sideExit.leaving}>
         <Sidebar
           ws={ws}
           activePath={view === 'doc' ? relOf(doc?.path) : null}
@@ -2233,7 +2233,7 @@ export default function App(): React.JSX.Element {
             return !!at
           }}
         />
-        </div>
+        </SidePane>
       )}
       {view === 'applications' && (
         <main className="min-w-0 flex-1">

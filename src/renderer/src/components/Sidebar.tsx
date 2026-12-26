@@ -551,7 +551,7 @@ function findNode(nodes: FileNode[], path: string): FileNode | null {
 
 function Shell({ children, title, actions }: { children: ReactNode; title?: ReactNode; actions?: ReactNode }) {
   return (
-    <aside className="anim-panel-left flex h-full w-[232px] shrink-0 flex-col border-r border-line bg-surface t-colors" aria-label="Files" data-testid="sidebar">
+    <aside className="anim-panel-left flex h-full w-[var(--side,clamp(232px,18vw,280px))] max-w-[max(232px,calc(100vw-656px))] shrink-0 flex-col bg-surface t-colors" aria-label="Files" data-testid="sidebar">
       <div className="flex h-11 items-center gap-0.5 pl-3 pr-2">
         <div className="min-w-0 flex-1">{title ?? <span className="text-[12px] font-semibold text-fg-muted">Files</span>}</div>
         {actions}

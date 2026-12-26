@@ -578,7 +578,10 @@ fn workspace_op_sync<R: Runtime>(
                         .into(),
                 );
             }
-            w.bring_in(&path, &sources).map(|v| Some(v.join("\n")))
+            let added = w.bring_in(&path, &sources)?;
+            serde_json::to_string(&added)
+                .map(Some)
+                .map_err(|e| e.to_string())
         }
         "open-default" => {
             let p = w.resolve(&path)?;

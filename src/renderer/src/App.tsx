@@ -2342,7 +2342,7 @@ export default function App(): React.JSX.Element {
             notify(`Moved ${called(nodes.map((n) => n.path))}${nodes.length === 1 && nodes[0].pdf ? ' and its PDF' : ''} to the Trash.`, false, gone.every((g) => g.id) ? { label: 'Undo', run: () => runSafe(back) } : undefined)
           }}
           onBringIn={async (dir, paths) => {
-            const added = (await wsOp('bring-in', dir, { content: JSON.stringify(paths) }))?.split('\n') ?? []
+            const added = JSON.parse((await wsOp('bring-in', dir, { content: JSON.stringify(paths) })) ?? '[]') as string[]
             const back = async (): Promise<void> => {
               for (const path of added) await window.api.workspaceOp('trash', path)
               await refreshWs()

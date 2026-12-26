@@ -104,12 +104,17 @@ pub async fn mail_pdf<R: Runtime>(
 
 /// The finished PDF in Finder, called what it is sent as.
 #[tauri::command]
-pub async fn show_pdf(
+pub async fn show_pdf<R: Runtime>(
+    window: WebviewWindow<R>,
     state: State<'_, CompileState>,
+    pieces: State<'_, crate::forms::Pieces>,
     doc_id: String,
     name: String,
 ) -> Result<(), String> {
     let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to show yet.")?;
+    if window.label() == crate::forms::LABEL {
+        pieces.took_from();
+    }
     in_finder(&write(&name, &pdf).await.map_err(|e| e.to_string())?)
 }
 
@@ -118,11 +123,15 @@ pub async fn show_pdf(
 pub async fn drag_pdf<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, CompileState>,
+    pieces: State<'_, crate::forms::Pieces>,
     doc_id: String,
     name: String,
 ) -> Result<(), String> {
     let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to drag yet.")?;
     let file = write(&name, &pdf).await.map_err(|e| e.to_string())?;
+    if window.label() == crate::forms::LABEL {
+        pieces.took_from();
+    }
     crate::finder::drag_out(&window, vec![file])
 }
 

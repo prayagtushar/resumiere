@@ -107,10 +107,11 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   asked about what was only true there.
   A letter that still names another company gets a warning before it goes out. Export it as PDF or Word, copy it as
   text, or put the letter and the resume in one PDF for a form with a single upload box.
-- **Online application forms.** Export → Copy for online forms opens a small window that stays above the browser, with
-  your resume in pieces: first and last name, each job's title, company and dates, every skill. One click copies a
-  piece, and a tick shows how far you got. Its second page is for what every form asks and no resume says: notice period,
-  desired salary, permission to work, references. You write those once.
+- **Online application forms.** Export → Copy for online forms opens a small window that stays above the browser. At its
+  top are the PDFs to drag into the upload box, the resume and a finished letter. Below is your resume in pieces: first
+  and last name, each job's title, company and dates, every skill. One click copies a piece, and a tick shows how far
+  you got. Its second page is for what every form asks and no resume says: notice period, desired salary, permission to
+  work, references. You write those once. When you close it, the app asks whether the application went out.
 - **Export.** PDF (⌘E), Word, plain text, LaTeX, Markdown, [JSON Resume](https://jsonresume.org), and a web page in one
   HTML file (without your phone number). What goes to someone is called after you and the company ("Jane Doe Resume –
   Cedar Clinic.docx"). ⌘P prints the page as it is.

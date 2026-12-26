@@ -261,6 +261,9 @@ pub fn run() {
         .on_window_event(|window, event| {
             // The window for online forms only shows what this one has, and goes when it goes.
             if window.label() != "main" {
+                if let tauri::WindowEvent::Destroyed = event {
+                    forms::closed(window.app_handle());
+                }
                 return;
             }
             if let tauri::WindowEvent::Destroyed = event {

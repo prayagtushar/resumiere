@@ -760,6 +760,8 @@ export default function App(): React.JSX.Element {
     setNote({ kind: 'apply', doc: { ...resume, job }, sent: () => undefined })
     setDialog('note')
   }
+  const askSent = (told: string): void =>
+    setToast({ msg: `${told} Did you send ${told || !job.company.trim() ? 'it' : `your application to ${job.company.trim()}`}?`.trim(), kind: 'hint', action: { label: 'Mark as sent', run: markSent }, other: { label: 'Not yet', run: () => undefined } })
   /** The PDF that goes with it. */
   const attachment = (docId: string): Attachment => {
     const called = sentAs('Resume')
@@ -771,7 +773,7 @@ export default function App(): React.JSX.Element {
         if (!(await drawnNow(finishPdf, 'Share'))) return false
         const attached = await window.api.mailPdf(docId, called, to, subject, body)
         const msg = attached ? 'Your email is open, with the PDF attached.' : 'Your email is open. Drag the PDF from Finder into it.'
-        if (isApplication(job) && job.status === 'preparing') setToast({ msg: `${msg} Did you send it?`, kind: 'hint', action: { label: 'Mark as sent', run: markSent }, other: { label: 'Not yet', run: () => undefined } })
+        if (isApplication(job) && job.status === 'preparing') askSent(msg)
         else notify(msg)
         return true
       }
@@ -792,18 +794,45 @@ export default function App(): React.JSX.Element {
     return {
       name,
       groups: [...formPieces(from.data), ...(letter ? [{ title: 'Cover letter', items: [{ small: [], long: [{ label: 'Cover letter', text: letter }] }] }] : [])],
-      text: toPlainText(from.data)
+      text: toPlainText(from.data),
+      files: doc && pdf ? [{ docId: doc.key, name: sentAs('Resume') }] : []
     }
   }
   const formsOpen = useRef(false)
+  const filling = useRef(0)
+  /** The letter that window has as a PDF. */
+  const letterSent = useRef('')
+  /** Fills that window. The letter goes with it as a PDF too, drawn here as its own page may never have been open. */
+  const fillForms = async (open: boolean): Promise<void> => {
+    const content = pieces()
+    if (!content) return
+    const run = ++filling.current
+    const letter = doc && printed && isFinished(printed.letter) ? { docId: `${doc.key}-to-send`, name: sentAs('Cover Letter') } : null
+    const show = async (how: boolean): Promise<void> => {
+      const files = letter && letterSent.current === letter.docId ? [...content.files, letter] : content.files
+      formsOpen.current = await window.api.showPieces({ ...content, files }, how)
+    }
+    // The text doesn't wait for the drawing. Until it is done the letter stays as it was.
+    await show(open)
+    if (!letter) return
+    const had = letterSent.current
+    const made = await window.api.compile(letter.docId, renderLetter(printed!)).catch(() => null)
+    if (run !== filling.current) return
+    letterSent.current = made?.status === 'ok' ? letter.docId : ''
+    if (letterSent.current !== had) await show(false)
+  }
   useEffect(() => {
     if (!formsOpen.current) return
-    const t = window.setTimeout(() => {
-      const content = pieces()
-      if (content) void window.api.showPieces(content, false).then((open) => (formsOpen.current = open)).catch(() => {})
-    }, 500)
+    const t = window.setTimeout(() => void fillForms(false).catch(() => {}), 500)
     return () => window.clearTimeout(t)
-  }, [resume, formBackup, name])
+  }, [resume, formBackup, name, !!pdf])
+  /** Back from filling in a form: the tracker should know if it went out. */
+  const formsClosed = useRef((_used: boolean): void => {})
+  formsClosed.current = (used) => {
+    formsOpen.current = false
+    if (used && isApplication(job) && job.status === 'preparing') askSent('')
+  }
+  useEffect(() => window.api.onFormsClosed((used) => formsClosed.current(used)), [])
 
   const owePdf = (path: string): void => {
     if (!autosave || !doc) return
@@ -885,9 +914,10 @@ export default function App(): React.JSX.Element {
       if (doc && (await resumeReady()) && (await drawnNow(finishPdf))) exported(await window.api.exportFile('pdf', { docId: doc.key }, sentAs('Resume'), folder))
     },
     forms: async () => {
-      const content = pieces()
-      if (!content) return notify('This needs a resume made with the form.', 'hint')
-      formsOpen.current = await window.api.showPieces(content, true)
+      if (!pieces()) return notify('This needs a resume made with the form.', 'hint')
+      if (!(await resumeReady()) || (isFinished(resume?.letter) && !(await letterReady()))) return
+      await finishPdf()
+      await fillForms(true)
     },
     print: () => handOver('Print', (id) => window.api.printPdf(id, sentAs(letterOn ? 'Cover Letter' : 'Resume'))),
     // What lands in someone's mail is called after the person, not after the file it was made from.

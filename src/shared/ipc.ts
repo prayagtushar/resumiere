@@ -198,6 +198,8 @@ export interface FormsContent {
   groups: PieceGroup[]
   /** All of it as plain text. */
   text: string
+  /** What a form takes as a file, called what it arrives as: the resume, and the letter once it is finished. */
+  files: { docId: string; name: string }[]
 }
 
 /** One of the user's own answers to what forms ask every time. */
@@ -265,6 +267,8 @@ export interface RendererApi {
   /** For that window: what it shows, and when that changes. */
   pieces(): Promise<FormsContent | null>
   onPieces(cb: () => void): () => void
+  /** That window is gone. True when something went from it into a form. */
+  onFormsClosed(cb: (used: boolean) => void): () => void
   /** Works while another app is in front, which a page's own clipboard doesn't. */
   copyText(text: string): Promise<void>
   /** Kept on this Mac, apart from any resume. */

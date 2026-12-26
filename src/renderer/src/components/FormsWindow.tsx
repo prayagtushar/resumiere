@@ -3,7 +3,7 @@ import { Check, ClipboardList } from 'lucide-react'
 import type { FormAnswer, FormsContent } from '../../../shared/ipc'
 import type { Piece } from '../../../shared/resume/pieces'
 import { FormAnswers, type Said } from './FormAnswers'
-import { Segmented } from './ui'
+import { PdfChip, Segmented } from './ui'
 
 /** The window that floats over the browser while an application form is filled in: the resume in
  *  pieces, one click to copy each. What was copied keeps a tick, so you see how far you got. */
@@ -80,6 +80,26 @@ export function FormsWindow() {
         />
       ) : (
       <main className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-6 pt-3.5" data-testid="pieces">
+        {content.files.length > 0 && (
+          <section data-testid="files">
+            <h2 className="mb-1.5 text-[12px] font-semibold text-fg-muted">To upload</h2>
+            <div className="space-y-2">
+              {content.files.map((f) => (
+                <div key={f.docId} className="relative">
+                  <PdfChip
+                    name={f.name}
+                    className="w-full justify-start border-line-strong"
+                    onDrag={() => window.api.dragPdf(f.docId, f.name).then(() => setCopied((c) => new Set(c).add(f.docId)))}
+                    onShow={() => window.api.showPdf(f.docId, f.name)}
+                    onError={(e) => setSaid({ text: String(e), failed: true })}
+                  />
+                  {tick(f.docId)}
+                </div>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[12px] leading-snug text-fg-muted">Drag into the form, or onto the window that asks for a file.</p>
+          </section>
+        )}
         {!content.groups.length && <p className="py-10 text-center text-[12.5px] text-fg-muted">There is nothing in this resume yet.</p>}
         {content.groups.map((g, n) => (
           <section key={n}>

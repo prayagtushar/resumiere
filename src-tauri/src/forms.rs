@@ -1,6 +1,7 @@
 //! A small window with the resume in pieces, to click and copy. It floats over the
 //! browser while an online application form is filled in.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewUrl, WebviewWindowBuilder};
 
@@ -8,9 +9,19 @@ pub const LABEL: &str = "forms";
 const WIDTH: f64 = 340.0;
 const HEIGHT: f64 = 640.0;
 
-/// What the window shows, as the main window last sent it.
 #[derive(Default)]
-pub struct Pieces(Mutex<String>);
+pub struct Pieces {
+    /// What the window shows, as the main window last sent it.
+    shown: Mutex<String>,
+    /// Something went from it into a form.
+    used: AtomicBool,
+}
+
+impl Pieces {
+    pub fn took_from(&self) {
+        self.used.store(true, Ordering::Relaxed);
+    }
+}
 
 /// Shows these pieces. With `open` the window comes up if it isn't there yet; without, only one
 /// that is open changes. Returns whether there is one.
@@ -21,7 +32,7 @@ pub async fn show_pieces<R: Runtime>(
     content: String,
     open: bool,
 ) -> Result<bool, String> {
-    *pieces.0.lock().unwrap() = content;
+    *pieces.shown.lock().unwrap() = content;
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = app.emit_to(LABEL, "pieces", ());
         if open {
@@ -51,13 +62,20 @@ pub async fn show_pieces<R: Runtime>(
         let size = m.size().to_logical::<f64>(m.scale_factor());
         window = window.position(at.x + size.width - WIDTH - 16.0, at.y + 64.0);
     }
+    pieces.used.store(false, Ordering::Relaxed);
     window.build().map_err(|e| e.to_string())?;
     Ok(true)
 }
 
+/// Tells the main window that this one is gone, and whether a form was filled in from it.
+pub fn closed<R: Runtime>(app: &AppHandle<R>) {
+    let used = app.state::<Pieces>().used.load(Ordering::Relaxed);
+    let _ = app.emit_to("main", "forms-closed", used);
+}
+
 #[tauri::command]
 pub fn pieces(pieces: State<'_, Pieces>) -> String {
-    pieces.0.lock().unwrap().clone()
+    pieces.shown.lock().unwrap().clone()
 }
 
 /// One of the user's own answers to what forms ask every time: notice period, desired salary.
@@ -91,7 +109,7 @@ fn are_answers(content: &str) -> bool {
 
 /// Puts text on the clipboard. A web page may only do that while its window is in front.
 #[tauri::command]
-pub fn copy_text(text: String) -> Result<(), String> {
+pub fn copy_text(pieces: State<'_, Pieces>, text: String) -> Result<(), String> {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
     use objc2_foundation::NSString;
     // Tests copy to a clipboard of their own.
@@ -104,6 +122,7 @@ pub fn copy_text(text: String) -> Result<(), String> {
         NSPasteboardTypeString
     });
     if done {
+        pieces.took_from();
         Ok(())
     } else {
         Err("macOS didn’t take the text. Try again.".into())

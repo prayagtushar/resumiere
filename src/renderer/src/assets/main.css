@@ -120,6 +120,13 @@ body,
   margin: 0;
 }
 
+/* A window, not a page: its panes scroll, the window itself never does, nor does it bounce. */
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body {
   background: var(--bg);
   color: var(--fg);

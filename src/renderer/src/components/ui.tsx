@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { ExternalLink, X } from 'lucide-react'
+import { ExternalLink, FileText, X } from 'lucide-react'
 
 interface DialogProps {
   title: ReactNode
@@ -321,6 +321,33 @@ export function DayField({ label, value, empty, first, calendar, onChange }: { l
         </button>
       )}
     </label>
+  )
+}
+
+/** A finished PDF to take into another window with the pointer, or to see in Finder. */
+export function PdfChip({ name, className = '', onDrag, onShow, onError }: { name: string; className?: string; onDrag(): Promise<unknown>; onShow(): Promise<unknown>; onError(e: unknown): void }) {
+  const press = useRef<{ x: number; y: number } | null>(null)
+  const dragged = useRef(false)
+  return (
+    <button
+      type="button"
+      className={`btn btn-outline min-w-0 cursor-grab active:cursor-grabbing ${className}`}
+      title={`${name}.pdf\nDrag it into any window, or click to see it in Finder`}
+      onPointerDown={(e) => {
+        press.current = { x: e.clientX, y: e.clientY }
+        dragged.current = false
+      }}
+      onPointerMove={(e) => {
+        if (!press.current || !(e.buttons & 1) || Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) < 5) return
+        press.current = null
+        dragged.current = true
+        onDrag().catch(onError)
+      }}
+      onPointerUp={() => (press.current = null)}
+      onClick={() => !dragged.current && onShow().catch(onError)}
+    >
+      <FileText size={14} className="shrink-0 text-accent" /> <span className="truncate">{name}.pdf</span>
+    </button>
   )
 }
 

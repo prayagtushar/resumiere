@@ -110,6 +110,7 @@ export const api: RendererApi = {
   showPieces: (content, open) => invoke('show_pieces', { content: JSON.stringify(content), open }),
   pieces: async () => JSON.parse((await invoke<string>('pieces')) || 'null') as FormsContent | null,
   onPieces: (cb) => subscribe(() => listen('pieces', () => cb())),
+  onFormsClosed: (cb) => subscribe(() => listen<boolean>('forms-closed', (e) => cb(e.payload))),
   copyText: (text) => invoke('copy_text', { text }),
   answers: async () => JSON.parse((await invoke<string>('answers')) || '[]') as FormAnswer[],
   keepAnswers: (answers) => invoke('keep_answers', { content: JSON.stringify(answers) }),

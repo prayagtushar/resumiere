@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, FileText, Mail } from 'lucide-react'
+import { Check, Copy, Mail } from 'lucide-react'
 import { firstGap, note, type NoteKind } from '../../../shared/resume/note'
 import type { ResumeDoc } from '../../../shared/resume/types'
-import { Dialog, Spinner } from './ui'
+import { Dialog, PdfChip, Spinner } from './ui'
 
 /** The PDF that goes with a message. */
 export interface Attachment {
@@ -56,8 +56,6 @@ export function NoteDialog({ kind, doc, attach, onSent, onError, onClose }: { ki
       setTimeout(() => setCopied(false), 1500)
     }, onError)
   }
-  const press = useRef<{ x: number; y: number } | null>(null)
-  const dragged = useRef(false)
   return (
     <Dialog
       title={TITLES[kind]}
@@ -97,25 +95,7 @@ export function NoteDialog({ kind, doc, attach, onSent, onError, onClose }: { ki
         </label>
         {attach && (
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              className="btn btn-outline min-w-0 max-w-[60%] shrink-0 cursor-grab active:cursor-grabbing"
-              title="Drag it into any window, or click to see it in Finder"
-              onPointerDown={(e) => {
-                press.current = { x: e.clientX, y: e.clientY }
-                dragged.current = false
-              }}
-              onPointerMove={(e) => {
-                if (!press.current || !(e.buttons & 1) || Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) < 5) return
-                press.current = null
-                dragged.current = true
-                attach.drag().catch(onError)
-              }}
-              onPointerUp={() => (press.current = null)}
-              onClick={() => !dragged.current && attach.show().catch(onError)}
-            >
-              <FileText size={14} className="shrink-0 text-accent" /> <span className="truncate">{attach.name}.pdf</span>
-            </button>
+            <PdfChip name={attach.name} className="max-w-[60%] shrink-0" onDrag={attach.drag} onShow={attach.show} onError={onError} />
             <p className="min-w-0 flex-1 text-xs leading-snug text-fg-muted">{app.attaches ? 'Attached when Mail opens.' : 'Finder shows it with your email. Drag it into the message there.'}</p>
           </div>
         )}

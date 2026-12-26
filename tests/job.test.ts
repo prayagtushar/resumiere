@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { applicationTable, applicationName, daysSince, emptyJob, isApplication, needsFollowUp, webLink, withStatus } from '../src/shared/resume/job'
-import { justPost, readPost } from '../src/shared/resume/readPost'
+import { applicationTable, applicationName, closesWhen, closingSoon, daysSince, emptyJob, isApplication, needsFollowUp, webLink, withStatus } from '../src/shared/resume/job'
+import { closingDay, justPost, readPost } from '../src/shared/resume/readPost'
 import { parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { sampleFor } from '../src/shared/resume/samples'
 import type { JobInfo } from '../src/shared/resume/types'
@@ -27,6 +27,15 @@ describe('job applications', () => {
     expect(withStatus({ ...emptyJob(), sent: '2026-12-01' }, 'sent', now).sent).toBe('2026-12-01')
     expect(withStatus(emptyJob(), 'preparing', now).sent).toBe('')
   })
+  it('knows when one closes, as long as it is not sent', () => {
+    const j = { ...emptyJob(), company: 'Acme', closes: '2026-12-26' }
+    expect([closingSoon(j, now), closesWhen(j, false, now)]).toEqual([true, 'Closes on Sat, Dec 26'])
+    expect(closesWhen({ ...j, closes: '2026-12-25' }, false, now)).toBe('Closes tomorrow')
+    expect(closesWhen({ ...j, closes: '2026-12-24' }, false, now)).toBe('Closes today')
+    expect([closingSoon({ ...j, closes: '2026-12-28' }, now), closingSoon({ ...j, closes: '2026-12-23' }, now)]).toEqual([false, false])
+    expect(closesWhen({ ...j, closes: '2026-12-20' }, true, now)).toBe('Closed on Sun 20 Dec')
+    expect([closingSoon({ ...j, status: 'sent' }, now), closesWhen({ ...j, status: 'sent' }, false, now), closesWhen({ ...j, closes: undefined }, false, now)]).toEqual([false, '', ''])
+  })
   it('a pasted post alone is not an application', () => {
     expect(isApplication({ ...emptyJob(), post: 'We need Go' })).toBe(false)
     expect(isApplication({ ...emptyJob(), company: 'Acme' })).toBe(true)
@@ -42,7 +51,7 @@ describe('job applications', () => {
     expect(applicationName('', 'Engineer')).toBe('Engineer')
   })
   it('is saved with the resume, and junk is cleaned', () => {
-    const d = { format: 'resume-builder' as const, version: 1 as const, template: 'classic', font: null, job: { ...emptyJob(), company: 'Acme', post: 'x'.repeat(20000) }, data: sampleFor('classic') }
+    const d = { format: 'resume-builder' as const, version: 1 as const, template: 'classic', font: null, job: { ...emptyJob(), company: 'Acme', closes: '2027-01-18', post: 'x'.repeat(20000) }, data: sampleFor('classic') }
     expect(parseResume(JSON.stringify(d), ['classic'])).toEqual(d)
     expect(resumeLosses(JSON.stringify({ ...d, job: { ...d.job, post: 'x' } }), ['classic'])).toEqual([])
     expect(parseResume(JSON.stringify({ ...d, job: { status: 'hired', sent: 'soon' } }), ['classic'])?.job).toBeUndefined()
@@ -115,6 +124,26 @@ describe('company and job title the way job sites lay them out', () => {
   for (const [name, [post, company, role]] of Object.entries(pages)) it(name, () => expect(readPost(post)).toEqual({ company, role }))
 })
 
+describe('the last day to apply', () => {
+  const day = (post: string, dayFirst = false): string => closingDay(post, dayFirst, new Date(2026, 11, 26))
+  it('is read however it is written', () => {
+    for (const l of ['Closing date: 9am, Monday 18 January', 'Applications close on 18th January 2027', 'Apply by January 18, 2027.', 'Application deadline: 2027-01-18', 'Deadline to Apply 01/18/2027', 'Posting Closes 01/18/27', 'Closing date\n18 January 2027', 'The application window is anticipated to close on Jan. 18', 'Applications must be received by 5pm on Monday, January 18', 'Open and closing dates: 1/4/27 - 1/18/27'])
+      expect(day(`Office Manager\nCedar Clinic\n\n${l}\nWe open at 9.`), l).toBe('2027-01-18')
+  })
+  it('follows the country where the numbers could mean two days', () => {
+    expect(day('Closing date: 03/02/2027')).toBe('2027-03-02')
+    expect(day('Closing date: 03/02/2027', true)).toBe('2027-02-03')
+    expect(day('Closing date: 18/01/2027')).toBe('2027-01-18')
+  })
+  it('takes the next one there is where the year is left out, or one just gone', () => {
+    expect(day('Closing date: 18 December')).toBe('2026-12-18')
+    expect(day('Closing date: 3 March')).toBe('2027-03-03')
+  })
+  it('is not any other date', () => {
+    for (const l of ['Start date: January 18, 2027', 'Closing shifts from January 18', 'Open until filled. Review begins January 18, 2027', 'We work to tight deadlines. Founded January 18, 2027', 'Closing date: 31 February 2027', 'Closing date: 1 January 2099', 'Our store closes at 9 pm', 'Deadline: photos taken before January 18, 2027', '']) expect(day(l), l).toBe('')
+  })
+})
+
 describe('a whole page copied with the post in it', () => {
   const post = 'We run nine coffee shops.\n\nWhat you will do\n- Open and close the shop\n- Train new baristas\n\nWhat you bring\n- 2 years behind a bar\n- ServSafe'
   const linkedin = `0 notifications total\nSkip to main content\nHome\nMy Network\nJobs\nMessaging\nNotifications\nMe\nFor Business\nMapleway Coffee\nShare\nShow more options\nShift Supervisor\nAustin, TX · 2 weeks ago · Over 100 people clicked apply\nPromoted by hirer · Responses managed off LinkedIn\n$19/hr - $22/hr\n Part-time\nApply\nSave\nSave Shift Supervisor  at Mapleway Coffee\nHow your profile and resume fit this job\nAbout the job\n${post}\nSet alert for similar jobs\nAbout the company\nMapleway Coffee\n12,345 followers\nMore jobs\nData Engineer\nNorthwind\nPython, SQL and Airflow\nLinkedIn Corporation © 2026`
@@ -148,6 +177,10 @@ describe('the list as a table', () => {
     expect(html).toContain('<td>Cedar &amp; Co</td>')
     expect(html).toContain('<td>Spoke to Dana. Calls back &lt;Friday&gt;.</td>')
     expect(html.match(/<tr>/g)).toHaveLength(3)
+  })
+  it('says when one closes, where one does', () => {
+    const { text } = applicationTable([job({ company: 'Cedar', closes: '2027-01-18' }), job({ company: 'Harbor', status: 'sent', sent: '2026-12-20', closes: '2027-01-10' })])
+    expect(text.split('\n').map((l) => l.split('\t').slice(0, 5).join('|'))).toEqual(['Company|Role|Status|Closes|Sent', 'Cedar||Preparing|2027-01-18|', 'Harbor||Sent||2026-12-20', ''])
   })
   it('holds nothing a spreadsheet would run', () => {
     const { html, text } = applicationTable([job({ company: ' =IMAGE("https://x.example/?"&A1)', role: '@SUM(1)', notes: '- called back\n+1 555 0100', link: '=1' })])

@@ -51,8 +51,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **Applications.** Paste a job post, or just its link, and get a copy of your resume for that job: the company, the role
   and the skills it asks for are read from it. (LinkedIn, Indeed and a few others only answer a browser. There, copy the
   whole page with ⌘A and paste that; everything around the post is left out.) Then track it from preparing to offer.
-  Anything quiet for a week moves to "Time to follow up", with a count in the sidebar and an email ready to look over
-  and send. For an interview, "Get ready" puts your own results next to what the post asks for, with questions to expect
+  The last day to apply is read from the post too, and what closes within three days is listed under "Closing soon".
+  Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar counts
+  both. For an interview, "Get ready" puts your own results next to what the post asks for, with questions to expect
   and to ask, and there's a thank-you note for the day after. ⌘F filters a long list, and Copy list gives you a table for
   a spreadsheet or a work-search report. It's all in your `.resume` files.
 - **Version history and compare.** Go back to any earlier version, or see word by word how two resumes differ.

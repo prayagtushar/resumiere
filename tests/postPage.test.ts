@@ -26,6 +26,11 @@ describe('a job post behind a link', () => {
     expect(more.company).toBe('Mapleway Coffee')
     expect(postOf(page({ ...job, baseSalary: { currency: 'GBP', value: 26500 } }))?.post).toContain('Pay: GBP 26,500\n')
   })
+  it('comes with the last day to apply, if that is still to come and not far off', () => {
+    const on = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+    expect(postOf(page({ ...job, validThrough: `${on(20)}T23:59:59Z` }))?.closes).toBe(on(20))
+    for (const d of [on(-20), on(400), '2050-01-01', 'soon', 5]) expect(postOf(page({ ...job, validThrough: d }))?.closes).toBeUndefined()
+  })
   it('is read from the marks in the page', () => {
     const marked = `<main itemscope itemtype="http://schema.org/JobPosting"><h1 itemprop="title">Shift Supervisor</h1><div itemprop="hiringOrganization"><meta itemprop="name" content="Mapleway Coffee"></div><meta itemprop="addressLocality" content="Austin"><section itemprop="description">${text}${text}</section></main>`
     expect(postOf(`<body>${marked}</body>`)).toMatchObject({ role: 'Shift Supervisor', company: 'Mapleway Coffee' })

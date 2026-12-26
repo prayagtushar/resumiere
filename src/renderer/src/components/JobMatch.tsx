@@ -3,8 +3,8 @@ import { flushSync } from 'react-dom'
 import { Briefcase, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Plus, X } from 'lucide-react'
 import { PostBox } from './PostBox'
 import { DayField, OpenLink, openPost, Ring, useStartIn } from './ui'
-import { STATUSES, isApplication, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
-import { readPost } from '../../../shared/resume/readPost'
+import { STATUSES, closesWhen, isApplication, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
+import { closingDay, readPost } from '../../../shared/resume/readPost'
 import type { JobInfo, JobStatus } from '../../../shared/resume/types'
 import { matchJob, skillLabel, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
 
@@ -115,7 +115,11 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                 ))}
               </select>
             </label>
-            <DayField label="Sent on" value={job.sent} empty="Not sent yet" first={today()} onChange={(sent) => onJobChange({ ...job, sent })} />
+            {job.status === 'preparing' && !job.sent ? (
+              <DayField key="closes" label="Closes on" value={job.closes ?? ''} empty="No date given" first={today()} calendar onChange={(closes) => onJobChange({ ...job, closes: closes || undefined })} />
+            ) : (
+              <DayField key="sent" label="Sent on" value={job.sent} empty="Not sent yet" first={today()} onChange={(sent) => onJobChange({ ...job, sent })} />
+            )}
             <label className="block">
               <span className="label">Link</span>
               <span className="relative block">
@@ -131,7 +135,9 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
         )}
         {job && onForms && onSent && isApplication(job) && job.status === 'preparing' && (
           <div className="mx-4 mt-4 flex flex-wrap items-center gap-x-1 rounded-xl bg-accent-soft px-1.5 pb-1.5 pt-2" data-testid="apply">
-            <div className="w-full px-2 text-[12.5px] font-medium">Ready to apply?</div>
+            <div className="w-full px-2 text-[12.5px] font-medium">
+              Ready to apply?{job.closes && <span className="font-normal text-fg-muted"> {closesWhen(job, a4)}.</span>}
+            </div>
             {webLink(job.link) && (
               <button className="btn h-7 px-2" onClick={() => openPost(webLink(job.link)!)} title={webLink(job.link)!}>
                 <ExternalLink size={13} /> Open the post
@@ -181,12 +187,14 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
               value={jd}
               onChange={(text) => {
                 if (!text) setLink('')
-                onJdChange(text)
+                const closes = job && onJobChange && track && job.status === 'preparing' && !job.closes && closingDay(text, a4)
+                if (closes) onJobChange({ ...job, post: text, closes })
+                else onJdChange(text)
               }}
               onRead={(page, from) => {
                 onJdChange(page.post)
                 setLink(from)
-                if (job && onJobChange && track) onJobChange({ ...job, post: page.post, company: job.company || page.company, role: job.role || page.role, link: job.link || from })
+                if (job && onJobChange && track) onJobChange({ ...job, post: page.post, company: job.company || page.company, role: job.role || page.role, link: job.link || from, ...(!job.closes && (page.closes || closingDay(page.post, a4)) && { closes: page.closes || closingDay(page.post, a4) }) })
               }}
               onLink={(from) => {
                 onJdChange('')
@@ -207,7 +215,8 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                   <button className="btn text-fg-muted" title="Add the company, status and date sent to this resume" onClick={() => {
                     setTrack(true)
                     const { company, role } = readPost(jd)
-                    if (company || role || link) onJobChange({ ...job, company, role, link })
+                    const closes = closingDay(jd, a4)
+                    if (company || role || link || closes) onJobChange({ ...job, company, role, link, ...(closes && { closes }) })
                   }}>
                     Track on this resume
                   </button>

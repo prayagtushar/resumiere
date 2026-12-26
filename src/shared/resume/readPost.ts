@@ -226,3 +226,43 @@ export function justPost(text: string): string {
     .filter((x) => isPlace(x) || /^[$£€₹] ?\d/.test(x) || /^(?:remote|hybrid|on-?site|(?:full|part)[- ]time|contract|temporary|internship)$/i.test(x))
   return [role, company, [...new Set(facts)].join(' · '), '', ...lines.slice(start + 1, end)].filter((l, i) => l || i > 2).join('\n').trim()
 }
+
+const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
+const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b\\.?'
+const DATES = [
+  /\b(?<y>20\d\d)-(?<m>\d\d)-(?<d>\d\d)/,
+  new RegExp(`\\b(?<d>\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MONTH.replace('(', '(?<n>')}(?:,? (?<y>20\\d\\d))?`, 'i'),
+  new RegExp(`\\b${MONTH.replace('(', '(?<n>')} (?<d>\\d{1,2})(?:st|nd|rd|th)?\\b(?:,? (?<y>20\\d\\d))?`, 'i'),
+  /\b(?<a>\d{1,2})[/.](?<b>\d{1,2})[/.](?<y>20\d\d|\d\d)\b/
+]
+/** What a post says right before the last day to apply. */
+const LAST_DAY =
+  /\b(?:clos(?:ing|e) dates?|applications? (?:will |window [^.\n]{0,40}?)?(?:close|closes|closing|due|deadline)|application window[^.\n]{0,30}?close|deadline (?:to apply|for (?:applications|applying|submission|[^.\n]{0,20}?consideration))|deadline(?=\s*[:–-])|(?:posting|vacancy|advert|job|position|post|recruitment) (?:will )?clos(?:es|ing|e)|closes(?=\s*(?:on|at|:))|apply (?:by|before|no later than)|applications? (?:must|should|will) be (?:received|submitted|accepted)[^.\n]{0,30}?(?:by|before|until|through|no later than)|accepting applications (?:until|through)|(?:last|final) (?:date|day) (?:to apply|for applications)|open until(?! filled)|(?:job )?(?:posting|post) (?:end|expiration|expiry) date)(?=([^\n]{0,60}(?:\n[^\n]{0,40})?))/gi
+/** All that may stand between that and the day: "is 5 pm on Monday,". */
+const BEFORE_DAY = words('is are will be on by at the of no later than before until through end close business day date dates noon midnight am pm a.m p.m est edt et cst cdt ct pst pdt pt mst gmt bst time pacific eastern central local monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun this for position job role posting post advert vacancy anticipated window close closes assuring full consideration and open opening from to midday')
+
+/** The last day to apply, as YYYY-MM-DD, where the post names one. `dayFirst` settles 03/04/2027. */
+export function closingDay(post: string, dayFirst = false, now = new Date()): string {
+  for (const { 1: near, index } of post.matchAll(LAST_DAY)) {
+    // "Open and closing dates: 4/18/27 – 4/28/27"
+    const from = /open(?:ing)?\W+(?:and|&|to)?\W*$/i.test(post.slice(0, index)) ? near.search(/\d\s*(?:to|[-–])\s*\w/) + 1 : 0
+    const first = DATES.map((re) => near.slice(from).match(re)).filter((x) => !!x).sort((a, b) => a!.index! - b!.index!)[0]
+    const m = first?.groups
+    if (!m || (!from && !(near.slice(0, first.index).toLowerCase().match(/[a-z.]*[a-z]/g) ?? []).every((w) => BEFORE_DAY.has(w)))) continue
+    let [month, day] = m.n ? [MONTHS.indexOf(m.n.slice(0, 3).toLowerCase()) + 1, Number(m.d)] : m.a ? (dayFirst ? [Number(m.b), Number(m.a)] : [Number(m.a), Number(m.b)]) : [Number(m.m), Number(m.d)]
+    // 18/01 can only be read one way.
+    if (m.a && month > 12) [month, day] = [day, month]
+    let year = Number(m.y ?? 0)
+    if (year && year < 100) year += 2000
+    if (!year) {
+      // Without a year it's the next one there is, or one just gone.
+      year = now.getFullYear()
+      if (new Date(year, month - 1, day).getTime() < now.getTime() - 60 * 86_400_000) year++
+    }
+    const at = new Date(year, month - 1, day)
+    // Something else, or a stand-in such as 2099.
+    if (at.getMonth() !== month - 1 || Math.abs(at.getTime() - now.getTime()) > 370 * 86_400_000) continue
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  }
+  return ''
+}

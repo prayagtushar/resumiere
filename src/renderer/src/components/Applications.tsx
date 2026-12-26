@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Briefcase, Copy, FolderOpen, Mail, MessagesSquare, Plus } from 'lucide-react'
 import type { FileNode } from '../../../shared/ipc'
-import { applicationTable, daysSince, hasFollowed, interviewed, isApplication, needsFollowUp, STATUSES, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
+import { applicationTable, closesWhen, closingSoon, daysSince, hasFollowed, interviewed, isApplication, needsFollowUp, STATUSES, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
 import { matchJob, resumeText } from '../../../shared/resume/jd'
 import { shownResume } from '../../../shared/resume/shown'
 import type { NoteKind } from '../../../shared/resume/note'
@@ -45,6 +45,7 @@ interface Row {
 /** An application is under the first one it fits. */
 const GROUPS: { title: string; has(j: JobInfo): boolean }[] = [
   { title: 'Time to follow up', has: (j) => needsFollowUp(j) },
+  { title: 'Closing soon', has: (j) => closingSoon(j) },
   { title: 'Interviewing', has: (j) => j.status === 'interview' },
   { title: 'Offers', has: (j) => j.status === 'offer' },
   { title: 'Preparing', has: (j) => j.status === 'preparing' },
@@ -56,6 +57,8 @@ const groupOf = (j: JobInfo): string => GROUPS.find((g) => g.has(j))!.title
 
 /** The order of interviews: a thank-you to write, then the next ones by day, then those without a day, then the ones behind you. */
 const turn = (j: JobInfo): string => `${interviewed(j) ? (hasFollowed(j) ? 3 : 0) : j.interview ? 1 : 2}${j.interview ?? ''}`
+
+const lastCall = (j: JobInfo): string => (j.closes ? `${j.closes < today() ? 2 : 0}${j.closes}` : '1')
 
 /** How many of the post's keywords each resume shows, worked out once for each version of it. */
 const matches = new WeakMap<ResumeDoc, number | null>()
@@ -188,6 +191,8 @@ export function Applications(p: Props) {
               const list = shown.filter((r) => groupOf(r.job) === g.title)
               if (!list.length) return null
               if (g.title === 'Interviewing') list.sort((a, b) => turn(a.job).localeCompare(turn(b.job)))
+              // The next to close first, then those without a day, then those that have closed.
+              if (g.title === 'Closing soon' || g.title === 'Preparing') list.sort((a, b) => lastCall(a.job).localeCompare(lastCall(b.job)))
               return (
                 <section key={g.title}>
                   <h2 className="mb-2 text-[13px] font-semibold">
@@ -198,7 +203,7 @@ export function Applications(p: Props) {
                       <li key={r.abs} data-abs={r.abs} data-application={r.job.company} className="flex items-center gap-3 pr-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-surface-2">
                         <button className="min-w-0 flex-1 rounded-xl py-3 pl-4 text-left" onClick={() => p.onOpen(r.abs)} title={`Open ${r.file}`}>
                           <span className="block truncate text-[13.5px] font-medium">{r.job.company || r.file}</span>
-                          <span className="block truncate text-xs text-fg-muted">{[interviewLabel(r), r.job.role || r.file, sentLabel(r.job)].filter(Boolean).join(' · ')}</span>
+                          <span className="block truncate text-xs text-fg-muted">{[interviewLabel(r), closesWhen(r.job, r.doc.page?.paper === 'a4'), r.job.role || r.file, sentLabel(r.job)].filter(Boolean).join(' · ')}</span>
                           {r.job.notes.trim() && <span className="mt-0.5 block truncate text-xs text-fg-muted">{r.job.notes.trim().split('\n')[0]}</span>}
                         </button>
                         {matches.get(r.doc) != null && (

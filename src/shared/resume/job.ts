@@ -33,6 +33,17 @@ export const hasFollowed = (j: JobInfo, now = new Date()): boolean => !!j.follow
 export const needsFollowUp = (j: JobInfo, now = new Date()): boolean =>
   (j.status === 'sent' || interviewed(j, now)) && (daysSince(hasFollowed(j, now) ? j.followed! : heard(j, now), now) ?? 0) >= FOLLOW_UP_DAYS
 
+/** Days left to apply, for one that isn't sent; below zero it has closed. */
+const daysLeft = (j: JobInfo, now: Date): number | null => (j.status === 'preparing' ? ((d) => (d === null ? null : -d))(daysSince(j.closes ?? '', now)) : null)
+/** Near enough to do it now. */
+export const CLOSING_DAYS = 3
+export const closingSoon = (j: JobInfo, now = new Date()): boolean => ((d) => d !== null && d >= 0 && d <= CLOSING_DAYS)(daysLeft(j, now))
+/** "Closes tomorrow", "Closed on Mon, Jan 4"; empty for one that is sent, or has no such day. */
+export function closesWhen(j: JobInfo, a4 = false, now = new Date()): string {
+  const d = daysLeft(j, now)
+  return d === null ? '' : `${d < 0 ? 'Closed' : 'Closes'} ${whenIs(j.closes, a4, now)}`
+}
+
 /** The day of the interview as a sentence says it: "tomorrow", "on Tue, Jan 6". Empty when it isn't known. */
 export function whenIs(day: string | undefined, a4 = false, now = new Date()): string {
   const d = daysSince(day ?? '', now)
@@ -68,9 +79,10 @@ export function applicationTable(jobs: JobInfo[]): { html: string; text: string 
   const one = (t: string): string => t.replace(/\s+/g, ' ').trim().replace(/^(?=["'\s]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])/, "'")
   // A cell that starts with a quote is one in quotes, where each quote inside is doubled.
   const tabbed = (t: string): string => (t.startsWith('"') ? `"${t.replace(/"/g, '""')}"` : t)
+  const closes = jobs.some((j) => j.status === 'preparing' && j.closes)
   const rows = [
-    ['Company', 'Role', 'Status', 'Sent', 'Followed up', 'Interview', 'Job post', 'Notes'],
-    ...jobs.map((j) => [j.company, j.role, statusLabel(j.status), j.sent, j.followed && j.followed >= j.sent ? j.followed : '', j.interview ?? '', webLink(j.link) ?? j.link, j.notes].map(one))
+    ['Company', 'Role', 'Status', ...(closes ? ['Closes'] : []), 'Sent', 'Followed up', 'Interview', 'Job post', 'Notes'],
+    ...jobs.map((j) => [j.company, j.role, statusLabel(j.status), ...(closes ? [(j.status === 'preparing' && j.closes) || ''] : []), j.sent, j.followed && j.followed >= j.sent ? j.followed : '', j.interview ?? '', webLink(j.link) ?? j.link, j.notes].map(one))
   ]
   const cell = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   return {

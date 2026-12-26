@@ -34,7 +34,7 @@ interface Props {
   ownPdfs: ReadonlySet<string>
   /** What a resume's PDF is called outside the app: “Jane Doe Resume.pdf”, whatever its file is called here. */
   pdfName(pdf: FileNode): string
-  /** Applications to follow up on. */
+  /** Applications to follow up on, or about to close. */
   due: number
   onChoose(): void
   onOpen(node: FileNode): void
@@ -444,12 +444,12 @@ const Files = memo(function Files(p: Props) {
       <button
         className={`mx-1.5 mb-1.5 flex h-8 items-center gap-2 rounded-md px-2 text-[12.5px] transition-colors ${p.applicationsOpen ? 'bg-accent-soft font-medium text-accent' : 'text-fg hover:bg-surface-2'}`}
         aria-pressed={p.applicationsOpen}
-        title={p.due ? `${p.due} to follow up on (⇧⌘A)` : 'Where you’ve applied, and what’s next (⇧⌘A)'}
+        title={p.due ? `${p.due} to act on: time to follow up, or closing soon (⇧⌘A)` : 'Where you’ve applied, and what’s next (⇧⌘A)'}
         onClick={p.onApplications}
       >
         <Briefcase size={14} className={p.applicationsOpen ? '' : 'text-fg-muted'} /> Track applications
         {p.due > 0 && (
-          <span className="ml-auto min-w-4 rounded-full bg-warning px-1 text-center text-[10px] font-bold leading-4 text-warning-fg" aria-label={`${p.due} to follow up on`}>
+          <span className="ml-auto min-w-4 rounded-full bg-warning px-1 text-center text-[10px] font-bold leading-4 text-warning-fg" aria-label={`${p.due} to act on`}>
             {p.due}
           </span>
         )}

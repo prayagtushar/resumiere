@@ -28,7 +28,7 @@ import { useResumes } from './hooks/useResumes'
 import type { NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { CompareDialog, type CompareWith } from './components/CompareDialog'
-import { needsFollowUp, applicationName, emptyJob, isApplication, today, withStatus } from '../../shared/resume/job'
+import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, today, withStatus } from '../../shared/resume/job'
 import { hasAccent } from '../../shared/resume/accent'
 import { toWebPage } from '../../shared/resume/webpage'
 import { redactContacts } from '../../shared/resume/redact'
@@ -1641,8 +1641,14 @@ export default function App(): React.JSX.Element {
             .sort((a, b) => b.at - a.at),
     [pane, resume?.letter, onlyResumes, docs, doc?.path]
   )
-  // Applications that have waited a week for an answer.
-  const due = useMemo(() => [...(docs ?? [])].filter(([abs, d]) => ((j) => j && needsFollowUp(j))(abs === doc?.path && resume ? resume.job : d.job)).length, [docs, doc?.path, resume?.job])
+  /** What the next application starts from while one for another job is open. */
+  const generalResume = useMemo(() => {
+    if (!isApplication(resume?.job)) return undefined
+    const general = [...(docs ?? [])].filter(([abs, d]) => abs !== doc?.path && !isApplication(d.job))
+    return general.length === 1 ? general[0][0] : undefined
+  }, [docs, doc?.path, resume?.job])
+  // Applications that have waited a week for an answer, and those about to close.
+  const due = useMemo(() => [...(docs ?? [])].filter(([abs, d]) => ((j) => j && (needsFollowUp(j) || closingSoon(j)))(abs === doc?.path && resume ? resume.job : d.job)).length, [docs, doc?.path, resume?.job])
   /** Updates the job kept in a file that isn't open, leaving everything else in it alone. Says so and fails if it can't. */
   const setJobIn = async (abs: string, next: JobInfo): Promise<void> => {
     if (abs === doc?.path && resume) return setJob(next)
@@ -1665,10 +1671,10 @@ export default function App(): React.JSX.Element {
       } else if (!(await confirmDiscard())) return
       const from = input.base ?? doc?.path
       const rel = relOf(from)
-      const { base: _base, ...details } = input
+      const { base: _base, closes, ...details } = input
       // A letter written for one company doesn't go along to the next.
       const { letter, ...rest } = base
-      const made: ResumeDoc = { ...rest, ...(letter && !base.job?.company.trim() ? { letter } : {}), job: { ...emptyJob(), ...details } }
+      const made: ResumeDoc = { ...rest, ...(letter && !base.job?.company.trim() ? { letter } : {}), job: { ...emptyJob(), ...details, ...(closes && { closes }) } }
       const file = await wsOp('new-resume', rel?.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: applicationName(input.company, input.role), content: fileText(made) })
       if (!file) return
       setDialog(null)
@@ -2392,7 +2398,7 @@ export default function App(): React.JSX.Element {
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
       {dialog === 'application' && (
-        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={isApplication(job) ? '' : jd} link={postLink.current} onCreate={newApplication} onClose={() => setDialog(null)} />
+        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={isApplication(job) ? '' : jd} link={postLink.current} general={generalResume} a4={resume?.page?.paper === 'a4'} onCreate={newApplication} onClose={() => setDialog(null)} />
       )}
       {dialog === 'compare' && doc && (
         <CompareDialog

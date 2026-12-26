@@ -45,6 +45,27 @@ describe('new application', () => {
     expect([d.box('Company').value, d.box('Role').value]).toEqual(['Oakridge Clinic', 'Office Manager'])
   })
 
+  it('starts from the general resume while one for another job is open', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    const file = (name: string): never => ({ abs: `/r/${name}.resume`, node: { path: `${name}.resume` } }) as never
+    const made: NewApplicationInput[] = []
+    await act(async () => root!.render(<NewApplication files={[file('Harbor – Cook'), file('Dana Reyes'), file('Cedar – Cook')]} current={{ name: 'Harbor – Cook', abs: '/r/Harbor – Cook.resume' }} general="/r/Dana Reyes.resume" post={POST} onCreate={async (i) => void made.push(i)} onClose={() => {}} />))
+    expect(document.querySelector('select')!.selectedOptions[0].textContent).toBe('Dana Reyes')
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent!.includes('Create copy'))!.click())
+    expect(made[0].base).toBe('/r/Dana Reyes.resume')
+  })
+
+  it('reads the last day to apply', async () => {
+    const d = await dialog()
+    const year = new Date().getFullYear() + (new Date().getMonth() > 5 ? 1 : 0)
+    await d.put('Job post', `${POST}\nClosing date: ${year}-03-14`)
+    expect(d.box('Closes on').value).toBe(`${year}-03-14`)
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent!.includes('Create copy'))!.click())
+    expect(d.made[0]).toMatchObject({ company: 'Willow Bank', closes: `${year}-03-14` })
+  })
+
   it('never takes out a company or role that was typed', async () => {
     const d = await dialog()
     await d.type('Company', 'Willow Bank')
@@ -61,7 +82,7 @@ describe('new application', () => {
     const d = await dialog()
     await d.put('Job post', POST)
     await act(async () => void d.box('Job post').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })))
-    expect(d.made).toEqual([{ base: null, company: 'Willow Bank', role: 'Branch Marketing Lead', link: '', post: POST }])
+    expect(d.made).toEqual([{ base: null, closes: '', company: 'Willow Bank', role: 'Branch Marketing Lead', link: '', post: POST }])
   })
 
   describe('with a link pasted for the post', () => {

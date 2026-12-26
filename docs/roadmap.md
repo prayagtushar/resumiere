@@ -12,7 +12,8 @@
 - Reuse bullets from your other resumes.
 - Hints on the bullet you're writing.
 - Applications: a copy per job, status, follow-up reminders with an email ready to send, and what to have ready for an
-  interview. A job post can be pasted as text, as a whole page or as its link; the company and role are read from it.
+  interview. A job post can be pasted as text, as a whole page or as its link; the company, the role and the last day
+  to apply are read from it, and what closes soon is listed first.
 - Job match for every kind of work, not only software, measured against 5,000 real job ads.
 - Print, find and replace, share, recent files, and a look for updates once a day if you want it.
 - Downloaded copies open (they were reported as damaged), and the window works from macOS 13.3 on.

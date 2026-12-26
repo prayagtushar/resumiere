@@ -1,4 +1,4 @@
-import { webLink } from '../../../shared/resume/job'
+import { daysSince, webLink } from '../../../shared/resume/job'
 import { justPost } from '../../../shared/resume/readPost'
 import { textOf } from './pasted'
 
@@ -7,6 +7,8 @@ export interface PagePost {
   role: string
   /** The post as if it had been copied: title, employer and place, then the text. */
   post: string
+  /** The last day to apply, YYYY-MM-DD, if the page says. */
+  closes?: string
 }
 
 /** Job sites that answer nobody but a person in a browser: no use asking them. */
@@ -87,6 +89,13 @@ function place(o: Json): string {
   return [town, o.jobLocationType === 'TELECOMMUTE' && 'Remote'].filter(Boolean).join(' · ')
 }
 
+/** Some sites put any day here, long gone or years away. */
+function until(v: unknown): { closes?: string } {
+  const day = string(v).match(/^20\d\d-\d\d-\d\d/)?.[0] ?? ''
+  const away = -(daysSince(day) ?? 1)
+  return away >= 0 && away <= 180 ? { closes: day } : {}
+}
+
 /** What reads like a job post, not like a sign-in page or an empty shell. */
 const like = (text: string): boolean => text.length > 300 && (text.match(/responsibilit|requirement|qualification|what you|you will|you['’]ll|we['’]re looking|looking for|experience|duties|skills|about the (?:role|job|position)|apply/gi)?.length ?? 0) > 2
 
@@ -102,7 +111,7 @@ export function postOf(html: string): PagePost | null {
     const rest = ['responsibilities', 'qualifications', 'experienceRequirements', 'skills'].map((k) => plain(string(job[k]))).filter((t) => t && !text.includes(t.slice(0, 60)))
     const role = plain(string(job.title))
     const company = plain(string(job.hiringOrganization) || string(inside(job.hiringOrganization).name))
-    if (text.length > 80) return write(role, company, [place(job), pay(job.baseSalary)], [text, ...rest].join('\n\n'))
+    if (text.length > 80) return { ...write(role, company, [place(job), pay(job.baseSalary)], [text, ...rest].join('\n\n')), ...until(job.validThrough) }
   }
 
   const marked = doc.querySelector('[itemtype*="schema.org/JobPosting"]')

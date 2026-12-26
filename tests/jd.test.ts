@@ -268,6 +268,24 @@ describe('words that mean something else', () => {
   it("leaves out an employer's own letters", () => {
     expect(names('Customer Service Technician\nD.R. Holbrook\n\nRequirements:\n- Knowledge of DRH standards required\n- Drywall repair')).not.toContain('DRH')
   })
+  it('knows the employer from a tool of the same name', () => {
+    const post = (company: string, line: string): string[] => names(`Backend Engineer\n${company}\n\n${company} builds software that teams love. ${company} is growing.\n\nRequirements:\n- PostgreSQL\n- ${line}`)
+    expect(post('GitLab', 'Reviews code on GitLab every day')).not.toContain('GitLab')
+    expect(post('GitLab', 'Experience with GitLab')).toContain('GitLab')
+    expect(post('Procore Technologies', 'Loves what Procore stands for')).not.toContain('Procore')
+    expect(post('Acme', 'GitLab')).toContain('GitLab')
+    // Only a part of its name: the skill is still a skill.
+    expect(post('Agile Resources', 'Agile methods')).toContain('Agile')
+  })
+  it('takes how people are hired for no skill, in jobs that aren’t about it', () => {
+    const asked = (l: string): string[] => names(`Line Cook\n\nRequirements:\n- ServSafe\n- ${l}`)
+    for (const l of ['Please let us know during the recruiting process', 'Our Talent Acquisition team can help', 'We are currently recruiting for this role', 'A phone call with the recruiting team', 'Sign-on and recruitment incentive', 'Hiring range: $20 to $24', 'Must pass a background investigation', 'This policy applies to all terms and conditions of employment, including recruiting, hiring, placement and promotion'])
+      expect(asked(l), l).toEqual(['ServSafe'])
+    expect(names('Store Manager\n\nWhat you will do\n- Hiring, training and scheduling a team of 12')).toContain('recruiting')
+    expect(names('Recruiter\n\nRequirements:\n- 3 years of full-cycle recruiting')).toContain('recruiting')
+    expect(names('Developer\n\nWhat you will do\n- Investigate bugs in TypeScript')).not.toContain('investigations')
+    expect(names('HR Partner\n\nWhat you will do\n- Investigate employee complaints')).toContain('investigations')
+  })
   it('goes on reading after the perks', () => {
     const found = names('Billing Clerk\n\nWhat we offer\n- Dental and vision\n- 401k\n\nWhat Is Required (Qualifications)\n- Medical billing with ICD-10 and CPT codes\n- QuickBooks')
     expect(found).toEqual(expect.arrayContaining(['medical billing', 'QuickBooks']))

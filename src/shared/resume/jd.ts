@@ -119,6 +119,8 @@ export interface JobMatch {
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** Who does the hiring, and how an application goes: not a skill the job asks for. */
+const RECRUITERS = '(?!\\s+(?:and\\s+staffing\\s+)?(?:process|team|partner|department|fraud|scam|firm|compan|agenc|solutions|services|incentive|bonus|fees|privacy|contact|office|assistant|relocation|at\\b|for\\s+(?:this|an?|team)\\b)|(?:,|\\s+and/or)\\s+(?:relocation|retention))'
 /** Context that turns a name into an ordinary phrase: "Go-to-market", "Series C", "C-suite", "Phoenix, AZ", "maternity leave". */
 const NOT: Record<string, [before: string, after: string]> = {
   Go: ['', '(?![\\s-]+(?:to[\\s-]+market|the|above|beyond|live|getter|ahead|further|out|home|back)\\b)'],
@@ -142,7 +144,11 @@ const NOT: Record<string, [before: string, after: string]> = {
   'safety procedures': ['(?<!food\\s)', ''],
   'safety standards': ['(?<!food\\s)', ''],
   'safety regulations': ['(?<!food\\s)', ''],
-  hiring: ['(?<!\\b(?:now|are|is|currently|actively|immediately|be|urgently|the|our|this|when)\\s)', '(?!\\s+(?:manager|process|team|range|event|bonus|requirement|for|an?|now|immediately|salary|pay|preference|decision|practice|polic|authority|contingent|incentive))'],
+  hiring: ['(?<!\\b(?:now|are|is|currently|actively|immediately|be|urgently|the|our|this|when|at|by|unique|committed to)\\s)', '(?!\\s+(?:manager|process|team|range|event|bonus|requirement|for|an?|now|immediately|salary|pay|preference|decision|practice|polic|authority|contingent|incentive|guideline|flexibilit|compan|job|experienced|path))'],
+  recruiting: ['(?<!\\b(?:is|are|now|currently|actively|our)\\s)', RECRUITERS],
+  recruitment: ['', RECRUITERS],
+  'talent acquisition': ['', RECRUITERS],
+  investigate: ['', '(?!\\s+(?:and\\s+\\w+\\s+)?(?:\\w+\\s+)?(?:bugs?|issues?|problems?|errors?|defects?|outages?|alerts?|incidents?|performance|new|emerging|how|ways)\\b)'],
   maternity: ['', '(?!\\s+(?:leave|pay|benefit|cover))'],
   prescription: ['', '(?!\\s+(?:drug|cover|plan|benefit|insurance|glasses|eyewear))'],
   concrete: ['', '(?!\\s+(?:examples?|plans?|results?|ideas?|steps?|goals?|evidence|actions?)\\b)'],
@@ -455,7 +461,7 @@ const INLINE_HEAD = /([.;!?])[ \t]+(?=(?:nice[\s-]to[\s-]haves?|good to have|pre
 const FACT = /^(?:company|employer|organi[sz]ation|location|salary|pay|rate|wage|hours|schedule|shift|job (?:type|id|code|location|number|requisition\b.*)|req(?:uisition)?\b.*|reference|ref|contract(?: type)?|employment type|time type|category|department|division|posted\b.*|(?:start|closing|end|application|interview) dates?|closes|interviews?|deadline|remote|travel|reports to|benefits|perks|compensation|bonus|flsa\b.*|website|contact|email|phone|deadline|industry|seniority level)\b[^:]{0,20}:\s*\S/i
 /** The small print, and what the job gives rather than asks for. */
 const SMALL_PRINT =
-  /equal (?:employment )?opportunit|\bE\.?E\.?O\b|affirmative action|without regard to|regardless of (?:race|age|sex|gender)|\b(?:race|religion|veteran|marital|disability|vaccination) (?:status|,)|protected (?:class|characteristic|veteran)|reasonable (?:accommodation|adjustment)|e-verify|authori[sz]ed to work|(?:right|eligible|eligibility) to work|sponsor\w* (?:a )?visas?|visa sponsor|background (?:check|screen)|drug[- ](?:screen|test|free)|celebrate divers|inclusive (?:environment|workplace|culture)|studies show|encourage(?:d)? (?:you )?to apply|every (?:single )?(?:requirement|qualification)|(?:candidates?|applicants?) (?:will|must) (?:be subject|undergo|need to pass|complete an?\b.*check)|\bDBS\b|401\s?\(?k|403\s?\(?b|pension|paid (?:time off|vacation|leave|holidays|parental|training|lunch)|(?:medical|health|dental|vision)(?:,| and| &) (?:medical|health|dental|vision)|(?:health|dental|medical|life) (?:insurance|coverage|benefits)|\bPTO\b|tuition|stock options|sign[- ]on bonus|(?:quarterly|annual|discretionary|referral|performance) bonus|employee discount|(?:competitive|base|starting) (?:salary|pay|compensation)|salary range|(?:per|an) (?:hour|annum)|\/(?:hr|yr|hour|year)\b|a (?:year|hour) -|[$£€][\d,.]+k? ?(?:-|–|to) ?[$£€]|send (?:us )?(?:your|a) (?:resume|cv|cover)|(?:click|press|tap) (?:the )?.{0,12}apply|how to apply|no (?:agencies|recruiters|phone calls)|principals only|applicants?\b.*\bago|ago\b.*\bapplicants?|reviewing applicants|promoted by|clicked apply|out of 5 stars|^(?:share|save|apply(?: now)?|easy apply|show more.*|show less|report (?:this )?job|.* logo)$/i
+  /equal (?:employment )?opportunit|\bE\.?E\.?O\b|affirmative action|without regard to|regardless of (?:race|age|sex|gender)|\b(?:race|religion|veteran|marital|disability|vaccination) (?:status|,)|protected (?:class|characteristic|veteran)|reasonable (?:accommodation|adjustment)|e-verify|authori[sz]ed to work|(?:right|eligible|eligibility) to work|sponsor\w* (?:a )?visas?|visa sponsor|(?:background|security) (?:check|screen|investigation)|(?:terms|aspects|conditions|phases)(?: (?:and|or|&) (?:terms|conditions|privileges))? of (?:the )?employment|employment (?:decision|practice|polic)|hiring, (?:placement|promotion|upgrading)|during the (?:application|recruit|interview|hiring)|(?:our|the) (?:recruit\w+|candidate|applicant) privacy|drug[- ](?:screen|test|free)|celebrate divers|inclusive (?:environment|workplace|culture)|studies show|encourage(?:d)? (?:you )?to apply|every (?:single )?(?:requirement|qualification)|(?:candidates?|applicants?) (?:will|must) (?:be subject|undergo|need to pass|complete an?\b.*check)|\bDBS\b|401\s?\(?k|403\s?\(?b|pension|paid (?:time off|vacation|leave|holidays|parental|training|lunch)|(?:medical|health|dental|vision)(?:,| and| &) (?:medical|health|dental|vision)|(?:health|dental|medical|life) (?:insurance|coverage|benefits)|\bPTO\b|tuition|stock options|sign[- ]on bonus|(?:quarterly|annual|discretionary|referral|performance) bonus|employee discount|(?:competitive|base|starting) (?:salary|pay|compensation)|salary range|(?:per|an) (?:hour|annum)|\/(?:hr|yr|hour|year)\b|a (?:year|hour) -|[$£€][\d,.]+k? ?(?:-|–|to) ?[$£€]|send (?:us )?(?:your|a) (?:resume|cv|cover)|(?:click|press|tap) (?:the )?.{0,12}apply|how to apply|no (?:agencies|recruiters|phone calls)|principals only|applicants?\b.*\bago|ago\b.*\bapplicants?|reviewing applicants|promoted by|clicked apply|out of 5 stars|^(?:share|save|apply(?: now)?|easy apply|show more.*|show less|report (?:this )?job|.* logo)$/i
 /** The company talking about itself. Its trade is not a skill it asks for. */
 const ABOUT_THEM = /\bwe\b|^our\b/i
 const ABOUT_YOU = /\byou(?:r|'ll|'re|'ve)?\b|experience|\bmust\b|requir|proficien|knowledge|\bskill|able to|familiar|degree|certifi|licen[sc]e/i
@@ -660,12 +666,18 @@ export function extractKeywords(jd: string): Keyword[] {
   const title = (role && jd.split(/\r?\n/).find((l) => l.toLowerCase().includes(role.toLowerCase()))) || ''
   const lines = tagLines(jd, company).map((l) => ({ ...l, ...skillSpots(l.text, jd) }))
   const kinds = new Map(SKILLS.map((s) => [s.name, s.kind]))
+  // "GitLab is hiring" names the employer. "Experience with GitLab" asks for it, there too.
+  const employer = company.toLowerCase().replace(/,?\s+(?:inc|llc|ltd|corp|corporation|co|company|technolog(?:y|ies)|software|systems|labs|group|holdings|international|north america|usa?)\b.*$/, '')
+  const theirs = (text: string, { at, end }: Spot): boolean => {
+    const [here, said] = [text.slice(at).toLowerCase(), text.slice(at, end).toLowerCase()]
+    return !!employer && (said === employer || (employer.startsWith(`${said} `) && here.startsWith(employer.split(' ').slice(0, 2).join(' ')))) && !ASKED.test(text.slice(0, at))
+  }
   const found = new Map<string, Keyword>()
   for (const l of lines)
     for (const spot of l.spots) {
       const { name } = spot
       const kind = kinds.get(name)!
-      if (isTeam(l.text, spot)) continue
+      if (isTeam(l.text, spot) || theirs(l.text, spot)) continue
       // "Kitchen Manager" over a post doesn't ask for kitchen management. "Java Developer" does ask for Java.
       if (SOFT.has(name) || ((l.them || title.includes(l.text)) && kind === 'field') || (SPOKEN.has(name) && !ON_LANGUAGE.test(l.text.replace(name, '')) && !(l.text.trim().startsWith(name) && JUST_LANGUAGE.test(l.text)))) continue
       const k = found.get(name)

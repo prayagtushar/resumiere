@@ -270,8 +270,8 @@ export function useExit<T>(value: T | null | false | undefined, ms = 180): { sho
   return { shown: value || shown, leaving: !value && leaving }
 }
 
-/** Opens a saved job post in the browser. */
 const say = (e: unknown): void => void window.dispatchEvent(new CustomEvent('rb-error', { detail: String(e) }))
+/** Opens a saved job post in the browser. */
 export const openPost = (url: string): void => void window.api.openLink(url).catch(say)
 
 /** The last day to apply, or the interview, in the calendar app of this Mac. */

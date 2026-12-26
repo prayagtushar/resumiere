@@ -231,6 +231,19 @@ describe('a first letter', () => {
     expect(letterGaps(mail)).toHaveLength(0)
   })
 
+  it('claims no license or degree that isn’t there yet', () => {
+    const post = 'Staff Accountant\nRequirements:\n- CPA\n- CFA\n- PMP certification\n- Notary public'
+    const has = (skills: [string, string][], schools: Entry[] = []): string => draftMail(resume([entry('Accountant', 'Harbor Books', '2021 – Present', ['Closed the books for 12 clients a month'])], skills, schools), { company: '', role: 'Staff Accountant', post }, now)
+    expect(has([['Licenses', 'CPA, Notary public']])).toMatch(/I have the CPA license and notary commission you ask for\./)
+    expect(has([['Licenses', 'CPA candidate, PMP (in progress), notary public']])).toMatch(/I have the notary commission you ask for\./)
+    expect(has([['Licenses', 'Passed CFA Level I; CPA exam in May']])).not.toMatch(/you ask for\./)
+    const nurse = 'Nurse\nRequirements:\n- Bachelor of Science in Nursing\n- BLS'
+    const school = (date: string): string => draftMail(resume([entry('Nursing Assistant', 'Harbor Clinic', '2023 – Present', ['Cared for 12 patients a shift'])], [['Licenses', 'BLS']], [entry('Bachelor of Science in Nursing', 'Harbor State University', date)]), { company: '', role: 'Nurse', post: nurse }, now)
+    expect(school('2018 – 2022')).toMatch(/I have the BSN and BLS|I have the BLS and BSN/)
+    expect(school('Expected May 2027')).toMatch(/I have the BLS you ask for\./)
+    expect(school('2024 – 2028')).toMatch(/I have the BLS you ask for\./)
+  })
+
   it('works without a post, a company or a role', () => {
     const body = draftLetter(chef, { company: '', role: '', post: '' }, now)
     expect(body).toMatch(/the \[Role\] position at \[Company\]/)

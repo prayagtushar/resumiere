@@ -72,7 +72,7 @@ export function InterviewDialog({ doc, onJob, onThanks, onError, onClose }: { do
       <div className="space-y-7 px-6 pb-7 pt-1" data-testid="prep">
         <div className="grid grid-cols-[10rem_7rem_1fr] gap-3">
           <DayField label="Interview on" value={job.interview ?? ''} empty="Pick the day" first={tomorrow()} calendar onChange={pick} />
-          <DayField label="At" time value={job.interviewAt ?? ''} empty="What time" first="10:00" off={!job.interview} onChange={(interviewAt) => change({ interviewAt: interviewAt || undefined })} />
+          <DayField label="Starts at" time value={job.interviewAt ?? ''} empty="What time" first="10:00" off={!job.interview} onChange={(interviewAt) => change({ interviewAt: interviewAt || undefined })} />
           <label className="block">
             <span className="label">Notes</span>
             <textarea className="field block min-h-9" rows={1} value={job.notes} placeholder="Where, and who you’ll meet" onChange={(e) => change({ notes: e.target.value })} />

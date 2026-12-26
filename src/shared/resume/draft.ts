@@ -95,6 +95,12 @@ interface Person {
   working: boolean
 }
 
+/** When a school ends, in months, and whether that is still to come. */
+function schoolEnd(e: Entry, now: Date): { end: number | null; still: boolean } {
+  const end = moment(e.date.split(/\s*[–—]\s*|\s+(?:-|to)\s+/).at(-1) ?? '', now)
+  return { end, still: /expected|anticipated/i.test(e.date) || (end !== null && (end >= now.getFullYear() * 12 + now.getMonth() || NOW.test(e.date))) }
+}
+
 export function personIn(sections: Section[], now: Date): Person | null {
   const jobs = jobsIn(sections, 'work')
   const [job] = jobs
@@ -110,10 +116,8 @@ export function personIn(sections: Section[], now: Date): Person | null {
   if (!school) return null
   const degree = unmark(school.title).trim()
   const place = unmark(school.subtitle).trim()
-  const end = moment(school.date.split(/\s*[–—]\s*|\s+(?:-|to)\s+/).at(-1) ?? '', now)
-  const today = now.getFullYear() * 12 + now.getMonth()
-  const still = /expected|anticipated/i.test(school.date) || (end !== null && (end >= today || NOW.test(school.date)))
-  const who = still ? 'Student' : end !== null && today - end < 30 ? 'Recent graduate' : 'Graduate'
+  const { end, still } = schoolEnd(school, now)
+  const who = still ? 'Student' : end !== null && now.getFullYear() * 12 + now.getMonth() - end < 30 ? 'Recent graduate' : 'Graduate'
   const short = `${who}${place ? ` ${still ? 'at' : 'of'} ${place}` : ''} (${degree})`
   return { short, said: `I am a ${short[0].toLowerCase()}${short.slice(1)}`, working: false }
 }
@@ -173,11 +177,29 @@ const PAPERS: Record<string, string> = {
 /** "I have the RN license, BSN and ACLS you ask for." There is nothing to add to that. */
 const papersSaid = (names: string[]): string => (names.length ? `I have the ${and(names.slice(0, 4).map((n) => (Object.hasOwn(PAPERS, n) ? PAPERS[n] : inside(n))))} you ask for.` : '')
 
-/** What the post asks for and the resume has: the papers to hold, and the skills. */
-function askedOf(raw: ResumeData, post: string): { papers: string[]; skills: string[] } {
+/** Not held yet, or no longer: "CPA candidate", "CFA Level I", "PMP (in progress)". */
+const NOT_HELD = /\b(?:expected|anticipated|in progress|pending|candidate|pursuing|studying|eligible|working towards?|planned|exams?|expired|lapsed|inactive|level (?:[12]|I{1,2}))\b/i
+/** What a resume says someone has, a fact at a time. */
+const holdings = (data: ResumeData, now: Date): string[] =>
+  [
+    data.basics.headline,
+    ...visible(data.sections).flatMap((s): string[] =>
+      s.kind === 'text'
+        ? s.body.split(/[\n|;]|\.\s/)
+        : s.kind === 'skills'
+          ? s.items.flatMap((r) => (r.value.trim() ? r.value : r.label).split(/[,;|](?![^(]*\))/))
+          : s.kind === 'list'
+            ? s.items.flatMap((l) => l.text.split(/[|;]/))
+            : s.items.flatMap((e) => [kindOf(s.title) === 'education' && schoolEnd(e, now).still ? '' : [e.title, e.subtitle, e.date].join(', '), ...e.bullets])
+    )
+  ].filter((t) => t.trim() && !NOT_HELD.test(t))
+
+/** What the post asks for and the resume has: the papers someone holds, and the skills. */
+function askedOf(raw: ResumeData, post: string, now: Date): { papers: string[]; skills: string[] } {
   const got = matchJob(post, aiText(raw)).keywords.filter((k) => (k.found || k.said) && k.kind !== 'term')
   const names = (paper: boolean): string[] => got.filter((k) => (k.kind === 'credential') === paper).map((k) => k.name)
-  return { papers: names(true), skills: names(false) }
+  const held = names(true).length ? new Set(shownBy(post, holdings(clean(raw), now)).flatMap((l) => l.names)) : null
+  return { papers: names(true).filter((n) => held?.has(n)), skills: names(false) }
 }
 
 /** A short email to apply with, the resume attached. All of it comes from the resume, so nothing is left to fill in. */
@@ -186,7 +208,7 @@ export function draftMail(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role'
   const person = personIn(sections, now)
   const post = job.post.trim()
   const results = bestFor(sections, post, 2)
-  const papers = papersSaid(post ? askedOf(raw, post).papers : [])
+  const papers = papersSaid(post ? askedOf(raw, post, now).papers : [])
   const [role, company] = [job.role.trim(), job.company.trim()]
   return [
     `I would like to apply for ${role ? `the ${role} position` : 'the position you posted'}${company ? ` at ${company}` : ''}. My resume is attached.${person ? ` ${person.said}.` : ''}`,
@@ -206,7 +228,7 @@ export function draftLetter(raw: ResumeData, job: Pick<JobInfo, 'company' | 'rol
   const picked = bestFor(sections, post, 3)
   const results = picked.map((b) => b.t)
   while (results.length < 2) results.push(results.length ? '[A second result, or a skill the job asks for and where you used it.]' : '[A result that fits this job, with a number.]')
-  const { papers, skills } = post ? askedOf(raw, post) : { papers: [], skills: [] }
+  const { papers, skills } = post ? askedOf(raw, post, now) : { papers: [], skills: [] }
   const more = skills.filter((n) => !picked.some((b) => b.names.includes(n))).slice(0, 3)
   const has = [papersSaid(papers), more.length > 1 ? `You ${papers.length ? 'also ask' : 'ask'} for ${and(more.map(inside))}. [One sentence: where you used ${more.length > 2 ? 'them' : 'both'}.]` : ''].filter(Boolean).join(' ')
   return [

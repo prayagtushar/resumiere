@@ -64,7 +64,8 @@ pub async fn show_pieces<R: Runtime>(
         window = window.position(at.x + size.width - WIDTH - 16.0, at.y + 64.0);
     }
     pieces.used.store(false, Ordering::Relaxed);
-    window.build().map_err(|e| e.to_string())?;
+    let window = window.build().map_err(|e| e.to_string())?;
+    crate::remember_place(&window);
     Ok(true)
 }
 

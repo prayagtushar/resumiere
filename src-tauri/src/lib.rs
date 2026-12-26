@@ -28,6 +28,19 @@ mod workspace;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager, RunEvent};
 
+/// Opens a window where it was left, and as large. macOS keeps that by the window's name, and sees to it
+/// that it is on a screen that is there.
+fn remember_place<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
+    let w = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let Ok(ns) = w.ns_window() else { return };
+        let ns = unsafe { &*ns.cast::<objc2_app_kit::NSWindow>() };
+        let name = objc2_foundation::NSString::from_str(w.label());
+        ns.setFrameUsingName(&name);
+        ns.setFrameAutosaveName(&name);
+    });
+}
+
 #[derive(Default)]
 struct Unsaved(AtomicBool);
 
@@ -301,6 +314,7 @@ pub fn run() {
             if let Some(w) = app.get_webview_window("main") {
                 let color = settings::ground(w.theme().ok());
                 let _ = w.as_ref().window().set_background_color(Some(color));
+                remember_place(&w);
             }
             compile::clear_work_dirs(app.handle());
             menu::show_recents(app.handle(), &files::read_recents(app.handle()));

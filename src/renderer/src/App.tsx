@@ -270,6 +270,8 @@ export default function App(): React.JSX.Element {
   })
   const [renamingPath, setRenamingPath] = useState<string | null>(null)
   const [themePref, setThemePref] = useTheme()
+  const [fullScreen, setFullScreen] = useState(false)
+  useEffect(() => window.api.onFullScreen(setFullScreen), [])
   const dialogRef = useRef(dialog)
   dialogRef.current = dialog
   const at = useRef({ view, pane })
@@ -2034,7 +2036,8 @@ export default function App(): React.JSX.Element {
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg text-fg">
-      <header data-tauri-drag-region className="t-colors grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-surface pl-[88px] pr-3">
+      {/* Room for the window's own buttons, which a full screen doesn't show. */}
+      <header data-tauri-drag-region className={`t-colors grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-surface pr-3 ${fullScreen ? 'pl-3' : 'pl-[88px]'}`}>
         <div data-tauri-drag-region className="flex min-w-0 items-center gap-2">
           <button
             className="btn btn-icon"

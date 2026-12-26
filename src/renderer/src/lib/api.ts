@@ -1,6 +1,7 @@
 import { invoke as call } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { CompileResult, Diagnostic, FormAnswer, FormsContent, MenuCommand, OpenedFile, RendererApi } from '../../../shared/ipc'
 import { plain } from './plain'
 
@@ -104,6 +105,12 @@ export const api: RendererApi = {
         else if (p.type === 'drop') cb({ kind: 'drop', paths: p.paths, ...at })
       })
     )
+  },
+  onFullScreen: (cb) => {
+    const w = getCurrentWindow()
+    const look = (): void => void w.isFullscreen().then(cb, () => {})
+    look()
+    return subscribe(() => w.onResized(look))
   },
   workspaceDragOut: (paths, called) => invoke('workspace_drag_out', { paths, called }),
   workspaceCopy: (paths, called) => invoke('workspace_copy', { paths, called }),

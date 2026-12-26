@@ -316,6 +316,8 @@ export interface RendererApi {
   importDropped(path: string): Promise<ImportFile>
 
   onOpenRequest(cb: (file: OpenedFile) => void): () => void
+  /** Whether the window fills the screen, now and whenever that changes. */
+  onFullScreen(cb: (full: boolean) => void): () => void
   onMenuCommand(cb: (cmd: MenuCommand) => void): () => void
   detectAgent(id: AgentId): Promise<AgentStatus>
   agentSignIn(id: AgentId): Promise<void>

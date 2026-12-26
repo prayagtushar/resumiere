@@ -298,8 +298,8 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, pen = NO_POST
                   <div className="grid grid-cols-2 gap-3 @max-md:grid-cols-[3fr_2fr]">
                     <Field className="@max-md:col-span-2" at="basics.name" label="Full name" value={b.name} onChange={(v) => edit((d) => void (d.data.basics.name = v))} />
                     <Field className="@max-md:col-span-2" at="basics.headline" label="Headline" value={b.headline} placeholder={lastJob ? `Such as ${lastJob}` : 'Your job title'} onChange={(v) => edit((d) => void (d.data.basics.headline = v))} />
-                    <Field at="basics.email" label="Email" value={b.email} onChange={(v) => edit((d) => void (d.data.basics.email = v))} />
-                    <Field at="basics.phone" label="Phone" value={b.phone} onChange={(v) => edit((d) => void (d.data.basics.phone = v))} />
+                    <Field className="@max-sm:col-span-2" at="basics.email" label="Email" value={b.email} onChange={(v) => edit((d) => void (d.data.basics.email = v))} />
+                    <Field className="@max-sm:col-span-2" at="basics.phone" label="Phone" value={b.phone} onChange={(v) => edit((d) => void (d.data.basics.phone = v))} />
                     <div className="col-span-2">
                       <Field at="basics.location" label="Location" value={b.location} placeholder={doc.page?.paper === 'a4' ? 'City, Country' : 'City, State'} onChange={(v) => edit((d) => void (d.data.basics.location = v))} />
                     </div>

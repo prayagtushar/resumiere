@@ -64,7 +64,11 @@ export async function pictureText(bytes: Uint8Array<ArrayBuffer>, onLook: () => 
   const canvas = document.createElement('canvas')
   canvas.width = Math.min(picture.width, 2400)
   canvas.height = Math.round((canvas.width * picture.height) / picture.width)
-  canvas.getContext('2d')!.drawImage(picture, 0, 0, canvas.width, canvas.height)
+  const paper = canvas.getContext('2d')!
+  // A picture without a background, as PNGs often are, would come out as black words on black.
+  paper.fillStyle = '#fff'
+  paper.fillRect(0, 0, canvas.width, canvas.height)
+  paper.drawImage(picture, 0, 0, canvas.width, canvas.height)
   const upright = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.92))
   const seen = await window.api.readPicture(new Uint8Array(await upright!.arrayBuffer()))
   // As if it were a page as wide as a letter.

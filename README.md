@@ -4,7 +4,7 @@
 
 <h1 align="center">Résumière</h1>
 
-<p align="center"><b>The résumé maker.</b> Typeset-quality resumes on your Mac, fully offline.</p>
+<p align="center"><b>The résumé maker.</b> Typeset-quality resumes on your Mac. No account, no internet needed.</p>
 
 <p align="center">
   <a href="https://github.com/prayagtushar/resumiere/releases/latest">Download</a> ·
@@ -13,9 +13,16 @@
   <a href="docs/roadmap.md">Roadmap</a>
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/write-dark.png">
+    <img src="docs/images/write-light.png" alt="Writing on the left, the finished page on the right">
+  </picture>
+</p>
+
 Résumière is a native macOS app for writing resumes. Write, Design, Review and Letter on the left, and your
-finished page on the right, updating as you type. Prefer LaTeX? Switch to the source at any time. Everything
-works without internet.
+finished page on the right, updating as you type. Prefer LaTeX? Switch to the source at any time. It goes
+online only for what you ask it to: reading a job post from its link, a Google font, a look for updates.
 
 ## Install
 
@@ -31,6 +38,32 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 (Settings → Updates).
 
 ## Features
+
+<table>
+<tr>
+<td width="33%" align="center" valign="top">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/design-dark.png">
+    <img src="docs/images/design-light.png" alt="Eleven designs, each drawn with your own resume">
+  </picture>
+  <br><sub><b>Design.</b> Every template with your own resume in it</sub>
+</td>
+<td width="33%" align="center" valign="top">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/job-match-dark.png">
+    <img src="docs/images/job-match-light.png" alt="What a job post asks for that the resume does not show yet">
+  </picture>
+  <br><sub><b>Job match.</b> What the post asks for and you leave out</sub>
+</td>
+<td width="33%" align="center" valign="top">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/applications-dark.png">
+    <img src="docs/images/applications-light.png" alt="Applications by what to do next">
+  </picture>
+  <br><sub><b>Applications.</b> What to follow up, and what closes soon</sub>
+</td>
+</tr>
+</table>
 
 - **Import.** Start from the resume you have: a PDF, a Word file, a scan or photo, LinkedIn's "Save to PDF", or text
   you paste. It becomes form fields you can edit, and anything that didn't fit is listed. See [Import](#import-i).

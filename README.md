@@ -48,7 +48,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   paper. "Keep on one page" tightens and loosens the spacing for you, a half-empty page can be filled with larger text
   in one press, and longer resumes can have page numbers. New ones start on the paper of your Mac's region.
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
-- **Applications.** Copy your resume for a job with its company, role and post, then track it from preparing to offer.
+- **Applications.** Paste a job post, or just its link, and get a copy of your resume for that job: the company, the role
+  and the skills it asks for are read from it. (LinkedIn, Indeed and a few others only answer a browser. There, copy the
+  whole page with ⌘A and paste that; everything around the post is left out.) Then track it from preparing to offer.
   Anything quiet for a week moves to "Time to follow up", with a count in the sidebar and an email ready to look over
   and send. For an interview, "Get ready" puts your own results next to what the post asks for, with questions to expect
   and to ask, and there's a thank-you note for the day after. ⌘F filters a long list, and Copy list gives you a table for
@@ -161,11 +163,14 @@ bun run test         # includes a check that every template compiles offline to 
   too; it also warns about ID numbers and personal details that don't belong on a resume.
   The **deep review** scores against a hiring rubric with evidence, using your coding agent (Settings → AI). The
   "Software intern" rubric is adapted from HackerRank's MIT-licensed [hiring-agent](https://github.com/interviewstreet/hiring-agent).
-- **Job match:** the application this version is for, and a required / nice-to-have keyword checklist from its job post.
+- **Job match:** the application this version is for, and what its job post asks for that your resume does or doesn't
+  show yet, the must-haves apart from the nice-to-haves. It knows about 1,000 skills, licenses and programs from every
+  kind of work, whichever way they're written, and was measured against 5,000 real job ads.
 - **ATS view:** the PDF's text exactly as a parser reads it, and one-click ATS-safe layout.
 - **Coach:** ask about your resume and apply the edits it suggests.
 
-The rules live in `src/shared/resume/score.ts`, `checks.ts`, `slips.ts`, `alike.ts`, `ats.ts` and `jd.ts`. What the Mac's
+The rules live in `src/shared/resume/score.ts`, `checks.ts`, `slips.ts`, `alike.ts`, `ats.ts` and `jd.ts` (its words in
+`skillNames.ts`); `readPost.ts` finds the title and the employer in a post. What the Mac's
 own model is asked is in `onMac.ts`, and what is taken from its proofreading in `grammar.ts`: only changes that put
 something right get through, never another way to say it. Page layout is measured from the
 compiled PDF in `PdfPreview.tsx`.

@@ -111,7 +111,8 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
           />
           <span className="kbd">esc</span>
         </div>
-        <div ref={list} className="min-h-0 flex-1 overflow-auto p-1.5" role="listbox" id="palette-list" aria-label="Commands">
+        {/* Room for the scroll bar from the start: WebKit lays the rows out without it and then has them scroll sideways. */}
+        <div ref={list} className="min-h-0 flex-1 overflow-x-hidden overflow-y-scroll py-1.5 pl-1.5" role="listbox" id="palette-list" aria-label="Commands">
           {results.length === 0 && <div className="px-3 py-8 text-center text-xs text-fg-faint">No matches for “{query}”.</div>}
           {results.map((c, i) => {
             const heading = !query.trim() && c.group !== lastGroup ? c.group : null

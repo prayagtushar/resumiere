@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import type { ResumeFile } from './Applications'
 import { applicationName } from '../../../shared/resume/job'
 import { readPost } from '../../../shared/resume/readPost'
+import { onlyLink } from '../lib/postPage'
+import { PostBox } from './PostBox'
 import { Dialog, Spinner } from './ui'
 
 export interface NewApplicationInput {
@@ -17,19 +19,20 @@ interface Props {
   files: ResumeFile[]
   /** Name of the open resume, when it can be copied. */
   current: { name: string; abs: string | null } | null
-  /** A job post already pasted into Job match. */
+  /** A job post already pasted into Job match, and the link it came from. */
   post?: string
+  link?: string
   onCreate(input: NewApplicationInput): Promise<void>
   onClose(): void
 }
 
-export function NewApplication({ files, current, post = '', onCreate, onClose }: Props) {
+export function NewApplication({ files, current, post = '', link = '', onCreate, onClose }: Props) {
   const others = files.filter((f) => f.abs !== current?.abs)
   const [base, setBase] = useState(current ? '' : (others[0]?.abs ?? ''))
-  const [v, setV] = useState({ ...readPost(post), link: '', post })
+  const [v, setV] = useState({ ...readPost(post), link, post })
   const [busy, setBusy] = useState(false)
   // What was typed stays. A company or role read from the post follows the post.
-  const typed = useRef({ company: false, role: false, link: true })
+  const typed = useRef({ company: false, role: false, link: !!link })
   const name = applicationName(v.company, v.role)
   const ok = !!name && (!!current || !!base) && !busy
   const field = (k: 'company' | 'role' | 'link', label: string, placeholder: string, auto = false): React.ReactNode => (
@@ -50,7 +53,9 @@ export function NewApplication({ files, current, post = '', onCreate, onClose }:
   const create = async (): Promise<void> => {
     if (!ok) return
     setBusy(true)
-    await onCreate({ base: base || null, ...v }).finally(() => setBusy(false))
+    // A link alone is where the post is, not what it says.
+    const alone = onlyLink(v.post)
+    await onCreate({ base: base || null, ...v, ...(alone && { post: '', link: v.link || alone }) }).finally(() => setBusy(false))
   }
   return (
     <Dialog
@@ -81,20 +86,26 @@ export function NewApplication({ files, current, post = '', onCreate, onClose }:
           void create()
         }}
       >
-        <div className="grid grid-cols-2 gap-3">
-          {field('company', 'Company', 'Acme', true)}
-          {field('role', 'Role', 'Office Manager')}
-        </div>
-        {field('link', 'Link to the post', 'Optional')}
-        <label className="block">
+        <div>
           <span className="label">Job post</span>
-          <textarea className="field h-36 [field-sizing:fixed]" placeholder="Paste it to see which skills your resume is missing. Optional." value={v.post} onChange={(e) => {
-              const next = e.target.value
+          <PostBox
+            autoFocus={!post}
+            placeholder="Paste the post here, or just its link. The company and role are filled in for you. Optional."
+            value={v.post}
+            onChange={(next) => {
               const now = readPost(next)
               const fill = (k: 'company' | 'role'): string => (typed.current[k] ? v[k] : now[k] || (next.includes(v[k]) ? v[k] : ''))
               setV({ ...v, post: next, company: fill('company'), role: fill('role') })
-            }} />
-        </label>
+            }}
+            onRead={(page, link) => setV((v) => ({ ...v, post: page.post, company: typed.current.company ? v.company : page.company, role: typed.current.role ? v.role : page.role, link: typed.current.link ? v.link : link }))}
+            onLink={(link) => setV((v) => ({ ...v, post: '', link: typed.current.link ? v.link : link }))}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {field('company', 'Company', 'Acme', !!post && !v.company)}
+          {field('role', 'Role', 'Office Manager', !!post && !!v.company && !v.role)}
+        </div>
+        {field('link', 'Link to the post', 'Optional')}
         <label className="block">
           <span className="label">Start from</span>
           <select className="select h-9 w-full" value={base} onChange={(e) => setBase(e.target.value)}>

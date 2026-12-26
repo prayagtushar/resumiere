@@ -17,7 +17,7 @@ async function dialog(post = ''): Promise<{ made: NewApplicationInput[]; box(lab
   root = createRoot(host)
   const made: NewApplicationInput[] = []
   await act(async () => root!.render(<NewApplication files={[]} current={{ name: 'Base', abs: null }} post={post} onCreate={async (i) => void made.push(i)} onClose={() => {}} />))
-  const box = (label: string): HTMLInputElement => [...document.querySelectorAll('label')].find((l) => l.querySelector('.label')?.textContent === label)!.querySelector<HTMLInputElement>('input, textarea')!
+  const box = (label: string): HTMLInputElement => [...document.querySelectorAll('.label')].find((l) => l.textContent === label)!.parentElement!.querySelector<HTMLInputElement>('input, textarea')!
   const put = async (label: string, text: string): Promise<void> => {
     const el = box(label)
     const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
@@ -62,5 +62,76 @@ describe('new application', () => {
     await d.put('Job post', POST)
     await act(async () => void d.box('Job post').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })))
     expect(d.made).toEqual([{ base: null, company: 'Willow Bank', role: 'Branch Marketing Lead', link: '', post: POST }])
+  })
+
+  describe('with a link pasted for the post', () => {
+    const url = 'https://jobs.example.com/shift-supervisor'
+    const page = `<title>Shift Supervisor at Mapleway Coffee</title><main><h1>Shift Supervisor</h1><p>We’re looking for someone with experience. What you will do: open and close the shop, train baristas, count the till.</p><h2>Requirements</h2><p>Two years of experience behind a bar, ServSafe, and the patience to train new people through a busy morning without losing count of the cups on the counter.</p><p>You will love it here.</p></main>`
+    const answer = (read: (url: string) => Promise<string>): string[] => {
+      const asked: string[] = []
+      ;(window as unknown as { api: unknown }).api = { readPage: (u: string) => (asked.push(u), read(u)) }
+      return asked
+    }
+    const status = (): string => document.querySelector('[role=status]')?.textContent ?? ''
+    const settle = (): Promise<void> => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+
+    it('reads the post and fills in the rest', async () => {
+      const asked = answer(async () => page)
+      const d = await dialog()
+      await d.put('Job post', url)
+      await settle()
+      expect(asked).toEqual([url])
+      expect([d.box('Company').value, d.box('Role').value, d.box('Link to the post').value]).toEqual(['Mapleway Coffee', 'Shift Supervisor', url])
+      expect(d.box('Job post').value).toContain('ServSafe')
+      expect(status()).toContain('Read from jobs.example.com')
+    })
+    it('keeps what was typed, and an answer that is no longer wanted out', async () => {
+      let give = (_: string): void => {}
+      answer(() => new Promise((r) => (give = r)))
+      const d = await dialog()
+      await d.type('Company', 'Mapleway')
+      await d.put('Job post', url)
+      expect(status()).toContain('Reading the post on jobs.example.com')
+      await d.put('Job post', '')
+      give(page)
+      await settle()
+      expect([d.box('Job post').value, d.box('Company').value, d.box('Role').value]).toEqual(['', 'Mapleway', ''])
+      await d.put('Job post', url)
+      give(page)
+      await settle()
+      expect([d.box('Company').value, d.box('Role').value]).toEqual(['Mapleway', 'Shift Supervisor'])
+    })
+    it('says how to go on where a site only answers a browser, and keeps the link', async () => {
+      const asked = answer(async () => page)
+      const d = await dialog()
+      await d.put('Job post', 'https://www.linkedin.com/jobs/view/1')
+      await settle()
+      expect(asked).toEqual([])
+      expect(status()).toMatch(/LinkedIn shows its posts only in the browser\. Open the post there, press ⌘A and ⌘C, then paste it here/)
+      expect([d.box('Job post').value, d.box('Link to the post').value]).toEqual(['', 'https://www.linkedin.com/jobs/view/1'])
+      await d.put('Job post', POST)
+      expect(status()).toBe('')
+      expect(d.box('Company').value).toBe('Willow Bank')
+    })
+    it('tries again after a lost connection', async () => {
+      let up = false
+      answer(async () => (up ? page : Promise.reject('Could not reach the site. Check the link and your internet connection.')))
+      const d = await dialog()
+      await d.put('Job post', url)
+      await settle()
+      expect(status()).toContain('Could not reach the site')
+      up = true
+      await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent!.includes('Try again'))!.click())
+      await settle()
+      expect(d.box('Role').value).toBe('Shift Supervisor')
+    })
+    it('never saves the link as the post', async () => {
+      answer(() => new Promise(() => {}))
+      const d = await dialog()
+      await d.type('Role', 'Shift Supervisor')
+      await d.put('Job post', url)
+      await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent!.includes('Create copy'))!.click())
+      expect(d.made[0]).toMatchObject({ post: '', link: url, role: 'Shift Supervisor' })
+    })
   })
 })

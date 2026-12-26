@@ -1,6 +1,7 @@
-import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Briefcase, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Plus, X } from 'lucide-react'
+import { PostBox } from './PostBox'
 import { DayField, OpenLink, openPost, Ring, useStartIn } from './ui'
 import { STATUSES, isApplication, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
 import { readPost } from '../../../shared/resume/readPost'
@@ -29,8 +30,8 @@ interface Props {
   onJdChange(jd: string): void
   resume: string
   onAddSkill?(k: KeywordMatch): void
-  /** Make a copy of this resume for the job. */
-  onCopyForJob?(): void
+  /** Make a copy of this resume for the job, whose post was at this link. */
+  onCopyForJob?(link: string): void
   /** The window with the resume in pieces, for an application form. */
   onForms?(): void
   onSent?(): void
@@ -50,20 +51,50 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   // A post that is already there makes way for what it asks for.
   const [folded, setFolded] = useState(!!jd.trim())
   if (folded && !jd.trim()) setFolded(false)
+  const pane = useRef<HTMLDivElement>(null)
+  const saved = useRef(jd)
+  saved.current = jd
+  // Out of sight, behind another pane.
+  useEffect(() => {
+    const o = new ResizeObserver(() => !pane.current?.clientHeight && saved.current.trim() && setFolded(true))
+    o.observe(pane.current!)
+    return () => o.disconnect()
+  }, [])
 
   // A general resume isn't for one job, so the job post comes first and the
   // tracking fields wait until they're used or asked for.
   const tracked = !!job && (!!(job.sent || job.link || job.notes) || isApplication(job))
   const [track, setTrack] = useState(tracked)
+  /** Where the post was read from. A resume that isn't for one job doesn't keep it. */
+  const [link, setLink] = useState('')
   if (tracked && !track) setTrack(true)
 
   const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy) ?? []
   const have = m?.keywords.filter((k) => k.found || k.coveredBy) ?? []
   const tone = !m ? '' : m.score >= 75 ? 'text-success' : m.score >= 50 ? 'text-warning' : 'text-danger'
 
+  const lists = ([['Missing, and required', missing.filter((k) => k.required)], ['Missing, nice to have', missing.filter((k) => !k.required)]] as [string, KeywordMatch[]][]).filter(([, items]) => items.length)
+  const copy = (
+    <button
+      className="btn -my-1 ml-auto h-6 px-2 text-[11.5px] text-fg-muted"
+      title="Copy everything that is missing"
+      onClick={() => {
+        navigator.clipboard
+          .writeText(missing.map((k) => `- ${skillLabel(k.name)}`).join('\n'))
+          .then(() => {
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1500)
+          })
+          .catch(() => {})
+      }}
+    >
+      {copied ? <Check size={12} /> : <ClipboardCopy size={12} />} {copied ? 'Copied' : 'Copy list'}
+    </button>
+  )
+
   return (
     <>
-      <div className="flex flex-col">
+      <div ref={pane} className="flex flex-col">
         {job && onJobChange && track && (
           <div className="grid grid-cols-2 gap-3 px-4 pt-4" data-testid="job-details">
             <label className="block">
@@ -143,29 +174,40 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
               <ChevronDown size={14} className="shrink-0 text-fg-muted" />
             </button>
           ) : (
-            <textarea
-              ref={post}
-              data-testid="jd-input"
-              aria-label="Job post"
-              className="field h-36 resize-y font-[inherit] text-[12.5px] [field-sizing:fixed]"
-              placeholder="Paste the full job post here, including the requirements and “nice to have” sections."
+            <PostBox
+              box={post}
+              className="resize-y font-[inherit] text-[12.5px]"
+              placeholder="Paste the job post here, or just the link to it."
               value={jd}
-              onChange={(e) => onJdChange(e.target.value)}
+              onChange={(text) => {
+                if (!text) setLink('')
+                onJdChange(text)
+              }}
+              onRead={(page, from) => {
+                onJdChange(page.post)
+                setLink(from)
+                if (job && onJobChange && track) onJobChange({ ...job, post: page.post, company: job.company || page.company, role: job.role || page.role, link: job.link || from })
+              }}
+              onLink={(from) => {
+                onJdChange('')
+                setLink(from)
+                if (job && onJobChange && track && !job.link) onJobChange({ ...job, post: '', link: from })
+              }}
             />
           )}
           {((jd && !folded) || (job && onJobChange && !track)) && (
-            <div className="mt-2 flex items-center gap-2">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
               {job && onJobChange && !track && (
                 <>
                   {onCopyForJob && (
-                    <button className="btn btn-outline" title="Tailor a copy and keep this resume as it is" onClick={onCopyForJob}>
+                    <button className="btn btn-outline" title="Tailor a copy and keep this resume as it is" onClick={() => onCopyForJob(link)}>
                       <Briefcase size={13} /> Copy for this job…
                     </button>
                   )}
                   <button className="btn text-fg-muted" title="Add the company, status and date sent to this resume" onClick={() => {
                     setTrack(true)
                     const { company, role } = readPost(jd)
-                    if (company || role) onJobChange({ ...job, company, role })
+                    if (company || role || link) onJobChange({ ...job, company, role, link })
                   }}>
                     Track on this resume
                   </button>
@@ -203,25 +245,10 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                     {m.years.length > 0 && <> Asks for {m.years.join(', ')} of experience.</>}
                   </div>
                 </div>
-                {missing.length > 0 && (
-                  <button
-                    className="btn btn-outline shrink-0"
-                    onClick={() => {
-                      navigator.clipboard
-                        .writeText(missing.map((k) => `- ${skillLabel(k.name)}`).join('\n'))
-                        .then(() => {
-                          setCopied(true)
-                          setTimeout(() => setCopied(false), 1500)
-                        })
-                        .catch(() => {})
-                    }}
-                  >
-                    {copied ? <Check size={13} /> : <ClipboardCopy size={13} />} {copied ? 'Copied' : 'Copy list'}
-                  </button>
-                )}
               </div>
-              <Missing title="Missing, and required" items={missing.filter((k) => k.required)} onAddSkill={onAddSkill} />
-              <Missing title="Missing, nice to have" items={missing.filter((k) => !k.required)} onAddSkill={onAddSkill} />
+              {lists.map(([title, items], i) => (
+                <Missing key={title} title={title} items={items} onAddSkill={onAddSkill} right={i === 0 && copy} />
+              ))}
               <Covered items={have} />
             </div>
           )}
@@ -233,17 +260,19 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
 
 const FEW = 8
 
-function Missing({ title, items, onAddSkill }: { title: string; items: KeywordMatch[]; onAddSkill?(k: KeywordMatch): void }) {
+function Missing({ title, items, onAddSkill, right }: { title: string; items: KeywordMatch[]; onAddSkill?(k: KeywordMatch): void; right?: ReactNode }) {
   const [all, setAll] = useState(false)
   const list = useRef<HTMLUListElement>(null)
-  if (!items.length) return null
   // One more is not worth a button.
   const long = !all && items.length > FEW + 1
   return (
     <section>
-      <h2 className="mb-1.5 text-[12px] font-semibold text-fg-muted">
-        {title} ({items.length})
-      </h2>
+      <div className="mb-1.5 flex items-center pr-2">
+        <h2 className="text-[12px] font-semibold text-fg-muted">
+          {title} ({items.length})
+        </h2>
+        {right}
+      </div>
       <ul ref={list} className="space-y-px">
         {(long ? items.slice(0, FEW) : items).map((k) => (
           <li key={k.name} data-keyword={k.name} data-found={false} className="flex min-h-8 items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-surface-2">

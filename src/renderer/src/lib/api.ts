@@ -73,6 +73,7 @@ export const api: RendererApi = {
   askMac: (system, prompt, again) => invoke('ask_mac', { system, prompt, again: again ?? 0 }),
   macModelSettings: () => invoke('mac_model_settings'),
   githubSignals: (username) => invoke('github_signals', { username }),
+  readPage: (url) => invoke('read_page', { url }),
   pickImportFile: () => invoke('pick_import_file'),
   workspace: () => invoke('workspace'),
   chooseWorkspace: () => invoke('choose_workspace'),

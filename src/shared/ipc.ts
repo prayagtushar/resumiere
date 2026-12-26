@@ -274,6 +274,8 @@ export interface RendererApi {
   /** Opens the page of System Settings where Apple Intelligence is turned on. */
   macModelSettings(): Promise<void>
   githubSignals(username: string): Promise<GithubSignals>
+  /** The page at a link, asked for once: the job post somebody gave the address of. */
+  readPage(url: string): Promise<string>
   pickImportFile(): Promise<ImportFile | null>
 
   workspace(): Promise<Workspace | null>

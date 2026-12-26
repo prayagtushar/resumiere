@@ -14,7 +14,8 @@ export function useJump(scroller: RefObject<HTMLElement | null>, ids: string[]):
   useEffect(() => {
     const el = scroller.current!
     const spy = (): void => {
-      if (Date.now() < held.current) return
+      // Behind another pane everything is in the same place.
+      if (Date.now() < held.current || !el.clientHeight) return
       const { top, bottom } = el.getBoundingClientRect()
       let now = idsRef.current[0]
       for (const id of idsRef.current) {
@@ -31,7 +32,10 @@ export function useJump(scroller: RefObject<HTMLElement | null>, ids: string[]):
     spy()
     el.addEventListener('scroll', spy, { passive: true })
     el.addEventListener('focusin', spy)
+    const shown = new ResizeObserver(spy)
+    shown.observe(el)
     return () => {
+      shown.disconnect()
       el.removeEventListener('scroll', spy)
       el.removeEventListener('focusin', spy)
     }

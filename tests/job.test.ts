@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { applicationTable, applicationName, daysSince, emptyJob, isApplication, needsFollowUp, webLink, withStatus } from '../src/shared/resume/job'
-import { readPost } from '../src/shared/resume/readPost'
+import { justPost, readPost } from '../src/shared/resume/readPost'
 import { parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { sampleFor } from '../src/shared/resume/samples'
 import type { JobInfo } from '../src/shared/resume/types'
@@ -113,6 +113,24 @@ describe('company and job title the way job sites lay them out', () => {
     'text alone': [`Our Goal\n${text}`, '', '']
   }
   for (const [name, [post, company, role]] of Object.entries(pages)) it(name, () => expect(readPost(post)).toEqual({ company, role }))
+})
+
+describe('a whole page copied with the post in it', () => {
+  const post = 'We run nine coffee shops.\n\nWhat you will do\n- Open and close the shop\n- Train new baristas\n\nWhat you bring\n- 2 years behind a bar\n- ServSafe'
+  const linkedin = `0 notifications total\nSkip to main content\nHome\nMy Network\nJobs\nMessaging\nNotifications\nMe\nFor Business\nMapleway Coffee\nShare\nShow more options\nShift Supervisor\nAustin, TX · 2 weeks ago · Over 100 people clicked apply\nPromoted by hirer · Responses managed off LinkedIn\n$19/hr - $22/hr\n Part-time\nApply\nSave\nSave Shift Supervisor  at Mapleway Coffee\nHow your profile and resume fit this job\nAbout the job\n${post}\nSet alert for similar jobs\nAbout the company\nMapleway Coffee\n12,345 followers\nMore jobs\nData Engineer\nNorthwind\nPython, SQL and Airflow\nLinkedIn Corporation © 2026`
+  const indeed = `Skip to main content\nHome\nCompany reviews\nFind salaries\nSign in\nEmployers / Post Job\nShift Supervisor- job post\nMapleway Coffee\n3.4\n3.4 out of 5 stars\nAustin, TX 78701\n$19 - $22 an hour - Part-time\nApply now\nJob details\nPay\n$19 - $22 an hour\nJob type\nPart-time\nFull job description\n${post}\nReport job\nHiring Lab\nCareer advice\nBrowse jobs`
+  it('keeps the post, the title, the employer and the facts', () => {
+    expect(justPost(linkedin)).toBe(`Shift Supervisor\nMapleway Coffee\nAustin, TX · $19/hr - $22/hr · Part-time\n\n${post}`)
+    expect(justPost(indeed)).toBe(`Shift Supervisor\nMapleway Coffee\nAustin, TX 78701 · $19 - $22 an hour - Part-time · $19 - $22 an hour · Part-time\n\n${post}`)
+    for (const page of [linkedin, indeed]) expect(readPost(justPost(page))).toEqual({ company: 'Mapleway Coffee', role: 'Shift Supervisor' })
+  })
+  it('leaves a post alone that was copied by itself', () => {
+    for (const own of [`Shift Supervisor\nMapleway Coffee\n\n${post}`, `Shift Supervisor\nMapleway Coffee · Austin, TX\n\nAbout the job\n${post}`, post, '', 'One line']) expect(justPost(own)).toBe(own)
+    expect(justPost(justPost(linkedin))).toBe(justPost(linkedin))
+  })
+  it('cuts off what a career page adds below', () => {
+    expect(justPost(`Shift Supervisor\nMapleway Coffee\n\n${post}\nApply for this job\n* indicates a required field\nFirst Name\nLast Name`)).toBe(`Shift Supervisor\nMapleway Coffee\n\n${post}`)
+  })
 })
 
 describe('the list as a table', () => {

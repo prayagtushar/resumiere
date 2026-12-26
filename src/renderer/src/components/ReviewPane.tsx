@@ -41,7 +41,7 @@ interface Props {
   jd: string
   onJdChange(jd: string): void
   onAddSkill?(k: KeywordMatch): void
-  onCopyForJob?(): void
+  onCopyForJob?(link: string): void
   onForms?(): void
   onSent?(): void
   onInterview?(): void

@@ -1689,12 +1689,15 @@ export default function App(): React.JSX.Element {
     }
   }
   /** Applications are files, so the first one needs a folder. Picked here, it doesn't open its last resume over this one. */
-  const startApplication = async (): Promise<void> => {
+  /** Where the post in Job match was read from. */
+  const postLink = useRef('')
+  const startApplication = async (link: unknown = ''): Promise<void> => {
     if (!ws || ws.missing) {
       const w = await chooseFolder()
       if (!w) return
       wsRootRef.current = w.root
     }
+    postLink.current = typeof link === 'string' ? link : ''
     setDialog('application')
   }
   const wsOp = async (op: WorkspaceOp, path: string, extra?: { name?: string; content?: string }): Promise<string | null> => {
@@ -2389,7 +2392,7 @@ export default function App(): React.JSX.Element {
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
       {dialog === 'application' && (
-        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={isApplication(job) ? '' : jd} onCreate={newApplication} onClose={() => setDialog(null)} />
+        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={isApplication(job) ? '' : jd} link={postLink.current} onCreate={newApplication} onClose={() => setDialog(null)} />
       )}
       {dialog === 'compare' && doc && (
         <CompareDialog

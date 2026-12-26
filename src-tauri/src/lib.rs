@@ -13,6 +13,7 @@ mod importer;
 mod join;
 mod menu;
 mod ocr;
+mod page;
 mod paths;
 mod pdf_text;
 mod print;
@@ -353,6 +354,7 @@ pub fn run() {
             spell::spell_check,
             updates::update,
             github::github_signals,
+            page::read_page,
             importer::pick_import_file,
             ocr::read_picture,
             workspace::workspace,

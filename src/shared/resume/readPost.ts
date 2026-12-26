@@ -42,7 +42,8 @@ const parts = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}&][\p{L
 const isPlace = (l: string): boolean => {
   const bare = l.replace(/\([^)]*\)/g, ' ').replace(/\b(?:\d{5}(?:-\d{4})?|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2})\b/g, ' ').trim()
   const pieces = bare.split(/,\s*|\s+[-–/]\s+/).filter((x) => x.trim())
-  const known = (x: string): boolean => parts(x).length > 0 && parts(x).every((w) => REGIONS.has(w) || TOWNS.has(w))
+  // "ME" is Maine, "me" isn't.
+  const known = (x: string): boolean => parts(x).length > 0 && parts(x).every((w) => TOWNS.has(w) || (REGIONS.has(w) && (w.length > 3 || x.includes(w.toUpperCase()))))
   return pieces.length > 0 && (pieces.every(known) || (pieces.length > 1 && known(pieces[pieces.length - 1]) && parts(pieces[0]).length < 5 && !JOB_WORD.test(bare) && !/\b(?:inc|llc|co|corp)\b/i.test(bare)))
 }
 /** Buttons, ratings, pay and dates: what a job site puts around a title and an employer. */
@@ -59,6 +60,9 @@ const AROUND = new RegExp(
 )
 /** Where the text of the post begins on a job site's page. */
 const TEXT_STARTS = /^(?:about the job|full job description|job details|job description)$/i
+/** Where the page goes on without the post: other jobs, the employer's page, the site's own links. */
+const TEXT_ENDS =
+  /^(?:set alert for similar jobs|(?:similar|related|recommended|more|other) jobs|more jobs .{0,40}|jobs you may .*|people also viewed|about the company|see more jobs like this|looking for talent\??|report (?:this )?job|hiring lab|job search faster .*|if you require alternative methods of application.*|create a job alert|apply for this job|share this job.{0,20}|interested in building your career .*)$/i
 /** What a site or a sender puts around a title: "Now hiring:", "(Remote)", "- job post". */
 const TITLE_LEAD = /^(?:(?:job|position|posting|role) title|title|role|position|now hiring|we(?:'re|’re| are) hiring|hiring|job opening|open position|vacancy|urgent)\s*[:!–-]\s*/i
 const TITLE_TAIL =
@@ -202,4 +206,23 @@ export function readPost(post: string): { company: string; role: string } {
   role ||= post.match(/\b(?:looking for|seeking|hiring|recruiting|appoint) (?:an? |our (?:next |first )?)((?:[A-Z][\w/&-]* ?){1,6})/g)?.map((m) => m.replace(/^.*?(?=[A-Z])/, '').trim()).find((x) => JOB_WORD.test(x)) ?? ''
   company ||= namedInText(lines.join('\n'))
   return { company: company === role ? '' : company, role }
+}
+
+/** The post alone, out of a whole page that was copied with everything around it. Anything else stays as it is. */
+export function justPost(text: string): string {
+  const lines = text.split(/\r?\n/).map((l) => l.trim())
+  const start = lines.findIndex((l) => /^(?:about the job|full job description)$/i.test(l))
+  const after = lines.findIndex((l, i) => i > start + 3 && TEXT_ENDS.test(l))
+  // Without a beginning, only what comes after most of the text is sure to be the page's.
+  const end = after > (start < 0 ? lines.length * 0.6 : 0) ? after : lines.length
+  const { company, role } = readPost(text)
+  // The few lines of a post copied from its title on are its own.
+  const whole = start > 6 && !!company && !!role
+  if (!whole && end === lines.length) return text
+  if (!whole) return lines.slice(0, end).join('\n').trim()
+  const facts = lines
+    .slice(Math.max(0, start - 16), start)
+    .flatMap(bars)
+    .filter((x) => isPlace(x) || /^[$£€₹] ?\d/.test(x) || /^(?:remote|hybrid|on-?site|(?:full|part)[- ]time|contract|temporary|internship)$/i.test(x))
+  return [role, company, [...new Set(facts)].join(' · '), '', ...lines.slice(start + 1, end)].filter((l, i) => l || i > 2).join('\n').trim()
 }

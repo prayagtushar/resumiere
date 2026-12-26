@@ -27,6 +27,8 @@ import { NoteDialog, type Attachment } from './components/NoteDialog'
 import { useResumes } from './hooks/useResumes'
 import type { NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
+import { POST_FILE } from './components/PostBox'
+import { isJobPost, justPost } from '../../shared/resume/readPost'
 import { CompareDialog, whenLabel, type CompareWith } from './components/CompareDialog'
 import type { Application } from '../../shared/resume/before'
 import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, today, withStatus } from '../../shared/resume/job'
@@ -573,7 +575,7 @@ export default function App(): React.JSX.Element {
   const madeFrom = doc?.mode === 'latex' ? formBackup?.path : null
   const name = doc?.path || madeFrom ? stem((doc?.path || madeFrom)!) : (resumeFileName(person ?? '') ?? 'Resume')
 
-  const beginImport = async (file: ImportFile): Promise<void> => {
+  const beginImport = async (file: ImportFile, isPost = dialogRef.current === 'application'): Promise<void> => {
     const reading: Toast = { kind: 'busy', msg: 'Reading the words off the picture. The first time, macOS needs a minute or two to get ready.' }
     const read = async (): Promise<Read> => {
       if ('text' in file) return { text: file.kind === 'json' ? file.text : fromLinkedInPage(file.text), pictured: false }
@@ -582,8 +584,17 @@ export default function App(): React.JSX.Element {
     }
     const said = await read().finally(() => dismissToast(reading))
     if (!said.text.trim()) return notify(`No words could be made out in ${file.name}.`, true)
-    setImporting({ file, ...said })
-    setDialog('import')
+    const asResume = (): void => {
+      setImporting({ file, ...said })
+      setDialog('import')
+    }
+    if (!isPost && (file.kind === 'json' || !isJobPost(said.text))) return asResume()
+    if (!window.dispatchEvent(new CustomEvent(POST_FILE, { cancelable: true, detail: said.text }))) return
+    const reads = `${file.name} reads like a job post.`
+    const other = { label: 'It’s a resume', run: asResume }
+    if (!resume && !onlyResumes.length) return notify(`${reads} Write or import your resume first, then apply with a copy of it.`, 'hint', other)
+    await startApplication('', justPost(said.text))
+    notify(reads, 'hint', other)
   }
   const importRef = useRef(beginImport)
   importRef.current = beginImport
@@ -1118,7 +1129,7 @@ export default function App(): React.JSX.Element {
     () =>
       window.api.onFileDrag(({ kind, paths, x, y }) => {
         const file = kind === 'over' ? taken(paths, x, y) : null
-        const does = file === null ? '' : !file ? 'This can’t be read' : OPENS.test(file) ? 'Drop to open' : 'Drop to import'
+        const does = file === null ? '' : !file ? 'This can’t be read' : OPENS.test(file) ? 'Drop to open' : dialogRef.current === 'application' ? 'Drop to read the job post' : 'Drop to import'
         setHeld((h) => (!does ? null : h?.does === does ? h : { does, what: file ? basename(file) : 'Try a PDF, a Word file or a photo of a resume.' }))
       }),
     []
@@ -1804,14 +1815,17 @@ export default function App(): React.JSX.Element {
   }
   /** Where the post in Job match was read from. */
   const postLink = useRef('')
+  /** A job post that came as a file, for a new application. */
+  const [posted, setPosted] = useState('')
   /** Applications are files, so the first one needs a folder. Picked here, it doesn't open its last resume over this one. */
-  const startApplication = async (link: unknown = ''): Promise<void> => {
+  const startApplication = async (link: unknown = '', post = ''): Promise<void> => {
     if (!ws || ws.missing) {
       const w = await chooseFolder()
       if (!w) return
       wsRootRef.current = w.root
     }
     postLink.current = typeof link === 'string' ? link : ''
+    setPosted(post)
     setDialog('application')
   }
   const wsOp = async (op: WorkspaceOp, path: string, extra?: { name?: string; content?: string }): Promise<string | null> => {
@@ -2519,7 +2533,7 @@ export default function App(): React.JSX.Element {
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
       {dialog === 'application' && (
-        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={isApplication(job) ? '' : jd} link={postLink.current} general={generalResume} a4={resume?.page?.paper === 'a4'} before={applications} onOpen={(abs) => (setDialog(null), openApplication(abs))} onCreate={newApplication} onClose={() => setDialog(null)} />
+        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={posted || (isApplication(job) ? '' : jd)} link={postLink.current} general={generalResume} a4={resume?.page?.paper === 'a4'} before={applications} onOpen={(abs) => (setDialog(null), openApplication(abs))} onCreate={newApplication} onClose={() => setDialog(null)} />
       )}
       {dialog === 'compare' && doc && (
         <CompareDialog

@@ -83,8 +83,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
 - **Applications.** Paste a job post, or just its link, and get a copy of your resume for that job: the company, the role
   and the skills it asks for are read from it. (LinkedIn, Indeed and a few others only answer a browser. There, copy the
-  whole page with ⌘A and paste that; everything around the post is left out.) The copies have a folder of their own, so
-  your main resume stays on top. Then track each one from preparing to offer.
+  whole page with ⌘A and paste that; everything around the post is left out.) A job a recruiter sent you as a PDF or a
+  Word file can be dropped on the window. The copies have a folder of their own, so your main resume stays on top. Then
+  track each one from preparing to offer.
   The last day to apply is read from the post too, and what closes within three days is listed under "Closing soon".
   Applied there before? You're told when, and as what, before you do it twice.
   A post that asks for the resume by email gets one: the address and the subject line they want come from the post, the

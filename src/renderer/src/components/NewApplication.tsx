@@ -99,7 +99,7 @@ export function NewApplication({ files, current, post = '', link = '', general, 
           <span className="label">Job post</span>
           <PostBox
             autoFocus={!post}
-            placeholder="Paste the post here, or just its link. The company and role are filled in for you. Optional."
+            placeholder="Paste the post or its link here, or drop its file. The company and role are filled in for you. Optional."
             value={v.post}
             link={v.link}
             onChange={(next) => {

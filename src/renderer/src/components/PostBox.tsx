@@ -19,6 +19,9 @@ interface Props {
   autoFocus?: boolean
 }
 
+/** The text of a post that came as a file. Whoever has a place for it calls `preventDefault`. */
+export const POST_FILE = 'rb-post-file'
+
 type State = { link: string; now: 'reading' | 'read' } | { link: string; now: 'failed'; why: string; /** Copying it by hand will do. */ byHand: boolean }
 
 const BY_HAND = /in the browser/
@@ -38,6 +41,24 @@ export function PostBox({ value, link = '', onChange, onRead, onLink, placeholde
     then()
   }
   useEffect(() => () => void turn.current++, [])
+
+  const fill = useRef(onChange)
+  fill.current = onChange
+  useEffect(() => {
+    const take = (e: Event): void => {
+      const box = area.current
+      const dialog = document.querySelector('[role="dialog"]')
+      // Only the one in sight, and outside of a window of its own only while it is empty.
+      if (e.defaultPrevented || !box?.getClientRects().length || (dialog ? !dialog.contains(box) : box.value.trim())) return
+      e.preventDefault()
+      turn.current++
+      setState(null)
+      fill.current(justPost((e as CustomEvent<string>).detail))
+      box.focus()
+    }
+    window.addEventListener(POST_FILE, take)
+    return () => window.removeEventListener(POST_FILE, take)
+  }, [])
 
   const read = (link: string): void => {
     const mine = ++turn.current

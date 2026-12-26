@@ -271,3 +271,25 @@ export function closingDay(post: string, dayFirst = false, now = new Date()): st
   }
   return ''
 }
+
+/** What only an employer writes. */
+const EMPLOYER = [
+  /\b(?:we(?: are|'re)|is|are) (?:currently |now |actively )?(?:looking for|searching for|seeking|hiring|recruiting)\b/i,
+  /\byou(?:'ll| will|'re| are| have| bring| must| should)\b/i,
+  /\b(?:ideal|successful|right|qualified|selected|strong) (?:candidate|applicant)s?\b/i,
+  /\bequal (?:employment )?opportunit|\b(?:regardless of|without regard to)\b|\breasonable accommodation/i,
+  /\b(?:apply (?:now|today|online|by|at|here|via|through)|(?:to|how to) apply|(?:send|submit|email|upload) (?:us )?(?:your|a) (?:\w+ )?(?:resume|cv|application))\b/i,
+  /\b(?:join (?:us|our|the team)|about (?:us|the (?:role|job|company|position|team|opportunity))|our (?:team|company|mission|clients?|patients|guests|customers))\b/i,
+  /\b(?:job (?:description|summary|title|type|details|id|purpose)|position (?:summary|overview|title|description)|employment type|reports? to|(?:salary|pay|hiring) range|essential (?:functions|duties))\b/i,
+  /\b(?:must (?:have|be|possess)|(?:is|are) (?:required|preferred|a plus)|(?:minimum|at least) (?:of )?\w+ years?|\d\+ years?)\b/i,
+  /\b(?:what (?:we offer|you(?:'ll| will)|we(?:'re| are) looking)|who (?:you|we) are|nice to have|(?:preferred|minimum|basic|required) (?:qualifications|skills|education)|(?:benefits|perks)(?: include|:))/i
+]
+const YEARS_THERE = /\b(?:19|20)\d\d\s*(?:-|–|—|to)\s*(?:(?:[a-z]{3,9}\.?\s+|\d{1,2}\/)?(?:19|20)\d\d|present|current|now|today)\b/gi
+
+/** A file or a pasted text that is a job post, not a resume. In doubt it is a resume, which is what mostly comes in. */
+export function isJobPost(text: string): boolean {
+  const plain = text.replace(/[’‘]/g, "'")
+  const top = plain.split(/\r?\n/).filter((l) => l.trim()).slice(0, 8).join('\n')
+  if ((plain.match(YEARS_THERE)?.length ?? 0) > 1 || (/\S@\S+\.\w/.test(top) && /\d{3}.{0,3}\d{3,4}/.test(top))) return false
+  return EMPLOYER.filter((sign) => sign.test(plain)).length > 1
+}

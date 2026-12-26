@@ -155,7 +155,7 @@ export function LetterPane(p: Props) {
       </span>
     ) : (
       <button className={`btn ${main ? 'btn-primary' : ''}`} onClick={() => (ai ? void draft() : p.onOpenSettings())} title={ai ? 'Uses your resume and the job post. ⌘Z brings the old text back' : 'Needs an AI app on this Mac. Settings shows which'}>
-        <Sparkles size={13} /> {letter?.body.trim() ? 'Redraft with AI' : 'Draft with AI'}
+        <Sparkles size={13} /> {letter?.body.trim() ? <span>Redraft<span className="@max-xs:hidden"> with AI</span></span> : 'Draft with AI'}
       </button>
     )
   const postHint = !job.post.trim() && (
@@ -237,11 +237,12 @@ export function LetterPane(p: Props) {
   ]
   return (
     <div className="flex h-full flex-col" data-testid="letter-pane">
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line bg-surface pl-4 pr-3">
-        <span className="shrink-0 text-[12.5px] text-fg-muted" aria-live="polite">
+      <div className="@container flex h-11 shrink-0 items-center gap-1 border-b border-line bg-surface pl-4 pr-3">
+        {/* In a narrow window the count makes room for what is still to do. */}
+        <span className={`shrink-0 pr-2 text-[12.5px] text-fg-muted ${gaps.length ? '@max-md:hidden' : ''}`} aria-live="polite">
           {words} {words === 1 ? 'word' : 'words'}
         </span>
-        <span className="flex min-w-0 flex-1 pl-2">
+        <span className="flex min-w-0 flex-1">
           {gaps.length > 0 && (
             <button className="flex min-w-0 items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-[12px] text-warning hover:underline" title="Go to the next [gap] in the letter" onClick={nextGap}>
               <CircleAlert size={12} className="shrink-0" />

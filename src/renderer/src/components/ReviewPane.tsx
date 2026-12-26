@@ -575,8 +575,8 @@ function Found({ ok, label, value }: { ok: boolean; label: string; value: string
       <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${ok ? 'bg-success text-success-fg' : 'bg-warning-soft text-warning'}`}>
         {ok ? <Check size={10} strokeWidth={3} /> : <span className="text-[10px] font-bold">!</span>}
       </span>
-      <span className="w-36 shrink-0 text-fg-muted">{label}</span>
-      <span className="truncate font-mono text-[11.5px]">{value}</span>
+      <span className="w-32 shrink-0 text-fg-muted">{label}</span>
+      <span className="min-w-0 font-mono text-[11.5px] [overflow-wrap:anywhere]">{value}</span>
     </li>
   )
 }

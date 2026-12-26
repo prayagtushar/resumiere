@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy, Mail } from 'lucide-react'
 import { and } from '../../../shared/resume/draft'
 import { prepare, prepText } from '../../../shared/resume/interview'
-import { today } from '../../../shared/resume/job'
+import { today, withStatus } from '../../../shared/resume/job'
 import type { JobInfo, ResumeDoc } from '../../../shared/resume/types'
 import { DayField, Dialog } from './ui'
 
@@ -34,6 +34,9 @@ export function InterviewDialog({ doc, onJob, onThanks, onError, onClose }: { do
     setJob(owed.current)
   }
 
+  /** One with a day is being interviewed for, wherever it stood before. */
+  const pick = (interview: string): void => change({ ...(interview && /^(?:preparing|sent)$/.test(job.status) && withStatus(job, 'interview')), interview })
+
   const copy = (): void =>
     void navigator.clipboard.writeText(prepText(p, job, a4)).then(() => {
       setCopied(true)
@@ -63,7 +66,7 @@ export function InterviewDialog({ doc, onJob, onThanks, onError, onClose }: { do
     >
       <div className="space-y-7 px-6 pb-7 pt-1" data-testid="prep">
         <div className="grid grid-cols-[11rem_1fr] gap-3">
-          <DayField label="Interview on" value={job.interview ?? ''} empty="Pick the day" first={tomorrow()} onChange={(interview) => change({ interview })} />
+          <DayField label="Interview on" value={job.interview ?? ''} empty="Pick the day" first={tomorrow()} onChange={pick} />
           <label className="block">
             <span className="label">Notes</span>
             <textarea className="field block min-h-9" rows={1} value={job.notes} placeholder="What time, where, and who you’ll meet" onChange={(e) => change({ notes: e.target.value })} />

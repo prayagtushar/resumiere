@@ -33,6 +33,9 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const list = useRef<HTMLDivElement>(null)
+  // Opened while writing, it gives the text box back, unless the command chosen has put the focus somewhere itself.
+  const from = useRef(document.activeElement as HTMLElement | null)
+  useEffect(() => () => void (document.activeElement === document.body && from.current?.focus({ preventScroll: true })), [])
   const [leaving, setLeaving] = useState(false)
   const dismiss = (): void => {
     if (leaving) return

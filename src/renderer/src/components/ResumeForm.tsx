@@ -465,10 +465,14 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
   /** The section keeps its place on screen, so it can be moved again; the rest of the form slides past it. */
   const shift = (e: MouseEvent<HTMLElement>, to: number): void => {
     const button = e.currentTarget
+    const held = document.activeElement === button
     const top = button.getBoundingClientRect().top
     flushSync(() => editDoc((d) => void (d.data.sections = moved(d.data.sections, index, to)), true))
     const form = button.closest('[data-testid="form-scroller"]')
     if (form) form.scrollTop += button.getBoundingClientRect().top - top
+    // At the end of the way this button is switched off, and the focus would be gone with it.
+    const other = index > to ? button.nextElementSibling : button.previousElementSibling
+    if (held && button.matches(':disabled')) (other as HTMLElement | null)?.focus()
   }
 
   return (

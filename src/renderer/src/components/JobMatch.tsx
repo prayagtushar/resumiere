@@ -1,6 +1,6 @@
-import { useDeferredValue, useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { Briefcase, Check, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Plus, X } from 'lucide-react'
-import { DayField, OpenLink, openPost, Ring } from './ui'
+import { DayField, OpenLink, openPost, Ring, useStartIn } from './ui'
 import { STATUSES, isApplication, readPost, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
 import type { JobInfo, JobStatus } from '../../../shared/resume/types'
 import { matchJob, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
@@ -41,6 +41,8 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (deferredJd.trim() ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
   const [copied, setCopied] = useState(false)
+  const post = useRef<HTMLTextAreaElement>(null)
+  useStartIn(post, !jd.trim())
 
   // A general resume isn't for one job, so the job post comes first and the
   // tracking fields wait until they're used or asked for.
@@ -119,6 +121,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
         <div className="flex flex-col p-4 pb-2">
           <span className="label">Job post</span>
           <textarea
+            ref={post}
             data-testid="jd-input"
             aria-label="Job post"
             className="field h-36 resize-y font-[inherit] text-[12.5px] [field-sizing:fixed]"

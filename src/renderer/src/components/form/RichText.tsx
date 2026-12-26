@@ -97,7 +97,7 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
   }
   const formatRef = useRef(format)
   formatRef.current = format
-  // The Format menu and the command palette reach the focused box through this event.
+  // The Format menu reaches the focused box through this event.
   useEffect(() => {
     const el = area.current!
     const on = (e: Event): void => formatRef.current((e as CustomEvent<FormatMark>).detail)

@@ -95,6 +95,13 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
 
 type Ref = RefObject<HTMLElement | null>
 
+/** Where the work begins on a screen just opened. It gets the focus, unless something else has it. */
+export function useStartIn(box: Ref, wanted: boolean): void {
+  useEffect(() => {
+    if (wanted && document.activeElement === document.body) box.current?.focus({ preventScroll: true })
+  }, [])
+}
+
 /**
  * What every menu does with the keyboard, with a press elsewhere and when what it belongs to scrolls away.
  * `button` opens and closes it. Left from the keyboard, the focus goes back there, or to `from`.

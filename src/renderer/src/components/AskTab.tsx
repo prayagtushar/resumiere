@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, Check, CornerDownLeft, MessageSquareText, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
 import { aiLabel, aiReady } from '../lib/ai'
-import { Spinner } from './ui'
+import { Spinner, useStartIn } from './ui'
 import { newNumbers } from '../../../shared/resume/applyEdit'
 
 export interface Edit {
@@ -90,6 +90,8 @@ export function AskTab(p: Props) {
   const runId = useRef(0)
   const end = useRef<HTMLDivElement>(null)
   const ready = aiReady(p.settings)
+  const box = useRef<HTMLTextAreaElement>(null)
+  useStartIn(box, ready)
 
   const storeKey = `rb-chat:${p.chatKey ?? p.docKey ?? 'none'}`
   const loadedKey = useRef<string | null>(null)
@@ -141,6 +143,8 @@ export function AskTab(p: Props) {
     setDraft('')
     setBusy(true)
     setError(null)
+    // After one of the suggestions too: the next question goes in here, and Escape stops the answer from here.
+    box.current?.focus({ preventScroll: true })
     const prompt = coachPrompt(p.resume, p.jd, !!p.latex, history)
     try {
       const rid = crypto.randomUUID()
@@ -302,6 +306,7 @@ export function AskTab(p: Props) {
       >
         <div className="relative">
           <textarea
+            ref={box}
             className="field block max-h-40 min-h-[64px] resize-none pr-10 text-[12.5px]"
             placeholder="Ask about your resume…"
             aria-label="Ask about your resume"

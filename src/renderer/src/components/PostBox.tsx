@@ -30,6 +30,13 @@ export function PostBox({ value, link = '', onChange, onRead, onLink, placeholde
   // Cleared since.
   const state = last?.now === 'read' && !value.trim() ? null : last
   const turn = useRef(0)
+  const own = useRef<HTMLTextAreaElement>(null)
+  const area = box ?? own
+  /** For the buttons below, which go once they are pressed: what comes next is typed or pasted into the box. */
+  const back = (then: () => void) => () => {
+    area.current?.focus()
+    then()
+  }
   useEffect(() => () => void turn.current++, [])
 
   const read = (link: string): void => {
@@ -63,7 +70,7 @@ export function PostBox({ value, link = '', onChange, onRead, onLink, placeholde
   return (
     <>
       <textarea
-        ref={box}
+        ref={area}
         aria-label="Job post"
         data-testid="jd-input"
         className={`field h-36 [field-sizing:fixed] ${className}`}
@@ -89,7 +96,7 @@ export function PostBox({ value, link = '', onChange, onRead, onLink, placeholde
         {offer && (
           <span className="mt-2 flex items-center gap-3">
             <span className="min-w-0 flex-1">The post is on {hostOf(offer)}.</span>
-            <button type="button" className="btn btn-outline h-7 shrink-0 px-2.5" onClick={() => read(offer)}>
+            <button type="button" className="btn btn-outline h-7 shrink-0 px-2.5" onClick={back(() => read(offer))}>
               Read it
             </button>
           </span>
@@ -110,11 +117,11 @@ export function PostBox({ value, link = '', onChange, onRead, onLink, placeholde
               {shown.why} {shown.byHand && 'Open the post there, press ⌘A and ⌘C, then paste it here. Only the post is kept.'}
             </span>
             {shown.byHand ? (
-              <button type="button" className="btn btn-outline h-7 shrink-0 px-2.5" onClick={() => openPost(shown.link)}>
+              <button type="button" className="btn btn-outline h-7 shrink-0 px-2.5" onClick={back(() => openPost(shown.link))}>
                 <ExternalLink size={13} /> Open the post
               </button>
             ) : (
-              <button type="button" className="btn btn-outline h-7 shrink-0 px-2.5" onClick={() => read(shown.link)}>
+              <button type="button" className="btn btn-outline h-7 shrink-0 px-2.5" onClick={back(() => read(shown.link))}>
                 <RotateCw size={13} /> Try again
               </button>
             )}

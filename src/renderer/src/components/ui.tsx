@@ -28,7 +28,11 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
   const requestClose = (): void => close.current()
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.defaultPrevented) close.current()
+      if (e.defaultPrevented) return
+      if (e.key === 'Escape') return close.current()
+      // Return presses the main button, as in any window on a Mac. Where it means something else, ⌘Return does.
+      const own = (e.target as Element).closest('a,button,input,select,textarea,summary,[tabindex="0"]')
+      if (e.key === 'Enter' && !e.repeat && (e.metaKey || !own)) foot.current?.querySelector<HTMLElement>('.btn-primary:not(:disabled)')?.click()
     }
     // A field that asked for focus already has it; keep it, and what had focus before is gone from view.
     const inside = ref.current?.contains(document.activeElement)
@@ -41,6 +45,7 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
     }
   }, [])
   const body = useRef<HTMLDivElement>(null)
+  const foot = useRef<HTMLDivElement>(null)
   /** Text without anything to tab to is read with the arrow keys, as in a window of its own. */
   const read = (e: ReactKeyboardEvent): void => {
     const el = body.current!
@@ -89,7 +94,7 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
           </button>
         </div>
         <div ref={body} className="min-h-0 flex-1 overflow-auto">{children}</div>
-        {footer && <div className="flex items-center gap-2 border-t border-line px-6 py-3">{footer}</div>}
+        {footer && <div ref={foot} className="flex items-center gap-2 border-t border-line px-6 py-3">{footer}</div>}
       </div>
     </div>
   )

@@ -94,11 +94,6 @@ export function NewApplication({ files, current, post = '', link = '', general, 
           e.preventDefault()
           void create()
         }}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' || !e.metaKey) return
-          e.preventDefault()
-          void create()
-        }}
       >
         <div>
           <span className="label">Job post</span>

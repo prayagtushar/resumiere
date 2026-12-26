@@ -69,9 +69,16 @@ export function splitBullets(pasted: string): string[] {
 }
 
 /** "Excel, QuickBooks (Online, Desktop)" is two skills. */
-const itemsOf = (list: string): string[] => list.split(/[,;]\s*(?![^(]*\))/).map((x) => x.trim()).filter(Boolean)
+const itemsOf = (list: string): string[] => list.split(/(?:[,;]|\s[|·•](?=\s))\s*(?![^(]*\))/).map((x) => x.trim()).filter(Boolean)
 const alike = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+/** What a list has between its items: commas, or a sign of its own. */
+const signIn = (list: string): string => (list.includes(',') ? ', ' : (list.match(/\s+[|·•]\s+|;\s*/)?.[0] ?? ', '))
 
 export const hasItem = (list: string, item: string): boolean => itemsOf(list).some((x) => alike(x, item))
-export const withItem = (list: string, item: string): string => (list.trim() ? `${list.trim().replace(/[,;]$/, '')}, ${item}` : item)
-export const dropItem = (list: string, item: string): string => itemsOf(list).filter((x) => !alike(x, item)).join(', ')
+export function withItem(list: string, item: string): string {
+  const has = list.trim().replace(/\s*[,;|·•]$/, '')
+  return has ? `${has}${signIn(has)}${item}` : item
+}
+export const dropItem = (list: string, item: string): string => itemsOf(list).filter((x) => !alike(x, item)).join(signIn(list))
+/** A list that begins its items with small letters. */
+export const inSmall = (list: string): boolean => itemsOf(list).filter((x) => /^[a-z]/.test(x)).length * 2 > itemsOf(list).length

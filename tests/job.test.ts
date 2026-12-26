@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { applicationTable, applicationName, daysSince, emptyJob, isApplication, needsFollowUp, readPost, webLink, withStatus } from '../src/shared/resume/job'
+import { applicationTable, applicationName, daysSince, emptyJob, isApplication, needsFollowUp, webLink, withStatus } from '../src/shared/resume/job'
+import { readPost } from '../src/shared/resume/readPost'
 import { parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { sampleFor } from '../src/shared/resume/samples'
 import type { JobInfo } from '../src/shared/resume/types'
@@ -84,6 +85,34 @@ describe('company and job title from whole posts', () => {
     onepara: ['', 'Junior Data Engineer']
   }
   for (const [name, [company, role]] of Object.entries(posts)) it(name, () => expect(readPost(readFileSync(join(__dirname, 'fixtures/posts', `${name}.txt`), 'utf8'))).toEqual({ company, role }))
+})
+
+describe('company and job title the way job sites lay them out', () => {
+  const text = 'You will greet guests and keep the floor tidy. We offer paid training.'
+  const pages: Record<string, [post: string, company: string, role: string]> = {
+    'Indeed, with its hidden words': [`Shift Supervisor- job post\nMapleway Coffee\n3.4\n3.4 out of 5 stars\nAustin, TX 78701\n$19 - $22 an hour - Full-time\nFull job description\n${text}`, 'Mapleway Coffee', 'Shift Supervisor'],
+    'LinkedIn, copied from the top of the page': [
+      `0 notifications\nSkip to main content\nHome\nMy Network\nJobs\nMessaging\nOrrin Vale\nShare\nShow more options\nTeam Member\nLeeds, England, United Kingdom · 2 weeks ago · Over 100 people clicked apply\nPromoted by hirer · Responses managed off LinkedIn\nPart-time\nApply\nSave\nSave Team Member  at Orrin Vale\nAbout the job\n${text}`,
+      'Orrin Vale',
+      'Team Member'
+    ],
+    'LinkedIn, not signed in': [`Parts Counter Associate\nTolliver Auto Boston, MA\n2 weeks ago Over 200 applicants\nSee who Tolliver Auto has hired for this role\nApply\n${text}`, 'Tolliver Auto', 'Parts Counter Associate'],
+    'Glassdoor, employer first': [`Fennwick & Sons\n3.9\nWarehouse Associate\nChicago\n$40K - $48K (Employer est.)\nEasy Apply\n${text}`, 'Fennwick & Sons', 'Warehouse Associate'],
+    'a title without a job word': [`Selling and Support, Evenings\nMarrowby's\n\n${text}`, "Marrowby's", 'Selling and Support, Evenings'],
+    'an employer with a job in its name': [`RN Pre-Admission Testing\nDoctors Hospital of Elmwood\n\n${text}`, 'Doctors Hospital of Elmwood', 'RN Pre-Admission Testing'],
+    'an employer that ends in people': [`Billing Clerk\nCalder Medical Associates, LLC\nDenver, CO\n${text}`, 'Calder Medical Associates', 'Billing Clerk'],
+    'a small first letter': [`Field Technician\neVantra\nRemote\n${text}`, 'eVantra', 'Field Technician'],
+    'pay in the title': [`Travel Nurse - $2,150/wk - $2,400/wk\nHollowell Staffing\n\n${text}`, 'Hollowell Staffing', 'Travel Nurse'],
+    'a season before the job': [`Summer 2027 - Materials Engineering Co-op\nBrandt Vacuum\n\n${text}`, 'Brandt Vacuum', 'Materials Engineering Co-op'],
+    'an employer in the text only': [`Line Cook\n${text} At Juniper & Ash, everyone eats together. Juniper & Ash is an equal opportunity employer.`, 'Juniper & Ash', 'Line Cook'],
+    // What stands under a title is often a town, a department or a button.
+    'a career page': [`Store Manager\nAustin, TX /\nStore Operations /\nFull-time /\nApply for this job\n${text}`, '', 'Store Manager'],
+    'a department': [`Account Manager\nCustomer Success\nManchester\n${text}`, '', 'Account Manager'],
+    'details with labels': [`Program Analyst\nApply\nlocations\nRichmond, VA\ntime type\nFull time\nposted on\nPosted 3 Days Ago\njob requisition id\nR12345\n${text}`, '', 'Program Analyst'],
+    'a heading': [`Bookkeeper\nPosition Summary\n${text}`, '', 'Bookkeeper'],
+    'text alone': [`Our Goal\n${text}`, '', '']
+  }
+  for (const [name, [post, company, role]] of Object.entries(pages)) it(name, () => expect(readPost(post)).toEqual({ company, role }))
 })
 
 describe('the list as a table', () => {

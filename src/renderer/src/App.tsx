@@ -39,8 +39,8 @@ import { shownResume } from '../../shared/resume/shown'
 import { blankData } from '../../shared/resume/blank'
 import { isBlank, isDraft, offlineScore } from '../../shared/resume/score'
 import { analyzeAtsText } from '../../shared/resume/ats'
-import { resumeText, texText, type KeywordKind, type KeywordMatch } from '../../shared/resume/jd'
-import { newId } from '../../shared/resume/types'
+import { resumeText, texText } from '../../shared/resume/jd'
+import { addSkill } from '../../shared/resume/addSkill'
 import { useCompile, type CompileStatus } from './hooks/useCompile'
 import { Segmented, Spinner, useExit, useMenu } from './components/ui'
 import { aiOff, aiReady, chooseAi } from './lib/ai'
@@ -2492,34 +2492,6 @@ export default function App(): React.JSX.Element {
 }
 
 const ATS_TEMPLATE = 'classic'
-
-const SKILL_ROW: Partial<Record<KeywordKind, RegExp>> = {
-  language: /language/i,
-  framework: /framework|librar|frontend|backend|web|mobile/i,
-  cloud: /cloud|devops|infra|platform/i,
-  data: /data|database|storage/i,
-  ai: /\bai\b|\bml\b|machine|learning/i,
-  tool: /tool/i,
-  practice: /practice|method|concept/i
-}
-
-function addSkill(doc: ResumeDoc, k: KeywordMatch): ResumeDoc {
-  const next = structuredClone(doc)
-  let section = next.data.sections.find((s) => s.kind === 'skills')
-  if (!section) {
-    section = { id: newId(), kind: 'skills', title: 'Skills', items: [] }
-    next.data.sections.push(section)
-  }
-  if (section.kind !== 'skills') return next
-  const re = SKILL_ROW[k.kind]
-  let row = (re && section.items.find((r) => re.test(r.label))) || section.items[section.items.length - 1]
-  if (!row) {
-    row = { id: newId(), label: 'Skills', value: '' }
-    section.items.push(row)
-  }
-  row.value = row.value.trim() ? `${row.value.trim().replace(/[,;]$/, '')}, ${k.name}` : k.name
-  return next
-}
 
 type MenuItem =
   | { label: string; hint?: string; icon?: React.ReactNode; onSelect(): unknown }

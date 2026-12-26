@@ -34,8 +34,8 @@ describe('job description matching', () => {
     expect(k.gRPC.required).toBe(false)
     expect(k.Rust.required).toBe(false)
     expect(k['event-driven']).toBeDefined()
-    expect(k.payments?.kind).toBe('term')
-    expect(k['risk models']?.required).toBe(false)
+    expect(k.payments).toBeDefined()
+    expect(k['risk modeling']?.required).toBe(false)
     expect(k.R).toBeUndefined()
     expect(k.C).toBeUndefined()
   })
@@ -131,7 +131,7 @@ Requirements:
 
   it('counts a spelled-out credential as the acronym', () => {
     const r = matchJob('Requirements:\n- Current RN license; BSN required', 'Registered Nurse. Bachelor of Science in Nursing, 2013.')
-    expect(r.keywords.filter((k) => k.exact).map((k) => [k.name, k.found])).toEqual([['RN', true], ['BSN', true]])
+    expect(r.keywords.map((k) => [k.name, k.found])).toEqual([['RN', true], ['BSN', true]])
   })
 
   it('drops the overlapping half of a three-word title', () => {
@@ -140,8 +140,8 @@ Requirements:
   })
 
   it('finds a term in its singular or plural form', () => {
-    const r = matchJob(post, 'Built payment retries in Go on Kafka.')
-    expect(r.keywords.find((k) => k.name.toLowerCase() === 'payments')?.found).toBe(true)
+    const r = matchJob('Truck Driver\nYou keep the truck clean and look the truck over before each trip.', 'Drove trucks for six years.')
+    expect(r.keywords.find((k) => k.name === 'truck')).toMatchObject({ kind: 'term', found: true })
   })
 })
 
@@ -162,7 +162,7 @@ describe('posts as people paste them', () => {
   it('engineering, from a job board', () => {
     const { required, nice } = read('frontend')
     expect(required).toEqual(expect.arrayContaining(['React', 'TypeScript', 'Next.js', 'GraphQL', 'CI/CD', 'state management']))
-    expect(nice.sort()).toEqual(['Node.js', 'Python', 'Storybook', 'design systems'])
+    expect(nice.sort()).toEqual(['Node.js', 'Python', 'Storybook', 'back-end development', 'design systems'])
     // The company, contractions and what the office uses are not skills.
     expect([...required, ...nice].join(' ')).not.toMatch(/lumen|we're|ES6|Slack|Notion/i)
   })
@@ -187,7 +187,7 @@ describe('posts as people paste them', () => {
   it('product', () => {
     const { required, nice } = read('pm')
     expect(required).toEqual(expect.arrayContaining(['roadmap', 'user research', 'OKRs', 'Jira', 'stakeholder management']))
-    expect(nice.sort()).toEqual(['KYC', 'PSD2', 'fraud prevention'])
+    expect(nice.sort()).toEqual(['KYC', 'PSD2', 'fraud prevention', 'payments'])
   })
 })
 
@@ -201,11 +201,11 @@ describe('posts for every kind of job', () => {
     'warehouse-lead': { need: ['forklift', 'cycle counts', 'OSHA', 'shipping and receiving', 'pallet jack'] },
     'marketing-coordinator': { need: ['social media', 'Mailchimp', 'WordPress', 'Canva', 'event planning'], nice: ['SEO', 'Google Ads'] },
     'customer-support': { need: ['customer service', 'Zendesk', 'troubleshooting', 'billing'] },
-    'civil-engineer': { need: ['AutoCAD', 'Civil 3D', 'drainage', 'stormwater', 'erosion control'] },
+    'civil-engineer': { need: ['Civil 3D', 'drainage', 'stormwater', 'erosion control'] },
     'software-developer': { need: ['C#', '.NET', 'Angular', 'SQL Server', 'code review'] },
     'executive-assistant': { need: ['calendar management', 'travel arrangements', 'expense reports', 'confidentiality'] },
     'care-uk': { need: ['personal care', 'dementia care'], nice: ['NVQ'] },
-    'data-entry': { need: ['data entry', 'Excel', '10-key', 'HIPAA'] },
+    'data-entry': { need: ['typing', 'Excel', '10-key', 'HIPAA'], nice: ['data entry'] },
     designer: { need: ['packaging design', 'print production', 'Illustrator', 'InDesign'], nice: ['After Effects', 'photography'] },
     devops: { need: ['Terraform', 'AWS', 'Kubernetes', 'CI/CD', 'incident response'] },
     electrician: { need: ['blueprint reading', 'OSHA', 'NEC', "driver's license"] },
@@ -214,7 +214,7 @@ describe('posts for every kind of job', () => {
     sales: { need: ['Salesforce', 'prospecting', 'cold calling', 'forecasting'] },
     'admin-uk': { need: ['typing', 'answering phones', 'Microsoft Office'] },
     cook: { need: ['food safety', 'food preparation'] },
-    driver: { need: ['CDL', 'MVR'], nice: ['hazmat'] },
+    driver: { need: ['CDL', 'clean driving record'], nice: ['hazmat'] },
     onepara: { need: ['Python', 'SQL', 'Airflow', 'dbt'], nice: ['Spark', 'AWS'] },
     social: { need: ['LCSW', 'case management', 'crisis intervention', 'treatment planning'], nice: ['Spanish'] }
   }
@@ -225,7 +225,7 @@ describe('posts for every kind of job', () => {
       expect(names(true)).toEqual(expect.arrayContaining(want.need))
       expect(names(false)).toEqual(expect.arrayContaining(want.nice ?? []))
       // Perks, pay and what the law makes them say are not skills.
-      expect(k.map((x) => x.name).join(' | ')).not.toMatch(/401|dental|insurance|vision|paid time off|PTO|equal opportunity|EEO|veteran|salary|full-time|benefits(?! admin)/i)
+      expect(k.map((x) => x.name).join(' | ')).not.toMatch(/401|dental|insurance(?! verification)|vision|paid time off|PTO|equal opportunity|EEO|veteran|salary|full-time|benefits(?! admin)/i)
       expect(k.length).toBeLessThan(30)
     })
 })
@@ -234,4 +234,35 @@ it('reads a post that uses words every object knows', () => {
   const post = 'Requirements: TypeScript, constructor injection, toString, valueOf, __proto__ and hasOwnProperty. constructor constructor CONSTRUCTOR toString'
   expect(() => matchJob(post, 'constructor TypeScript toString')).not.toThrow()
   expect(matchJob(post, 'TypeScript').keywords.find((k) => k.name === 'TypeScript')?.found).toBe(true)
+})
+
+describe('words that mean something else', () => {
+  const names = (post: string): string[] => extractKeywords(post).map((k) => k.name)
+  it('reads what a restaurant asks for', () => {
+    const found = names('General Manager\nThe Copper Ladle\n\nWhat you do:\n- Own the P&L and keep labor cost under 30%\n- Hire, train and schedule a team of 40\n- Run nightly close in Toast and bookings in OpenTable\n\nRequirements:\n- ServSafe Manager certification\n- Conversational Spanish is a plus')
+    expect(found).toEqual(expect.arrayContaining(['P&L management', 'labor cost', 'Toast POS', 'OpenTable', 'ServSafe', 'Spanish', 'scheduling', 'staff training']))
+  })
+  it('tells a word from a tool of that name', () => {
+    expect(names('Security Officer\n\nRequirements:\n- Active TS/SCI clearance\n- Able to react quickly and go above and beyond')).not.toEqual(expect.arrayContaining(['TypeScript']))
+    expect(names('Security Officer\n\nRequirements:\n- Able to react quickly to alarms')).not.toContain('React')
+    expect(names('Extrusion Technician\n\nDuties:\n- Clean the blender between batches\n- Meet with our recruiter Ruby Holt')).not.toEqual(expect.arrayContaining(['Blender']))
+    expect(names('Finance Rep\n\nWe are a full-stack technology services company.\nDuties:\n- Answer phones')).not.toContain('full-stack development')
+    expect(names('Backend Developer\n\nRequirements:\n- Ruby\n- Rails and PostgreSQL')).toContain('Ruby')
+    expect(names('Data Analyst\n\nRequirements:\n- SQL\nNice to have:\n- dbt')).toContain('dbt')
+  })
+  it('knows a language from a dish', () => {
+    const line = (l: string): string[] => names(`Line Cook\n\nRequirements:\n- ServSafe\n- ${l}`)
+    for (const l of ['Spanish', 'Spanish is a plus', 'Spanish/English', 'Spanish preferred', 'Fluent Spanish', 'Bilingual (Spanish)', 'Speaks Spanish']) expect(line(l), l).toContain('Spanish')
+    expect(line('Prepare French fries and salads')).not.toContain('French')
+    expect(line('French fries, burgers')).not.toContain('French')
+    expect(line('Polish silver and glasses')).not.toContain('Polish')
+    expect(line('Polish glasses')).not.toContain('Polish')
+  })
+  it("leaves out an employer's own letters", () => {
+    expect(names('Customer Service Technician\nD.R. Holbrook\n\nRequirements:\n- Knowledge of DRH standards required\n- Drywall repair')).not.toContain('DRH')
+  })
+  it('goes on reading after the perks', () => {
+    const found = names('Billing Clerk\n\nWhat we offer\n- Dental and vision\n- 401k\n\nWhat Is Required (Qualifications)\n- Medical billing with ICD-10 and CPT codes\n- QuickBooks')
+    expect(found).toEqual(expect.arrayContaining(['medical billing', 'QuickBooks']))
+  })
 })

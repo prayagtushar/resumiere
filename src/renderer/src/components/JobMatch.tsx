@@ -1,19 +1,23 @@
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { Briefcase, Check, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Plus, X } from 'lucide-react'
+import { flushSync } from 'react-dom'
+import { Briefcase, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Plus, X } from 'lucide-react'
 import { DayField, OpenLink, openPost, Ring, useStartIn } from './ui'
-import { STATUSES, isApplication, readPost, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
+import { STATUSES, isApplication, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
+import { readPost } from '../../../shared/resume/readPost'
 import type { JobInfo, JobStatus } from '../../../shared/resume/types'
-import { matchJob, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
+import { matchJob, skillLabel, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
 
-const KIND_LABEL: Record<KeywordKind, string> = {
+/** What an ordinary skill is needs no saying. */
+const KIND_LABEL: Partial<Record<KeywordKind, string>> = {
   language: 'Language',
   framework: 'Framework',
   cloud: 'Cloud & DevOps',
   data: 'Data',
   ai: 'AI / ML',
-  tool: 'Tool',
+  tool: 'Software',
+  program: 'Software',
   practice: 'Practice',
-  field: 'Skill',
+  credential: 'License or certificate',
   term: 'From the post'
 }
 
@@ -43,6 +47,9 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   const [copied, setCopied] = useState(false)
   const post = useRef<HTMLTextAreaElement>(null)
   useStartIn(post, !jd.trim())
+  // A post that is already there makes way for what it asks for.
+  const [folded, setFolded] = useState(!!jd.trim())
+  if (folded && !jd.trim()) setFolded(false)
 
   // A general resume isn't for one job, so the job post comes first and the
   // tracking fields wait until they're used or asked for.
@@ -120,16 +127,33 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
         )}
         <div className="flex flex-col p-4 pb-2">
           <span className="label">Job post</span>
-          <textarea
-            ref={post}
-            data-testid="jd-input"
-            aria-label="Job post"
-            className="field h-36 resize-y font-[inherit] text-[12.5px] [field-sizing:fixed]"
-            placeholder="Paste the full job post here, including the requirements and “nice to have” sections."
-            value={jd}
-            onChange={(e) => onJdChange(e.target.value)}
-          />
-          {(jd || (job && onJobChange && !track)) && (
+          {folded ? (
+            <button
+              data-testid="jd-folded"
+              className="field flex items-center gap-2 text-left text-[12.5px]"
+              aria-expanded={false}
+              aria-label="Show the job post"
+              onClick={() => {
+                flushSync(() => setFolded(false))
+                post.current?.focus({ preventScroll: true })
+                post.current?.setSelectionRange(0, 0)
+              }}
+            >
+              <span className="min-w-0 flex-1 truncate">{jd.split('\n').map((l) => l.trim()).filter(Boolean).join('  ·  ').slice(0, 200)}</span>
+              <ChevronDown size={14} className="shrink-0 text-fg-muted" />
+            </button>
+          ) : (
+            <textarea
+              ref={post}
+              data-testid="jd-input"
+              aria-label="Job post"
+              className="field h-36 resize-y font-[inherit] text-[12.5px] [field-sizing:fixed]"
+              placeholder="Paste the full job post here, including the requirements and “nice to have” sections."
+              value={jd}
+              onChange={(e) => onJdChange(e.target.value)}
+            />
+          )}
+          {((jd && !folded) || (job && onJobChange && !track)) && (
             <div className="mt-2 flex items-center gap-2">
               {job && onJobChange && !track && (
                 <>
@@ -147,7 +171,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                   </button>
                 </>
               )}
-              {jd && (
+              {jd && !folded && (
                 <button className="btn text-fg-muted" onClick={() => onJdChange('')}>
                   <X size={13} /> Clear
                 </button>
@@ -184,7 +208,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                     className="btn btn-outline shrink-0"
                     onClick={() => {
                       navigator.clipboard
-                        .writeText(missing.map((k) => `- ${k.name}`).join('\n'))
+                        .writeText(missing.map((k) => `- ${skillLabel(k.name)}`).join('\n'))
                         .then(() => {
                           setCopied(true)
                           setTimeout(() => setCopied(false), 1500)
@@ -192,7 +216,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                         .catch(() => {})
                     }}
                   >
-                    {copied ? <Check size={13} /> : <ClipboardCopy size={13} />} {copied ? 'Copied' : 'Copy'}
+                    {copied ? <Check size={13} /> : <ClipboardCopy size={13} />} {copied ? 'Copied' : 'Copy list'}
                   </button>
                 )}
               </div>
@@ -207,28 +231,44 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   )
 }
 
+const FEW = 8
+
 function Missing({ title, items, onAddSkill }: { title: string; items: KeywordMatch[]; onAddSkill?(k: KeywordMatch): void }) {
+  const [all, setAll] = useState(false)
+  const list = useRef<HTMLUListElement>(null)
   if (!items.length) return null
+  // One more is not worth a button.
+  const long = !all && items.length > FEW + 1
   return (
     <section>
-      <h2 className="mb-1.5 text-[12px] font-semibold text-fg-muted">{title}</h2>
-      <ul className="space-y-px">
-        {items.map((k) => (
+      <h2 className="mb-1.5 text-[12px] font-semibold text-fg-muted">
+        {title} ({items.length})
+      </h2>
+      <ul ref={list} className="space-y-px">
+        {(long ? items.slice(0, FEW) : items).map((k) => (
           <li key={k.name} data-keyword={k.name} data-found={false} className="flex min-h-8 items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-surface-2">
             <span className="h-4 w-4 shrink-0 rounded-full border-[1.5px] border-line-strong" />
-            <span className="text-[13px] font-medium">{k.name}</span>
-            <span className="text-[11px] text-fg-faint">
-              {KIND_LABEL[k.kind]}
-              {k.mentions > 1 && ` · ${k.mentions}× in post`}
-            </span>
-            {onAddSkill && k.kind !== 'term' && (
-              <button className="btn ml-auto h-6 px-2 text-[11.5px] text-accent" aria-label={`Add ${k.name} to Skills`} title="Adds it to your Skills section. Only add skills you actually have." onClick={() => onAddSkill(k)}>
+            <span className="text-[13px] font-medium">{skillLabel(k.name)}</span>
+            <span className="text-[11px] text-fg-faint">{[KIND_LABEL[k.kind], k.mentions > 1 && `${k.mentions}× in post`].filter(Boolean).join(' · ')}</span>
+            {onAddSkill && k.kind !== 'term' && k.kind !== 'credential' && (
+              <button className="btn ml-auto h-6 px-2 text-[11.5px] text-accent" aria-label={`Add ${skillLabel(k.name)} to Skills`} title="Adds it to your Skills section. Only add skills you actually have." onClick={() => onAddSkill(k)}>
                 <Plus size={12} /> Skills
               </button>
             )}
           </li>
         ))}
       </ul>
+      {long && (
+        <button
+          className="ml-2 mt-1.5 text-[12px] text-accent hover:underline"
+          onClick={() => {
+            flushSync(() => setAll(true))
+            list.current?.querySelectorAll('li')[FEW]?.querySelector('button')?.focus({ preventScroll: true })
+          }}
+        >
+          Show all {items.length}
+        </button>
+      )}
     </section>
   )
 }
@@ -242,8 +282,8 @@ function Covered({ items }: { items: KeywordMatch[] }) {
         {items.map((k) => (
           <li key={k.name} data-keyword={k.name} data-found className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[12px]">
             <Check size={12} strokeWidth={2.5} className="shrink-0 text-success" />
-            {k.name}
-            {k.coveredBy && <span className="text-fg-muted">({k.coveredBy} counts)</span>}
+            {skillLabel(k.name)}
+            {k.coveredBy && <span className="text-fg-muted">({skillLabel(k.coveredBy)} counts)</span>}
           </li>
         ))}
       </ul>

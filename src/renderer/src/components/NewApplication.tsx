@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ResumeFile } from './Applications'
-import { applicationName, readPost } from '../../../shared/resume/job'
+import { applicationName } from '../../../shared/resume/job'
+import { readPost } from '../../../shared/resume/readPost'
 import { Dialog, Spinner } from './ui'
 
 export interface NewApplicationInput {

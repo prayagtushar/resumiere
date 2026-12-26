@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CalendarPlus, Check, Copy, Mail } from 'lucide-react'
 import { and } from '../../../shared/resume/draft'
 import { prepare, prepText } from '../../../shared/resume/interview'
-import { ahead, today, withStatus } from '../../../shared/resume/job'
+import { ahead, withStatus } from '../../../shared/resume/job'
 import type { JobInfo, ResumeDoc } from '../../../shared/resume/types'
-import { addDay, DayField, Dialog } from './ui'
+import { DayField, TimeField } from './DayField'
+import { addDay, Dialog } from './ui'
 
 const upper = (t: string): string => t[0].toUpperCase() + t.slice(1)
-const tomorrow = (): string => today(new Date(Date.now() + 86_400_000))
 
 /** What to have ready for an interview: your own lines next to what the post asks for, and questions both ways. */
 export function InterviewDialog({ doc, onJob, onThanks, onError, onClose }: { doc: ResumeDoc; onJob(job: JobInfo): void; onThanks(job: JobInfo): void; onError(e: unknown): void; onClose(): void }) {
@@ -70,9 +70,9 @@ export function InterviewDialog({ doc, onJob, onThanks, onError, onClose }: { do
       }
     >
       <div className="space-y-7 px-6 pb-7 pt-1" data-testid="prep">
-        <div className="grid grid-cols-[10rem_7rem_1fr] gap-3">
-          <DayField label="Interview on" value={job.interview ?? ''} empty="Pick the day" first={tomorrow()} calendar onChange={pick} />
-          <DayField label="Starts at" time value={job.interviewAt ?? ''} empty="What time" first="10:00" off={!job.interview} onChange={(interviewAt) => change({ interviewAt: interviewAt || undefined })} />
+        <div className="grid grid-cols-[10.5rem_7.5rem_1fr] gap-3">
+          <DayField label="Interview on" value={job.interview ?? ''} empty="Which day" a4={a4} onChange={pick} />
+          <TimeField label="Starts at" value={job.interviewAt ?? ''} empty="What time" off={!job.interview} a4={a4} onChange={(interviewAt) => change({ interviewAt: interviewAt || undefined })} />
           <label className="block">
             <span className="label">Notes</span>
             <textarea className="field block min-h-9" rows={1} value={job.notes} placeholder="Where, and who you’ll meet" onChange={(e) => change({ notes: e.target.value })} />

@@ -280,59 +280,6 @@ export function addDay(job: JobInfo, what: 'closes' | 'interview'): void {
   if (file) void window.api.addDay(file.name, file.event).catch(say)
 }
 
-/** A day. An empty date box shows today's date on macOS, as if it were filled in, so until there is one it's a button.
- *  With `calendar` the button opens the calendar too, for a day that is seldom the first one offered. */
-export function DayField({ label, value, empty, first, calendar, time, off, onChange }: { label: string; value: string; empty: string; first: string; calendar?: boolean; /** The time on that day instead. */ time?: boolean; off?: boolean; onChange(day: string): void }) {
-  // Emptying one part of the date empties all of it; the rest is still being typed.
-  const [typing, setTyping] = useState(false)
-  const box = useRef<HTMLInputElement>(null)
-  /** A click on the date opens the calendar as well. */
-  const opened = useRef(false)
-  const pick = (): void => {
-    setTyping(true)
-    onChange(first)
-    if (!calendar) return
-    // Opened during the click, the calendar closes again with it.
-    window.setTimeout(() => {
-      try {
-        box.current?.showPicker()
-        opened.current = !!box.current
-      } catch {
-        // The date can still be typed.
-      }
-    }, 120)
-  }
-  return (
-    <label className="block">
-      <span className="label">{label}</span>
-      {value || typing ? (
-        <input
-          ref={box}
-          className="field h-9"
-          type={time ? 'time' : 'date'}
-          autoFocus={typing}
-          value={value}
-          onFocus={() => setTyping(true)}
-          onBlur={() => setTyping((opened.current = false))}
-          onClick={() => (opened.current = true)}
-          onKeyDown={(e) => {
-            // Escape puts the calendar away first, not the window around it.
-            if (e.key !== 'Escape' || !opened.current) return
-            e.preventDefault()
-            e.currentTarget.blur()
-            box.current?.focus()
-          }}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      ) : (
-        <button type="button" className="field h-9 text-left text-fg-muted disabled:opacity-60" disabled={off} aria-label={`${label}: ${empty}`} onClick={pick}>
-          {empty}
-        </button>
-      )}
-    </label>
-  )
-}
-
 /** “In quotes”, and cut where it would fill the page. */
 export const quoted = (text: string, most = 60): string => `“${text.length > most ? `${text.slice(0, most - 2).trimEnd()}…` : text}”`
 

@@ -17,7 +17,7 @@ async function dialog(post = ''): Promise<{ made: NewApplicationInput[]; box(lab
   root = createRoot(host)
   const made: NewApplicationInput[] = []
   await act(async () => root!.render(<NewApplication files={[]} current={{ name: 'Base', abs: null }} post={post} onCreate={async (i) => void made.push(i)} onClose={() => {}} />))
-  const box = (label: string): HTMLInputElement => [...document.querySelectorAll('.label')].find((l) => l.textContent === label)!.parentElement!.querySelector<HTMLInputElement>('input, textarea')!
+  const box = (label: string): HTMLInputElement => [...document.querySelectorAll('.label')].find((l) => (l.querySelector('label') ?? l).textContent === label)!.parentElement!.querySelector<HTMLInputElement>('input, textarea')!
   const put = async (label: string, text: string): Promise<void> => {
     const el = box(label)
     const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
@@ -81,9 +81,11 @@ describe('new application', () => {
     const d = await dialog()
     const year = new Date().getFullYear() + (new Date().getMonth() > 5 ? 1 : 0)
     await d.put('Job post', `${POST}\nClosing date: ${year}-03-14`)
-    expect(d.box('Closes on').value).toBe(`${year}-03-14`)
+    expect(d.box('Closes on').value).toMatch(/^\w{3}, Mar 14/)
+    await d.type('Closes on', 'someday')
+    await d.type('Closes on', `3/15/${year}`)
     await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent!.includes('Create copy'))!.click())
-    expect(d.made[0]).toMatchObject({ company: 'Willow Bank', closes: `${year}-03-14` })
+    expect(d.made[0]).toMatchObject({ company: 'Willow Bank', closes: `${year}-03-15` })
   })
 
   it('never takes out a company or role that was typed', async () => {

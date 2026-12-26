@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react'
 import type { ResumeFile } from './Applications'
 import { earlier, saysEarlier, type Application } from '../../../shared/resume/before'
-import { applicationName, today } from '../../../shared/resume/job'
+import { applicationName } from '../../../shared/resume/job'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
 import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
-import { DayField, Dialog, Spinner } from './ui'
+import { DayField } from './DayField'
+import { Dialog, Spinner } from './ui'
 
 export interface NewApplicationInput {
   /** File to copy; null for the resume that is open. */
@@ -137,8 +138,7 @@ export function NewApplication({ files, current, post = '', link = '', general, 
             label="Closes on"
             value={v.closes}
             empty="No date given"
-            first={today()}
-            calendar
+            a4={a4}
             onChange={(closes) => {
               typed.current.closes = true
               setV({ ...v, closes })

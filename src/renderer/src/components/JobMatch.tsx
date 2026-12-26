@@ -3,7 +3,8 @@ import { flushSync } from 'react-dom'
 import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Pencil, Plus, Sparkles, Undo2, X } from 'lucide-react'
 import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
-import { addDay, DayField, OpenLink, openPost, quoted, Ring, useStartIn } from './ui'
+import { DayField } from './DayField'
+import { addDay, OpenLink, openPost, quoted, Ring, useStartIn } from './ui'
 import { applyAddress } from '../../../shared/resume/byMail'
 import { unmark } from '../../../shared/resume/exports'
 import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
@@ -270,9 +271,9 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
               {status('h-9 w-full')}
             </label>
             {job.status === 'preparing' && !job.sent ? (
-              <DayField key="closes" label="Closes on" value={job.closes ?? ''} empty="No date given" first={today()} calendar onChange={(closes) => onJobChange({ ...job, closes: closes || undefined })} />
+              <DayField key="closes" label="Closes on" value={job.closes ?? ''} empty="No date given" a4={a4} onChange={(closes) => onJobChange({ ...job, closes: closes || undefined })} />
             ) : (
-              <DayField key="sent" label="Sent on" value={job.sent} empty="Not sent yet" first={today()} onChange={(sent) => onJobChange({ ...job, sent })} />
+              <DayField key="sent" label="Sent on" value={job.sent} empty="Not sent yet" a4={a4} past onChange={(sent) => onJobChange({ ...job, sent })} />
             )}
             <label className="block">
               <span className="label">Link</span>

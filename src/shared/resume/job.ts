@@ -1,4 +1,5 @@
 import type { JobInfo, JobStatus } from './types'
+import { clock } from './when'
 
 export const STATUSES: { id: JobStatus; label: string }[] = [
   { id: 'preparing', label: 'Preparing' },
@@ -67,9 +68,7 @@ export function whenIs(day: string | undefined, a4 = false, now = new Date()): s
 /** "on Tue, Jan 6 at 2:30 PM": the interview, with its time once that is known. */
 export function interviewWhen(j: JobInfo, a4 = false, now = new Date()): string {
   const when = whenIs(j.interview, a4, now)
-  const [h, m] = (j.interviewAt ?? '').split(':')
-  if (!when || !m) return when
-  return `${when} at ${a4 ? `${h}:${m}` : `${Number(h) % 12 || 12}${m === '00' ? '' : `:${m}`} ${Number(h) < 12 ? 'AM' : 'PM'}`}`
+  return when && j.interviewAt ? `${when} at ${clock(j.interviewAt, a4).replace(':00 ', ' ')}` : when
 }
 
 /** Moving to "Sent" fills in today, unless a date is already there. */

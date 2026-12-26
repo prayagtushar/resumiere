@@ -1,3 +1,5 @@
+import { MONTH, MONTHS } from './when'
+
 /** Words that make a line a job title. */
 export const JOB_WORD =
   /\b(?:engineer|developer|manager|director|analyst|designer|nurse|consultant|assistant|associate|coordinator|specialist|generalist|administrator|architect|scientist|researcher|teacher|instructor|tutor|lecturer|professor|accountant|bookkeeper|auditor|controller|officer|lead|leader|head|supervisor|foreman|superintendent|technician|mechanic|electrician|plumber|welder|carpenter|machinist|installer|inspector|surveyor|estimator|representative|intern|trainee|apprentice|editor|writer|producer|photographer|chef|cook|baker|barista|bartender|server|waiter|waitress|host|hostess|housekeeper|cleaner|janitor|custodian|executive|strategist|marketer|merchandiser|recruiter|programmer|operator|therapist|hygienist|pharmacist|paramedic|midwife|physician|counsell?or|social worker|caregiver|carer|aide|nanny|attorney|solicitor|paralegal|agent|adviser|advisor|broker|underwriter|teller|clerk|cashier|receptionist|secretary|president|partner|planner|scheduler|dispatcher|buyer|driver|handler|picker|packer|stocker|loader|worker|labou?rer|guard|stylist|librarian|trainer|coach|attendant|ambassador|operative|practitioner|warden|porter|courier|joiner|bricklayer|roofer|painter|fitter|surgeon|doctor|dentist|economist|chemist|biologist|gardener|groundskeeper|landscaper|groomer|handyman|maintainer|assembler|fabricator|millwright|pipefitter|roustabout|deckhand|detailer|lifeguard|firefighter|investigator|examiner|adjuster|appraiser|assessor|processor|tester|modeler|trader|banker|actuary|facilitator|liaison|translator|interpreter|transcriptionist|phlebotomist|nutritionist|dietitian|florist|optometrist|educator|chaplain|pastor|steward|concierge|valet|butler|\w+(?:ologist|ician|grapher))s?\b/i
@@ -227,8 +229,6 @@ export function justPost(text: string): string {
   return [role, company, [...new Set(facts)].join(' · '), '', ...lines.slice(start + 1, end)].filter((l, i) => l || i > 2).join('\n').trim()
 }
 
-const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
-const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b\\.?'
 const DATES = [
   /\b(?<y>20\d\d)-(?<m>\d\d)-(?<d>\d\d)/,
   new RegExp(`\\b(?<d>\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MONTH.replace('(', '(?<n>')}(?:,? (?<y>20\\d\\d))?`, 'i'),

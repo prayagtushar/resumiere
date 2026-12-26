@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Pencil, Plus, Undo2, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Pencil, Plus, Sparkles, Undo2, X } from 'lucide-react'
 import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { addDay, DayField, OpenLink, openPost, quoted, Ring, useStartIn } from './ui'
@@ -50,13 +50,16 @@ interface Props {
   onThanks?(): void
   /** After a week without an answer. */
   onFollowUp?(): void
+  /** Ask the AI app for edits that fit the post; there when one is set up, and `ai` is its name. */
+  onTailor?(): void
+  ai?: string
   a4?: boolean
 }
 
 /** Something to compare with. A link alone says where the post is, not what it asks for. */
 const isPost = (text: string): boolean => !!text.trim() && !onlyLink(text)
 
-export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, data, others, onPutIn, onSent, onInterview, onThanks, onFollowUp, a4 }: Props) {
+export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, data, others, onPutIn, onSent, onInterview, onThanks, onFollowUp, onTailor, ai, a4 }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (isPost(deferredJd) ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
@@ -401,6 +404,11 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                           : 'Your resume shows everything they require. What’s missing is only nice to have.'}
                     {m.years.length > 0 && <span className="block">They ask for {m.years.join(', ')} of experience.</span>}
                   </div>
+                  {onTailor && !gone && (
+                    <button className="btn btn-outline mt-2 h-7" title={`${ai} suggests edits that fit this post. You say yes or no to each`} onClick={onTailor}>
+                      <Sparkles size={13} /> Tailor with AI
+                    </button>
+                  )}
                 </div>
               </div>
               {onPutIn && had.length > 0 && (

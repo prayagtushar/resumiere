@@ -134,8 +134,10 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   you write is sent anywhere. An answer that adds a number, a name or a claim of its own is thrown away.
 - **AI apps, for more.** Signed in to a coding agent on this Mac (Claude Code, Codex, Antigravity, or OpenCode with a
   provider connected; its free models only work in OpenCode itself)? Then the pens can also show impact and, with a job
-  post pasted in Job match, **tailor** a line to that job without inventing anything. The **Coach** (in Review) is a chat
-  that knows your resume and can propose edits you apply with one click. No API key.
+  post pasted in Job match, **tailor** a line to that job without inventing anything. "Tailor with AI" in Job match does
+  it for the whole resume: a few edits, each with Apply and Skip, and a question where the post asks for something your
+  resume doesn't show. The **Coach** (in Review) is a chat that knows your resume and can propose edits you apply with
+  one click. No API key.
 - **Or no AI at all.** One switch in Settings, and nothing offers it any more. Everything else works the same.
 
 ## Stack

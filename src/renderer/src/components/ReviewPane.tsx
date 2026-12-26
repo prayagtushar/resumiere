@@ -65,8 +65,12 @@ interface Props {
   onShow(at: string): void
 }
 
+/** What the coach is asked from Job match. */
+const TAILOR = 'Tailor my resume to this job post. Say what I already did in their words, and add nothing I haven’t done.'
+
 export function ReviewPane(p: Props) {
   const [visited, setVisited] = useState(() => new Set<ReviewTab>([p.tab]))
+  const [ask, setAsk] = useState<{ text: string; n: number } | null>(null)
   if (!visited.has(p.tab)) setVisited(new Set([...visited, p.tab]))
   return (
     <div className="flex h-full flex-col bg-bg t-colors" data-testid="review-pane">
@@ -93,12 +97,12 @@ export function ReviewPane(p: Props) {
           {p.tab === 'ats' && <AtsTab text={p.layout?.text ?? null} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />}
           {visited.has('ask') && (
             <div hidden={p.tab !== 'ask'} className="h-full">
-              <AskTab resume={p.askSource ?? p.aiResume} latex={p.askSource !== undefined} jd={p.jd} settings={p.settings} docKey={p.docKey} chatKey={p.chatKey} onOpenSettings={p.onOpenSettings} onApply={p.onApplyEdit} />
+              <AskTab resume={p.askSource ?? p.aiResume} latex={p.askSource !== undefined} jd={p.jd} settings={p.settings} docKey={p.docKey} chatKey={p.chatKey} ask={ask} onOpenSettings={p.onOpenSettings} onApply={p.onApplyEdit} />
             </div>
           )}
           {visited.has('job') && (
             <div hidden={p.tab !== 'job'}>
-              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onThanks={p.onThanks} onFollowUp={p.onFollowUp} a4={p.resume?.page?.paper === 'a4'} />
+              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onThanks={p.onThanks} onFollowUp={p.onFollowUp} onTailor={aiReady(p.settings) ? () => (setAsk({ text: TAILOR, n: (ask?.n ?? 0) + 1 }), p.onTab('ask')) : undefined} ai={aiLabel(p.settings)} a4={p.resume?.page?.paper === 'a4'} />
             </div>
           )}
         </div>

@@ -25,6 +25,8 @@ interface Props {
   docKey?: string
   chatKey?: string
   latex?: boolean
+  /** A question asked from elsewhere; a new number asks it again. */
+  ask?: { text: string; n: number } | null
   onOpenSettings(): void
   onApply(edit: Edit): 'applied' | 'missing' | 'ambiguous'
 }
@@ -34,7 +36,8 @@ export const COACH_SYSTEM = `You are the resume coach inside Résumière, a resu
 Rules:
 - Ground every answer in the resume text provided. Never invent employers, dates, metrics, skills or results. If a number would help but isn't in the resume, ask for it instead of making one up.
 - Be direct and specific. Short paragraphs or short bullet lists. No preamble.
-- When a concrete change to the resume would help, include it in "edits". Each edit's "find" must be an exact, contiguous substring copied from the resume text (one bullet, line or phrase), and "replace" is the new text for it. Keep the same markdown style (**bold**). At most 5 edits. Leave "edits" empty when no change is needed.
+- The user sees every edit with its reason next to your reply. Don't repeat or announce edits there: when there are edits, the reply is at most three sentences, such as what you need to know to go on, or what the job post asks for that the resume doesn't show.
+- When a concrete change to the resume would help, include it in "edits". Each edit's "find" must be an exact, contiguous substring copied from the resume text (one bullet, line or phrase), and "replace" is the new text for it. A bullet still reads like one: it starts with a verb, with no label in front. Keep the same markdown style (**bold**). At most 5 edits. Leave "edits" empty when no change is needed.
 - "why" is one short sentence explaining the edit.`
 
 /** What the coach is sent: the resume, the job post if any, and the last 8 turns. */
@@ -95,6 +98,8 @@ export function AskTab(p: Props) {
 
   const storeKey = `rb-chat:${p.chatKey ?? p.docKey ?? 'none'}`
   const loadedKey = useRef<string | null>(null)
+  /** The chat whose earlier messages are here. */
+  const [loaded, setLoaded] = useState<string | null>(null)
   const request = useRef<string | null>(null)
   useEffect(() => {
     runId.current++
@@ -105,6 +110,7 @@ export function AskTab(p: Props) {
     } catch {
     }
     setMsgs(Array.isArray(saved) ? saved : [])
+    setLoaded(storeKey)
     setBusy(false)
     setError(null)
   }, [storeKey])
@@ -131,12 +137,18 @@ export function AskTab(p: Props) {
   }
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
+    // An answer longer than the page is read from its first line.
+    const last = end.current?.previousElementSibling
+    const long = !busy && msgs.at(-1)?.role === 'assistant' && last && last.clientHeight > (end.current?.parentElement?.clientHeight ?? Infinity) - 40
+    const how = { behavior: 'smooth' } as const
+    if (long) last.scrollIntoView({ block: 'start', ...how })
+    else end.current?.scrollIntoView({ block: 'end', ...how })
   }, [msgs.length, busy])
 
-  const send = async (text: string): Promise<void> => {
+  const send = async (text: string, instead = false): Promise<void> => {
     const q = text.trim()
-    if (!q || busy) return
+    if (!q || (busy && !instead)) return
+    if (busy) stop()
     const id = ++runId.current
     const history = [...msgs, { role: 'user' as const, text: q }]
     setMsgs(history)
@@ -164,6 +176,13 @@ export function AskTab(p: Props) {
       if (id === runId.current) setBusy(false)
     }
   }
+
+  const asked = useRef(0)
+  useEffect(() => {
+    if (!p.ask || p.ask.n === asked.current || !ready || loaded !== storeKey) return
+    asked.current = p.ask.n
+    void send(p.ask.text, true)
+  }, [p.ask, ready, loaded, storeKey])
 
   const mark = (mi: number, ei: number, state: 'applied' | 'missing' | 'ambiguous' | 'dismissed'): void =>
     setMsgs((m) =>
@@ -227,10 +246,8 @@ export function AskTab(p: Props) {
               {m.text}
             </div>
           ) : (
-            <div key={mi} className="anim-rise space-y-2">
-              <div className="whitespace-pre-wrap text-[12.5px] leading-relaxed [overflow-wrap:anywhere]">
-                {bold(m.text)}
-              </div>
+            <div key={mi} className="anim-rise scroll-mt-3 space-y-2">
+              <Reply text={m.text} />
               {m.edits?.map((e, ei) => (
                 <div
                   key={ei}
@@ -298,7 +315,7 @@ export function AskTab(p: Props) {
         <div ref={end} />
       </div>
       <form
-        className="border-t border-line p-3"
+        className="@container border-t border-line p-3"
         onSubmit={(e) => {
           e.preventDefault()
           void send(draft)
@@ -334,16 +351,54 @@ export function AskTab(p: Props) {
             <ArrowUp size={14} />
           </button>
         </div>
-        <div className="mt-1.5 flex items-center gap-1 text-[10.5px] text-fg-faint">
+        <div className="mt-1.5 flex items-center gap-2 whitespace-nowrap text-[10.5px] text-fg-faint">
           {msgs.length > 0 && (
-            <button type="button" className="mr-1 rounded px-1 text-fg-muted hover:text-fg" onClick={clear}>
+            <button type="button" className="rounded px-1 text-fg-muted hover:text-fg" onClick={clear}>
               New chat
             </button>
           )}
-          <CornerDownLeft size={10} /> to send · ⇧↩ new line · esc stops · only your resume and job post are
-          sent
+          <span className="hidden items-center gap-1 @md:flex">
+            <CornerDownLeft size={10} /> to send · ⇧↩ new line · esc stops
+          </span>
+          <span className="ml-auto">Only your resume and job post are sent</span>
         </div>
       </form>
+    </div>
+  )
+}
+
+/** What the coach says, with its lists set as lists. */
+function Reply({ text }: { text: string }) {
+  const parts: { kind: 'ul' | 'ol' | 'p'; lines: string[]; from?: number }[] = []
+  for (const raw of text.split('\n')) {
+    const item = /^\s*(?:([-•*])|(\d{1,2})[.)])\s+(?=\S)/.exec(raw)
+    const kind = !item ? 'p' : item[1] ? 'ul' : 'ol'
+    const line = (item ? raw.slice(item[0].length) : raw.replace(/^#{1,4}\s+(.+)$/, '**$1**')).trim()
+    const last = parts.at(-1)
+    if (!line) {
+      // A list with a blank line between its items is still one list.
+      if (last?.kind === 'p') parts.push({ kind: 'p', lines: [] })
+    } else if (!item && last && last.kind !== 'p' && /^\s{2}/.test(raw)) last.lines.push(`${last.lines.pop()}\n${line}`)
+    else if (last?.kind === kind) last.lines.push(line)
+    else parts.push({ kind, lines: [line], from: item?.[2] ? Number(item[2]) : undefined })
+  }
+  return (
+    <div className="space-y-2 text-[12.5px] leading-relaxed [overflow-wrap:anywhere]">
+      {parts
+        .filter((x) => x.lines.length)
+        .map(({ kind: Kind, lines, from }, i) =>
+          Kind === 'p' ? (
+            <p key={i} className="whitespace-pre-wrap">
+              {bold(lines.join('\n'))}
+            </p>
+          ) : (
+            <Kind key={i} start={from} className={`space-y-1 whitespace-pre-wrap pl-4 marker:text-fg-muted ${Kind === 'ul' ? 'list-disc' : 'list-decimal'}`}>
+              {lines.map((l, n) => (
+                <li key={n}>{bold(l)}</li>
+              ))}
+            </Kind>
+          )
+        )}
     </div>
   )
 }

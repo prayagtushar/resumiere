@@ -60,6 +60,35 @@ pub fn pieces(pieces: State<'_, Pieces>) -> String {
     pieces.0.lock().unwrap().clone()
 }
 
+/// One of the user's own answers to what forms ask every time: notice period, desired salary.
+#[derive(serde::Deserialize)]
+#[allow(dead_code)]
+struct Answer {
+    id: String,
+    ask: String,
+    say: String,
+}
+const MAX_ANSWERS: usize = 1_000_000;
+
+/// The user's answers, kept on the Mac apart from any resume.
+#[tauri::command]
+pub fn answers<R: Runtime>(app: AppHandle<R>) -> String {
+    std::fs::read_to_string(crate::paths::data(&app).join("answers.json")).unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn keep_answers<R: Runtime>(app: AppHandle<R>, content: String) -> Result<(), String> {
+    if !are_answers(&content) {
+        return Err("That is more than can be kept here.".into());
+    }
+    let file = crate::paths::data(&app).join("answers.json");
+    crate::files::atomic_write(&file, content.as_bytes()).await
+}
+
+fn are_answers(content: &str) -> bool {
+    content.len() <= MAX_ANSWERS && serde_json::from_str::<Vec<Answer>>(content).is_ok()
+}
+
 /// Puts text on the clipboard. A web page may only do that while its window is in front.
 #[tauri::command]
 pub fn copy_text(text: String) -> Result<(), String> {
@@ -78,5 +107,21 @@ pub fn copy_text(text: String) -> Result<(), String> {
         Ok(())
     } else {
         Err("macOS didn’t take the text. Try again.".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_answers_are_kept() {
+        assert!(super::are_answers("[]"));
+        assert!(super::are_answers(
+            r#"[{"id":"a","ask":"Notice period","say":"Two weeks"}]"#
+        ));
+        assert!(!super::are_answers(r#"{"id":"a"}"#));
+        assert!(!super::are_answers(&format!(
+            r#"[{{"id":"a","ask":"b","say":"{}"}}]"#,
+            "x".repeat(super::MAX_ANSWERS)
+        )));
     }
 }

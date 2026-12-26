@@ -200,6 +200,14 @@ export interface FormsContent {
   text: string
 }
 
+/** One of the user's own answers to what forms ask every time. */
+export interface FormAnswer {
+  id: string
+  /** "Notice period" */
+  ask: string
+  say: string
+}
+
 export interface ExportPayload {
   docId?: string
   /** Another document whose PDF follows the first in one file. */
@@ -259,6 +267,9 @@ export interface RendererApi {
   onPieces(cb: () => void): () => void
   /** Works while another app is in front, which a page's own clipboard doesn't. */
   copyText(text: string): Promise<void>
+  /** Kept on this Mac, apart from any resume. */
+  answers(): Promise<FormAnswer[]>
+  keepAnswers(answers: FormAnswer[]): Promise<void>
   /** A new message in the user's mail app. */
   writeMail(to: string, subject: string, body: string): Promise<void>
   /** What opens when somebody writes an email, and whether it takes a file along. */

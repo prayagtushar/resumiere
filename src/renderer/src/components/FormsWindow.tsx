@@ -1,14 +1,24 @@
 import { useEffect, useState } from 'react'
 import { Check, ClipboardList } from 'lucide-react'
-import type { FormsContent } from '../../../shared/ipc'
+import type { FormAnswer, FormsContent } from '../../../shared/ipc'
 import type { Piece } from '../../../shared/resume/pieces'
+import { FormAnswers, type Said } from './FormAnswers'
+import { Segmented } from './ui'
 
 /** The window that floats over the browser while an application form is filled in: the resume in
  *  pieces, one click to copy each. What was copied keeps a tick, so you see how far you got. */
 export function FormsWindow() {
   const [content, setContent] = useState<FormsContent | null>(null)
   const [copied, setCopied] = useState<ReadonlySet<string>>(new Set())
-  const [said, setSaid] = useState<{ text: string; failed?: boolean } | null>(null)
+  const [said, setSaid] = useState<Said | null>(null)
+  const [view, setView] = useState<'resume' | 'answers'>('resume')
+  const [answers, setAnswers] = useState<FormAnswer[]>([])
+  useEffect(() => void window.api.answers().then(setAnswers).catch(() => {}), [])
+  const keep = (next: FormAnswer[], done: Said): void => {
+    setAnswers(next)
+    setSaid(done)
+    window.api.keepAnswers(next).catch((e) => setSaid({ text: String(e), failed: true }))
+  }
   useEffect(() => {
     const load = (): void => void window.api.pieces().then(setContent).catch(() => {})
     load()
@@ -57,7 +67,18 @@ export function FormsWindow() {
           {content.name}
         </h1>
         <p className="text-[12px] text-fg-muted">Click a piece to copy it, then ⌘V in the form.</p>
+        <div className="mt-2 grid">
+          <Segmented<'resume' | 'answers'> label="Copy from" value={view} onChange={setView} options={[{ value: 'resume', label: 'Your resume' }, { value: 'answers', label: 'Your answers' }]} />
+        </div>
       </header>
+      {view === 'answers' ? (
+        <FormAnswers
+          answers={answers}
+          onChange={keep}
+          onCopy={(a) => void copy(`“${a.ask}”`, a.say, `answer/${a.id}`)}
+          tick={(id) => tick(`answer/${id}`)}
+        />
+      ) : (
       <main className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-6 pt-3.5" data-testid="pieces">
         {!content.groups.length && <p className="py-10 text-center text-[12.5px] text-fg-muted">There is nothing in this resume yet.</p>}
         {content.groups.map((g, n) => (
@@ -81,13 +102,21 @@ export function FormsWindow() {
           </section>
         ))}
       </main>
+      )}
       <footer className="flex shrink-0 items-center gap-2 border-t border-line bg-surface py-2 pl-4 pr-2.5">
         <p role="status" className={`min-w-0 flex-1 line-clamp-2 text-[12px] leading-snug ${said?.failed ? 'text-danger' : 'text-fg-muted'}`} title={said?.text}>
           {said?.text ?? 'Nothing copied yet'}
         </p>
-        <button className="btn btn-outline shrink-0" onClick={() => void copy('the whole resume as text', content.text)}>
-          <ClipboardList size={13} /> Copy all as text
-        </button>
+        {said?.undo && (
+          <button className="btn shrink-0 text-accent" onClick={said.undo}>
+            Undo
+          </button>
+        )}
+        {view === 'resume' && (
+          <button className="btn btn-outline shrink-0" onClick={() => void copy('the whole resume as text', content.text)}>
+            <ClipboardList size={13} /> Copy all as text
+          </button>
+        )}
       </footer>
     </div>
   )

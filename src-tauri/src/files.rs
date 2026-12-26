@@ -302,7 +302,7 @@ pub async fn open_path<R: Runtime>(
     open_path_impl(&app, Path::new(&path))
 }
 
-async fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub async fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     let mode = match tokio::fs::symlink_metadata(path).await {
         Ok(m) if m.file_type().is_symlink() => {

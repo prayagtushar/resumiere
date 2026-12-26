@@ -1,7 +1,7 @@
 import { invoke as call } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
-import type { CompileResult, Diagnostic, FormsContent, MenuCommand, OpenedFile, RendererApi } from '../../../shared/ipc'
+import type { CompileResult, Diagnostic, FormAnswer, FormsContent, MenuCommand, OpenedFile, RendererApi } from '../../../shared/ipc'
 import { plain } from './plain'
 
 const invoke = <T>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
@@ -111,6 +111,8 @@ export const api: RendererApi = {
   pieces: async () => JSON.parse((await invoke<string>('pieces')) || 'null') as FormsContent | null,
   onPieces: (cb) => subscribe(() => listen('pieces', () => cb())),
   copyText: (text) => invoke('copy_text', { text }),
+  answers: async () => JSON.parse((await invoke<string>('answers')) || '[]') as FormAnswer[],
+  keepAnswers: (answers) => invoke('keep_answers', { content: JSON.stringify(answers) }),
   writeMail: (to, subject, body) => invoke('write_mail', { to, subject, body }),
   mailApp: () => invoke('mail_app'),
   mailPdf: (docId, name, to, subject, body) => invoke('mail_pdf', { docId, name, to, subject, body }),

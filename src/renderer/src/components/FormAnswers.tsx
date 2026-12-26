@@ -1,0 +1,141 @@
+import { useRef, useState, type ReactNode } from 'react'
+import { Pencil, Plus } from 'lucide-react'
+import type { FormAnswer } from '../../../shared/ipc'
+import { newId } from '../../../shared/resume/types'
+
+/** What forms ask again and again, each with an example of an answer. */
+const OFTEN: [string, string][] = [
+  ['Street address', '18 Alder Lane, Seattle, WA 98101'],
+  ['Earliest start date', 'Two weeks after an offer'],
+  ['Notice period', 'Two weeks'],
+  ['Desired salary', '$62,000 a year'],
+  ['Permission to work', 'I am authorized to work in the United States and need no sponsorship.'],
+  ['Reference', 'Ana Ruiz, my manager at Cedar Clinic\nana.ruiz@example.com, (555) 010-0142'],
+  ['How I heard about it', 'LinkedIn'],
+  ['Why I want to work here', 'A sentence or two you can build on']
+]
+
+/** What the window says at its foot, and what takes it back. */
+export interface Said {
+  text: string
+  failed?: boolean
+  undo?(): void
+}
+
+interface Props {
+  answers: FormAnswer[]
+  onChange(answers: FormAnswer[], said: Said): void
+  onCopy(answer: FormAnswer): void
+  tick(id: string): ReactNode
+}
+
+/** The user's own answers, beside the resume in the window for online forms. */
+export function FormAnswers({ answers, onChange, onCopy, tick }: Props) {
+  const [open, setOpen] = useState<FormAnswer | null>(null)
+  const list = useRef<HTMLElement>(null)
+  const isNew = open && !answers.some((a) => a.id === open.id)
+  const left = OFTEN.filter(([ask]) => ask === 'Reference' || (!answers.some((a) => a.ask.trim().toLowerCase() === ask.toLowerCase()) && open?.ask !== ask))
+  /** The keyboard goes on where the form was. */
+  const close = (id: string): void => {
+    setOpen(null)
+    requestAnimationFrame(() => (list.current?.querySelector<HTMLElement>(`[data-answer="${id}"]`) ?? list.current?.querySelector<HTMLElement>('[data-add]'))?.focus())
+  }
+  const keep = (a: FormAnswer): void => {
+    onChange(isNew ? [...answers, a] : answers.map((x) => (x.id === a.id ? a : x)), { text: `Saved “${a.ask}”` })
+    close(a.id)
+  }
+  const drop = (a: FormAnswer): void => {
+    const was = answers
+    onChange(answers.filter((x) => x.id !== a.id), { text: `Deleted “${a.ask}”`, undo: () => onChange(was, { text: `“${a.ask}” is back` }) })
+    close('')
+  }
+  const form = open && <Answer key={open.id} from={open} example={OFTEN.find(([ask]) => ask === open.ask)?.[1]} onKeep={keep} onCancel={() => close(isNew ? '' : open.id)} onDrop={isNew ? undefined : () => drop(open)} />
+
+  return (
+    <main ref={list} className="min-h-0 flex-1 space-y-2.5 overflow-auto px-4 pb-6 pt-3.5" data-testid="answers">
+      {!answers.length && !open && (
+        <p className="pb-1 text-[12.5px] leading-relaxed text-fg-muted">Forms ask the same things every time. Keep your answers here and copy them with one click. They stay on this Mac and are never part of a resume.</p>
+      )}
+      {answers.map((a) =>
+        open?.id === a.id ? (
+          form
+        ) : (
+          <div key={a.id} className="relative">
+            <button data-answer={a.id} className="piece w-full pr-9" title={`Copy: ${a.ask}`} aria-label={`Copy ${a.ask}: ${a.say}`} onClick={() => onCopy(a)}>
+              <span className="block truncate text-[11.5px] text-fg-muted">{a.ask}</span>
+              <span className="line-clamp-4 whitespace-pre-line [overflow-wrap:anywhere]">{a.say}</span>
+              {tick(a.id)}
+            </button>
+            <button className="btn absolute right-1 top-1 h-7 w-7 justify-center p-0 text-fg-muted" aria-label={`Change ${a.ask}`} title="Change" onClick={() => setOpen(a)}>
+              <Pencil size={12} />
+            </button>
+          </div>
+        )
+      )}
+      {isNew && form}
+      {!open && (
+        <button data-add className="btn btn-outline w-full" onClick={() => setOpen({ id: newId(), ask: '', say: '' })}>
+          <Plus size={13} /> Add an answer
+        </button>
+      )}
+      {!open && left.length > 0 && (
+        <section className="pt-1.5">
+          <h2 className="mb-1 text-[12px] font-semibold text-fg-muted">Often asked</h2>
+          <div className="-ml-2 flex flex-wrap">
+            {left.map(([ask]) => (
+              <button key={ask} className="btn h-7 px-2 text-[12.5px] text-accent" onClick={() => setOpen({ id: newId(), ask, say: '' })}>
+                <Plus size={12} /> {ask}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+    </main>
+  )
+}
+
+function Answer({ from, example, onKeep, onCancel, onDrop }: { from: FormAnswer; example?: string; onKeep(a: FormAnswer): void; onCancel(): void; onDrop?(): void }) {
+  const [v, setV] = useState(from)
+  const ok = !!v.ask.trim() && !!v.say.trim()
+  const save = (): void => {
+    if (ok) onKeep({ ...v, ask: v.ask.trim(), say: v.say.trim() })
+  }
+  return (
+    <form
+      className="panel space-y-2.5 p-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        save()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onCancel()
+        else if (e.key === 'Enter' && e.metaKey) save()
+        else return
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+    >
+      <label className="block">
+        <span className="label">What they ask</span>
+        <input className="field" autoFocus={!from.ask} value={v.ask} placeholder="Notice period" onChange={(e) => setV({ ...v, ask: e.target.value })} />
+      </label>
+      <label className="block">
+        <span className="label">Your answer</span>
+        <textarea className="field block max-h-64" autoFocus={!!from.ask} rows={2} value={v.say} placeholder={example ?? 'Two weeks'} onChange={(e) => setV({ ...v, say: e.target.value })} />
+      </label>
+      <div className="flex items-center gap-1.5">
+        {onDrop && (
+          <button type="button" className="btn -ml-1.5 text-danger" onClick={onDrop}>
+            Delete
+          </button>
+        )}
+        <button type="button" className="btn ml-auto" onClick={onCancel}>
+          Cancel
+        </button>
+        <button className="btn btn-primary" disabled={!ok}>
+          Save
+        </button>
+      </div>
+    </form>
+  )
+}

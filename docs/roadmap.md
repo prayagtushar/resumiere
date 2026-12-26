@@ -20,7 +20,8 @@
 - Downloaded copies open (they were reported as damaged), and the window works from macOS 13.3 on.
 - Cover letters written in a form, saved with the resume and in its design, started from the resume and the job post or
   from one you wrote before. Letter and resume can go out as one PDF.
-- A small window over the browser with the resume in pieces, to copy into online application forms.
+- A small window over the browser with the resume in pieces, to copy into online application forms, and with your own
+  answers to what every form asks.
 - A new resume can start from any design, empty, with first steps to follow until there's enough to score.
 - Import that reads resumes made elsewhere: any heading style, drawn bullets, side columns, several jobs at one employer.
 - Import from scans, photos, older Word files and pasted text too, read on the Mac itself.

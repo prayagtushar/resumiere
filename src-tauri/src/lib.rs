@@ -331,6 +331,8 @@ pub fn run() {
             forms::show_pieces,
             forms::pieces,
             forms::copy_text,
+            forms::answers,
+            forms::keep_answers,
             files::load_template,
             files::list_templates,
             files::list_recents,

@@ -259,6 +259,13 @@ export interface RendererApi {
   copyText(text: string): Promise<void>
   /** A new message in the user's mail app. */
   writeMail(to: string, subject: string, body: string): Promise<void>
+  /** What opens when somebody writes an email, and whether it takes a file along. */
+  mailApp(): Promise<{ name: string; attaches: boolean }>
+  /** The same with the finished PDF, called `name`. True when it is attached; otherwise Finder shows it, to be dragged in. */
+  mailPdf(docId: string, name: string, to: string, subject: string, body: string): Promise<boolean>
+  showPdf(docId: string, name: string): Promise<void>
+  /** Takes the PDF to another window with the pointer, whose button is down. */
+  dragPdf(docId: string, name: string): Promise<void>
   /** A web address, in the user's browser. */
   openLink(url: string): Promise<void>
   pasteboardFiles(): Promise<string[]>

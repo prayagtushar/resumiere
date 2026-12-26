@@ -55,12 +55,37 @@ export function samePost(was: string, is: string): boolean {
 type Json = Record<string, unknown>
 const string = (v: unknown): string => (typeof v === 'string' ? v.trim() : Array.isArray(v) ? v.map(string).filter(Boolean).join('\n') : '')
 const inside = (v: unknown): Json => (Array.isArray(v) ? inside(v[0]) : v && typeof v === 'object' ? (v as Json) : {})
+/** Cloudflare's way to hide an address from robots: every letter turned by the first two signs. */
+const unscrambled = (hex: string): string => (hex.match(/../g) ?? []).slice(1).map((h) => String.fromCharCode(parseInt(h, 16) ^ parseInt(hex.slice(0, 2), 16))).join('')
+const decoded = (s: string): string => {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
+/** Addresses to write to, where the page has them behind a word ("Email us") or scrambled. */
+function showAddresses(root: ParentNode): void {
+  for (const e of Array.from(root.querySelectorAll('[data-cfemail]'))) e.textContent = unscrambled(e.getAttribute('data-cfemail')!)
+  for (const a of Array.from(root.querySelectorAll('a[href^="mailto:"], a[href*="/email-protection#"]'))) {
+    const href = a.getAttribute('href')!
+    const to = href.startsWith('mailto:') ? decoded(href.slice(7).split('?')[0]) : unscrambled(href.split('#')[1])
+    if (/^[^\s@]+@[^\s@]+$/.test(to) && !a.textContent!.includes('@')) a.append(` (${to})`)
+  }
+}
+const readable = (html: string): string => {
+  if (!/mailto:|cfemail|email-protection#/.test(html)) return html
+  const { body } = new DOMParser().parseFromString(html, 'text/html')
+  showAddresses(body)
+  return body.innerHTML
+}
+
 /** Text that came as a page, as a page's source, or as plain lines. */
 function plain(text: string): string {
   // Some keep their line breaks as two signs.
   const d = text.replace(/\\n/g, '\n')
-  if (/<[a-z/]/i.test(d)) return textOf(d)
-  if (/&lt;\/?[a-z]/i.test(d)) return textOf(new DOMParser().parseFromString(d, 'text/html').body.textContent ?? '')
+  if (/<[a-z/]/i.test(d)) return textOf(readable(d))
+  if (/&lt;\/?[a-z]/i.test(d)) return textOf(readable(new DOMParser().parseFromString(d, 'text/html').body.textContent ?? ''))
   return textOf(d.replace(/\n/g, '<br>'))
 }
 
@@ -118,6 +143,7 @@ export function postOf(html: string): PagePost | null {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const write = (role: string, company: string, more: string[], text: string): PagePost => ({ role, company, post: `${[role, company, ...more].filter(Boolean).join('\n')}\n\n${text}`.trim() })
 
+  showAddresses(doc)
   const job = forSearch(doc)
   if (job) {
     const text = plain(string(job.description))

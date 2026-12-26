@@ -4,6 +4,7 @@ import { Briefcase, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLi
 import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField, OpenLink, openPost, Ring, useStartIn } from './ui'
+import { applyAddress } from '../../../shared/resume/byMail'
 import { STATUSES, closesWhen, isApplication, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
 import type { JobInfo, JobStatus } from '../../../shared/resume/types'
@@ -35,6 +36,8 @@ interface Props {
   onCopyForJob?(link: string): void
   /** The window with the resume in pieces, for an application form. */
   onForms?(): void
+  /** An email to apply with, for a post that gives an address. */
+  onEmail?(): void
   onSent?(): void
   /** What to have ready for the interview, and the note after it. */
   onInterview?(): void
@@ -45,7 +48,7 @@ interface Props {
 /** Something to compare with. A link alone says where the post is, not what it asks for. */
 const isPost = (text: string): boolean => !!text.trim() && !onlyLink(text)
 
-export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onSent, onInterview, onThanks, a4 }: Props) {
+export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, onSent, onInterview, onThanks, a4 }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (isPost(deferredJd) ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
@@ -73,6 +76,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   const [link, setLink] = useState('')
   if (tracked && !track) setTrack(true)
 
+  const address = useMemo(() => applyAddress(deferredJd), [deferredJd])
   const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy) ?? []
   const have = m?.keywords.filter((k) => k.found || k.coveredBy) ?? []
   const tone = !m ? '' : m.score >= 75 ? 'text-success' : m.score >= 50 ? 'text-warning' : 'text-danger'
@@ -145,6 +149,11 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
             {webLink(job.link) && (
               <button className="btn h-7 px-2" onClick={() => openPost(webLink(job.link)!)} title={webLink(job.link)!}>
                 <ExternalLink size={13} /> Open the post
+              </button>
+            )}
+            {onEmail && address && (
+              <button className="btn h-7 px-2" onClick={onEmail} title={`They ask for resumes at ${address}. Opens an email with yours`}>
+                <Mail size={13} /> Email it
               </button>
             )}
             <button className="btn h-7 px-2" onClick={onForms} title="Copy for online forms: a small window over your browser with this resume in pieces, one click to copy each">

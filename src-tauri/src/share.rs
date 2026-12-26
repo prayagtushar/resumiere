@@ -55,6 +55,86 @@ pub fn write_mail<R: Runtime>(
         .map_err(|e| e.to_string())
 }
 
+/// What opens when somebody writes an email.
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct MailApp {
+    /// "Mail", or the browser of someone whose email is a web page. Empty when nothing does.
+    name: String,
+    /// It takes a file along with the message.
+    attaches: bool,
+}
+
+#[tauri::command]
+pub fn mail_app() -> MailApp {
+    mac::mail_app()
+}
+
+/// A new message to send a resume with. The PDF is attached where the mail app takes one; otherwise
+/// Finder shows it, to be dragged into the message. True when it is attached.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn mail_pdf<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, CompileState>,
+    doc_id: String,
+    name: String,
+    to: String,
+    subject: String,
+    body: String,
+) -> Result<bool, String> {
+    let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to send yet.")?;
+    let file = write(&name, &pdf).await.map_err(|e| e.to_string())?;
+    if mac::mail_app().attaches {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let (file, to, subject, body) = (file.clone(), to.clone(), subject.clone(), body.clone());
+        app.run_on_main_thread(move || {
+            let _ = tx.send(unsafe { mac::compose(&file, &to, &subject, &body) });
+        })
+        .map_err(|e| e.to_string())?;
+        if rx.await.unwrap_or(false) {
+            return Ok(true);
+        }
+    }
+    write_mail(app, to, subject, body)?;
+    // The browser comes to the front first, then the file on top of it.
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    in_finder(&file)?;
+    Ok(false)
+}
+
+/// The finished PDF in Finder, called what it is sent as.
+#[tauri::command]
+pub async fn show_pdf(
+    state: State<'_, CompileState>,
+    doc_id: String,
+    name: String,
+) -> Result<(), String> {
+    let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to show yet.")?;
+    in_finder(&write(&name, &pdf).await.map_err(|e| e.to_string())?)
+}
+
+/// The finished PDF on its way to another window, with the pointer.
+#[tauri::command]
+pub async fn drag_pdf<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, CompileState>,
+    doc_id: String,
+    name: String,
+) -> Result<(), String> {
+    let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to drag yet.")?;
+    let file = write(&name, &pdf).await.map_err(|e| e.to_string())?;
+    crate::finder::drag_out(&window, vec![file])
+}
+
+fn in_finder(file: &std::path::Path) -> Result<(), String> {
+    std::process::Command::new("/usr/bin/open")
+        .arg("-R")
+        .arg(file)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// A job post the user saved the address of, in their browser. Nothing but the web opens this way.
 #[tauri::command]
 pub fn open_link<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), String> {
@@ -88,14 +168,68 @@ mod mac {
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
     use objc2::AnyThread;
-    use objc2_app_kit::{NSSharingServicePicker, NSView};
-    use objc2_foundation::{NSArray, NSPoint, NSRect, NSRectEdge, NSSize, NSString, NSURL};
+    use objc2_app_kit::{
+        NSSharingService, NSSharingServiceNameComposeEmail, NSSharingServicePicker, NSView,
+        NSWorkspace,
+    };
+    use objc2_foundation::{
+        NSArray, NSBundle, NSPoint, NSRect, NSRectEdge, NSSize, NSString, NSURL,
+    };
     use std::cell::RefCell;
     use std::path::Path;
 
     thread_local! {
         /// Kept while its menu is open.
         static PICKER: RefCell<Option<Retained<NSSharingServicePicker>>> = const { RefCell::new(None) };
+        /// Kept while it hands over a message.
+        static SERVICE: RefCell<Option<Retained<NSSharingService>>> = const { RefCell::new(None) };
+    }
+
+    pub fn mail_app() -> super::MailApp {
+        let none = super::MailApp {
+            name: String::new(),
+            attaches: false,
+        };
+        let Some(link) = NSURL::URLWithString(&NSString::from_str("mailto:a@example.com")) else {
+            return none;
+        };
+        let Some(app) = NSWorkspace::sharedWorkspace().URLForApplicationToOpenURL(&link) else {
+            return none;
+        };
+        let name = app
+            .path()
+            .map(|p| p.to_string())
+            .and_then(|p| Some(Path::new(&p).file_stem()?.to_string_lossy().into_owned()));
+        super::MailApp {
+            name: name.unwrap_or_default(),
+            // Others may take part in sharing too, but only of this one is it certain.
+            attaches: NSBundle::bundleWithURL(&app)
+                .and_then(|b| b.bundleIdentifier())
+                .is_some_and(|id| id.to_string() == "com.apple.mail"),
+        }
+    }
+
+    /// A message in Mail with the file attached. False when Mail doesn't take it.
+    pub unsafe fn compose(file: &Path, to: &str, subject: &str, body: &str) -> bool {
+        let Some(mail) = NSSharingService::sharingServiceNamed(NSSharingServiceNameComposeEmail)
+        else {
+            return false;
+        };
+        let text = NSString::from_str(body);
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&file.to_string_lossy()));
+        let (text, url): (&AnyObject, &AnyObject) = (&text, &url);
+        let items = NSArray::from_slice(&[text, url]);
+        if !mail.canPerformWithItems(Some(&items)) {
+            return false;
+        }
+        if !to.trim().is_empty() {
+            let to = NSArray::from_retained_slice(&[NSString::from_str(to.trim())]);
+            mail.setRecipients(Some(&to));
+        }
+        mail.setSubject(Some(&NSString::from_str(subject)));
+        mail.performWithItems(&items);
+        SERVICE.with(|s| *s.borrow_mut() = Some(mail));
+        true
     }
 
     pub unsafe fn show(view: *const NSView, file: &Path, [x, y, w, h]: [f64; 4]) {
@@ -126,6 +260,13 @@ mod tests {
             mail_link("ana@example.com", "Hi & bye?", "One\n\nTwo – 50% + more"),
             "mailto:ana@example.com?subject=Hi%20%26%20bye%3F&body=One%0D%0A%0D%0ATwo%20%E2%80%93%2050%25%20%2B%20more"
         );
+    }
+
+    #[test]
+    fn only_mail_is_trusted_with_a_file() {
+        let app = mac::mail_app();
+        assert!(!app.name.contains('/') && !app.name.ends_with(".app"));
+        assert!(!app.attaches || app.name == "Mail");
     }
 
     #[tokio::test]

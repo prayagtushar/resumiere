@@ -87,6 +87,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   your main resume stays on top. Then track each one from preparing to offer.
   The last day to apply is read from the post too, and what closes within three days is listed under "Closing soon".
   Applied there before? You're told when, and as what, before you do it twice.
+  A post that asks for the resume by email gets one: the address and the subject line they want come from the post, the
+  message is your letter or a few lines from your resume, and the PDF is attached in Mail, or shown ready to drag in if
+  your email is a web page.
   Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar counts
   both. For an interview, "Get ready" puts your own results next to what the post asks for, with questions to expect
   and to ask, and there's a thank-you note for the day after. ⌘F filters a long list, and Copy list gives you a table for

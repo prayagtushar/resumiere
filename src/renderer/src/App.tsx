@@ -23,7 +23,7 @@ import { CommandPalette, type Command } from './components/CommandPalette'
 import { ImportDialog } from './components/ImportDialog'
 import { Start } from './components/Start'
 import { Applications, type ResumeFile } from './components/Applications'
-import { NoteDialog } from './components/NoteDialog'
+import { NoteDialog, type Attachment } from './components/NoteDialog'
 import { useResumes } from './hooks/useResumes'
 import type { NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
@@ -751,6 +751,30 @@ export default function App(): React.JSX.Element {
     if (!(await confirm(`The letter names ${stray}.\n\nThat is another application${job.company.trim() ? `; this one is for ${job.company.trim()}` : ''}.`, 'Use it anyway'))) return false
     meantIt.current.add(meant)
     return true
+  }
+  /** The application as an email, for employers who ask for one. */
+  const applyByMail = async (): Promise<void> => {
+    if (!resume) return notify('This needs a resume made with the form.', 'hint')
+    if (!(await resumeReady()) || (isFinished(resume.letter) && !(await letterReady()))) return
+    setNote({ kind: 'apply', doc: { ...resume, job }, sent: () => undefined })
+    setDialog('note')
+  }
+  /** The PDF that goes with it. */
+  const attachment = (docId: string): Attachment => {
+    const called = sentAs('Resume')
+    return {
+      name: called,
+      show: async () => void ((await drawnNow(finishPdf, 'Share')) && (await window.api.showPdf(docId, called))),
+      drag: () => window.api.dragPdf(docId, called),
+      mail: async (to, subject, body) => {
+        if (!(await drawnNow(finishPdf, 'Share'))) return false
+        const attached = await window.api.mailPdf(docId, called, to, subject, body)
+        const msg = attached ? 'Your email is open, with the PDF attached.' : 'Your email is open. Drag the PDF from Finder into it.'
+        if (isApplication(job) && job.status === 'preparing') setToast({ msg: `${msg} Did you send it?`, kind: 'hint', action: { label: 'Mark as sent', run: markSent }, other: { label: 'Not yet', run: () => undefined } })
+        else notify(msg)
+        return true
+      }
+    }
   }
   const copyLetter = async (): Promise<void> => {
     if (!resume?.letter) return notify('This resume has no cover letter yet.', 'hint')
@@ -1879,6 +1903,7 @@ export default function App(): React.JSX.Element {
     { id: 'review-job', group: 'Go to', label: 'Match a job description', hint: '⌘J', icon: <Target size={14} />, keywords: 'jd keywords', run: () => openReview('job') },
     { id: 'review-ats', group: 'Go to', label: 'ATS view', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking parse', run: () => openReview('ats') },
     ...(aiOff(settings) ? [] : [{ id: 'ask', group: 'Go to', label: 'Ask the resume coach', icon: <MessageSquareText size={14} />, keywords: 'chat ai assistant question help coach', run: () => openReview('ask') }]),
+    ...(resume ? [{ id: 'email', group: 'File', label: 'Apply by email…', icon: <Mail size={14} />, keywords: 'send mail message attach address recruiter hr', run: applyByMail }] : []),
     ...(resume && isApplication(job) ? [{ id: 'interview', group: 'Go to', label: 'Get ready for the interview', icon: <MessagesSquare size={14} />, keywords: 'prepare questions answers', run: () => getReady({ ...resume, job }, setJob) }] : []),
     { id: 'live-spell', group: 'Edit', label: liveSpell ? 'Turn off spelling underlines while typing' : 'Underline spelling while typing (macOS)', icon: <ListChecks size={14} />, keywords: 'spell check typo dictionary', run: () => setLiveSpell((v) => !v) },
     { id: 'spell-reset', group: 'Edit', label: `Forget ignored spellings (${learned.length})`, icon: <ListChecks size={14} />, keywords: 'spell dictionary', run: () => { setLearned([]); try { localStorage.removeItem('rb-spell-ignore') } catch {} } },
@@ -2312,6 +2337,7 @@ export default function App(): React.JSX.Element {
                   onAddSkill={doc.mode === 'form' && resume ? (k) => editResume(addSkill(resume, k), true) : undefined}
                   onCopyForJob={startApplication}
                   onForms={() => runSafe(() => actions.current.forms())}
+                  onEmail={() => runSafe(applyByMail)}
                   onSent={markSent}
                   onInterview={() => resume && getReady({ ...resume, job }, setJob)}
                   onThanks={() => resume && writeNote('thanks', { ...resume, job }, () => setJob({ ...job, followed: today() }))}
@@ -2402,7 +2428,7 @@ export default function App(): React.JSX.Element {
       {dialog === 'fonts' && (
         <FontPanel current={doc?.mode === 'form' ? (resume?.font ?? null) : null} sample={[person || 'Alex Morgan', (resume ?? formBackup?.resume)?.data.basics.headline || 'Office Manager', '2019 – 2026'].join('  ·  ')} onUse={useFontLatest} onClose={() => setDialog(null)} />
       )}
-      {dialog === 'note' && note && <NoteDialog kind={note.kind} doc={note.doc} onSent={note.sent} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />}
+      {dialog === 'note' && note && <NoteDialog kind={note.kind} doc={note.doc} attach={note.kind === 'apply' && doc ? attachment(doc.key) : undefined} onSent={note.sent} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />}
       {dialog === 'interview' && interview && (
         <Suspense fallback={null}>
           <InterviewDialog doc={interview.doc} onJob={interview.keep} onThanks={(j) => writeNote('thanks', { ...interview.doc, job: j }, () => interview.keep({ ...j, followed: today() }))} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />

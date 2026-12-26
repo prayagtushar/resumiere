@@ -1,11 +1,14 @@
+import { applyAddress, askedReference, askedSubject } from './byMail'
+import { draftMail } from './draft'
 import { daysSince, interviewed } from './job'
-import { greetingFor, letterGaps } from './letter'
+import { greetingFor, letterGaps, letterText } from './letter'
+import { isFinished } from './letterReuse'
 import type { ResumeDoc } from './types'
 
-/** What to write to them: after a week of silence, or the day after an interview. */
-export type NoteKind = 'follow-up' | 'thanks'
+/** What to write to them: the application itself, after a week of silence, or the day after an interview. */
+export type NoteKind = 'apply' | 'follow-up' | 'thanks'
 export interface Note {
-  /** An address found in the application's notes, or empty. */
+  /** An address found in the application's notes or in the post, or empty. */
   to: string
   subject: string
   body: string
@@ -27,7 +30,20 @@ export function note(kind: NoteKind, doc: ResumeDoc): Note {
   const post = role ? `the ${role} position${company ? ` at ${company}` : ''}` : company ? `a position at ${company}` : 'the position'
   const named = letter ? (greetingFor(letter) ?? letter.greeting.trim()) : ''
   const hello = named && !/hiring manager/i.test(named) ? named : ''
-  const sign = ['Kind regards,', data.basics.name.trim(), data.basics.phone.trim()].filter(Boolean).join('\n')
+  const name = data.basics.name.trim()
+  const phone = data.basics.phone.trim()
+  const sign = ['Kind regards,', name, phone].filter(Boolean).join('\n')
+  // What somebody wrote to a person there goes before an address for everybody.
+  const to = `${job?.notes ?? ''} ${letter?.to ?? ''}`.match(EMAIL)?.[0].replace(/\.$/, '') ?? ''
+  if (kind === 'apply') {
+    const ref = askedReference(job?.post ?? '')
+    return {
+      to: applyAddress(job?.post ?? '') ?? to,
+      subject: askedSubject(job?.post ?? '') || `${role ? `Application for ${role}` : 'Job application'}${ref ? ` (${ref})` : ''}${name ? `: ${name}` : ''}`,
+      // A finished letter is the message. It has no phone number on it, for the page around it does.
+      body: isFinished(letter) ? [letterText(doc).trim(), phone].filter(Boolean).join('\n') : [hello || 'Dear Hiring Manager,', draftMail(data, { company, role, post: job?.post ?? '' }), sign].join('\n\n')
+    }
+  }
   const body =
     kind === 'thanks'
       ? [
@@ -47,7 +63,7 @@ export function note(kind: NoteKind, doc: ResumeDoc): Note {
             'If there is anything else you need from me, I am happy to send it.'
           ]
   return {
-    to: `${job?.notes ?? ''} ${letter?.to ?? ''}`.match(EMAIL)?.[0].replace(/\.$/, '') ?? '',
+    to: to || (applyAddress(job?.post ?? '') ?? ''),
     subject: `${kind === 'thanks' ? 'Thank you for the interview' : `Following up on my application${role || !company ? '' : ` to ${company}`}`}${role ? `: ${role}` : ''}`,
     body: [...body, sign].join('\n\n')
   }

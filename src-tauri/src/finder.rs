@@ -69,6 +69,14 @@ pub async fn workspace_drag_out<R: tauri::Runtime>(
     called: Option<String>,
 ) -> Result<(), String> {
     let files = renamed(checked(&app, &paths)?, called).await?;
+    drag_out(&window, files)
+}
+
+/// Takes files out of the window with the pointer, whose button is down.
+pub fn drag_out<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    files: Vec<PathBuf>,
+) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let view = window.ns_view().map_err(|e| e.to_string())? as usize;

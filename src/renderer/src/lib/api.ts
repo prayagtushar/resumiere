@@ -112,6 +112,10 @@ export const api: RendererApi = {
   onPieces: (cb) => subscribe(() => listen('pieces', () => cb())),
   copyText: (text) => invoke('copy_text', { text }),
   writeMail: (to, subject, body) => invoke('write_mail', { to, subject, body }),
+  mailApp: () => invoke('mail_app'),
+  mailPdf: (docId, name, to, subject, body) => invoke('mail_pdf', { docId, name, to, subject, body }),
+  showPdf: (docId, name) => invoke('show_pdf', { docId, name }),
+  dragPdf: (docId, name) => invoke('drag_pdf', { docId, name }),
   pasteboardFiles: () => invoke('pasteboard_files'),
   onOpenRequest: (cb) => {
     invoke<OpenedFile[]>('take_pending_opens').then((files) => files.forEach(cb))

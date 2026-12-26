@@ -10,6 +10,16 @@ const job = { '@context': 'https://schema.org', '@type': 'JobPosting', title: 'S
 const page = (data: unknown, body = ''): string => `<!doctype html><html><head><title>Careers</title><script type="application/ld+json">${typeof data === 'string' ? data : JSON.stringify(data)}</script></head><body><nav>Home Jobs</nav>${body}</body></html>`
 
 describe('a job post behind a link', () => {
+  it('keeps the address to write to, however the page hides it', () => {
+    const says = (html: string): string => postOf(page({ ...job, description: `${text}<p>${html}</p>` }))!.post.split('\n').at(-1)!
+    expect(says('To apply, <a href="mailto:jobs@mapleway.example?subject=Resume">send us your resume</a>.')).toBe('To apply, send us your resume (jobs@mapleway.example).')
+    expect(says('Resumes to <a href="mailto:%6aobs%40mapleway.example">jobs@mapleway.example</a>')).toBe('Resumes to jobs@mapleway.example')
+    expect(says('Resumes to <a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="5a303538291a373b2a363f2d3b23743f223b372a363f">[email&#160;protected]</a>')).toBe('Resumes to jobs@mapleway.example')
+    expect(says('<a href="/cdn-cgi/l/email-protection#5a303538291a373b2a363f2d3b23743f223b372a363f">Email your resume</a>')).toBe('Email your resume (jobs@mapleway.example)')
+    expect(says('<a href="/apply">Apply here</a>')).toBe('Apply here')
+    // The same on a page that says nothing to search engines.
+    expect(postOf(`<title>Shift Supervisor at Mapleway Coffee</title><main><h1>Shift Supervisor</h1>${text}<p>What you will need: experience, skills and patience with people who have not had their coffee yet.</p><p><a href="mailto:jobs@mapleway.example">Email us your resume</a></p></main>`)!.post).toContain('Email us your resume (jobs@mapleway.example)')
+  })
   it('is read from what the page tells search engines', () => {
     expect(postOf(page(job))).toEqual({ role: 'Shift Supervisor', company: 'Mapleway Coffee', post: `Shift Supervisor\nMapleway Coffee\nAustin, TX\n\n${lines}` })
     // Among other things, as one of its kinds, with the source of the text as text, or with line breaks JSON doesn't allow.

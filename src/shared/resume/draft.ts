@@ -6,7 +6,7 @@ import { letterOutline } from './letter'
 import { takesAn } from './letterReuse'
 import { hasNumber, opensWithVerb, WEAK } from './score'
 import { clean, visible } from './templates/common'
-import { TITLE_WORDS } from './titles'
+import { RARER_TITLE_WORDS, TITLE_WORDS } from './titles'
 import type { Entry, JobInfo, ResumeData, Section } from './types'
 
 const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
@@ -79,8 +79,13 @@ const best = (lines: { t: string; w: number }[]): string[] => lines.sort((a, b) 
 /** The first part of "Charge Nurse, Cardiac ICU" or "Editor | Freelance". */
 const plainTitle = (t: string): string => unmark(t).split(/\s*[,|(–—]|\s+-\s/)[0].trim()
 
+const isTitleWord = (w: string): boolean => TITLE_WORDS.has(w) || RARER_TITLE_WORDS.has(w)
 /** A job title inside a sentence: "a registered nurse", "an ICU nurse", "a Java developer". A word that isn't known keeps its capital, for it may be a name. */
-export const spokenTitle = (t: string): string => t.replace(/\bHead Start\b|\p{L}+/gu, (w) => (TITLE_WORDS.has(w.toLowerCase()) ? w.toLowerCase() : w))
+export const spokenTitle = (t: string): string =>
+  t
+    .replace(/\bSr\b\.?/g, 'senior')
+    .replace(/\bJr\b\.?/g, 'junior')
+    .replace(/\bHead Start\b|\p{L}+/gu, (w) => (isTitleWord(w.toLowerCase()) && !(/^\p{Lu}{2,}$/u.test(w) && /\p{Ll}/u.test(t)) ? w.toLowerCase() : w))
 
 interface Person {
   /** "Executive Chef with 12 years of experience, now at The Alder Room" */
@@ -129,6 +134,29 @@ export function draftSummary(raw: ResumeData, now = new Date()): string | null {
   return [`${person.short}.`, skills && `Skilled in ${skills}.`, result && `${result}.`].filter(Boolean).join(' ')
 }
 
+/** The lines of a resume that speak best for this job, up to three. */
+function bestFor(sections: Section[], post: string): string[] {
+  const lines = sections
+    .flatMap((s) => (s.kind === 'entries' && kindOf(s.title) !== 'education' ? s.items : []))
+    .slice(0, 6)
+    .flatMap((e, n) => linesOf(e, 170).map((t) => ({ t, w: proof(t) - n })))
+  const fits = post ? shownBy(post, lines.map((l) => l.t)) : []
+  return best(lines.map((l, i) => ({ ...l, w: l.w + 1.5 * (fits[i]?.worth ?? 0) }))).slice(0, 3)
+}
+
+/** A short email to apply with, the resume attached. All of it comes from the resume, so nothing is left to fill in. */
+export function draftMail(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role' | 'post'>, now = new Date()): string {
+  const sections = visible(clean(raw).sections)
+  const person = personIn(sections, now)
+  const results = bestFor(sections, job.post.trim()).slice(0, 2)
+  const [role, company] = [job.role.trim(), job.company.trim()]
+  return [
+    `I would like to apply for ${role ? `the ${role} position` : 'the position you posted'}${company ? ` at ${company}` : ''}. My resume is attached.${person ? ` ${person.said}.` : ''}`,
+    ...(results.length ? [`${job.post.trim() ? 'What I have done that fits this job' : 'Some of what I have done'}:\n${results.map((r) => `- ${r}`).join('\n')}`] : []),
+    'I would be glad to tell you more. Thank you for your time.'
+  ].join('\n\n')
+}
+
 /** A letter with everything in it that the resume and the job post can say. What only the person knows is a [gap]. */
 export function draftLetter(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role' | 'post'>, now = new Date()): string {
   const sections = visible(clean(raw).sections)
@@ -136,12 +164,7 @@ export function draftLetter(raw: ResumeData, job: Pick<JobInfo, 'company' | 'rol
   if (!person) return letterOutline(job)
   const company = job.company.trim() || '[Company]'
   const post = job.post.trim()
-  const lines = sections
-    .flatMap((s) => (s.kind === 'entries' && kindOf(s.title) !== 'education' ? s.items : []))
-    .slice(0, 6)
-    .flatMap((e, n) => linesOf(e, 170).map((t) => ({ t, w: proof(t) - n })))
-  const fits = post ? shownBy(post, lines.map((l) => l.t)) : []
-  const results = best(lines.map((l, i) => ({ ...l, w: l.w + 1.5 * (fits[i]?.worth ?? 0) }))).slice(0, 3)
+  const results = bestFor(sections, post)
   while (results.length < 2) results.push(results.length ? '[A second result, or a skill the job asks for and where you used it.]' : '[A result that fits this job, with a number.]')
   const asked = post ? matchJob(post, aiText(raw)).keywords.filter((k) => k.found && k.kind !== 'term').slice(0, 3).map((k) => inside(k.name)) : []
   return [

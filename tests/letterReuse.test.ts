@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyJob } from '../src/shared/resume/job'
 import { letterOutline, newLetter } from '../src/shared/resume/letter'
-import { isWritten, reuseLetter, strayCompany, strayInResume } from '../src/shared/resume/letterReuse'
+import { isFinished, isWritten, reuseLetter, strayCompany, strayInResume } from '../src/shared/resume/letterReuse'
 import { blankData } from '../src/shared/resume/blank'
 import type { JobInfo, Letter, ResumeData } from '../src/shared/resume/types'
 
@@ -20,6 +20,14 @@ describe('starting from an earlier letter', () => {
     expect(isWritten(newLetter(letterOutline(from)))).toBe(false)
     expect(isWritten(newLetter())).toBe(false)
     expect(isWritten(undefined)).toBe(false)
+  })
+  it('lets a short letter go out, but not one with places to fill in', () => {
+    const short = newLetter('I am applying for the Office Manager position. I would be glad to talk.')
+    expect(isWritten(short)).toBe(false)
+    expect(isFinished(short)).toBe(true)
+    expect(isFinished(newLetter(letterOutline(from)))).toBe(false)
+    expect(isFinished(newLetter(' \n'))).toBe(false)
+    expect(isFinished(undefined)).toBe(false)
   })
   it('changes the company, and the role where it is the one applied for', () => {
     const { letter } = reuseLetter(old, from, job('Harbor Dental', 'Practice Coordinator'), '')

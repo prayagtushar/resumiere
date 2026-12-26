@@ -97,7 +97,7 @@ import type { PageSetup } from '../../shared/resume/types'
 import { IMPORTS, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
-import { isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
+import { isFinished, isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
 import { formPieces } from '../../shared/resume/pieces'
 import { LetterPane, type EarlierLetter } from './components/LetterPane'
 import { FIT_STEPS, renderResume, renderers, TEXT_SIZES, withTemplate } from '../../shared/resume/templates'
@@ -757,7 +757,7 @@ export default function App(): React.JSX.Element {
   const pieces = (): FormsContent | null => {
     const from = resume ?? formBackup?.resume
     if (!from) return null
-    const letter = from.letter?.body.trim() && !letterGaps(from.letter.body).length ? letterText(from).trim() : ''
+    const letter = isFinished(from.letter) ? letterText(from).trim() : ''
     return {
       name,
       groups: [...formPieces(from.data), ...(letter ? [{ title: 'Cover letter', items: [{ small: [], long: [{ label: 'Cover letter', text: letter }] }] }] : [])],
@@ -1785,7 +1785,7 @@ export default function App(): React.JSX.Element {
   }, [fitKey, doc?.key])
 
   const lately = recents.filter((p) => p !== doc?.path).slice(0, 5)
-  const written = isWritten(resume?.letter)
+  const finished = isFinished(resume?.letter)
   const allCommands: Command[] = [
     { id: 'write', group: 'Go to', label: 'Write', hint: '⌘1', icon: <PenLine size={14} />, keywords: 'form edit text', run: () => setPane('write') },
     { id: 'design', group: 'Go to', label: 'Design: template, color, font, page', hint: '⌘2', icon: <LayoutTemplate size={14} />, keywords: 'template color colour accent paper spacing look style', run: () => setPane('design') },
@@ -1814,7 +1814,7 @@ export default function App(): React.JSX.Element {
     { id: 'share', group: 'Export', label: 'Share by mail, message or AirDrop…', icon: <Share size={14} />, keywords: 'send email attach pdf', run: () => actions.current.share() },
     { id: 'print', group: 'Export', label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, keywords: 'paper printer', run: () => actions.current.print() },
     { id: 'export-pdf-as', group: 'Export', label: 'Export PDF to another folder…', icon: <FolderOutput size={14} />, keywords: 'save as name', run: () => actions.current['export-pdf-as']() },
-    ...(written ? [{ id: 'export-both', group: 'Export', label: 'Export letter and resume in one PDF…', icon: <Files size={14} />, keywords: 'cover letter combined together merge single file', run: exportBoth }] : []),
+    ...(finished ? [{ id: 'export-both', group: 'Export', label: 'Export letter and resume in one PDF…', icon: <Files size={14} />, keywords: 'cover letter combined together merge single file', run: exportBoth }] : []),
     { id: 'forms', group: 'Export', label: 'Copy for online forms', icon: <ClipboardList size={14} />, keywords: 'workday greenhouse portal application fields paste text', run: () => actions.current.forms() },
     { id: 'export-txt', group: 'Export', label: 'Export plain text (.txt)', icon: <FileText size={14} />, keywords: 'txt portal', run: () => actions.current['export-txt']() },
     { id: 'copy-letter', group: 'Export', label: 'Copy the cover letter as text', icon: <FileText size={14} />, keywords: 'letter application', run: copyLetter },
@@ -2000,7 +2000,7 @@ export default function App(): React.JSX.Element {
                   : [
                 { label: doc.path ? 'PDF' : 'PDF…', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
                 ...(doc.path ? [{ label: 'PDF to another folder…', icon: <FolderOutput size={14} />, onSelect: () => actions.current['export-pdf-as']() }] : []),
-                ...(written ? [{ label: 'PDF with the cover letter…', icon: <Files size={14} />, onSelect: () => runSafe(exportBoth) }] : []),
+                ...(finished ? [{ label: 'PDF with the cover letter…', icon: <Files size={14} />, onSelect: () => runSafe(exportBoth) }] : []),
                 { label: 'Word (.docx)…', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
                 { label: 'Copy for online forms', icon: <ClipboardList size={14} />, onSelect: () => actions.current.forms() },
                 { separator: true },

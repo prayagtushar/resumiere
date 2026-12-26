@@ -3,6 +3,9 @@ import { GREETING, letterGaps, wordCount } from './letter'
 import { place } from './places'
 import type { JobInfo, Letter, ResumeData } from './types'
 
+/** Can go out as it is, however short: something is written, and nothing is left to fill in. */
+export const isFinished = (l: Letter | undefined): l is Letter => !!l?.body.trim() && !letterGaps(l.body).length
+
 /** Worth starting another letter from: words of their own, not an outline still to fill in. */
 export const isWritten = (l: Letter | undefined): l is Letter => !!l && wordCount(letterGaps(l.body).reduce((t, g) => t.replace(g.text, ' '), l.body)) >= 40
 

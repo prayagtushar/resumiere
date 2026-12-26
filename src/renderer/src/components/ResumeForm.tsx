@@ -301,7 +301,7 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, pen = NO_POST
                     <Field at="basics.email" label="Email" value={b.email} onChange={(v) => edit((d) => void (d.data.basics.email = v))} />
                     <Field at="basics.phone" label="Phone" value={b.phone} onChange={(v) => edit((d) => void (d.data.basics.phone = v))} />
                     <div className="col-span-2">
-                      <Field at="basics.location" label="Location" value={b.location} placeholder="City, Country" onChange={(v) => edit((d) => void (d.data.basics.location = v))} />
+                      <Field at="basics.location" label="Location" value={b.location} placeholder={doc.page?.paper === 'a4' ? 'City, Country' : 'City, State'} onChange={(v) => edit((d) => void (d.data.basics.location = v))} />
                     </div>
                   </div>
                   <div className="mt-3" data-at="basics.links">

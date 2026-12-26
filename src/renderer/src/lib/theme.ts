@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react'
-import { getCurrentWindow } from '@tauri-apps/api/window'
 
 export type ThemePref = 'system' | 'light' | 'dark'
 const KEY = 'rb-theme'
@@ -19,15 +18,12 @@ let pref: ThemePref = readPref()
 
 const resolve = (p: ThemePref): 'light' | 'dark' => (p === 'system' ? (media.matches ? 'dark' : 'light') : p)
 
-async function applyWindowTheme(p: ThemePref): Promise<void> {
-  try {
-    await getCurrentWindow().setTheme(p === 'system' ? null : p)
-  } catch {
-  }
-}
+/** The title bar, menus and system windows go along, and the next start opens in it. */
+const applyWindowTheme = (p: ThemePref): void => void window.api.setTheme(p).catch(() => {})
 
 function apply(): void {
   document.documentElement.classList.toggle('dark', resolve(pref) === 'dark')
+  document.documentElement.classList.add('themed')
   listeners.forEach((l) => l())
 }
 
@@ -38,12 +34,12 @@ function setThemePref(p: ThemePref): void {
   } catch {
   }
   apply()
-  void applyWindowTheme(p)
+  applyWindowTheme(p)
 }
 
 export function initTheme(): void {
   apply()
-  void applyWindowTheme(pref)
+  applyWindowTheme(pref)
   media.addEventListener('change', () => pref === 'system' && apply())
   requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add('theme-ready')))
 }

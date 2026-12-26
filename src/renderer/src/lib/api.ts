@@ -31,8 +31,8 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 export const api: RendererApi = {
-  async compile(docId, source): Promise<CompileResult> {
-    const r = await invoke<Outcome>('compile', { docId, source })
+  async compile(docId, source, lasting = false): Promise<CompileResult> {
+    const r = await invoke<Outcome>('compile', { docId, source, lasting })
     if (r.status !== 'ok') return r
     const pdf = new Uint8Array(await invoke<ArrayBuffer>('read_pdf', { docId }))
     return { ...r, pdf }
@@ -64,6 +64,7 @@ export const api: RendererApi = {
   fontBytes: async (dir, file) => new Uint8Array(await invoke<ArrayBuffer>('font_bytes', { dir, file })),
   systemFonts: () => invoke('system_fonts'),
   getSettings: () => invoke('get_settings'),
+  setTheme: (theme) => invoke('set_theme', { theme }),
   setSettings: (patch) => invoke('set_settings', { patch }),
   aiRewrite: (req) => invoke('ai_rewrite', { req }),
   update: (install) => invoke('update', { install }),

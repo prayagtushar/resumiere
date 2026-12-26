@@ -120,7 +120,7 @@ const NARROW = 200
 const WIDE = 440
 
 /** The file list, as wide as it was made. Until then it takes a little more of a larger window. */
-export function SidePane({ leaving, children }: { leaving: boolean; children: ReactNode }) {
+export function SidePane({ leaving, still, children }: { leaving: boolean; /** It was there before anyone looked. */ still: boolean; children: ReactNode }) {
   const [width, setWidth] = useState(() => stored('rb-side'))
   const [dragging, setDragging] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -131,7 +131,7 @@ export function SidePane({ leaving, children }: { leaving: boolean; children: Re
   const fit = (w: number): number => Math.round(Math.max(NARROW, Math.min(WIDE, Math.max(232, window.innerWidth - 656), w)))
   return (
     <>
-      <div ref={box} className={`panel-exit-left flex shrink-0 ${dragging ? 'pointer-events-none' : ''}`} data-leaving={leaving || undefined} style={(width ? { '--side': `${width}px` } : {}) as CSSProperties}>
+      <div ref={box} className={`panel-exit-left flex shrink-0 ${dragging ? 'pointer-events-none' : ''}`} data-leaving={leaving || undefined} data-still={still || undefined} style={(width ? { '--side': `${width}px` } : {}) as CSSProperties}>
         {children}
       </div>
       {!leaving && (

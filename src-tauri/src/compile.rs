@@ -1,12 +1,13 @@
 use crate::diagnostics::{self, Diagnostic};
+use crate::drawn::{self, AtHand, OnDisk, Page};
 use crate::paths;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
-use tauri::{ipc::Response, AppHandle, Runtime, State};
+use std::time::{Duration, Instant};
+use tauri::{ipc::Response, AppHandle, Manager, Runtime, State};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::sync::Notify;
@@ -30,24 +31,12 @@ pub enum Outcome {
 #[derive(Default)]
 struct Slot {
     cancel: Option<Arc<Notify>>,
-    pdf: Option<Vec<u8>>,
-    /// SyncTeX map for `pdf`, kept beside it so the two always match.
-    synctex: Option<String>,
+    page: Option<Arc<Page>>,
     used: u64,
-
-    pdf_source: Option<u64>,
-    pdf_diagnostics: Vec<Diagnostic>,
-}
-
-fn hash(source: &str) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    source.hash(&mut h);
-    h.finish()
 }
 
 #[derive(Default)]
-pub struct CompileState(Mutex<HashMap<String, Slot>>);
+pub struct CompileState(Mutex<HashMap<String, Slot>>, AtHand);
 
 /// One open resume uses four: its page, fit trials, template pictures and letter.
 /// Room for two, so the open one is never dropped while it can still be exported.
@@ -65,6 +54,7 @@ pub fn clear_work_dirs<R: Runtime>(app: &AppHandle<R>) {
                 let _ = std::fs::remove_dir_all(e.path());
             }
         }
+        drawn::prune(&data.join("drawn"));
     });
 }
 
@@ -249,17 +239,28 @@ fn link_fonts(work_dir: &Path, fonts: &Path) {
     let _ = std::os::unix::fs::symlink(fonts, &link);
 }
 
+/// A page that stood this long is one to come back to, not a word half typed.
+const STANDS: Duration = Duration::from_secs(3);
+
+/// With `lasting`, the same text always makes the same page, today's date being no part of it: then it is kept on disk.
 pub async fn compile_doc<R: Runtime>(
     app: &AppHandle<R>,
     state: &CompileState,
     doc_id: &str,
     source: &str,
+    lasting: bool,
 ) -> Result<Outcome, String> {
     if !paths::safe_component(doc_id) {
         return Err("bad document id".into());
     }
     let cancel = Arc::new(Notify::new());
-    let source_hash = hash(source);
+    let fonts = paths::fonts(app);
+    let disk = lasting.then(|| OnDisk::new(paths::data(app).join("drawn"), &fonts));
+    let again = state.1.find(source).or_else(|| {
+        let page = Arc::new(disk.as_ref()?.find(source)?);
+        state.1.add(page.clone());
+        Some(page)
+    });
     {
         let mut map = state.0.lock().unwrap();
         let tick = map.values().map(|s| s.used).max().unwrap_or(0) + 1;
@@ -281,17 +282,22 @@ pub async fn compile_doc<R: Runtime>(
             old.notify_one();
         }
 
-        if slot.pdf.is_some() && slot.pdf_source == Some(source_hash) {
+        if let Some(page) = again {
+            let diagnostics = page.diagnostics.clone();
+            slot.page = Some(page.clone());
+            if let Some(disk) = disk {
+                keep_if_it_stands(app.clone(), doc_id.into(), page, disk);
+            }
             return Ok(Outcome::Ok {
                 duration_ms: 0.0,
-                diagnostics: slot.pdf_diagnostics.clone(),
+                diagnostics,
             });
         }
         slot.cancel = Some(cancel.clone());
     }
     let work_dir = paths::data(app).join("compile").join(doc_id);
     let _ = std::fs::create_dir_all(&work_dir);
-    link_fonts(&work_dir, &paths::fonts(app));
+    link_fonts(&work_dir, &fonts);
 
     let (outcome, pdf) = run(
         &paths::tectonic(),
@@ -301,7 +307,7 @@ pub async fn compile_doc<R: Runtime>(
         cancel.clone(),
     )
     .await;
-    let synctex = pdf.as_ref().and_then(|_| read_synctex_file(&work_dir));
+    let synctex = std::fs::read(work_dir.join("main.synctex.gz")).unwrap_or_default();
 
     let mut map = state.0.lock().unwrap();
     if let Some(slot) = map.get_mut(doc_id) {
@@ -312,17 +318,35 @@ pub async fn compile_doc<R: Runtime>(
             .unwrap_or(false);
         if current {
             slot.cancel = None;
-            if pdf.is_some() {
-                slot.pdf = pdf;
-                slot.synctex = synctex;
-                slot.pdf_source = Some(source_hash);
-                if let Outcome::Ok { diagnostics, .. } = &outcome {
-                    slot.pdf_diagnostics = diagnostics.clone();
+            if let (Some(pdf), Outcome::Ok { diagnostics, .. }) = (pdf, &outcome) {
+                let page = Arc::new(Page {
+                    source: source.into(),
+                    pdf,
+                    synctex,
+                    diagnostics: diagnostics.clone(),
+                });
+                slot.page = Some(page.clone());
+                state.1.add(page.clone());
+                if let Some(disk) = disk {
+                    keep_if_it_stands(app.clone(), doc_id.into(), page, disk);
                 }
             }
         }
     }
     Ok(outcome)
+}
+
+fn keep_if_it_stands<R: Runtime>(app: AppHandle<R>, doc_id: String, page: Arc<Page>, disk: OnDisk) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(STANDS).await;
+        let state = app.state::<CompileState>();
+        let stands = state.0.lock().unwrap().get(&doc_id).is_some_and(|s| {
+            s.cancel.is_none() && s.page.as_ref().is_some_and(|p| Arc::ptr_eq(p, &page))
+        });
+        if stands {
+            let _ = disk.keep(&page);
+        }
+    });
 }
 
 #[tauri::command]
@@ -331,15 +355,14 @@ pub async fn compile<R: Runtime>(
     state: State<'_, CompileState>,
     doc_id: String,
     source: String,
+    lasting: bool,
 ) -> Result<Outcome, String> {
-    compile_doc(&app, &state, &doc_id, &source).await
+    compile_doc(&app, &state, &doc_id, &source, lasting).await
 }
 
 #[tauri::command]
 pub fn read_pdf(state: State<'_, CompileState>, doc_id: String) -> Result<Response, String> {
-    let map = state.0.lock().unwrap();
-    map.get(&doc_id)
-        .and_then(|s| s.pdf.clone())
+    last_pdf(&state, &doc_id)
         .map(Response::new)
         .ok_or_else(|| "no PDF yet".into())
 }
@@ -347,11 +370,10 @@ pub fn read_pdf(state: State<'_, CompileState>, doc_id: String) -> Result<Respon
 /// A resume's map is a few hundred kilobytes; anything far larger is not ours.
 const MAX_SYNCTEX: u64 = 16 * 1024 * 1024;
 
-fn read_synctex_file(work_dir: &Path) -> Option<String> {
+fn unpacked(synctex: &[u8]) -> Option<String> {
     use std::io::Read;
-    let file = std::fs::File::open(work_dir.join("main.synctex.gz")).ok()?;
     let mut text = String::new();
-    flate2::read::GzDecoder::new(file)
+    flate2::read::GzDecoder::new(synctex)
         .take(MAX_SYNCTEX)
         .read_to_string(&mut text)
         .ok()?;
@@ -360,8 +382,11 @@ fn read_synctex_file(work_dir: &Path) -> Option<String> {
 
 #[tauri::command]
 pub fn read_synctex(state: State<'_, CompileState>, doc_id: String) -> Option<String> {
-    let map = state.0.lock().unwrap();
-    map.get(&doc_id).and_then(|s| s.synctex.clone())
+    unpacked(&page_of(&state, &doc_id)?.synctex)
+}
+
+fn page_of(state: &CompileState, doc_id: &str) -> Option<Arc<Page>> {
+    state.0.lock().unwrap().get(doc_id)?.page.clone()
 }
 
 #[cfg(test)]
@@ -372,16 +397,14 @@ pub fn store_pdf(state: &CompileState, doc_id: &str, pdf: Vec<u8>) {
         .unwrap()
         .entry(doc_id.to_string())
         .or_default()
-        .pdf = Some(pdf);
+        .page = Some(Arc::new(Page {
+        pdf,
+        ..Default::default()
+    }));
 }
 
 pub fn last_pdf(state: &CompileState, doc_id: &str) -> Option<Vec<u8>> {
-    state
-        .0
-        .lock()
-        .unwrap()
-        .get(doc_id)
-        .and_then(|s| s.pdf.clone())
+    page_of(state, doc_id).map(|p| p.pdf.clone())
 }
 
 #[cfg(test)]
@@ -480,7 +503,8 @@ mod tests {
         )
         .await;
         assert!(matches!(o, Outcome::Ok { .. }), "{o:?}");
-        let map = read_synctex_file(&work).expect("synctex written");
+        let packed = std::fs::read(work.join("main.synctex.gz")).unwrap();
+        let map = unpacked(&packed).expect("synctex written");
         assert!(map.starts_with("SyncTeX Version:1") && map.contains("{1"));
     }
 

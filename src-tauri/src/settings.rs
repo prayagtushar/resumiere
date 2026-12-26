@@ -1,6 +1,6 @@
 use crate::paths;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Runtime};
+use tauri::{window::Color, AppHandle, Runtime, Theme};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -13,6 +13,8 @@ pub struct Stored {
     pub workspace: Option<String>,
 
     pub autosave: bool,
+    /// "light" or "dark" where it was picked. Empty is as the Mac is.
+    pub theme: String,
 
     /// Look for a newer version once a day. `None` until the user has been asked.
     pub check_updates: Option<bool>,
@@ -32,6 +34,7 @@ impl Default for Stored {
             agent_model: String::new(),
             workspace: None,
             autosave: true,
+            theme: String::new(),
             check_updates: None,
             can_update: false,
             version: env!("CARGO_PKG_VERSION"),
@@ -126,6 +129,34 @@ pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Setti
     Ok(with_paper(s))
 }
 
+/// The theme that was picked, for a window that opens before its page can say.
+pub fn theme(s: &Stored) -> Option<Theme> {
+    match s.theme.as_str() {
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        _ => None,
+    }
+}
+
+/// What a window shows until its page is drawn, and at its edges while it is resized: `--bg` of main.css.
+pub fn ground(theme: Option<Theme>) -> Color {
+    match theme {
+        Some(Theme::Dark) => Color(0x16, 0x16, 0x16, 0xff),
+        _ => Color(0xf6, 0xf6, 0xf4, 0xff),
+    }
+}
+
+#[tauri::command]
+pub fn set_theme<R: Runtime>(app: AppHandle<R>, theme: &str) {
+    let mut s = stored(&app);
+    let picked = if theme == "system" { "" } else { theme };
+    if s.theme != picked {
+        s.theme = picked.into();
+        let _ = std::fs::write(file(&app), serde_json::to_string_pretty(&s).unwrap());
+    }
+    app.set_theme(self::theme(&s));
+}
+
 pub fn set_workspace<R: Runtime>(app: &AppHandle<R>, root: Option<String>) -> Result<(), String> {
     let mut s = stored(app);
     s.workspace = root;
@@ -160,7 +191,7 @@ mod tests {
     fn settings_from_before_still_load_and_nothing_is_decided_for_you() {
         let s: Stored =
             serde_json::from_str(r#"{"compileDelayMs":500,"canUpdate":true,"gone":1}"#).unwrap();
-        assert!(s.autosave && s.check_updates.is_none() && !s.can_update);
+        assert!(s.autosave && s.check_updates.is_none() && !s.can_update && theme(&s).is_none());
         assert!(serde_json::to_string(&s)
             .unwrap()
             .contains(r#""checkUpdates":null"#));

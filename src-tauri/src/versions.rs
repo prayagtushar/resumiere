@@ -40,13 +40,10 @@ fn mtime_ms(p: &Path) -> u64 {
 }
 
 /// FNV-1a: the folder name has to stay the same across app and Rust versions.
-fn key(path: &Path) -> String {
-    let h = path
-        .to_string_lossy()
-        .bytes()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
-            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-        });
+pub fn key(name: &str) -> String {
+    let h = name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
     format!("{h:016x}")
 }
 
@@ -54,7 +51,7 @@ struct Store(PathBuf);
 
 impl Store {
     fn dir(&self, doc: &Path) -> PathBuf {
-        self.0.join(key(doc))
+        self.0.join(key(&doc.to_string_lossy()))
     }
 
     /// Oldest first.

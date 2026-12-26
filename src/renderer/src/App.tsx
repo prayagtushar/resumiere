@@ -1677,6 +1677,9 @@ export default function App(): React.JSX.Element {
   const openApplication = (abs: string): void => (abs === doc?.path ? setView('doc') : void openRecent(abs))
 
   const sideExit = useExit(sidebar && true, 180)
+  // There from the start, the file list doesn't slide in.
+  const sideStill = useRef(true)
+  if (!sideExit.shown) sideStill.current = false
   const ownList = useSyncExternalStore(onOwnPdfs, () => localStorage.getItem('rb-own-pdfs'))
   const ownPdfSet = useMemo(() => new Set(ownPdfs()), [ownList])
   const refreshWs = useCallback(async () => setWs(await window.api.workspace()), [])
@@ -2168,7 +2171,7 @@ export default function App(): React.JSX.Element {
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
       {sideExit.shown && (
-        <SidePane leaving={sideExit.leaving}>
+        <SidePane leaving={sideExit.leaving} still={sideStill.current}>
         <Sidebar
           ws={ws}
           activePath={view === 'doc' ? relOf(doc?.path) : null}

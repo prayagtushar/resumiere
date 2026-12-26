@@ -283,14 +283,14 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
         <div
           ref={pages}
           onDoubleClick={onDoubleClick}
-          className={`relative transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`}
+          className={`relative transition-opacity duration-150 ${ready ? 'opacity-100' : 'opacity-0'}`}
         />
         {ready && empty && (
           // On the paper, which is white in both themes.
           <p className="pointer-events-none absolute inset-x-0 top-[22%] mx-auto max-w-56 text-balance text-center text-[13px] leading-relaxed text-neutral-500">Your resume appears here as you type.</p>
         )}
         {!ready && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] text-fg-faint">
+          <div className="anim-late absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] text-fg-faint" style={{ animationDelay: '250ms' }}>
             {renderError ? (
               <span className="max-w-64 text-center leading-relaxed">The preview couldn’t be drawn. Export the PDF to check it, or make another edit to try again.</span>
             ) : failed && !compiling ? (

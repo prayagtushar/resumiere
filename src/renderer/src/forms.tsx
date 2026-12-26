@@ -10,6 +10,7 @@ import { FormsWindow } from './components/FormsWindow'
 const dark = window.matchMedia('(prefers-color-scheme: dark)')
 const follow = (): void => void document.documentElement.classList.toggle('dark', dark.matches)
 follow()
+document.documentElement.classList.add('themed')
 guardSelection()
 dark.addEventListener('change', follow)
 

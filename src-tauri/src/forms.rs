@@ -43,6 +43,8 @@ pub async fn show_pieces<R: Runtime>(
     if !open {
         return Ok(false);
     }
+    let main = app.get_webview_window("main");
+    let theme = main.as_ref().and_then(|w| w.theme().ok());
     let mut window = WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("forms.html".into()))
         .title("Copy for Online Forms")
         .inner_size(WIDTH, HEIGHT)
@@ -50,13 +52,12 @@ pub async fn show_pieces<R: Runtime>(
         .minimizable(false)
         .maximizable(false)
         .always_on_top(true)
+        .background_color(crate::settings::ground(theme))
         .visible_on_all_workspaces(true)
         // With the browser in front, the first click copies already.
         .accept_first_mouse(true);
     // At the right edge of the screen the app is on, where a form rarely is.
-    let screen = app
-        .get_webview_window("main")
-        .and_then(|w| w.current_monitor().ok().flatten());
+    let screen = main.and_then(|w| w.current_monitor().ok().flatten());
     if let Some(m) = screen {
         let at = m.position().to_logical::<f64>(m.scale_factor());
         let size = m.size().to_logical::<f64>(m.scale_factor());

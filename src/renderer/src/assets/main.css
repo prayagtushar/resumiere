@@ -127,6 +127,11 @@ body {
   overscroll-behavior: none;
 }
 
+/* Until the page knows its theme the window's own color shows, which is right from the start. */
+html:not(.themed) body {
+  background: none;
+}
+
 body {
   background: var(--bg);
   color: var(--fg);
@@ -799,6 +804,10 @@ svg.lucide {
 }
 @keyframes col-close {
   to { grid-template-columns: 0fr; }
+}
+.panel-exit-left[data-still]:not([data-leaving]),
+.panel-exit-left[data-still]:not([data-leaving]) > .anim-panel-left {
+  animation: none;
 }
 .anim-swap {
   animation: fade-in 200ms ease both;

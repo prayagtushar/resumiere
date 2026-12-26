@@ -56,7 +56,7 @@ export function useCompile(docId: string | null, source: string, live = true) {
       ahead.current = 0
       let r: Awaited<ReturnType<typeof window.api.compile>> | { status: 'failed'; why: string }
       try {
-        r = await window.api.compile(docId, source)
+        r = await window.api.compile(docId, source, live)
       } catch (e) {
         r = { status: 'failed', why: String(e) }
       }

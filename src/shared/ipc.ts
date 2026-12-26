@@ -218,7 +218,8 @@ export interface ExportPayload {
 }
 
 export interface RendererApi {
-  compile(docId: string, source: string): Promise<CompileResult>
+  /** With `lasting`, for text that makes the same page any day, the page is kept for the next time this is opened. */
+  compile(docId: string, source: string, lasting?: boolean): Promise<CompileResult>
   /** SyncTeX map of the last PDF compiled for this document, uncompressed. */
   synctex(docId: string): Promise<string | null>
   openFile(): Promise<OpenedFile | null>
@@ -290,6 +291,8 @@ export interface RendererApi {
 
   getSettings(): Promise<Settings>
   /** `aiIfUnset` is what was found for someone who hasn't chosen: what they chose in the meantime stands. */
+  /** Light, dark, or as the Mac is, for this window and the next start. */
+  setTheme(theme: 'light' | 'dark' | 'system'): Promise<void>
   setSettings(patch: Partial<Omit<Settings, 'workspace'>> & { aiIfUnset?: AiProvider }): Promise<Settings>
   aiRewrite(req: AiRequest): Promise<AiResult>
   update(install: boolean): Promise<UpdateStatus>

@@ -3,6 +3,7 @@ mod ai;
 mod apple;
 mod compile;
 mod diagnostics;
+mod drawn;
 mod files;
 mod finder;
 mod fontfmt;
@@ -53,7 +54,7 @@ async fn smoke(app: tauri::AppHandle) -> i32 {
     let source = std::fs::read_to_string(paths::templates(&app).join("classic/main.tex"))
         .unwrap_or_default();
     let state = app.state::<compile::CompileState>();
-    match compile::compile_doc(&app, &state, "smoke", &source).await {
+    match compile::compile_doc(&app, &state, "smoke", &source, false).await {
         Ok(compile::Outcome::Ok { duration_ms, .. }) => {
             let bytes = compile::last_pdf(&state, "smoke")
                 .map(|p| p.len())
@@ -90,20 +91,20 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
             "smoke-{}",
             dir.file_name().unwrap_or_default().to_string_lossy()
         );
-        match compile::compile_doc(app, &state, &id, &src).await? {
+        match compile::compile_doc(app, &state, &id, &src, false).await? {
             compile::Outcome::Ok { .. } => compiled += 1,
             other => return Err(format!("{}: {other:?}", dir.display())),
         }
     }
     let glyphs = "\\documentclass{article}\\usepackage{fontspec}\\IfFileExists{NotoEmoji.ttf}{\\newfontfamily\\e{NotoEmoji.ttf}}{\\let\\e\\relax}\\newfontfamily\\cjk{Arial Unicode.ttf}[Path=/System/Library/Fonts/Supplemental/]\\begin{document}{\\e 🚀 👩‍💻 🇯🇵} {\\cjk 日本語 한국어}\\end{document}";
-    match compile::compile_doc(app, &state, "smoke-glyphs", glyphs).await? {
+    match compile::compile_doc(app, &state, "smoke-glyphs", glyphs, false).await? {
         compile::Outcome::Ok { diagnostics, .. } if diagnostics.is_empty() => {}
         other => return Err(format!("emoji/CJK: {other:?}")),
     }
     // A cover letter compiles beside its resume and must never stand in for it.
     let resume = files::export_bytes(&state, "pdf", Some("smoke-glyphs"), None, None)?;
     let letter = "\\documentclass{article}\\begin{document}Dear team,\\end{document}";
-    match compile::compile_doc(app, &state, "smoke-glyphs-letter", letter).await? {
+    match compile::compile_doc(app, &state, "smoke-glyphs-letter", letter, false).await? {
         compile::Outcome::Ok { diagnostics, .. } if diagnostics.is_empty() => {}
         other => return Err(format!("letter: {other:?}")),
     }
@@ -259,6 +260,9 @@ pub fn run() {
         .manage(Unsaved::default())
         .manage(forms::Pieces::default())
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::ThemeChanged(theme) = event {
+                let _ = window.set_background_color(Some(settings::ground(Some(*theme))));
+            }
             // The window for online forms only shows what this one has, and goes when it goes.
             if window.label() != "main" {
                 if let tauri::WindowEvent::Destroyed = event {
@@ -290,6 +294,14 @@ pub fn run() {
         .menu(menu::build)
         .on_menu_event(|app, event| menu::forward(app, event.id().as_ref()))
         .setup(|app| {
+            // The window is there before its page, so it opens in the colors the page will have.
+            if let Some(theme) = settings::theme(&settings::stored(app.handle())) {
+                app.set_theme(Some(theme));
+            }
+            if let Some(w) = app.get_webview_window("main") {
+                let color = settings::ground(w.theme().ok());
+                let _ = w.as_ref().window().set_background_color(Some(color));
+            }
             compile::clear_work_dirs(app.handle());
             menu::show_recents(app.handle(), &files::read_recents(app.handle()));
             let handle = app.handle().clone();
@@ -352,6 +364,7 @@ pub fn run() {
             fonts::system_fonts,
             settings::get_settings,
             settings::set_settings,
+            settings::set_theme,
             ai::ai_rewrite,
             ai::ai_json,
             apple::mac_model,

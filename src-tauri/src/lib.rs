@@ -12,6 +12,7 @@ mod forms;
 mod github;
 mod importer;
 mod join;
+mod look;
 mod menu;
 mod ocr;
 mod page;
@@ -312,6 +313,7 @@ pub fn run() {
             finder::workspace_drag_out,
             finder::workspace_copy,
             finder::pasteboard_files,
+            look::quick_look,
             files::save_file_as,
             files::export_file,
             files::reveal_file,

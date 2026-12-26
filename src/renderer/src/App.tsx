@@ -1881,6 +1881,19 @@ export default function App(): React.JSX.Element {
       notify(String(e), true)
     }
   }
+  /** A look at a file without opening it: a resume as the page it prints as. */
+  const lookAt = async (n: FileNode, follow = false): Promise<void> => {
+    const path = absOf(n.path)
+    if (!/\.(resume|tex)$/i.test(n.name)) return window.api.quickLook(n.path, undefined, follow)
+    if (path === doc?.path && (await finishPdf()) !== 'none') return window.api.quickLook(n.path, doc.key, follow)
+    const text = await window.api.peekFile(path)
+    const form = /\.resume$/i.test(n.name)
+    const r = form ? parseResume(text, Object.keys(renderers)) : null
+    if (form && !r) return notify(`${n.name} is not a valid resume file.`, true)
+    const { status } = await window.api.compile('look', r ? renderResume(r) : text, form)
+    if (status === 'error') return notify(`${n.name} has mistakes in it, so there is no page to show. Open it to see them.`, true)
+    if (status === 'ok') await window.api.quickLook(n.path, 'look', follow)
+  }
   const followed = async (n: FileNode, rel: string): Promise<void> => {
     const from = absOf(n.path)
     const to = absOf(rel)
@@ -2333,6 +2346,7 @@ export default function App(): React.JSX.Element {
           }}
           notify={notify}
           onReveal={(n) => void wsOp('reveal', n.path)}
+          onLook={(n, follow) => runSafe(() => lookAt(n, follow))}
           renaming={renamingPath}
           onRenamingDone={() => setRenamingPath(null)}
           onNamed={() => {

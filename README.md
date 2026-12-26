@@ -126,6 +126,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   - Each resume's PDF is a tag on its row: click to open it, or drag it into an email or an upload box, where it's
     called after you ("Jane Doe Resume.pdf").
   - Click any other PDF or DOCX to import it.
+  - Space shows a file without opening it, as in Finder: a resume as the page it prints as. The arrow keys go on to the next.
 - **Autosave and recovery.** Files save themselves as you type (Settings), and before the app quits. Unsaved work is
   restored after a crash. The app opens with the window and the resume as you left them.
 - **Mistakes, found and put right.** Typos, doubled words, "a apple", and lines about a past job that are still in the

@@ -108,6 +108,8 @@ export const api: RendererApi = {
     return subscribe(() => w.onResized(look))
   },
   workspaceDragOut: (paths, called) => invoke('workspace_drag_out', { paths, called }),
+  quickLook: (path, docId, follow = false) => invoke('quick_look', { path, docId, follow }),
+  onLookStep: (cb) => subscribe(() => listen<number>('look-step', (e) => cb(e.payload))),
   workspaceCopy: (paths, called) => invoke('workspace_copy', { paths, called }),
   openLink: (url) => invoke('open_link', { url }),
   addDay: (name, event) => invoke('add_day', { name, event }),

@@ -580,17 +580,6 @@ fn workspace_op_sync<R: Runtime>(
             }
             w.bring_in(&path, &sources).map(|v| v.last().cloned())
         }
-        "quick-look" => {
-            let p = w.resolve(&path)?;
-            std::process::Command::new("/usr/bin/qlmanage")
-                .arg("-p")
-                .arg(&p)
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .map_err(|e| e.to_string())?;
-            Ok(None)
-        }
         "open-default" => {
             let p = w.resolve(&path)?;
             let ext = p

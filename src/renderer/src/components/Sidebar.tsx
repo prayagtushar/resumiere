@@ -44,6 +44,8 @@ interface Props {
   onMove(nodes: FileNode[], dir: string): Promise<void>
   onDuplicate(nodes: FileNode[]): void
   onTrash(nodes: FileNode[]): void
+  /** A quick look at a file; with `follow` only if one is being looked at already. */
+  onLook(node: FileNode, follow?: boolean): void
   onReveal(node: FileNode): void
   /** Copy files from anywhere on disk (Finder drop, Paste) into `dir`. */
   onBringIn(dir: string, paths: string[]): void
@@ -209,6 +211,33 @@ const Files = memo(function Files(p: Props) {
     const at = rows.indexOf(from)
     ;(rows.slice(at).find(stays) ?? rows.slice(0, at).reverse().find(stays))?.focus()
   }
+
+  /** The arrow keys, pressed while a file is being looked at. */
+  const lookOn = useRef((_by: number): void => {})
+  lookOn.current = (by) => {
+    const from = selected && rowOf(selected)
+    if (!from) return
+    const isFile = (el: HTMLElement): boolean => !findNode(tree, el.dataset.path!)?.isDir
+    const rows = visibleRows(from).filter((el) => el === from || isFile(el))
+    const to = rows[rows.indexOf(from) + by]
+    if (!to) return
+    setSelected(to.dataset.path!)
+    to.scrollIntoView({ block: 'nearest' })
+    // The panel has the keyboard. Given the focus meanwhile, WebKit would leave a ring around the row before.
+    if (document.hasFocus()) to.focus()
+    else onReturn.current = to.dataset.path!
+    p.onLook(findNode(tree, to.dataset.path!)!, true)
+  }
+  const onReturn = useRef('')
+  useEffect(() => {
+    const back = (): void => {
+      if (onReturn.current) rowOf(onReturn.current)?.focus()
+      onReturn.current = ''
+    }
+    window.addEventListener('focus', back)
+    const off = window.api.onLookStep((by) => lookOn.current(by))
+    return () => (window.removeEventListener('focus', back), off())
+  }, [])
 
   /** Set when it is a resume's own PDF that leaves the app. */
   const outside = (items: FileNode[]): string | undefined => (findNode(whole, items[0].path) ? undefined : p.pdfName(items[0]))
@@ -378,7 +407,7 @@ const Files = memo(function Files(p: Props) {
                 ]
               : []),
             ...(isImport ? [{ label: `Open in ${node.name.toLowerCase().endsWith('.pdf') ? 'Preview' : 'default app'}`, icon: <SquareArrowOutUpRight size={13} />, run: () => void window.api.workspaceOp('open-default', node.path) }] : []),
-            { label: 'Quick Look', hint: 'Space', icon: <Eye size={13} />, run: () => void window.api.workspaceOp('quick-look', node.path) },
+            { label: 'Quick Look', hint: 'Space', icon: <Eye size={13} />, run: () => p.onLook(node) },
             { sep: true as const }
           ]
         : []),
@@ -710,7 +739,7 @@ function Nodes(n: NodesProps) {
                 } else if (e.key === ' ') {
                   e.preventDefault()
                   if (node.isDir) n.toggle(node.path)
-                  else void window.api.workspaceOp('quick-look', node.path)
+                  else p.onLook(node)
                 } else if (cmd && e.key === 'Backspace') {
                   e.preventDefault()
                   const items = n.targets(node)

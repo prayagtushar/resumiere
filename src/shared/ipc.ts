@@ -87,7 +87,7 @@ export interface Workspace {
   blocked?: boolean
 }
 
-export type WorkspaceOp = 'new-resume' | 'new-application' | 'new-tex' | 'new-folder' | 'rename' | 'move' | 'duplicate' | 'trash' | 'put-back' | 'reveal' | 'abs' | 'bring-in' | 'quick-look' | 'open-default'
+export type WorkspaceOp = 'new-resume' | 'new-application' | 'new-tex' | 'new-folder' | 'rename' | 'move' | 'duplicate' | 'trash' | 'put-back' | 'reveal' | 'abs' | 'bring-in' | 'open-default'
 
 /** A file drag from Finder (or from the sidebar itself) over the window. x/y are CSS pixels. */
 export interface FileDrag {
@@ -314,6 +314,11 @@ export interface RendererApi {
   chooseWorkspace(): Promise<Workspace | null>
   closeWorkspace(): Promise<void>
   workspaceOp(op: WorkspaceOp, path: string, name?: string, content?: string): Promise<string | null>
+  /** A look at a file of the folder in the Mac's own panel: the page drawn under `docId`, or without one the file itself.
+   *  Asked for again, what it shows is put away; `follow` only goes along with a panel that is open. */
+  quickLook(path: string, docId?: string, follow?: boolean): Promise<void>
+  /** An arrow key in that panel: one file down the list (1) or up (-1). */
+  onLookStep(cb: (by: number) => void): () => void
   workspaceImport(path: string): Promise<ImportFile>
   importDropped(path: string): Promise<ImportFile>
 

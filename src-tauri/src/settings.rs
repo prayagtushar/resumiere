@@ -19,6 +19,8 @@ pub struct Stored {
     pub check_updates: Option<bool>,
     #[serde(skip_deserializing)]
     pub can_update: bool,
+    #[serde(skip_deserializing)]
+    pub version: &'static str,
     /// What this Mac prints on, which goes by its region: "a4" or "letter".
     #[serde(skip_deserializing)]
     pub paper: String,
@@ -34,6 +36,7 @@ impl Default for Stored {
             autosave: true,
             check_updates: None,
             can_update: false,
+            version: env!("CARGO_PKG_VERSION"),
             paper: String::new(),
         }
     }

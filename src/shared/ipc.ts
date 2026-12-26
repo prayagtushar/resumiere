@@ -47,6 +47,7 @@ export interface Settings {
   checkUpdates: boolean | null
   /** This copy knows where newer versions are. One built from source doesn't. */
   readonly canUpdate: boolean
+  readonly version: string
   /** What this Mac prints on, which goes by its region. New resumes start with it. */
   readonly paper: PageSetup['paper']
 }
@@ -87,7 +88,7 @@ export interface Workspace {
   blocked?: boolean
 }
 
-export type WorkspaceOp = 'new-resume' | 'new-tex' | 'new-folder' | 'rename' | 'move' | 'duplicate' | 'trash' | 'reveal' | 'abs' | 'bring-in' | 'quick-look' | 'open-default'
+export type WorkspaceOp = 'new-resume' | 'new-application' | 'new-tex' | 'new-folder' | 'rename' | 'move' | 'duplicate' | 'trash' | 'reveal' | 'abs' | 'bring-in' | 'quick-look' | 'open-default'
 
 /** A file drag from Finder (or from the sidebar itself) over the window. x/y are CSS pixels. */
 export interface FileDrag {
@@ -142,6 +143,7 @@ export type UpdateStatus =
 export type MenuCommand =
   | 'check-updates'
   | 'new'
+  | 'new-application'
   | 'open'
   | 'save'
   | 'save-as'

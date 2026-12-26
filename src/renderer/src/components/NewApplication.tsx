@@ -38,7 +38,9 @@ interface Props {
 
 export function NewApplication({ files, current, post = '', link = '', general, a4 = false, before = [], onOpen, onCreate, onClose }: Props) {
   const others = files.filter((f) => f.abs !== current?.abs)
-  const [base, setBase] = useState(general ?? (current ? '' : (others[0]?.abs ?? '')))
+  const own = others.filter((f) => !before.some((b) => b.abs === f.abs))
+  const copies = others.filter((f) => !own.includes(f))
+  const [base, setBase] = useState(general ?? (current ? '' : ((own[0] ?? copies[0])?.abs ?? '')))
   const [v, setV] = useState({ ...readPost(post), link, post, closes: closingDay(post, a4) })
   const [busy, setBusy] = useState(false)
   // What was typed stays. What came with the post follows the post.
@@ -143,17 +145,30 @@ export function NewApplication({ files, current, post = '', link = '', general, 
             }}
           />
         </div>
-        <label className="block">
-          <span className="label">Start from</span>
-          <select className="select h-9 w-full" value={base} onChange={(e) => setBase(e.target.value)}>
-            {current && <option value="">{current.name} (open now)</option>}
-            {others.map((f) => (
-              <option key={f.abs} value={f.abs}>
-                {f.node.path.replace(/\.resume$/, '').replaceAll('/', ' / ')}
-              </option>
-            ))}
-          </select>
-        </label>
+        {current || others.length ? (
+          <label className="block">
+            <span className="label">Start from</span>
+            <select className="select h-9 w-full" value={base} onChange={(e) => setBase(e.target.value)}>
+              {current && <option value="">{current.name} (open now)</option>}
+              {own.map((f) => (
+                <option key={f.abs} value={f.abs}>
+                  {f.node.path.replace(/\.resume$/, '').replaceAll('/', ' / ')}
+                </option>
+              ))}
+              {copies.length > 0 && (
+                <optgroup label="Made for a job">
+                  {copies.map((f) => (
+                    <option key={f.abs} value={f.abs}>
+                      {f.node.name.replace(/\.resume$/, '')}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </label>
+        ) : (
+          <p className="rounded-xl bg-surface-2 px-3 py-2 text-[12.5px] leading-snug">An application starts as a copy of your resume, and there is none here yet. Write or import one first.</p>
+        )}
         <button type="submit" hidden />
       </form>
     </Dialog>

@@ -50,7 +50,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
 - **Applications.** Paste a job post, or just its link, and get a copy of your resume for that job: the company, the role
   and the skills it asks for are read from it. (LinkedIn, Indeed and a few others only answer a browser. There, copy the
-  whole page with ⌘A and paste that; everything around the post is left out.) Then track it from preparing to offer.
+  whole page with ⌘A and paste that; everything around the post is left out.) The copies have a folder of their own, so
+  your main resume stays on top. Then track each one from preparing to offer.
   The last day to apply is read from the post too, and what closes within three days is listed under "Closing soon".
   Applied there before? You're told when, and as what, before you do it twice.
   Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar counts
@@ -167,7 +168,9 @@ bun run test         # includes a check that every template compiles offline to 
   "Software intern" rubric is adapted from HackerRank's MIT-licensed [hiring-agent](https://github.com/interviewstreet/hiring-agent).
 - **Job match:** the application this version is for, and what its job post asks for that your resume does or doesn't
   show yet, the must-haves apart from the nice-to-haves. It knows about 1,000 skills, licenses and programs from every
-  kind of work, whichever way they're written, and was measured against 5,000 real job ads.
+  kind of work, whichever way they're written, and was measured against 5,000 real job ads (from the public collections
+  [LinkedIn job listings](https://huggingface.co/datasets/datastax/linkedin_job_listings) and
+  [LinkedIn jobs & skills 2024](https://huggingface.co/datasets/pwrpff/linkedin-jobs-skills-2024), ODC-BY; none of them is in the app).
 - **ATS view:** the PDF's text exactly as a parser reads it, and one-click ATS-safe layout.
 - **Coach:** ask about your resume and apply the edits it suggests.
 
@@ -189,6 +192,7 @@ Open a PDF, Word (.docx or the older .doc), RTF, OpenDocument, plain text or JSO
 | ⌘1 ⌘2 ⌘3 ⌘4 | Write, Design, Review, Letter |
 | ⌘J | Job match |
 | ⇧⌘A | Applications |
+| ⇧⌘N | New application |
 | ⌘B ⌘I ⇧⌘K | Bold, italic, link |
 | ⌘F, ⌘G ⇧⌘G | Find, next, previous |
 | ⌥⌘F | Find and replace |
@@ -206,6 +210,7 @@ Open a PDF, Word (.docx or the older .doc), RTF, OpenDocument, plain text or JSO
 - **The TeX engine runs in a macOS sandbox** (`sandbox-exec`, profile in `src-tauri/src/compile.rs`). LaTeX can read any file by path, so without it a shared `.tex` could copy files like `~/.ssh/id_rsa` into the PDF; Tectonic's `--untrusted` flag only disables shell escape. In the sandbox the engine can read system files, fonts, the TeX cache and its own build folder. It can write only that folder, and it can't start programs or use the network. This costs about 6 ms per compile. Tested by `sandbox_blocks_reading_private_files`.
 - **File access is limited to files you chose.** Open and save accept only `.resume`/`.tex` files that came from a dialog, Finder, drag-and-drop or recents (`files::Granted`). Files over 10 MB are refused.
 - **`.resume` files are checked on load** (`src/shared/resume/parse.ts`): wrong types are coerced, unknown section kinds dropped and sizes capped. Font names and folders are stripped of characters that could inject LaTeX or fontspec options, or leave the fonts folder.
+- **A job post is fetched only when you paste or open its link** (`src-tauri/src/page.rs`): over HTTPS, without cookies, from public internet addresses only, so a link can't reach into your home or office network, not even after a redirect. At most 8 MB are read, as text; nothing on the page runs.
 - **Font downloads are HTTPS-only**, capped at 40 MB, and kept only if the file parses as a real font.
 - **Web page lock-down:** a strict CSP (no inline scripts, no `eval`, no frames or objects), a frozen JS prototype, and a minimal set of Tauri permissions.
 - **Agents run headless and locked down.** Claude Code gets no tools; Codex, Antigravity and OpenCode run in a macOS sandbox that blocks running commands, writing outside their own folders and reading your documents. Only the text you choose is sent, and only when you ask.

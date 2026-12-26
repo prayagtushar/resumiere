@@ -186,6 +186,8 @@ type Pane = 'write' | 'design' | 'review' | 'letter'
 /** A tick for what was done, an "i" for what to know or do first, and a spinner for what is still going on. */
 type ToastKind = 'done' | 'hint' | 'error' | 'busy'
 type Answer = { label: string; run(): void }
+const RELEASES = 'https://github.com/prayagtushar/resumiere/releases'
+
 interface Toast {
   msg: string
   kind: ToastKind
@@ -908,6 +910,7 @@ export default function App(): React.JSX.Element {
     versions: () => openCompare('versions'),
     compare: () => openCompare('files'),
     applications: () => setView(view === 'applications' ? 'doc' : 'applications'),
+    'new-application': () => runSafe(startApplication),
     fonts: () => setDialog('fonts'),
     settings: () => setDialog('settings'),
     'job-match': () => (view === 'doc' && pane === 'review' && reviewTab === 'job' ? setPane('write') : openReview('job')),
@@ -1065,8 +1068,12 @@ export default function App(): React.JSX.Element {
       const chosen = await chooseAi()
       if (chosen) setSettings(chosen)
     })
-    // Going online is for the user to allow: asked once, of someone who has come back.
     void Promise.all([window.api.getSettings(), window.api.listRecents()]).then(([st, before]) => {
+      // Somebody who had an older one finds things in other places.
+      const had = localStorage.getItem('rb-version')
+      localStorage.setItem('rb-version', st.version)
+      if (had ? had !== st.version : before.length) setToast({ msg: `Résumière was updated to version ${st.version}.`, kind: 'done', action: { label: 'What’s new', run: () => runSafe(() => window.api.openLink(RELEASES)) } })
+      // Going online is for the user to allow: asked once, of someone who has come back.
       if (!st.canUpdate || st.checkUpdates !== null || !before.length) return
       const answer = (label: string, checkUpdates: boolean): Answer => ({ label, run: () => runSafe(async () => setSettings(await window.api.setSettings({ checkUpdates }))) })
       window.setTimeout(() => toastRef.current ?? setToast({ msg: 'Look for new versions of Résumière once a day?', kind: 'hint', action: answer('Yes', true), other: answer('No', false) }), 4000)
@@ -1681,7 +1688,7 @@ export default function App(): React.JSX.Element {
       // A letter written for one company doesn't go along to the next.
       const { letter, ...rest } = base
       const made: ResumeDoc = { ...rest, ...(letter && !base.job?.company.trim() ? { letter } : {}), job: { ...emptyJob(), ...details, ...(closes && { closes }) } }
-      const file = await wsOp('new-resume', rel?.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: applicationName(input.company, input.role), content: fileText(made) })
+      const file = await wsOp('new-application', rel?.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: applicationName(input.company, input.role), content: fileText(made) })
       if (!file) return
       setDialog(null)
       loadFile(await window.api.openPath(absOf(file)))
@@ -1885,7 +1892,7 @@ export default function App(): React.JSX.Element {
     ...(['small', 'normal', 'large'] as const).map((size) => ({ id: `text-${size}`, group: 'Page', label: `Text size: ${TEXT_SIZES[size].name}${resume && (resume.page?.size ?? 'normal') === size ? ' (current)' : ''}`, icon: <Type size={14} />, keywords: 'font size bigger smaller larger points pt', run: () => setPage({ size: size === 'normal' ? undefined : size }) })),
     { id: 'paper-a4', group: 'Page', label: `Paper size: A4${resume?.page?.paper === 'a4' ? ' (current)' : ''}`, icon: <FileText size={14} />, keywords: 'europe india paper', run: () => setPage({ paper: 'a4' }) },
     { id: 'paper-letter', group: 'Page', label: `Paper size: US Letter${resume && (resume.page?.paper ?? 'letter') === 'letter' ? ' (current)' : ''}`, icon: <FileText size={14} />, keywords: 'paper', run: () => setPage({ paper: 'letter' }) },
-    { id: 'new-application', group: 'File', label: 'New application: copy this resume for a job…', icon: <Briefcase size={14} />, keywords: 'job company tailor variant apply', run: startApplication },
+    { id: 'new-application', group: 'File', label: 'New application: copy this resume for a job…', hint: '⇧⌘N', icon: <Briefcase size={14} />, keywords: 'job company tailor variant apply', run: startApplication },
     { id: 'versions', group: 'File', label: 'Version history…', icon: <HistoryIcon size={14} />, keywords: 'restore earlier previous backup', run: () => openCompare('versions') },
     { id: 'compare', group: 'File', label: 'Compare with another resume…', icon: <Columns2 size={14} />, keywords: 'diff difference side by side', run: () => openCompare('files') },
     { id: 'export-pdf', group: 'Export', label: 'Export PDF', hint: '⌘E', icon: <FileText size={14} />, run: () => actions.current['export-pdf']() },

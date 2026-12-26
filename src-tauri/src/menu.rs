@@ -129,6 +129,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         true,
         &[
             &item("new", "New…", Some("CmdOrCtrl+N"))?,
+            &item(
+                "new-application",
+                "New Application…",
+                Some("CmdOrCtrl+Shift+N"),
+            )?,
             &item("open", "Open…", Some("CmdOrCtrl+O"))?,
             &recent,
             &item("import", "Import Resume…", Some("CmdOrCtrl+Shift+I"))?,

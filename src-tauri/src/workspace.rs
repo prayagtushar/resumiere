@@ -51,6 +51,8 @@ pub struct Workspace {
     blocked: bool,
 }
 
+/// The folder for the copies made for one job each.
+const APPLICATIONS: &str = "Job applications";
 const BAD_NAME: &str = "A name can’t have a slash or a colon in it, start with a dot or be longer than 120 characters.";
 pub fn valid_name(name: &str) -> bool {
     let n = name.trim();
@@ -178,9 +180,15 @@ impl Ws {
             }
         }
 
+        // The resumes, then the folders, then what else lies around.
+        let rank = |n: &Node| match n.is_dir {
+            true => 1,
+            false if n.name.ends_with(".resume") || n.name.ends_with(".tex") => 0,
+            false => 2,
+        };
         out.sort_by(|a, b| {
-            b.is_dir
-                .cmp(&a.is_dir)
+            rank(a)
+                .cmp(&rank(b))
                 .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
         out
@@ -216,6 +224,34 @@ impl Ws {
         let p = self.unique(&d, &stem, Some(ext));
         std::fs::write(&p, content).map_err(|e| e.to_string())?;
         Ok(self.rel(&p))
+    }
+
+    /// A copy for one job, made from a resume in `dir`. They have a folder to themselves beside it,
+    /// so that the resume isn't lost among them.
+    pub fn create_application(
+        &self,
+        dir: &str,
+        name: &str,
+        content: &str,
+    ) -> Result<String, String> {
+        if !valid_name(name) {
+            return Err(BAD_NAME.into());
+        }
+        let here = self.resolve(dir)?;
+        let folder = if here
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case(APPLICATIONS))
+        {
+            here
+        } else {
+            here.join(APPLICATIONS)
+        };
+        let folder = if folder.is_dir() {
+            self.rel(&folder)
+        } else {
+            self.create_folder(dir, APPLICATIONS)?
+        };
+        self.create_file(&folder, name, "resume", content)
     }
 
     pub fn create_folder(&self, dir: &str, name: &str) -> Result<String, String> {
@@ -521,6 +557,9 @@ fn workspace_op_sync<R: Runtime>(
         "new-resume" => w
             .create_file(&path, &name, "resume", &content.unwrap_or_default())
             .map(Some),
+        "new-application" => w
+            .create_application(&path, &name, &content.unwrap_or_default())
+            .map(Some),
         "new-tex" => w
             .create_file(&path, &name, "tex", &content.unwrap_or_default())
             .map(Some),
@@ -643,9 +682,41 @@ mod tests {
             w.move_to("Applications/Stripe 2.resume", "").unwrap(),
             "Stripe 2.resume"
         );
+        std::fs::write(w.root.join("Apply here.pdf"), "x").unwrap();
         let tree = w.tree();
-        assert!(tree[0].is_dir && tree[0].children.len() == 2, "{tree:?}");
-        assert_eq!(tree[1].name, "Stripe 2.resume");
+        assert_eq!(
+            tree.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(),
+            ["Stripe 2.resume", "Applications", "Apply here.pdf"]
+        );
+        assert!(tree[1].is_dir && tree[1].children.len() == 2, "{tree:?}");
+    }
+
+    #[test]
+    fn copies_for_jobs_go_in_a_folder_of_their_own() {
+        let w = tmp();
+        let make = |dir: &str, name: &str| w.create_application(dir, name, "{}");
+        assert_eq!(
+            make("", "Harbor – Cook").unwrap(),
+            "Job applications/Harbor – Cook.resume"
+        );
+        assert_eq!(
+            make("", "Harbor – Cook").unwrap(),
+            "Job applications/Harbor – Cook 2.resume"
+        );
+        // From one of them, the next goes beside it.
+        assert_eq!(
+            make("Job applications", "Cedar").unwrap(),
+            "Job applications/Cedar.resume"
+        );
+        let f = w.create_folder("", "Teaching").unwrap();
+        assert_eq!(
+            make(&f, "Cedar").unwrap(),
+            "Teaching/Job applications/Cedar.resume"
+        );
+        // A name that can't be a file leaves no empty folder behind.
+        let g = w.create_folder("", "Empty").unwrap();
+        assert!(make(&g, "a/b").is_err());
+        assert!(!w.root.join("Empty/Job applications").exists());
     }
 
     #[test]

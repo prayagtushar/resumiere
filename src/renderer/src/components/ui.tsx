@@ -98,7 +98,9 @@ type Ref = RefObject<HTMLElement | null>
 /** Where the work begins on a screen just opened. It gets the focus, unless something else has it. */
 export function useStartIn(box: Ref, wanted: boolean): void {
   useEffect(() => {
-    if (wanted && document.activeElement === document.body) box.current?.focus({ preventScroll: true })
+    const at = document.activeElement
+    // The button that led here may still have the focus, out of sight.
+    if (wanted && (!at || at === document.body || !at.getClientRects().length)) box.current?.focus({ preventScroll: true })
   }, [])
 }
 

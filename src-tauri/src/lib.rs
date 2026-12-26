@@ -4,6 +4,7 @@ mod apple;
 mod compile;
 mod diagnostics;
 mod drawn;
+mod drops;
 mod files;
 mod finder;
 mod fontfmt;
@@ -280,6 +281,7 @@ pub fn run() {
                 let color = settings::ground(w.theme().ok());
                 let _ = w.as_ref().window().set_background_color(Some(color));
                 remember_place(&w);
+                drops::listen(&w);
             }
             quit::ask_before_ending(app.handle());
             compile::clear_work_dirs(app.handle());

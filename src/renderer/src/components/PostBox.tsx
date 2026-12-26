@@ -8,6 +8,8 @@ interface Props {
   value: string
   /** Where the post is, as far as that is known. While the box is empty, reading it from there is offered. */
   link?: string
+  /** Read the post at the link without being asked again. */
+  readNow?: boolean
   onChange(text: string): void
   /** A link was pasted, and this is the post behind it. */
   onRead(post: PagePost, link: string): void
@@ -28,7 +30,7 @@ const BY_HAND = /in the browser/
 const shut = (site: string): string => `${site} shows its posts only in the browser.`
 
 /** Where a job post goes: pasted as text, as a whole page, or as the link to it. */
-export function PostBox({ value, link = '', onChange, onRead, onLink, placeholder, className = '', box, autoFocus }: Props) {
+export function PostBox({ value, link = '', readNow, onChange, onRead, onLink, placeholder, className = '', box, autoFocus }: Props) {
   const [last, setState] = useState<State | null>(null)
   // Cleared since.
   const state = last?.now === 'read' && !value.trim() ? null : last
@@ -81,6 +83,10 @@ export function PostBox({ value, link = '', onChange, onRead, onLink, placeholde
       (e) => fail(String(e instanceof Error ? e.message : e))
     )
   }
+
+  useEffect(() => {
+    if (readNow && link) read(link)
+  }, [])
 
   // A link that was typed, or that is there without its post. No site is asked before somebody says so.
   const known = state ? null : postLink(value.trim() ? value : link)

@@ -1150,6 +1150,8 @@ export default function App(): React.JSX.Element {
   useEffect(
     () =>
       window.api.onFileDrag(({ kind, paths, x, y }) => {
+        // Files somebody else has yet to write, such as those attached to an email, have no names before they are dropped.
+        if (kind === 'over' && !paths.length) return setHeld((h) => (dialogRef.current === 'fonts' ? null : h ?? { does: 'Drop to read it', what: 'A resume, or a job post sent as a file.' }))
         const file = kind === 'over' ? taken(paths, x, y) : null
         const does = file === null ? '' : !file ? 'This can’t be read' : OPENS.test(file) ? 'Drop to open' : dialogRef.current === 'application' ? 'Drop to read the job post' : 'Drop to import'
         setHeld((h) => (!does ? null : h?.does === does ? h : { does, what: file ? basename(file) : 'Try a PDF, a Word file or a photo of a resume.' }))
@@ -1171,6 +1173,54 @@ export default function App(): React.JSX.Element {
       }),
     []
   )
+
+  // A link or words from a browser, let go of beside the boxes: the job they are about. Into a box they go by themselves.
+  const wordsRef = useRef((_link: string, _text: string): unknown => undefined)
+  wordsRef.current = (link, text) => {
+    if (link) return resume || onlyResumes.length ? startApplication(link, '', true) : notify('Write or import your resume first, then apply with a copy of it.', 'hint')
+    if (text.split(/\s+/).length < 20) return notify('Drop words into a box. A whole job post, or a link to one, can go anywhere.', 'hint')
+    return importRef.current({ kind: 'docx', name: 'What you dropped', text })
+  }
+  useEffect(() => {
+    /** The drag began here: words on their way from one box to another. */
+    let own = false
+    let gone = 0
+    const kind = (e: DragEvent): 'link' | 'words' | null => {
+      const types = e.dataTransfer?.types ?? []
+      if (own || dialogRef.current || types.includes('Files') || (e.target as Element).closest?.('input, textarea, .cm-editor')) return null
+      return types.includes('text/uri-list') ? 'link' : types.includes('text/plain') ? 'words' : null
+    }
+    const start = (): void => void (own = true)
+    const end = (): void => void (own = false)
+    const over = (e: DragEvent): void => {
+      const what = kind(e)
+      const does = what === 'link' ? 'Drop to apply for this job' : 'Drop to read it'
+      setHeld((h) => (!what ? null : h?.does === does ? h : { does, what: what === 'link' ? 'The post is read for you.' : 'A job post, or the text of a resume.' }))
+      if (!what) return
+      e.preventDefault()
+      e.dataTransfer!.dropEffect = 'copy'
+      // WebKit doesn't say when a drag leaves the window, only no more that it is there.
+      window.clearTimeout(gone)
+      gone = window.setTimeout(() => setHeld(null), 400)
+    }
+    const drop = (e: DragEvent): void => {
+      const what = kind(e)
+      own = false
+      setHeld(null)
+      if (!what) return
+      e.preventDefault()
+      const data = e.dataTransfer!
+      const link = data.getData('text/uri-list').split(/\r?\n/).find((l) => /^https?:/i.test(l)) ?? ''
+      const text = (data.getData('text/html') && textOf(data.getData('text/html'))) || data.getData('text/plain')
+      runSafe(() => wordsRef.current(link, text))
+    }
+    const on = { dragstart: start, dragend: end, dragenter: over, dragover: over, drop }
+    for (const [name, does] of Object.entries(on)) window.addEventListener(name, does as (e: Event) => void)
+    return () => {
+      window.clearTimeout(gone)
+      for (const [name, does] of Object.entries(on)) window.removeEventListener(name, does as (e: Event) => void)
+    }
+  }, [])
 
   useEffect(() => {
     window.api.listTemplates().then(setTemplates)
@@ -1837,16 +1887,19 @@ export default function App(): React.JSX.Element {
   }
   /** Where the post in Job match was read from. */
   const postLink = useRef('')
+  const readLink = useRef(false)
   /** A job post that came as a file, for a new application. */
   const [posted, setPosted] = useState('')
   /** Applications are files, so the first one needs a folder. Picked here, it doesn't open its last resume over this one. */
-  const startApplication = async (link: unknown = '', post = ''): Promise<void> => {
+  /** With `read`, the post at the link is fetched right away. */
+  const startApplication = async (link: unknown = '', post = '', read = false): Promise<void> => {
     if (!ws || ws.missing) {
       const w = await chooseFolder()
       if (!w) return
       wsRootRef.current = w.root
     }
     postLink.current = typeof link === 'string' ? link : ''
+    readLink.current = read === true
     setPosted(post)
     setDialog('application')
   }
@@ -2612,7 +2665,7 @@ export default function App(): React.JSX.Element {
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
       {dialog === 'application' && (
-        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={posted || (isApplication(job) ? '' : jd)} link={postLink.current} general={generalResume} a4={resume?.page?.paper === 'a4'} before={applications} onOpen={(abs) => (setDialog(null), openApplication(abs))} onCreate={newApplication} onClose={() => setDialog(null)} />
+        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={posted || (isApplication(job) ? '' : jd)} link={postLink.current} readLink={readLink.current} general={generalResume} a4={resume?.page?.paper === 'a4'} before={applications} onOpen={(abs) => (setDialog(null), openApplication(abs))} onCreate={newApplication} onClose={() => setDialog(null)} />
       )}
       {dialog === 'compare' && doc && (
         <CompareDialog

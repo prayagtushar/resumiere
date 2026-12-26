@@ -26,6 +26,8 @@ interface Props {
   /** A job post already pasted into Job match, and the link it came from. */
   post?: string
   link?: string
+  /** The link was just given, for its post to be read. */
+  readLink?: boolean
   /** The resume that isn't for one job, when the open one is and there is only one: the next copy starts from there. */
   general?: string
   /** On A4 paper the day comes before the month. */
@@ -37,7 +39,7 @@ interface Props {
   onClose(): void
 }
 
-export function NewApplication({ files, current, post = '', link = '', general, a4 = false, before = [], onOpen, onCreate, onClose }: Props) {
+export function NewApplication({ files, current, post = '', link = '', readLink, general, a4 = false, before = [], onOpen, onCreate, onClose }: Props) {
   const others = files.filter((f) => f.abs !== current?.abs)
   const own = others.filter((f) => !before.some((b) => b.abs === f.abs))
   const copies = others.filter((f) => !own.includes(f))
@@ -102,6 +104,7 @@ export function NewApplication({ files, current, post = '', link = '', general, 
             placeholder="Paste the post or its link here, or drop its file. The company and role are filled in for you. Optional."
             value={v.post}
             link={v.link}
+            readNow={readLink}
             onChange={(next) => {
               const now = readPost(next)
               const fill = (k: 'company' | 'role'): string => (typed.current[k] ? v[k] : now[k] || (next.includes(v[k]) ? v[k] : ''))

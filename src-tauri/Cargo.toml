@@ -53,5 +53,6 @@ debug = false
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSRange", "NSURL", "NSGeometry", "NSObject", "NSDictionary", "NSBundle", "NSData", "NSError", "NSFileManager"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSSpellChecker", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSView", "NSResponder", "NSEvent", "NSApplication", "NSDocumentController", "NSImage", "NSWorkspace", "NSPasteboard", "NSPasteboardItem", "NSGraphics", "NSGraphicsContext", "NSPrintInfo", "NSPrintOperation", "NSSharingService", "NSWindow"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSRange", "NSURL", "NSGeometry", "NSObject", "NSDictionary", "NSBundle", "NSData", "NSError", "NSFileManager", "NSOperation", "block2"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSSpellChecker", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSView", "NSResponder", "NSEvent", "NSApplication", "NSDocumentController", "NSImage", "NSWorkspace", "NSPasteboard", "NSPasteboardItem", "NSGraphics", "NSGraphicsContext", "NSPrintInfo", "NSPrintOperation", "NSSharingService", "NSWindow", "NSFilePromiseReceiver", "block2"] }
+block2 = "0.6"

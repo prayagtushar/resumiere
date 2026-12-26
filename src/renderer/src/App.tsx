@@ -28,6 +28,7 @@ import { useResumes } from './hooks/useResumes'
 import type { NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { CompareDialog, type CompareWith } from './components/CompareDialog'
+import type { Application } from '../../shared/resume/before'
 import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, today, withStatus } from '../../shared/resume/job'
 import { hasAccent } from '../../shared/resume/accent'
 import { toWebPage } from '../../shared/resume/webpage'
@@ -1607,6 +1608,7 @@ export default function App(): React.JSX.Element {
     }
   }
   recentRef.current = openRecent
+  const openApplication = (abs: string): void => (abs === doc?.path ? setView('doc') : void openRecent(abs))
 
   const sideExit = useExit(sidebar && true, 180)
   const ownList = useSyncExternalStore(onOwnPdfs, () => localStorage.getItem('rb-own-pdfs'))
@@ -1647,8 +1649,12 @@ export default function App(): React.JSX.Element {
     const general = [...(docs ?? [])].filter(([abs, d]) => abs !== doc?.path && !isApplication(d.job))
     return general.length === 1 ? general[0][0] : undefined
   }, [docs, doc?.path, resume?.job])
+  const applications = useMemo(
+    (): Application[] => [...(docs ?? [])].flatMap(([abs, d]) => ((j) => (isApplication(j) ? [{ abs, job: j }] : []))(abs === doc?.path && resume ? resume.job : d.job)),
+    [docs, doc?.path, resume?.job]
+  )
   // Applications that have waited a week for an answer, and those about to close.
-  const due = useMemo(() => [...(docs ?? [])].filter(([abs, d]) => ((j) => j && (needsFollowUp(j) || closingSoon(j)))(abs === doc?.path && resume ? resume.job : d.job)).length, [docs, doc?.path, resume?.job])
+  const due = applications.filter(({ job: j }) => needsFollowUp(j) || closingSoon(j)).length
   /** Updates the job kept in a file that isn't open, leaving everything else in it alone. Says so and fails if it can't. */
   const setJobIn = async (abs: string, next: JobInfo): Promise<void> => {
     if (abs === doc?.path && resume) return setJob(next)
@@ -1694,9 +1700,9 @@ export default function App(): React.JSX.Element {
       return null
     }
   }
-  /** Applications are files, so the first one needs a folder. Picked here, it doesn't open its last resume over this one. */
   /** Where the post in Job match was read from. */
   const postLink = useRef('')
+  /** Applications are files, so the first one needs a folder. Picked here, it doesn't open its last resume over this one. */
   const startApplication = async (link: unknown = ''): Promise<void> => {
     if (!ws || ws.missing) {
       const w = await chooseFolder()
@@ -2169,7 +2175,7 @@ export default function App(): React.JSX.Element {
             open={doc?.path && resume ? { abs: doc.path, resume } : null}
             backTo={doc ? `Back to ${name}` : 'Back to start'}
             onBack={() => setView('doc')}
-            onOpen={(abs) => (abs === doc?.path ? setView('doc') : void openRecent(abs))}
+            onOpen={openApplication}
             onNew={startApplication}
             onChooseFolder={() => void chooseFolder()}
             onSetJob={setJobIn}
@@ -2398,7 +2404,7 @@ export default function App(): React.JSX.Element {
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
       {dialog === 'application' && (
-        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={isApplication(job) ? '' : jd} link={postLink.current} general={generalResume} a4={resume?.page?.paper === 'a4'} onCreate={newApplication} onClose={() => setDialog(null)} />
+        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={isApplication(job) ? '' : jd} link={postLink.current} general={generalResume} a4={resume?.page?.paper === 'a4'} before={applications} onOpen={(abs) => (setDialog(null), openApplication(abs))} onCreate={newApplication} onClose={() => setDialog(null)} />
       )}
       {dialog === 'compare' && doc && (
         <CompareDialog

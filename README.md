@@ -52,6 +52,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   and the skills it asks for are read from it. (LinkedIn, Indeed and a few others only answer a browser. There, copy the
   whole page with ⌘A and paste that; everything around the post is left out.) Then track it from preparing to offer.
   The last day to apply is read from the post too, and what closes within three days is listed under "Closing soon".
+  Applied there before? You're told when, and as what, before you do it twice.
   Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar counts
   both. For an interview, "Get ready" puts your own results next to what the post asks for, with questions to expect
   and to ask, and there's a thank-you note for the day after. ⌘F filters a long list, and Copy list gives you a table for

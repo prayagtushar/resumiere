@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ResumeFile } from './Applications'
+import { earlier, saysEarlier, type Application } from '../../../shared/resume/before'
 import { applicationName, today } from '../../../shared/resume/job'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
 import { onlyLink, samePost } from '../lib/postPage'
@@ -28,11 +29,14 @@ interface Props {
   general?: string
   /** On A4 paper the day comes before the month. */
   a4?: boolean
+  /** Every application there is, to notice when one is about to be made twice. */
+  before?: Application[]
+  onOpen?(abs: string): void
   onCreate(input: NewApplicationInput): Promise<void>
   onClose(): void
 }
 
-export function NewApplication({ files, current, post = '', link = '', general, a4 = false, onCreate, onClose }: Props) {
+export function NewApplication({ files, current, post = '', link = '', general, a4 = false, before = [], onOpen, onCreate, onClose }: Props) {
   const others = files.filter((f) => f.abs !== current?.abs)
   const [base, setBase] = useState(general ?? (current ? '' : (others[0]?.abs ?? '')))
   const [v, setV] = useState({ ...readPost(post), link, post, closes: closingDay(post, a4) })
@@ -41,6 +45,7 @@ export function NewApplication({ files, current, post = '', link = '', general, 
   const typed = useRef({ company: false, role: false, link: false, closes: false })
   const name = applicationName(v.company, v.role)
   const ok = !!name && (!!current || !!base) && !busy
+  const had = useMemo(() => (busy ? null : earlier(before, v)), [before, busy, v.company, v.role, v.link])
   const field = (k: 'company' | 'role' | 'link', label: string, placeholder: string, auto = false): React.ReactNode => (
     <label className="block">
       <span className="label">{label}</span>
@@ -111,6 +116,18 @@ export function NewApplication({ files, current, post = '', link = '', general, 
         <div className="grid grid-cols-2 gap-3">
           {field('company', 'Company', 'Acme', !!post && !v.company)}
           {field('role', 'Role', 'Office Manager', !!post && !!v.company && !v.role)}
+        </div>
+        <div role="status" className="empty:hidden" data-testid="earlier">
+          {had && (
+            <div className={`flex items-center gap-3 rounded-xl py-1.5 pl-3 pr-1.5 text-[12.5px] leading-snug ${had.same ? 'bg-warning-soft text-warning' : 'bg-surface-2'}`}>
+              <span className="min-w-0 flex-1">{saysEarlier(had, a4)}</span>
+              {onOpen && (
+                <button type="button" className="btn h-7 shrink-0 px-2" onClick={() => onOpen(had.abs)}>
+                  Open it
+                </button>
+              )}
+            </div>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-3">
           {field('link', 'Link to the post', 'Optional')}

@@ -57,6 +57,26 @@ describe('new application', () => {
     expect(made[0].base).toBe('/r/Dana Reyes.resume')
   })
 
+  it('notices a job there already is an application for', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    const opened: string[] = []
+    const job = (role: string, sent: string): never => ({ company: 'Willow Bank', role, link: '', status: 'sent', sent, notes: '', post: '' }) as never
+    const before = [{ abs: '/r/teller.resume', job: job('Teller', '2024-05-02') }, { abs: '/r/lead.resume', job: job('Branch Marketing Lead', '2024-04-02') }]
+    await act(async () => root!.render(<NewApplication files={[]} current={{ name: 'Base', abs: null }} post={POST} before={before} onOpen={(abs) => void opened.push(abs)} onCreate={async () => {}} onClose={() => {}} />))
+    const note = (): string => document.querySelector('[data-testid=earlier]')!.textContent!
+    expect(note()).toBe('You already applied for this one on Apr 2, 2024.Open it')
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open it')!.click())
+    expect(opened).toEqual(['/r/lead.resume'])
+    const role = [...document.querySelectorAll('.label')].find((l) => l.textContent === 'Role')!.parentElement!.querySelector('input')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(role, 'Analyst')
+      role.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(note()).toBe('You also applied there as Teller on May 2, 2024.Open it')
+  })
+
   it('reads the last day to apply', async () => {
     const d = await dialog()
     const year = new Date().getFullYear() + (new Date().getMonth() > 5 ? 1 : 0)

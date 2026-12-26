@@ -152,7 +152,7 @@ export function draftMail(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role'
   const [role, company] = [job.role.trim(), job.company.trim()]
   return [
     `I would like to apply for ${role ? `the ${role} position` : 'the position you posted'}${company ? ` at ${company}` : ''}. My resume is attached.${person ? ` ${person.said}.` : ''}`,
-    ...(results.length ? [`${job.post.trim() ? 'What I have done that fits this job' : 'Some of what I have done'}:\n${results.map((r) => `- ${r}`).join('\n')}`] : []),
+    ...(results.length ? [`${job.post.trim() ? 'What I bring to this job' : 'What I bring'}:\n${results.map((r) => `- ${r}`).join('\n')}`] : []),
     'I would be glad to tell you more. Thank you for your time.'
   ].join('\n\n')
 }
@@ -169,7 +169,7 @@ export function draftLetter(raw: ResumeData, job: Pick<JobInfo, 'company' | 'rol
   const asked = post ? matchJob(post, aiText(raw)).keywords.filter((k) => k.found && k.kind !== 'term').slice(0, 3).map((k) => inside(k.name)) : []
   return [
     `I am applying for the ${job.role.trim() || '[Role]'} position at ${company}. ${person.said}. [One sentence: why this job, in your own words.]`,
-    `${post ? 'What I have done that fits this job' : 'Some of what I have done'}:\n${results.map((r) => `- ${r}`).join('\n')}`,
+    `${post ? 'What I bring to this job' : 'What I bring'}:\n${results.map((r) => `- ${r}`).join('\n')}`,
     ...(asked.length > 1 ? [`You ask for ${and(asked)}. [One sentence: where you used ${asked.length > 2 ? 'them' : 'both'}.]`] : []),
     `I would be glad to talk through how I can help ${company}. Thank you for your time.`
   ].join('\n\n')

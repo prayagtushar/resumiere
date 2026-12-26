@@ -96,7 +96,7 @@ import {
   Mail
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
-import { IMPORTS, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MacModel, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
+import { IMPORTS, OWN_COPY, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MacModel, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
 import { isFinished, isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
@@ -1067,7 +1067,7 @@ export default function App(): React.JSX.Element {
   useEffect(
     () =>
       window.api.onDropPaths(async (paths, x, y) => {
-        if (dialogRef.current === 'fonts') return
+        if (dialogRef.current === 'fonts' || paths.every((p) => OWN_COPY.test(p))) return
         // Drops on the file list are filed into the workspace by the sidebar itself, except what it wouldn't show.
         if (document.elementFromPoint(x, y)?.closest('[data-testid="sidebar"]') && !paths.every((p) => UNLISTED.test(p))) return
         const path = paths.find((p) => /\.(resume|tex)$/i.test(p))
@@ -1096,7 +1096,11 @@ export default function App(): React.JSX.Element {
       // Somebody who had an older one finds things in other places.
       const had = localStorage.getItem('rb-version')
       localStorage.setItem('rb-version', st.version)
-      if (had ? had !== st.version : before.length) setToast({ msg: `Résumière was updated to version ${st.version}.`, kind: 'done', action: { label: 'What’s new', run: () => runSafe(() => window.api.openLink(RELEASES)) } })
+      if (had ? had !== st.version : before.length) {
+        const told: Toast = { msg: `Résumière was updated to version ${st.version}.`, kind: 'done', action: { label: 'What’s new', run: () => runSafe(() => window.api.openLink(RELEASES)) } }
+        setToast(told)
+        window.setTimeout(() => dismissToast(told), 15_000)
+      }
       // Going online is for the user to allow: asked once, of someone who has come back.
       if (!st.canUpdate || st.checkUpdates !== null || !before.length) return
       const answer = (label: string, checkUpdates: boolean): Answer => ({ label, run: () => runSafe(async () => setSettings(await window.api.setSettings({ checkUpdates }))) })

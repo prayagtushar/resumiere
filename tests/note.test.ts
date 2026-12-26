@@ -52,7 +52,7 @@ describe('applying by email', () => {
   it('says the job, who is writing and the best of what they did, with nothing left to fill in', () => {
     const { to, subject, body } = applying()
     expect([to, subject]).toEqual(['jobs@northwind.example', 'Application for Clinic Coordinator: Dana Whitfield'])
-    expect(body).toMatch(/^Dear Hiring Manager,\n\nI would like to apply for the Clinic Coordinator position at Northwind\. My resume is attached\. I am a clinic coordinator with \d+ years of experience, now at Cedar Clinic\.\n\nWhat I have done that fits this job:\n- .+\n- .+\n\nI would be glad to tell you more\. Thank you for your time\.\n\nKind regards,\nDana Whitfield\n\(303\) 555-0142$/)
+    expect(body).toMatch(/^Dear Hiring Manager,\n\nI would like to apply for the Clinic Coordinator position at Northwind\. My resume is attached\. I am a clinic coordinator with \d+ years of experience, now at Cedar Clinic\.\n\nWhat I bring to this job:\n- .+\n- .+\n\nI would be glad to tell you more\. Thank you for your time\.\n\nKind regards,\nDana Whitfield\n\(303\) 555-0142$/)
     expect(body).toContain('- Cut no-shows by 22% with reminder texts')
     expect(firstGap(body)).toBeNull()
   })

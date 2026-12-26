@@ -21,7 +21,7 @@ import {
   X
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { UNLISTED, type FileDrag, type FileNode, type Workspace } from '../../../shared/ipc'
+import { OWN_COPY, UNLISTED, type FileDrag, type FileNode, type Workspace } from '../../../shared/ipc'
 import { useMenu } from './ui'
 
 interface Props {
@@ -322,7 +322,7 @@ const Files = memo(function Files(p: Props) {
     if (e.kind === 'over') return showHover(e.x, e.y)
     const { target } = hoverAt(e.x, e.y)
     endHover()
-    if (target === null || e.paths.every((x) => UNLISTED.test(x))) return
+    if (target === null || e.paths.every((x) => UNLISTED.test(x) || OWN_COPY.test(x))) return
     const inside = (x: string): string | null => (root && x.startsWith(root + '/') ? x.slice(root.length + 1) : null)
     const ours = e.paths.map(inside)
     if (ours.every((x) => x !== null)) void moveInto(ours as string[], target)

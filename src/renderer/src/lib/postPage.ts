@@ -38,6 +38,20 @@ export function onlyLink(text: string): string | null {
   return link && hostOf(link) ? link : null
 }
 
+/** The same for a link that is still being typed: whole enough to be a page of its own. */
+export function postLink(text: string): string | null {
+  const link = onlyLink(text)
+  if (!link) return null
+  const { pathname, search } = new URL(link)
+  return pathname.length > 1 || search.length > 1 ? link : null
+}
+
+/** Whether a post that was changed is still that post, so that the link to it still holds. */
+export function samePost(was: string, is: string): boolean {
+  const w = was.trim()
+  return is.includes(w.slice(0, 80)) || is.includes(w.slice(-80))
+}
+
 type Json = Record<string, unknown>
 const string = (v: unknown): string => (typeof v === 'string' ? v.trim() : Array.isArray(v) ? v.map(string).filter(Boolean).join('\n') : '')
 const inside = (v: unknown): Json => (Array.isArray(v) ? inside(v[0]) : v && typeof v === 'object' ? (v as Json) : {})

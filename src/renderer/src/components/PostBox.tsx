@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Check, ExternalLink, RotateCw } from 'lucide-react'
 import { justPost } from '../../../shared/resume/readPost'
-import { closedSite, hostOf, onlyLink, postOf, type PagePost } from '../lib/postPage'
+import { closedSite, hostOf, onlyLink, postLink, postOf, type PagePost } from '../lib/postPage'
 import { openPost, Spinner } from './ui'
 
 interface Props {
   value: string
+  /** Where the post is, as far as that is known. While the box is empty, reading it from there is offered. */
+  link?: string
   onChange(text: string): void
   /** A link was pasted, and this is the post behind it. */
   onRead(post: PagePost, link: string): void
@@ -20,10 +22,13 @@ interface Props {
 type State = { link: string; now: 'reading' | 'read' } | { link: string; now: 'failed'; why: string; /** Copying it by hand will do. */ byHand: boolean }
 
 const BY_HAND = /in the browser/
+const shut = (site: string): string => `${site} shows its posts only in the browser.`
 
 /** Where a job post goes: pasted as text, as a whole page, or as the link to it. */
-export function PostBox({ value, onChange, onRead, onLink, placeholder, className = '', box, autoFocus }: Props) {
-  const [state, setState] = useState<State | null>(null)
+export function PostBox({ value, link = '', onChange, onRead, onLink, placeholder, className = '', box, autoFocus }: Props) {
+  const [last, setState] = useState<State | null>(null)
+  // Cleared since.
+  const state = last?.now === 'read' && !value.trim() ? null : last
   const turn = useRef(0)
   useEffect(() => () => void turn.current++, [])
 
@@ -35,7 +40,7 @@ export function PostBox({ value, onChange, onRead, onLink, placeholder, classNam
       onLink(link)
     }
     const closed = closedSite(link)
-    if (closed) return fail(`${closed} shows its posts only in the browser.`)
+    if (closed) return fail(shut(closed))
     setState({ link, now: 'reading' })
     void window.api.readPage(link).then(
       (html) => {
@@ -48,6 +53,12 @@ export function PostBox({ value, onChange, onRead, onLink, placeholder, classNam
       (e) => fail(String(e instanceof Error ? e.message : e))
     )
   }
+
+  // A link that was typed, or that is there without its post. No site is asked before somebody says so.
+  const known = state ? null : postLink(value.trim() ? value : link)
+  const closed = known && !value.trim() ? closedSite(known) : null
+  const shown: State | null = known && closed ? { link: known, now: 'failed', why: shut(closed), byHand: true } : state
+  const offer = closed ? null : known
 
   return (
     <>
@@ -68,29 +79,42 @@ export function PostBox({ value, onChange, onRead, onLink, placeholder, classNam
           onChange(pasted && !link ? justPost(next) : next)
           if (link) read(link)
         }}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.metaKey || !offer) return
+          e.preventDefault()
+          read(offer)
+        }}
       />
       <div role="status" className="text-[12.5px] leading-relaxed text-fg-muted">
-        {state?.now === 'reading' && (
+        {offer && (
+          <span className="mt-2 flex items-center gap-3">
+            <span className="min-w-0 flex-1">The post is on {hostOf(offer)}.</span>
+            <button type="button" className="btn btn-outline h-7 shrink-0 px-2.5" onClick={() => read(offer)}>
+              Read it
+            </button>
+          </span>
+        )}
+        {shown?.now === 'reading' && (
           <span className="mt-2 flex items-center gap-2">
-            <Spinner size={12} /> Reading the post on {hostOf(state.link)}…
+            <Spinner size={12} /> Reading the post on {hostOf(shown.link)}…
           </span>
         )}
-        {state?.now === 'read' && (
+        {shown?.now === 'read' && (
           <span className="mt-2 flex items-center gap-1.5">
-            <Check size={13} strokeWidth={2.5} className="shrink-0 text-success" /> Read from {hostOf(state.link)}
+            <Check size={13} strokeWidth={2.5} className="shrink-0 text-success" /> Read from {hostOf(shown.link)}
           </span>
         )}
-        {state?.now === 'failed' && (
+        {shown?.now === 'failed' && (
           <span className="mt-2 flex items-start gap-3">
             <span className="min-w-0 flex-1">
-              {state.why} {state.byHand && 'Open the post there, press ⌘A and ⌘C, then paste it here. Only the post is kept.'}
+              {shown.why} {shown.byHand && 'Open the post there, press ⌘A and ⌘C, then paste it here. Only the post is kept.'}
             </span>
-            {state.byHand ? (
-              <button type="button" className="btn btn-outline h-7 shrink-0 px-2.5" onClick={() => openPost(state.link)}>
+            {shown.byHand ? (
+              <button type="button" className="btn btn-outline h-7 shrink-0 px-2.5" onClick={() => openPost(shown.link)}>
                 <ExternalLink size={13} /> Open the post
               </button>
             ) : (
-              <button type="button" className="btn btn-outline h-7 shrink-0 px-2.5" onClick={() => read(state.link)}>
+              <button type="button" className="btn btn-outline h-7 shrink-0 px-2.5" onClick={() => read(shown.link)}>
                 <RotateCw size={13} /> Try again
               </button>
             )}

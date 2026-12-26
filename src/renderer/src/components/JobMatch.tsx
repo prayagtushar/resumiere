@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Briefcase, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Plus, X } from 'lucide-react'
+import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField, OpenLink, openPost, Ring, useStartIn } from './ui'
 import { STATUSES, closesWhen, isApplication, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
@@ -41,22 +42,25 @@ interface Props {
   a4?: boolean
 }
 
+/** Something to compare with. A link alone says where the post is, not what it asks for. */
+const isPost = (text: string): boolean => !!text.trim() && !onlyLink(text)
+
 export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onSent, onInterview, onThanks, a4 }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
-  const m = useMemo(() => (deferredJd.trim() ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
+  const m = useMemo(() => (isPost(deferredJd) ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
   const [copied, setCopied] = useState(false)
   const post = useRef<HTMLTextAreaElement>(null)
-  useStartIn(post, !jd.trim())
+  useStartIn(post, !isPost(jd))
   // A post that is already there makes way for what it asks for.
-  const [folded, setFolded] = useState(!!jd.trim())
+  const [folded, setFolded] = useState(isPost(jd))
   if (folded && !jd.trim()) setFolded(false)
   const pane = useRef<HTMLDivElement>(null)
   const saved = useRef(jd)
   saved.current = jd
   // Out of sight, behind another pane.
   useEffect(() => {
-    const o = new ResizeObserver(() => !pane.current?.clientHeight && saved.current.trim() && setFolded(true))
+    const o = new ResizeObserver(() => !pane.current?.clientHeight && isPost(saved.current) && setFolded(true))
     o.observe(pane.current!)
     return () => o.disconnect()
   }, [])
@@ -185,8 +189,9 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
               className="resize-y font-[inherit] text-[12.5px]"
               placeholder="Paste the job post here, or just the link to it."
               value={jd}
+              link={job?.link || link}
               onChange={(text) => {
-                if (!text) setLink('')
+                if (!samePost(jd, text)) setLink('')
                 const closes = job && onJobChange && track && job.status === 'preparing' && !job.closes && closingDay(text, a4)
                 if (closes) onJobChange({ ...job, post: text, closes })
                 else onJdChange(text)
@@ -223,7 +228,14 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                 </>
               )}
               {jd && !folded && (
-                <button className="btn text-fg-muted" onClick={() => onJdChange('')}>
+                <button
+                  className="btn text-fg-muted"
+                  onClick={() => {
+                    setLink('')
+                    onJdChange('')
+                    post.current?.focus()
+                  }}
+                >
                   <X size={13} /> Clear
                 </button>
               )}

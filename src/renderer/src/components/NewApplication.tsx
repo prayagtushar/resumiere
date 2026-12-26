@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { ResumeFile } from './Applications'
 import { applicationName, today } from '../../../shared/resume/job'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
-import { onlyLink } from '../lib/postPage'
+import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField, Dialog, Spinner } from './ui'
 
@@ -37,8 +37,8 @@ export function NewApplication({ files, current, post = '', link = '', general, 
   const [base, setBase] = useState(general ?? (current ? '' : (others[0]?.abs ?? '')))
   const [v, setV] = useState({ ...readPost(post), link, post, closes: closingDay(post, a4) })
   const [busy, setBusy] = useState(false)
-  // What was typed stays. A company or role read from the post follows the post.
-  const typed = useRef({ company: false, role: false, link: !!link, closes: false })
+  // What was typed stays. What came with the post follows the post.
+  const typed = useRef({ company: false, role: false, link: false, closes: false })
   const name = applicationName(v.company, v.role)
   const ok = !!name && (!!current || !!base) && !busy
   const field = (k: 'company' | 'role' | 'link', label: string, placeholder: string, auto = false): React.ReactNode => (
@@ -98,10 +98,11 @@ export function NewApplication({ files, current, post = '', link = '', general, 
             autoFocus={!post}
             placeholder="Paste the post here, or just its link. The company and role are filled in for you. Optional."
             value={v.post}
+            link={v.link}
             onChange={(next) => {
               const now = readPost(next)
               const fill = (k: 'company' | 'role'): string => (typed.current[k] ? v[k] : now[k] || (next.includes(v[k]) ? v[k] : ''))
-              setV({ ...v, post: next, company: fill('company'), role: fill('role'), closes: typed.current.closes ? v.closes : closingDay(next, a4) })
+              setV({ ...v, post: next, company: fill('company'), role: fill('role'), link: typed.current.link || samePost(v.post, next) ? v.link : '', closes: typed.current.closes ? v.closes : closingDay(next, a4) })
             }}
             onRead={(page, link) => setV((v) => ({ ...v, post: page.post, company: typed.current.company ? v.company : page.company, role: typed.current.role ? v.role : page.role, link: typed.current.link ? v.link : link, closes: typed.current.closes ? v.closes : page.closes || closingDay(page.post, a4) }))}
             onLink={(link) => setV((v) => ({ ...v, post: '', link: typed.current.link ? v.link : link }))}

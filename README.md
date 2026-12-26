@@ -93,13 +93,15 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar counts
   both. For an interview, "Get ready" puts your own results next to what the post asks for, with questions to expect
   and to ask, and there's a thank-you note for the day after. The interview, or the last day to apply, goes to your
-  calendar with a reminder. ⌘F filters a long list, and Copy list gives you a table for
+  calendar with a reminder. Type a day the way you'd say it ("12/29", "Friday", "in two weeks") or pick it in the
+  calendar. ⌘F filters a long list, and Copy list gives you a table for
   a spreadsheet or a work-search report. It's all in your `.resume` files.
 - **Version history and compare.** Go back to any earlier version, or see word by word how two resumes differ.
 - **LaTeX mode** (⌘L). Turns the resume into a plain LaTeX document you can edit freely; going back restores the
   form and drops LaTeX edits (you're warned first).
-- **Live preview.** Recompiles about 1 s after you stop typing (adjustable in Settings). Double-click text in the page
-  to go to its field or line. Errors show with line numbers; the last good PDF stays on screen.
+- **Live preview.** The page follows while you type in the form, and is up to date about half a second after the last
+  key. LaTeX waits for a pause of a second. Double-click text in the page to go to its field or line. Errors show with
+  line numbers; the last good PDF stays on screen.
 - **Fonts.** 11 built-in fonts that always work offline, every font installed on your Mac, your own
   font files (Add Font Files… or drag them onto the Fonts window), and the full Google Fonts
   catalog (about 2,000 families) downloaded on demand. Downloaded and added fonts keep working offline.
@@ -122,7 +124,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   - Each resume's PDF is a tag on its row: click to open it, or drag it into an email or an upload box, where it's
     called after you ("Jane Doe Resume.pdf").
   - Click any other PDF or DOCX to import it.
-- **Autosave and recovery.** Saved files autosave as you type (Settings). Unsaved work is restored after a crash.
+- **Autosave and recovery.** Saved files autosave as you type (Settings). Unsaved work is restored after a crash. The app
+  opens with the window and the resume as you left them.
 - **Mistakes, found and put right.** Typos, doubled words, "a apple", and lines about a past job that are still in the
   present tense show up in Review with the correction next to them, one press each or all at once. The spell check knows
   technical terms and takes both British and American spelling. Where the Mac has Apple Intelligence it also reads every
@@ -182,7 +185,8 @@ uses light debug info so `bun run dev` links fast.
   cross-references change, and templates avoid slow packages (Font Awesome icons are loaded
   straight from the font, the Modern header band uses a page hook instead of TikZ).
 - A form keystroke costs about 2 ms of UI work (`tests/form-perf.test.tsx` guards it at one frame).
-- Recompiling identical source (an undone change) returns the cached PDF instantly.
+- The page shows again at once for text that was drawn before: an undone change, a design already seen in small, and,
+  kept on disk (`src-tauri/src/drawn.rs`), a resume opened another day.
 
 ### Templates
 

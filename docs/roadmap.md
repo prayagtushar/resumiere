@@ -2,7 +2,8 @@
 
 ## Shipped in 1.2
 
-- New layout: Write, Design and Review beside a full-size page.
+- New layout: Write, Design and Review beside a full-size page that follows as you type. The app opens where it was
+  left, with the page of the resume already there.
 - Bullets that work as a list, drag to reorder, fold, hide, set aside, and one undo for the whole form.
 - Templates previewed with your own resume, accent colors, text in three sizes, and page numbers.
 - One list of what to fix, each item linked to its field, and some put right in one press.
@@ -15,7 +16,7 @@
   interview. A job post can be pasted as text, as a whole page or as its link; the company, the role and the last day
   to apply are read from it, and what closes soon is listed first. The copies have a folder of their own, and a job you
   already applied for is pointed out. Posts that want the resume by email open one, with the PDF. An interview and the
-  last day to apply go to the calendar with a reminder.
+  last day to apply go to the calendar with a reminder, and days are typed as people say them ("12/29", "Friday").
 - Job match for every kind of work, not only software, measured against 5,000 real job ads. It reads what
   you did as well as what you name ("Hired 12 people" is recruiting), and points to lines you
   wrote before that show what is missing, and to those worth reading first. "Tailor with AI" asks for a few edits.

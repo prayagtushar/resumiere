@@ -2,6 +2,7 @@ import { hasStreet } from './address'
 import { mixedDates, mixedStops, withDates, withStops, writeMonth, type MonthStyle } from './alike'
 import { gapsIn } from './gaps'
 import { bulletPlace, place } from './places'
+import type { LineFix } from './slips'
 import type { ResumeData, ResumeDoc } from './types'
 
 export type CheckLevel = 'warning' | 'info'
@@ -17,6 +18,17 @@ export interface Check {
   fixes?: { label: string; done: string; apply(data: ResumeData): ResumeData }[]
   /** The fields it is about (see places.ts), in reading order. */
   at?: string[]
+  /** Lines to put right one by one, or to leave as they are. */
+  lines?: CheckLine[]
+}
+
+export interface CheckLine extends LineFix {
+  /** The word it is about, when there is no telling what it should be. */
+  word?: string
+  fix?(): void
+  /** Says what leaving it does. */
+  keepLabel?: string
+  keep(): void
 }
 
 export interface PdfLayout {

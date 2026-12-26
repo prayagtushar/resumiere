@@ -5,11 +5,12 @@ import type { AiAction } from '../../../../shared/ipc'
 import { newNumbers } from '../../../../shared/resume/applyEdit'
 import { isUrl, makeLink, toggleMark, type Edited } from '../../../../shared/resume/editing'
 import { gapsIn, type Gap } from '../../../../shared/resume/gaps'
+import { rewriteOnMac, type MacAction } from '../../../../shared/resume/onMac'
 import { redactContacts } from '../../../../shared/resume/redact'
 import { Spinner } from '../ui'
 
-/** The job post, for rewriting towards it. Null while there is no AI to do the rewriting. */
-export const JobContext = createContext<string | null>('')
+/** Who does the rewriting, and the job post to rewrite towards. Null while there is no AI. */
+export const PenContext = createContext<{ jd: string; onMac: boolean } | null>(null)
 
 export type FormatMark = 'bold' | 'italic' | 'link'
 
@@ -19,6 +20,9 @@ const AI_ACTIONS: [AiAction, string, string, ReactNode][] = [
   ['quantify', 'Show impact', 'Scope and results, no made-up numbers', <TrendingUp key="q" size={13} />],
   ['fix-grammar', 'Fix grammar', 'Spelling and punctuation only', <SpellCheck key="g" size={13} />]
 ]
+
+/** The model on this Mac does these well. Asked for scope or for the words of a job post, it makes things up. */
+const ON_MAC: AiAction[] = ['improve', 'shorten', 'fix-grammar']
 
 /** The box whose gaps are being filled in: from here Tab goes on to the next one that has any. */
 let filling: HTMLTextAreaElement | null = null
@@ -38,6 +42,8 @@ interface Props {
   placeholder?: string
   /** The rewriting menu works on single lines, so longer texts leave it out. */
   rewrite?: boolean
+  /** Sentences about the person, like a summary, instead of a line about something done. */
+  prose?: boolean
   /** What counts as a gap to fill in. */
   gaps?(text: string): Gap[]
   onChange(v: string): void
@@ -47,13 +53,15 @@ interface Props {
 }
 
 /** A text box that takes **bold**, *italic* and [links](…), with AI rewriting on the side. */
-export function RichText({ value, rows, label, target, placeholder, rewrite = true, gaps = gapsIn, onChange, onKeyDown, onPaste }: Props) {
-  const post = useContext(JobContext)
-  const jd = post ?? ''
-  const pen = rewrite && post !== null
+export function RichText({ value, rows, label, target, placeholder, rewrite = true, prose, gaps = gapsIn, onChange, onKeyDown, onPaste }: Props) {
+  const helper = useContext(PenContext)
+  const { jd, onMac } = helper ?? { jd: '', onMac: false }
+  const pen = rewrite && !!helper
   const [menu, setMenu] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Why it left the text as it was. */
+  const [note, setNote] = useState<string | null>(null)
   const [added, setAdded] = useState<string[]>([])
   const [undo, setUndo] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -74,6 +82,7 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
       setAdded([])
     }
     setError(null)
+    setNote(null)
   }, [value])
 
   const put = (e: Edited): void => {
@@ -112,28 +121,35 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
     }
   }, [menu])
 
+  const rewritten = async (action: AiAction): Promise<{ text: string } | { why: string }> => {
+    if (onMac) return rewriteOnMac(window.api.askMac, action as MacAction, value, prose)
+    // What goes to an AI app goes without the email address and phone number.
+    const { text, restore } = redactContacts(value)
+    const r = await window.api.aiRewrite({ action, text, target: action === 'tailor' ? jd.slice(0, 6000) : target })
+    if (!r.ok) throw r.error
+    return { text: restore(r.text) }
+  }
   const run = async (action: AiAction): Promise<void> => {
     setMenu(false)
     setBusy(true)
     setError(null)
+    setNote(null)
     const before = value
-    const { text, restore } = redactContacts(before)
-    let r: Awaited<ReturnType<typeof window.api.aiRewrite>>
+    let r: { text: string } | { why: string } | null = null
     try {
-      r = await window.api.aiRewrite({ action, text, target: action === 'tailor' ? jd.slice(0, 6000) : target })
+      r = await rewritten(action)
     } catch (e) {
-      r = { ok: false, error: String(e) } as typeof r
+      if (here.current) setError(String(e))
     } finally {
       setBusy(false)
     }
-    if (!here.current) return
+    if (!here.current || !r) return
     if (now.current.value !== before) return setError('The text changed while the AI was working, so its suggestion was not applied.')
-    if (!r.ok) return setError(r.error)
-    const better = restore(r.text)
+    if ('why' in r) return setNote(r.why)
     setUndo(before)
-    setAdded(newNumbers(before, better))
-    produced.current = better
-    now.current.onChange(better)
+    setAdded(newNumbers(before, r.text))
+    produced.current = r.text
+    now.current.onChange(r.text)
   }
 
   return (
@@ -200,7 +216,7 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
       </button>}
       {menu && (
         <div role="menu" className="anim-menu absolute right-0 top-8 z-20 w-60 rounded-xl border border-line bg-surface p-1 shadow-pop">
-          {[...AI_ACTIONS, ...(jd.trim() ? ([['tailor', 'Tailor to job', 'Use the job post’s wording', <Target key="t" size={13} />]] as typeof AI_ACTIONS) : [])].map(([a, name, hint, icon]) => (
+          {[...AI_ACTIONS.filter(([a]) => !onMac || ON_MAC.includes(a)), ...(jd.trim() && !onMac ? ([['tailor', 'Tailor to job', 'Use the job post’s wording', <Target key="t" size={13} />]] as typeof AI_ACTIONS) : [])].map(([a, name, hint, icon]) => (
             <button key={a} role="menuitem" className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-surface-2" onClick={() => run(a)}>
               <span className="mt-0.5 text-fg-muted">{icon}</span>
               <span className="min-w-0">
@@ -211,9 +227,10 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
           ))}
         </div>
       )}
-      {(error || undo !== null) && (
-        <div className="anim-rise mt-1 flex gap-2 text-[11.5px]">
+      {(error || note || undo !== null) && (
+        <div className="anim-rise mt-1 flex gap-2 text-[11.5px]" role="status">
           {error && <span className="text-danger">{error}</span>}
+          {note && !error && <span className="text-fg-muted">{note}</span>}
           {undo !== null && !error && (
             <button
               className="inline-flex items-center gap-1 text-accent hover:underline"

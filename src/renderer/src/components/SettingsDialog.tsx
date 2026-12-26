@@ -2,6 +2,7 @@ import { AiProviders } from './AiProviders'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
+import { findAi } from '../lib/ai'
 import { useTheme, type ThemePref } from '../lib/theme'
 import { Dialog, Segmented, Switch } from './ui'
 
@@ -29,6 +30,12 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
     } catch (e) {
       setStatus(`Could not save: ${e}`)
     }
+  }
+
+  const useAi = async (on: boolean): Promise<void> => {
+    await save({ aiProvider: on ? '' : 'none' })
+    const found = on && (await findAi())
+    if (found) await save({ aiProvider: found })
   }
 
   return (
@@ -85,11 +92,11 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
             </Section>
           )}
 
-          <Section title="AI" badge="Optional">
-            <p className="text-xs leading-relaxed text-fg-muted">
-              Powers the pen-icon rewrite help next to text fields, the coach, the deep review, cover letter drafts and import clean-up, through an AI app on this Mac. Nothing is sent until you use one of those, and your email address and phone number are left out. Everything else works fully offline.
-            </p>
-            <AiProviders settings={settings} save={save} />
+          <Section title="AI">
+            <Row label="Use AI" hint="To rewrite a line, find mistakes and more. Everything else works without it.">
+              <Switch label="Use AI" on={settings.aiProvider !== 'none'} onChange={useAi} />
+            </Row>
+            {settings.aiProvider !== 'none' && <AiProviders settings={settings} save={save} />}
             {status && <p key={status} className="anim-rise text-xs text-danger">{status}</p>}
           </Section>
         </div>
@@ -98,13 +105,10 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
   )
 }
 
-function Section({ title, badge, children }: { title: string; badge?: string; children: ReactNode }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-3">
-      <h3 className="flex items-center gap-2 text-[12px] font-semibold text-fg-muted">
-        {title}
-        {badge && <span className="rounded-full bg-surface-2 px-1.5 py-px text-[10px] normal-case tracking-normal text-fg-muted">{badge}</span>}
-      </h3>
+      <h3 className="text-[12px] font-semibold text-fg-muted">{title}</h3>
       {children}
     </section>
   )

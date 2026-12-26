@@ -6,6 +6,8 @@
 - Bullets that work as a list, drag to reorder, fold, hide, set aside, and one undo for the whole form.
 - Templates previewed with your own resume, accent colors, text in three sizes, and page numbers.
 - One list of what to fix, each item linked to its field, and some put right in one press.
+- Writing help that runs on the Mac itself with Apple Intelligence: improve, shorten or correct a line, no account needed.
+- Typos and mistakes shown in their line with the correction, put right in one press.
 - Ideas to start from for bullets and skills, by job, with gaps to fill in; and a first summary made from the resume.
 - Reuse bullets from your other resumes.
 - Hints on the bullet you're writing.

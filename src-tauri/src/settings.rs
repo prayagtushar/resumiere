@@ -6,7 +6,8 @@ use tauri::{AppHandle, Runtime};
 #[serde(rename_all = "camelCase", default)]
 pub struct Stored {
     pub compile_delay_ms: u32,
-    /// One of `agents::IDS`, or empty to use the first agent installed on this Mac.
+    /// One of `agents::IDS`, `apple::ID` for the model on this Mac, "none" for no AI at all, or empty until
+    /// one of them has been found or picked.
     pub ai_provider: String,
     pub agent_model: String,
 
@@ -50,6 +51,10 @@ pub struct Patch {
     check_updates: Option<bool>,
 }
 
+fn known(provider: &str) -> bool {
+    crate::agents::IDS.contains(&provider) || [crate::apple::ID, "none"].contains(&provider)
+}
+
 fn file<R: Runtime>(app: &AppHandle<R>) -> std::path::PathBuf {
     paths::data(app).join("settings.json")
 }
@@ -60,7 +65,7 @@ pub fn stored<R: Runtime>(app: &AppHandle<R>) -> Stored {
         .and_then(|s| serde_json::from_str::<Stored>(&s).ok())
         .unwrap_or_default();
     // Older versions offered an API key and Ollama; those settings fall back to auto.
-    if !crate::agents::IDS.contains(&s.ai_provider.as_str()) {
+    if !known(&s.ai_provider) {
         s.ai_provider = String::new();
         s.agent_model = String::new();
     }
@@ -87,7 +92,7 @@ pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Setti
         s.compile_delay_ms = ms.clamp(300, 5000);
     }
     if let Some(p) = patch.ai_provider {
-        if p.is_empty() || crate::agents::IDS.contains(&p.as_str()) {
+        if p.is_empty() || known(&p) {
             if p != s.ai_provider {
                 s.agent_model = String::new();
             }

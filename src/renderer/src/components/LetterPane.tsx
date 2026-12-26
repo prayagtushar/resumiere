@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, FileText, Mail, Sparkles, Target, Trash2, UserRound, X } from 'lucide-react'
+import type { LineFix } from '../../../shared/resume/slips'
+import { respell } from '../../../shared/resume/spelling'
 import type { Settings } from '../../../shared/ipc'
 import { newNumbers } from '../../../shared/resume/applyEdit'
 import { aiText, canDraft } from '../../../shared/resume/exports'
@@ -7,7 +9,8 @@ import { replaceAll } from '../../../shared/resume/find'
 import { greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
 import { reuseLetter } from '../../../shared/resume/letterReuse'
 import type { JobInfo, Letter, ResumeDoc } from '../../../shared/resume/types'
-import { aiReady } from '../lib/ai'
+import { aiOff, aiReady } from '../lib/ai'
+import { Mended } from './Mended'
 import { FindBar } from './form/FindBar'
 import { RichText } from './form/RichText'
 import { Spinner } from './ui'
@@ -36,7 +39,10 @@ interface Props {
   /** Pages the letter takes, once it's drawn. */
   pages: number | null
   /** Words a spell check didn't know. */
-  typos: string[]
+  typos: { word: string; fix: string | null }[]
+  /** Paragraphs with a mistake in them. */
+  wrong: LineFix[]
+  onKeepLine(line: string): void
   onIgnoreWord(w: string): void
   /** `step` makes it its own undo step. */
   onChange(letter: Letter, step?: boolean): void
@@ -184,7 +190,7 @@ export function LetterPane(p: Props) {
                 {facts ? 'Start from your resume' : 'Start with an outline'}
               </button>
             )}
-            {!ai && draftButton(false)}
+            {!ai && !aiOff(p.settings) && draftButton(false)}
           </div>
           {error && <p className="anim-rise text-center text-xs text-danger [overflow-wrap:anywhere]">{error}</p>}
           {!busy && p.earlier.length > 0 && (
@@ -228,12 +234,20 @@ export function LetterPane(p: Props) {
     else form.current?.querySelector<HTMLElement>(`[data-letter-${letter.greeting.includes(text) ? 'greeting' : 'to'}]`)?.focus()
   }
   const check = reused?.check.filter((s) => letter.body.includes(s)) ?? []
-  const tips: { text: string; action?: { label: string; run(): void } }[] = [
-    ...(p.stray ? [{ text: `It still names ${p.stray}, which is another application.`, action: { label: 'Show', run: () => show(p.stray!) } }] : []),
+  const mend = (f: LineFix): void => p.onChange({ ...letter, body: letter.body.split('\n').map((t) => (t === f.was ? f.now : t)).join('\n') }, true)
+  const tips: { text: string; mended?: LineFix; actions?: { label: string; run(): void }[] }[] = [
+    ...(p.stray ? [{ text: `It still names ${p.stray}, which is another application.`, actions: [{ label: 'Show', run: () => show(p.stray!) }] }] : []),
     ...(p.pages && p.pages > 1 ? [{ text: 'It runs onto a second page. Aim for one.' }] : []),
     ...(company && words > 40 && !`${letter.greeting} ${letter.to} ${letter.body}`.toLowerCase().includes(company.toLowerCase()) ? [{ text: `${company} isn’t mentioned anywhere in the letter.` }] : []),
     ...(added.length ? [{ text: `Check ${added.join(', ')}: not in your resume or the job post.` }] : []),
-    ...p.typos.slice(0, 5).map((w) => ({ text: `Possible typo: “${w}”`, action: { label: 'Ignore', run: () => p.onIgnoreWord(w) } }))
+    ...p.typos
+      .filter(({ word }) => !p.wrong.some((f) => f.was.includes(word) && !f.now.includes(word)))
+      .slice(0, 5)
+      .map(({ word, fix }) => ({
+        text: `Possible typo: “${word}”.${fix ? ` Should it be “${fix}”?` : ''}`,
+        actions: [...(fix ? [{ label: 'Fix', run: () => p.onChange({ ...letter, body: respell(letter.body, word, fix) }, true) }] : []), { label: 'Ignore', run: () => p.onIgnoreWord(word) }]
+      })),
+    ...p.wrong.slice(0, 5).map((f) => ({ text: f.was, mended: f, actions: [{ label: 'Fix', run: () => mend(f) }, { label: 'Ignore', run: () => p.onKeepLine(f.was) }] }))
   ]
   return (
     <div className="flex h-full flex-col" data-testid="letter-pane">
@@ -250,7 +264,7 @@ export function LetterPane(p: Props) {
             </button>
           )}
         </span>
-        {draftButton(false)}
+        {!aiOff(p.settings) && draftButton(false)}
         <button className="btn btn-icon text-fg-muted" onClick={p.onRemove} title="Delete this letter" aria-label="Delete this letter">
           <Trash2 size={14} />
         </button>
@@ -321,12 +335,12 @@ export function LetterPane(p: Props) {
               {tips.map((t) => (
                 <li key={t.text} className="flex items-center gap-2 text-[12px] text-fg-muted">
                   <CircleAlert size={13} className="shrink-0 text-warning" />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{t.text}</span>
-                  {t.action && (
-                    <button className="shrink-0 rounded px-1 text-accent hover:underline" onClick={t.action.run}>
-                      {t.action.label}
+                  <span className={`min-w-0 [overflow-wrap:anywhere] ${t.mended ? 'text-fg' : ''}`}>{t.mended ? <Mended was={t.mended.was} now={t.mended.now} /> : t.text}</span>
+                  {t.actions?.map((a) => (
+                    <button key={a.label} className="shrink-0 rounded px-1 text-accent hover:underline" onClick={a.run}>
+                      {a.label}
                     </button>
-                  )}
+                  ))}
                 </li>
               ))}
             </ul>

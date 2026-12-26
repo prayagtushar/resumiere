@@ -79,14 +79,20 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
     called after you ("Jane Doe Resume.pdf").
   - Click any other PDF or DOCX to import it.
 - **Autosave and recovery.** Saved files autosave as you type (Settings). Unsaved work is restored after a crash.
-- **Spell check** that knows technical terms and takes both British and American spelling.
+- **Mistakes, found and put right.** Typos, doubled words, "a apple", and lines about a past job that are still in the
+  present tense show up in Review with the correction next to them, one press each or all at once. The spell check knows
+  technical terms and takes both British and American spelling. Where the Mac has Apple Intelligence it also reads every
+  sentence for the rest: "guests was", "checked there receipts".
 - **Font files of any common kind.** `.ttf`, `.otf`, collections (`.ttc`/`.otc`, split into styles) and
   web fonts (`.woff`, `.woff2`, decompressed). If a font can't print some characters, the app says which.
-- **Optional AI writing help.** If you're signed in to a coding agent on this Mac (Claude Code, Codex, Antigravity, or
-  OpenCode with a provider connected; its free models only work in OpenCode itself), a pen on each text box can improve,
-  shorten, show impact or fix grammar. No API key. With a job post pasted in Job match, it can also **tailor** a bullet
-  to that job without inventing anything. Without an agent the pens stay away and everything else works the same.
-  The **Coach** (in Review) is a chat that knows your resume and can propose edits you apply with one click.
+- **Writing help on your Mac.** On macOS 26 and later with Apple Intelligence turned on, a pen on each line improves it,
+  shortens it or fixes its grammar in about a second. It runs on the Mac: free, offline, nothing to install, and nothing
+  you write is sent anywhere. An answer that adds a number, a name or a claim of its own is thrown away.
+- **AI apps, for more.** Signed in to a coding agent on this Mac (Claude Code, Codex, Antigravity, or OpenCode with a
+  provider connected; its free models only work in OpenCode itself)? Then the pens can also show impact and, with a job
+  post pasted in Job match, **tailor** a line to that job without inventing anything. The **Coach** (in Review) is a chat
+  that knows your resume and can propose edits you apply with one click. No API key.
+- **Or no AI at all.** One switch in Settings, and nothing offers it any more. Everything else works the same.
 
 ## Stack
 
@@ -94,6 +100,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 | --- | --- | --- |
 | App shell | [Tauri 2](https://tauri.app) (Rust) | Native WebKit window, small app, low memory, fast start |
 | Backend | Rust (`src-tauri/`) | Compile queue, files, fonts, HTTP |
+| On-device model | Swift (`src-tauri/apple/`), Apple's Foundation Models | A 70 KB program of its own, only started where macOS has the model |
 | LaTeX engine | [Tectonic](https://tectonic-typesetting.github.io) (Rust/XeTeX), bundled | Offline, ~0.5 s compiles from a pre-warmed package cache |
 | UI | React 19, Vite, Tailwind 4 | |
 | Editor | CodeMirror 6 (loaded on first use) | |
@@ -102,7 +109,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 
 ## Development
 
-Needs Bun, Rust (stable) and Xcode Command Line Tools.
+Needs Bun, Rust (stable) and Xcode Command Line Tools. With tools older than Xcode 26 the app builds without the writing help
+that runs on the Mac.
 
 ```bash
 bun install
@@ -148,15 +156,18 @@ bun run test         # includes a check that every template compiles offline to 
 - **Overview:** an instant, offline score out of 100 and a list of what to do next. It covers measurable impact, clear
   bullets, links, structure, length and skills, plus page overflow, text past the margin, leftover sample details,
   spelling and ATS problems. "Show" goes to the field; when several share a problem, press it again for the next.
-  Dates written in different ways, bullets with and without a period, and "References available on request" are put right
-  in one press; it also warns about ID numbers and personal details that don't belong on a resume.
+  Typos and mistakes in a sentence are shown in their line with the correction, to fix or to leave. Dates written in
+  different ways, bullets with and without a period, and "References available on request" are put right in one press
+  too; it also warns about ID numbers and personal details that don't belong on a resume.
   The **deep review** scores against a hiring rubric with evidence, using your coding agent (Settings → AI). The
   "Software intern" rubric is adapted from HackerRank's MIT-licensed [hiring-agent](https://github.com/interviewstreet/hiring-agent).
 - **Job match:** the application this version is for, and a required / nice-to-have keyword checklist from its job post.
 - **ATS view:** the PDF's text exactly as a parser reads it, and one-click ATS-safe layout.
 - **Coach:** ask about your resume and apply the edits it suggests.
 
-The rules live in `src/shared/resume/score.ts`, `checks.ts`, `alike.ts`, `ats.ts` and `jd.ts`. Page layout is measured from the
+The rules live in `src/shared/resume/score.ts`, `checks.ts`, `slips.ts`, `alike.ts`, `ats.ts` and `jd.ts`. What the Mac's
+own model is asked is in `onMac.ts`, and what is taken from its proofreading in `grammar.ts`: only changes that put
+something right get through, never another way to say it. Page layout is measured from the
 compiled PDF in `PdfPreview.tsx`.
 
 ## Import (⇧⌘I)

@@ -1,5 +1,10 @@
-import type { ResumeDoc } from './types'
+import type { Misspelling } from '../ipc'
+import { apart } from './grammar'
 import { SKILLS } from './jd'
+import { bulletPlace, place } from './places'
+import { PAST } from './slips'
+import { HEADING_WORDS, TITLE_WORDS } from './titles'
+import type { ResumeDoc } from './types'
 
 const TECH = `API APIs SDK SDKs CLI CLIs backend frontend fullstack microservice microservices monorepo repo repos
 devops DevSecOps SRE SLO SLOs SLA SLAs SLI KPI KPIs OKR OKRs ETL ELT LLM LLMs RAG GenAI MLOps CI CD CI/CD UX UI
@@ -58,32 +63,79 @@ export function ignoreList(doc: ResumeDoc, extra: string[] = []): string[] {
   for (const t of spellTargets(doc)) for (const w of words(t.text)) if (/\p{Ll}\p{Lu}|\p{L}\d|\d\p{L}/u.test(w)) out.add(w)
   // A capitalised word mid-sentence is a name (Okafor, Bluepeak, Leeds); the first word
   // of a sentence is still checked, where a typo like “Managment” would sit.
-  for (const t of spellTargets(doc)) for (const w of properNouns(t.text)) out.add(w)
+  for (const t of spellTargets(doc)) if (!t.title) for (const w of properNouns(t.text)) out.add(w)
   return [...out]
 }
 
 export interface SpellTarget {
-  where: string
+  /** Its field in the form (see places.ts). */
+  at: string
+  /** The entry or section it belongs to, to name it by. */
+  under: string
+  /** As it was typed. */
+  raw: string
+  /** Without marks and addresses. */
   text: string
+  /** Every word has a capital in a job title or a heading, so it doesn't make one a name. */
+  title?: 'job' | 'heading'
 }
 
 export function spellTargets(doc: ResumeDoc): SpellTarget[] {
   const clean = (s: string): string => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|\*/g, '').replace(/https?:\/\/\S+|\S+@\S+|\S+_\S+|\b[\w-]+\.(?:com|org|net|edu|gov|io|dev|co|me|ai|app)\b\S*/gi, '')
   const out: SpellTarget[] = []
-  const add = (where: string, text: string): void => {
-    const prose = clean(text)
-    if (prose.trim()) out.push({ where, text: prose })
+  const add = (at: string, under: string, raw: string, title?: SpellTarget['title']): void => {
+    const text = clean(raw)
+    if (text.trim()) out.push({ at, under, raw, text, title })
   }
-  add('Headline', doc.data.basics.headline)
+  add('basics.headline', 'Headline', doc.data.basics.headline, 'job')
   for (const s of doc.data.sections) {
-    add(s.title, s.title)
-    if (s.kind === 'text') add(s.title, s.body)
-    if (s.kind === 'entries') for (const e of s.items) for (const t of [e.title, ...e.bullets]) add(`${s.title}: ${e.title || e.subtitle}`, t)
+    add(place(s.id, 'title'), 'Heading', s.title, 'heading')
+    if (s.kind === 'text') for (const t of s.body.split('\n')) add(place(s.id, 'body'), s.title, t)
+    if (s.kind === 'entries')
+      for (const e of s.items) {
+        add(place(e.id, 'title'), s.title, e.title, 'job')
+        e.bullets.forEach((b, i) => add(bulletPlace(e.id, i), e.title || e.subtitle || s.title, b))
+      }
     // Skills are mostly product and tool names; checking them is all false alarms.
-    if (s.kind === 'list') for (const l of s.items) add(s.title, l.text)
+    if (s.kind === 'list') s.items.forEach((l, i) => add(bulletPlace(s.id, i), s.title, l.text))
   }
   return out
 }
+
+/** A word that macOS doesn't know, and what it should be, or null when there is no telling. */
+export interface Typo {
+  word: string
+  fix: string | null
+  target: SpellTarget
+}
+
+const like = (word: string, as: string): string => (/^\p{Lu}/u.test(word) ? as[0].toUpperCase() + as.slice(1) : as)
+/** What macOS would make of a word is only good when it is the same kind of word: it turns "keeped" into "keeper". */
+export function meant(word: string, fix: string | null, title?: SpellTarget['title']): string | null {
+  const w = word.toLowerCase()
+  if (/ed$/.test(w)) {
+    const verb = [w.slice(0, -2), w.slice(0, -1), w.slice(0, -3)].find((v) => v in PAST)
+    if (verb) return like(word, PAST[verb])
+  }
+  if (title) {
+    const near = w.length > 4 ? [...(title === 'job' ? TITLE_WORDS : HEADING_WORDS)].filter((t) => t[0] === w[0] && Math.abs(t.length - w.length) < 2 && apart(t, w) === 1) : []
+    if (near.length === 1) return like(word, near[0])
+  }
+  const ending = w.match(/(?:ed|ing)$/)?.[0]
+  return fix && (!ending || fix.toLowerCase().endsWith(ending)) ? fix : null
+}
+
+export const typosIn = (found: Misspelling[], targets: SpellTarget[]): Typo[] =>
+  found.flatMap((m) => {
+    const target = targets[m.text]
+    const fix = meant(m.word, m.fix, target.title)
+    // "Barista, Fernway": what isn't close to a word may well be a name.
+    return target.title && !fix && m.start && /^\p{Lu}/u.test(m.word) ? [] : [{ word: m.word, fix, target }]
+  })
+
+/** A text with one word spelled another way, wherever it is in there. */
+export const respell = (text: string, word: string, as: string): string =>
+  text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), () => as)
 
 /** A run of prose in a LaTeX source, at its offset in the source. */
 export interface TexProse {

@@ -180,7 +180,7 @@ export function AskTab(p: Props) {
           Claude Code or Codex, with the Claude or ChatGPT plan you have.
         </p>
         <button className="btn btn-primary" onClick={p.onOpenSettings}>
-          Set up AI
+          Choose an AI app
         </button>
       </div>
     )

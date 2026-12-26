@@ -1,4 +1,4 @@
-import type { AgentId, Settings } from '../../../shared/ipc'
+import type { AgentId, AiProvider, Settings } from '../../../shared/ipc'
 
 export const AGENT_NAMES: Record<AgentId, string> = {
   'claude-code': 'Claude Code',
@@ -20,11 +20,22 @@ export const AGENT_ORDER: AgentId[] = ['claude-code', 'codex', 'antigravity', 'o
 
 export const isAgent = (p: string | undefined): p is AgentId => !!p && Object.hasOwn(AGENT_NAMES, p)
 
+/** Whether there is an AI app for what takes a large model: the coach, letters, the deep review. The one on this
+ *  Mac isn't up to those. */
 export function aiReady(s: Settings | null): boolean {
   return !!s && isAgent(s.aiProvider)
 }
 
+/** They do without: nothing offers it to them then. */
+export const aiOff = (s: Settings | null): boolean => s?.aiProvider === 'none'
+
 export function aiLabel(s: Settings | null): string {
   if (!s || !isAgent(s.aiProvider)) return ''
   return AGENT_NAMES[s.aiProvider] + (s.agentModel ? ` · ${s.agentModel}` : '')
+}
+
+/** What to use for someone who hasn't picked: the first AI app they are signed in to, or else the model on this Mac. */
+export async function findAi(): Promise<AiProvider | null> {
+  for (const id of AGENT_ORDER) if ((await window.api.detectAgent(id).catch(() => null))?.signedIn) return id
+  return (await window.api.macModel().catch(() => null)) === 'ready' ? 'apple' : null
 }

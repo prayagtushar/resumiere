@@ -1,5 +1,5 @@
 import { AskTab, type Edit } from './AskTab'
-import { aiLabel, aiReady } from '../lib/ai'
+import { aiLabel, aiOff, aiReady } from '../lib/ai'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Check,
@@ -8,7 +8,8 @@ import {
   Lightbulb,
   ShieldCheck,
   ClipboardCheck,
-  TriangleAlert
+  TriangleAlert,
+  X
 } from 'lucide-react'
 import type { GithubSignals, Settings } from '../../../shared/ipc'
 import type { Check as ResumeCheck, PdfLayout } from '../../../shared/resume/checks'
@@ -18,6 +19,7 @@ import { firstSteps, isDraft, offlineScore } from '../../../shared/resume/score'
 import { ROLES, normalizeScore, scorePrompt, scoreSchema, type AiScore } from '../../../shared/resume/roles'
 import type { JobInfo, ResumeDoc } from '../../../shared/resume/types'
 import { JobMatch } from './JobMatch'
+import { Mended } from './Mended'
 import { Ring, Segmented, Spinner } from './ui'
 
 export type ReviewTab = 'score' | 'ats' | 'job' | 'ask'
@@ -32,6 +34,8 @@ interface Props {
   aiResume: string
   layout: PdfLayout | null
   checks: ResumeCheck[]
+  /** The model on this Mac still has sentences to look through. */
+  reading?: boolean
   job?: JobInfo
   onJobChange?(job: JobInfo): void
   jd: string
@@ -68,7 +72,7 @@ export function ReviewPane(p: Props) {
             { value: 'score', label: 'Overview' },
             { value: 'job', label: 'Job match', title: 'Compare with a job post (⌘J)' },
             { value: 'ats', label: 'ATS view', title: 'What an applicant tracking system reads' },
-            { value: 'ask', label: 'Coach', title: 'Ask questions about this resume' }
+            ...(aiOff(p.settings) ? [] : [{ value: 'ask' as const, label: 'Coach', title: 'Ask questions about this resume' }])
           ]}
         />
       </div>
@@ -128,6 +132,7 @@ interface Fix {
   at?: string[]
   gain?: number
   actions?: ResumeCheck['actions']
+  lines?: ResumeCheck['lines']
 }
 
 function Overview(p: Props) {
@@ -143,7 +148,7 @@ function Overview(p: Props) {
     )
     const checks = p.checks
       .filter((c) => !(c.id === 'long-bullets' && tips.some((t) => t.title.includes('240 characters'))))
-      .map((c): Fix => ({ key: c.id, level: c.level, title: c.title, detail: c.detail, at: c.at, actions: c.actions }))
+      .map((c): Fix => ({ key: c.id, level: c.level, title: c.title, detail: c.detail, at: c.at, actions: c.actions, lines: c.lines }))
     return [...checks.filter((c) => c.level === 'warning'), ...tips.sort((a, b) => (b.gain ?? 0) - (a.gain ?? 0)), ...checks.filter((c) => c.level === 'info')]
   }, [score, p.checks])
   const problems = fixes.filter((f) => f.level === 'warning').length
@@ -158,7 +163,7 @@ function Overview(p: Props) {
             <div className="text-[17px] font-semibold tracking-tight" data-testid="score-total">
               {score.total < 50 ? 'Let’s build this up' : problems ? `${problems} thing${problems === 1 ? '' : 's'} to fix before you send it` : fixes.length === 0 ? 'Ready to send' : score.total >= 85 ? 'Strong, with a few ideas left' : 'Good start, room to improve'}
             </div>
-            <div className="mt-0.5 text-[12.5px] text-fg-muted">Checked on your Mac, as you type.</div>
+            <div className="mt-0.5 text-[12.5px] text-fg-muted">{p.reading ? 'Reading your sentences for mistakes…' : 'Checked on your Mac, as you type.'}</div>
           </div>
         </div>
       )}
@@ -173,7 +178,7 @@ function Overview(p: Props) {
             </span>
             <div>
               <div className="text-[13px] font-medium">Nothing to fix</div>
-              <p className="text-xs text-fg-muted">Layout, contact details, spelling and ATS parsing all look good.</p>
+              <p className="text-xs text-fg-muted">Layout, contact details, your sentences and ATS parsing all look good.</p>
             </div>
           </div>
         ) : (
@@ -203,7 +208,7 @@ function Overview(p: Props) {
         </Section>
       )}
 
-      {!draft && (
+      {!draft && !aiOff(p.settings) && (
         <div className="p-4">
           <AiReview {...p} />
         </div>
@@ -252,6 +257,7 @@ function FixRow({ fix: f, onShow }: { fix: Fix; onShow?(at: string): void }) {
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <div className={`text-[13px] leading-snug ${f.level === 'tip' ? '' : 'font-medium'}`}>{f.title}</div>
         {f.detail && <div className="mt-0.5 text-xs leading-relaxed text-fg-muted">{f.detail}</div>}
+        {f.lines && <LineFixes lines={f.lines} onShow={onShow} />}
         {f.actions && f.actions.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-1">
             {f.actions.map((a) => (
@@ -280,6 +286,51 @@ function FixRow({ fix: f, onShow }: { fix: Fix; onShow?(at: string): void }) {
         </button>
       )}
     </li>
+  )
+}
+
+const FEW = 4
+
+/** The lines a check is about, each with what would change in it. */
+function LineFixes({ lines, onShow }: { lines: NonNullable<Fix['lines']>; onShow?(at: string): void }) {
+  const [all, setAll] = useState(false)
+  const list = useRef<HTMLUListElement>(null)
+  /** The line goes with its mistake; the keyboard stays with the next one. */
+  const then = (i: number, run: () => void) => (): void => {
+    run()
+    requestAnimationFrame(() => {
+      const left = list.current?.querySelectorAll<HTMLElement>('[data-fix]')
+      if (document.activeElement === document.body) (left?.[Math.min(i, left.length - 1)] ?? document.querySelector<HTMLElement>('[data-testid="checks-list"]'))?.focus()
+    })
+  }
+  return (
+    <>
+      <ul ref={list} className="@container mt-1.5 space-y-1.5" data-testid="line-fixes">
+        {(all ? lines : lines.slice(0, FEW)).map((l, i) => (
+          <li key={`${l.at} ${l.word ?? ''} ${l.now}`} className="flex flex-wrap items-start gap-1.5 pb-1.5 @3xs:flex-nowrap @3xs:pb-0">
+            <button className="group/line min-w-0 flex-1 basis-full rounded-md text-left text-[12.5px] leading-relaxed @3xs:basis-0" title="Go to this line" onClick={() => onShow?.(l.at)}>
+              <span className="group-hover/line:underline">
+                <Mended was={l.was} now={l.now} word={l.word} />
+              </span>{' '}
+              <span className="inline-block max-w-full truncate align-bottom text-[11.5px] text-fg-faint">{l.under}</span>
+            </button>
+            {l.fix && (
+              <button data-fix className="btn btn-outline h-6 shrink-0 px-2 text-[12px]" aria-label={`Fix: ${l.now}`} onClick={then(i, l.fix)}>
+                Fix
+              </button>
+            )}
+            <button data-fix={l.fix ? undefined : ''} className="btn btn-icon h-6 w-6 shrink-0 text-fg-muted" title={l.keepLabel ?? 'Leave it as it is'} aria-label={l.keepLabel ?? 'Leave it as it is'} onClick={then(i, l.keep)}>
+              <X size={12} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!all && lines.length > FEW && (
+        <button className="mt-1.5 text-[12px] text-accent hover:underline" onClick={() => setAll(true)}>
+          Show all {lines.length}
+        </button>
+      )}
+    </>
   )
 }
 
@@ -417,7 +468,7 @@ function AiReview(p: Props) {
         </button>
       ) : (
         <button className="btn btn-outline mt-3 w-full justify-center" onClick={p.onOpenSettings}>
-          Set up AI to use this
+          Choose an AI app to use this
         </button>
       )}
       {error && <p className="anim-rise mt-2 text-xs text-danger">{error}</p>}

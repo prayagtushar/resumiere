@@ -44,7 +44,8 @@
       "icons/icon.png"
     ],
     "externalBin": [
-      "binaries/tectonic"
+      "binaries/tectonic",
+      "binaries/resumiere-ai"
     ],
     "resources": {
       "../resources/tex-cache/": "tex-cache/",

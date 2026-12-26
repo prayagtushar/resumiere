@@ -8,26 +8,44 @@ pub struct Misspelling {
     pub start: usize,
     pub len: usize,
     pub word: String,
+    /// What it should be, where macOS has no doubt.
+    pub fix: Option<String>,
 }
 
 #[cfg(target_os = "macos")]
 pub fn check(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
     use objc2_app_kit::NSSpellChecker;
-    use objc2_foundation::{ns_string, NSArray, NSString};
+    use objc2_foundation::{ns_string, NSArray, NSRange, NSString};
     let sc = NSSpellChecker::sharedSpellChecker();
     let tag = NSSpellChecker::uniqueSpellDocumentTag();
     let words: Vec<_> = ignore.iter().map(|w| NSString::from_str(w)).collect();
     sc.setIgnoredWords_inSpellDocumentWithTag(&NSArray::from_retained_slice(&words), tag);
-    // `language`: None for the one macOS is set to.
-    let next = |s: &NSString, at: usize, language: Option<&NSString>| unsafe {
+    // The language is always given. Left to guess it, macOS takes "adress" and "hopsital" for words of another one.
+    let english = ns_string!("en");
+    let next = |s: &NSString, at: usize, language: &NSString| unsafe {
         sc.checkSpellingOfString_startingAt_language_wrap_inSpellDocumentWithTag_wordCount(
             s,
             at as isize,
-            language,
+            Some(language),
             false,
             tag,
             std::ptr::null_mut(),
         )
+    };
+    // Its correction and its best guess are found in different ways. When they differ, neither is to be trusted:
+    // "keeped" would be "keeper" or "keeled".
+    let fix = |s: &NSString, at: NSRange| {
+        let best = sc
+            .guessesForWordRange_inString_language_inSpellDocumentWithTag(
+                at,
+                s,
+                Some(english),
+                tag,
+            )?
+            .firstObject()?;
+        let sure = sc
+            .correctionForWordRange_inString_language_inSpellDocumentWithTag(at, s, english, tag)?;
+        (best == sure).then(|| sure.to_string())
     };
     // "Organised" is no typo, and neither is "organized", whichever English the Mac speaks.
     let englishes = [ns_string!("en_US"), ns_string!("en_GB")];
@@ -37,17 +55,14 @@ pub fn check(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
         let units: Vec<u16> = text.encode_utf16().collect();
         let mut at = 0usize;
         while at < units.len() && out.len() < 500 {
-            let r = next(&s, at, None);
+            let r = next(&s, at, english);
             if r.length == 0 || r.location >= units.len() {
                 break;
             }
             at = r.location + r.length;
             let word = String::from_utf16_lossy(&units[r.location..at]);
             let alone = NSString::from_str(&word);
-            if englishes
-                .iter()
-                .any(|l| next(&alone, 0, Some(l)).length == 0)
-            {
+            if englishes.iter().any(|l| next(&alone, 0, l).length == 0) {
                 continue;
             }
             out.push(Misspelling {
@@ -55,6 +70,7 @@ pub fn check(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
                 start: r.location,
                 len: r.length,
                 word,
+                fix: fix(&s, r),
             });
         }
     }
@@ -101,6 +117,32 @@ mod tests {
         let words: Vec<_> = found.iter().map(|m| m.word.as_str()).collect();
         assert_eq!(words, ["clustrs"]);
         assert_eq!((found[0].text, found[0].start, found[0].len), (0, 22, 7));
+    }
+
+    /// Whatever languages this Mac is set to.
+    #[test]
+    fn finds_everyday_typos_and_knows_what_was_meant() {
+        let lines = [
+            ("Led a succesful launch of three products", "successful"),
+            ("Sorted mail and updated the adress list", "address"),
+            ("Provided excelent service to guests", "excellent"),
+            ("Worked in a busy hopsital ward", "hospital"),
+            ("Managed teh front desk", "the"),
+            ("Recieved an award", "Received"),
+            ("Inventory managment", "management"),
+        ];
+        let texts: Vec<String> = lines.iter().map(|(t, _)| t.to_string()).collect();
+        let found = check(&texts, &[]);
+        assert_eq!(found.len(), lines.len(), "{found:?}");
+        for (m, (_, right)) in found.iter().zip(lines) {
+            assert_eq!(m.fix.as_deref().unwrap_or(right), right);
+        }
+        assert!(
+            found.iter().filter(|m| m.fix.is_some()).count() >= 5,
+            "{found:?}"
+        );
+        let unsure = check(&["They keeped it".into()], &[]);
+        assert_eq!((unsure.len(), &unsure[0].fix), (1, &None));
     }
 
     #[test]

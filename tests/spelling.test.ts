@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ignoreList, spellTargets } from '../src/shared/resume/spelling'
+import { ignoreList, meant, respell, spellTargets, typosIn, type SpellTarget } from '../src/shared/resume/spelling'
 import { samples } from '../src/shared/resume/samples'
 
 const doc = { format: 'resume-builder' as const, version: 1 as const, template: 'minimal', font: null, data: samples.minimal }
@@ -23,5 +23,38 @@ describe('spelling', () => {
     const text = (body: string): string => spellTargets({ ...doc, data: { ...doc.data, sections: [{ id: 'x', kind: 'text', title: 'Profile', body }] } }).at(-1)!.text
     expect(text('Ask ana.ruiz@example.com or see anaruiz.dev/work and my_file_name now.')).toBe('Ask  or see  and  now.')
     expect(text('Led the team.Then left. Used Node.js and ran it.')).toBe('Led the team.Then left. Used Node.js and ran it.')
+  })
+})
+
+describe('what a typo should have been', () => {
+  it('trusts macOS, except with the endings of verbs', () => {
+    expect(meant('Recieved', 'Received')).toBe('Received')
+    expect(meant('keeped', 'keeper')).toBe('kept')
+    expect(meant('Selled', null)).toBe('Sold')
+    expect(meant('cutted', 'cuttlebone')).toBe('cut')
+    expect(meant('managging', 'manger')).toBeNull()
+    expect(meant('frobnitz', null)).toBeNull()
+  })
+  it('knows job titles and headings', () => {
+    for (const [typo, right] of [['Superviser', 'Supervisor'], ['Registerd', 'Registered'], ['Enginer', 'Engineer'], ['Cordinator', 'Coordinator'], ['Specialst', 'Specialist']]) expect(meant(typo, null, 'job')).toBe(right)
+    expect(meant('Educaton', null, 'heading')).toBe('Education')
+    // An educator is just as close.
+    expect(meant('Educaton', null, 'job')).toBeNull()
+  })
+  const here = (title: string, headline = ''): SpellTarget[] =>
+    spellTargets({ ...doc, data: { basics: { ...doc.data.basics, headline }, sections: [{ id: 's', kind: 'entries', title: 'Experience', items: [{ id: 'e', title, subtitle: 'Fernway', date: '', location: '', url: '', urlLabel: '', bullets: ['Kept **teh** books'] }] }] } })
+  it('says where it is, and leaves names in titles alone', () => {
+    const targets = here('Barista, Clovermill', 'Shift Superviser')
+    expect(targets.map((t) => [t.at, t.title])).toEqual([['basics.headline', 'job'], ['s.title', 'heading'], ['e.title', 'job'], ['e.bullet.0', undefined]])
+    const found = [
+      { text: 0, start: 6, len: 10, word: 'Superviser', fix: null },
+      { text: 2, start: 9, len: 10, word: 'Clovermill', fix: null },
+      { text: 3, start: 5, len: 3, word: 'teh', fix: 'the' }
+    ]
+    expect(typosIn(found, targets).map((t) => [t.word, t.fix, t.target.at])).toEqual([['Superviser', 'Supervisor', 'basics.headline'], ['teh', 'the', 'e.bullet.0']])
+    expect(typosIn([{ text: 1, start: 0, len: 8, word: 'Baristta', fix: null }], here('Baristta')).map((t) => t.fix)).toEqual(['Barista'])
+  })
+  it('spells the word right wherever it stands on its own', () => {
+    expect(respell('**teh** books, teh desk and tehran', 'teh', 'the')).toBe('**the** books, the desk and tehran')
   })
 })

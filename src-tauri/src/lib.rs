@@ -1,5 +1,6 @@
 mod agents;
 mod ai;
+mod apple;
 mod compile;
 mod diagnostics;
 mod files;
@@ -342,6 +343,9 @@ pub fn run() {
             settings::set_settings,
             ai::ai_rewrite,
             ai::ai_json,
+            apple::mac_model,
+            apple::ask_mac,
+            apple::mac_model_settings,
             agents::detect_agent,
             agents::agent_sign_in,
             agents::agent_page,

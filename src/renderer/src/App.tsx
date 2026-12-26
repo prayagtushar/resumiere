@@ -1,9 +1,9 @@
 import { Sidebar } from './components/Sidebar'
 import { pdfPageCount } from './lib/pdfText'
 import { findFit } from '../../shared/resume/fit'
-import { AGENT_ORDER } from './lib/ai'
 import { History } from './lib/history'
-import { ignoreList, spellTargets, texIgnoreList, texProse } from '../../shared/resume/spelling'
+import { proseLines, putLine, slips, stillGoing, toProofread, type LineFix } from '../../shared/resume/slips'
+import { ignoreList, meant, respell, spellTargets, texIgnoreList, texProse, typosIn, type Typo } from '../../shared/resume/spelling'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { EditorHandle, Typos } from './components/LatexEditor'
 import { PdfPreview, type PdfClick, type PreviewHandle } from './components/PdfPreview'
@@ -43,7 +43,8 @@ import { resumeText, texText, type KeywordKind, type KeywordMatch } from '../../
 import { newId } from '../../shared/resume/types'
 import { useCompile, type CompileStatus } from './hooks/useCompile'
 import { Segmented, Spinner, useExit } from './components/ui'
-import { aiReady } from './lib/ai'
+import { aiOff, aiReady, findAi } from './lib/ai'
+import { useProofs } from './lib/proofs'
 import { useTheme } from './lib/theme'
 import {
   Check,
@@ -94,7 +95,7 @@ import {
   Mail
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
-import { IMPORTS, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
+import { IMPORTS, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MacModel, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
 import { isFinished, isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
@@ -304,6 +305,8 @@ export default function App(): React.JSX.Element {
   const jobDoc = resume ?? formBackup?.resume ?? null
   const job: JobInfo = jobDoc?.job ?? { ...emptyJob(), post: localJd }
   const jd = resume || !localJd ? job.post : localJd
+  /** Who rewrites a line in the form. */
+  const pen = useMemo(() => (aiReady(settings) ? { jd, onMac: false } : settings?.aiProvider === 'apple' ? { jd: '', onMac: true } : null), [settings, jd])
   const setJob = (next: JobInfo): void => {
     setResume((r) => {
       if (!r) return r
@@ -1058,14 +1061,10 @@ export default function App(): React.JSX.Element {
     window.api.getSettings().then(async (st) => {
       setSettings(st)
       if (st.aiProvider) return
-      // Quietly use the first agent the user is already signed in to; Settings shows which.
-      for (const id of AGENT_ORDER) {
-        const a = await window.api.detectAgent(id).catch(() => null)
-        if (!a?.signedIn) continue
-        // Picked in Settings while this was looking: that choice stands.
-        if ((await window.api.getSettings()).aiProvider) return
-        return setSettings(await window.api.setSettings({ aiProvider: id }))
-      }
+      const found = await findAi()
+      // Picked in Settings while this was looking: that choice stands.
+      if (!found || (await window.api.getSettings()).aiProvider) return
+      setSettings(await window.api.setSettings({ aiProvider: found }))
     })
     // Going online is for the user to allow: asked once, of someone who has come back.
     void Promise.all([window.api.getSettings(), window.api.listRecents()]).then(([st, before]) => {
@@ -1381,19 +1380,19 @@ export default function App(): React.JSX.Element {
       return []
     }
   })
-  const [typos, setTypos] = useState<{ word: string; where: string }[]>([])
+  const [typos, setTypos] = useState<Typo[]>([])
   useEffect(() => {
     if (doc?.mode !== 'form' || !resume) return setTypos([])
     const t = window.setTimeout(() => {
       const targets = spellTargets(shownResume(resume))
       window.api
         .spellCheck(targets.map((x) => x.text), ignoreList(resume, learned))
-        .then((found) => setTypos(found.map((m) => ({ word: m.word, where: targets[m.text].where }))))
+        .then((found) => setTypos(typosIn(found, targets)))
         .catch(() => setTypos([]))
     }, 1200)
     return () => window.clearTimeout(t)
   }, [resume, doc?.mode, learned])
-  const [letterTypos, setLetterTypos] = useState<string[]>([])
+  const [letterTypos, setLetterTypos] = useState<{ word: string; fix: string | null }[]>([])
   const letterBody = pane === 'letter' ? (resume?.letter?.body ?? '') : ''
   useEffect(() => {
     if (!letterBody.trim() || !resumeRef.current) return setLetterTypos([])
@@ -1403,7 +1402,7 @@ export default function App(): React.JSX.Element {
       const text = letterBody.replace(/\[[^\][]+\](?!\()/g, ' ').replace(/\]\([^)]*\)|https?:\S+|[*[]/g, ' ')
       window.api
         .spellCheck([text], [...ignoreList(resumeRef.current!, learned), ...known])
-        .then((found) => setLetterTypos([...new Set(found.map((m) => m.word))]))
+        .then((found) => setLetterTypos([...new Map(found.map((m) => [m.word, { word: m.word, fix: meant(m.word, m.fix) }])).values()]))
         .catch(() => setLetterTypos([]))
     }, 1200)
     return () => window.clearTimeout(t)
@@ -1416,6 +1415,55 @@ export default function App(): React.JSX.Element {
     } catch {
     }
   }
+  // The sentences themselves: what is wrong for certain, and on a Mac with a model of its own, what that finds.
+  const [mac, setMac] = useState<MacModel>('unsupported')
+  useEffect(() => {
+    const look = (): void => void window.api.macModel().then(setMac, () => {})
+    look()
+    if (mac !== 'off' && mac !== 'loading') return
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [mac, dialog === 'settings'])
+  const prose = useMemo(() => (printed ? proseLines(printed.data) : []), [printed])
+  const letterProse = useMemo(
+    () => letterBody.split('\n').filter((t) => t.trim() && !letterGaps(t).length).map((text) => ({ at: 'letter', under: '', text, past: false })),
+    [letterBody]
+  )
+  const { proofs, reading } = useProofs(
+    useMemo(() => [...toProofread(prose), ...toProofread(letterProse)], [prose, letterProse]),
+    mac === 'ready' && !!settings && settings.aiProvider !== 'none'
+  )
+  const [kept, setKept] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('rb-kept-lines') ?? '[]')
+    } catch {
+      return []
+    }
+  })
+  /** They meant it that way. */
+  const keepLine = (line: string): void => {
+    const next = [...kept, line].slice(-300)
+    setKept(next)
+    try {
+      localStorage.setItem('rb-kept-lines', JSON.stringify(next))
+    } catch {
+    }
+  }
+  const wrong = useMemo(() => slips(prose, proofs).filter((f) => !kept.includes(f.was)), [prose, proofs, kept])
+  const wrongInLetter = useMemo(() => slips(letterProse, proofs).filter((f) => !kept.includes(f.was)), [letterProse, proofs, kept])
+  // One thing at a time for the same line.
+  const going = useMemo(() => stillGoing(prose).filter((f) => !kept.includes(f.was) && !wrong.some((w) => w.at === f.at)), [prose, wrong, kept])
+  const putLines = (some: LineFix[]): void => {
+    const now = resumeRef.current
+    if (!now) return
+    editResume({ ...now, data: some.reduce(putLine, now.data) }, true)
+    undoable(some.length === 1 ? 'Corrected the line.' : `Corrected ${some.length} lines.`)
+  }
+  /** A check about single lines, each with its own fix. */
+  const lineCheck = (id: string, level: ResumeCheck['level'], title: string, detail: string | undefined, fixes: LineFix[]): ResumeCheck[] =>
+    doc?.mode !== 'form' || !fixes.length
+      ? []
+      : [{ id, level, title, detail, lines: fixes.map((f) => ({ ...f, fix: () => putLines([f]), keep: () => keepLine(f.was) })), actions: fixes.length > 1 ? [{ label: `Fix all ${fixes.length}`, fix: true, run: () => putLines(fixes) }] : undefined }]
   // LaTeX mode: the same macOS spell check, on the prose between the commands.
   const [texTypos, setTexTypos] = useState<Typos | null>(null)
   useEffect(() => {
@@ -1425,7 +1473,7 @@ export default function App(): React.JSX.Element {
       const prose = texProse(text)
       window.api
         .spellCheck(prose.map((p) => p.text), texIgnoreList(prose, learned))
-        .then((found) => setTexTypos({ text, ranges: found.map((m) => ({ from: prose[m.text].from + m.start, to: prose[m.text].from + m.start + m.len, word: m.word })) }))
+        .then((found) => setTexTypos({ text, ranges: found.map((m) => ({ from: prose[m.text].from + m.start, to: prose[m.text].from + m.start + m.len, word: m.word, fix: meant(m.word, m.fix) })) }))
         .catch(() => setTexTypos(null))
     }, 1200)
     return () => window.clearTimeout(t)
@@ -1445,8 +1493,17 @@ export default function App(): React.JSX.Element {
     } catch {
     }
   }, [liveSpell])
-  const uniqTypos = [...new Map(typos.map((t) => [t.word.toLowerCase(), t])).values()]
-
+  // Each word once, and none that is put right with its line.
+  const uniqTypos = [...new Map(typos.filter((t) => !wrong.some((f) => f.was === t.target.raw && !f.now.includes(t.word))).map((t) => [t.word.toLowerCase(), t])).values()]
+  /** Puts words right wherever they are, with a capital or without. */
+  const spellRight = (some: Typo[]): void => {
+    const about = typos.filter((t) => some.some((x) => x.word.toLowerCase() === t.word.toLowerCase()))
+    const right = (text: string): string => about.reduce((t, { word, fix }) => (fix ? respell(t, word, fix) : t), text)
+    const lines = new Map(typos.map(({ target: { at, under, raw } }) => [`${at} ${raw}`, { at, under, was: raw, now: right(raw) }]))
+    putLines([...lines.values()].filter((l) => l.now !== l.was))
+    setTypos((all) => all.filter((t) => !about.includes(t)).map((t) => ({ ...t, target: { ...t.target, raw: right(t.target.raw) } })))
+  }
+  const sure = uniqTypos.filter((t) => t.fix)
   const shown = letterOn ? letterPdf.diagnostics : diagnostics
   const errors = shown.filter((d) => d.severity === 'error')
   const notices = shown.filter((d) => d.severity === 'warning' && d.line === null)
@@ -1499,17 +1556,26 @@ export default function App(): React.JSX.Element {
         ]
       : []),
     ...(doc?.mode === 'form' ? contentList.map((c) => (c.fixes ? { ...c, actions: c.fixes.map((f) => ({ label: f.label, fix: true, run: () => putRight(f) })) } : c)) : []),
+    ...lineCheck('grammar', 'warning', wrong.length === 1 ? 'One line has a mistake in it' : `${wrong.length} lines have a mistake in them`, undefined, wrong),
+    ...lineCheck('tense', 'info', going.length === 1 ? 'A line about a past job is in the present tense' : `${going.length} lines about past jobs are in the present tense`, 'What you did in a job that has ended reads better in the past.', going),
     ...(uniqTypos.length
       ? [
           {
             id: 'spelling',
             level: 'warning' as const,
             title: uniqTypos.length === 1 ? `Possible typo: “${uniqTypos[0].word}”` : `${uniqTypos.length} possible typos`,
-            detail: uniqTypos
-              .slice(0, 8)
-              .map((t) => `“${t.word}” in ${t.where}`)
-              .join(' · ') + (uniqTypos.length > 8 ? ' …' : '') + '. Technical terms and your own names are already ignored.',
-            actions: uniqTypos.slice(0, 8).map((t) => ({ label: `Ignore “${t.word}”`, run: () => ignoreWord(t.word) }))
+            detail: 'Technical terms and your own names are already ignored.',
+            lines: uniqTypos.slice(0, 30).map((t) => ({
+              at: t.target.at,
+              under: t.target.under,
+              was: t.target.raw,
+              now: t.fix ? respell(t.target.raw, t.word, t.fix) : t.target.raw,
+              word: t.fix ? undefined : t.word,
+              fix: t.fix ? () => spellRight([t]) : undefined,
+              keepLabel: `Ignore “${t.word}”`,
+              keep: () => ignoreWord(t.word)
+            })),
+            actions: sure.length > 1 ? [{ label: `Fix all ${sure.length}`, fix: true, run: () => spellRight(sure) }] : undefined
           }
         ]
       : []),
@@ -1792,7 +1858,7 @@ export default function App(): React.JSX.Element {
     { id: 'review-score', group: 'Go to', label: 'Review: score and what to fix', hint: '⌘3', icon: <Gauge size={14} />, keywords: 'rating grade warnings overflow problems checks spelling', run: () => openReview('score') },
     { id: 'review-job', group: 'Go to', label: 'Match a job description', hint: '⌘J', icon: <Target size={14} />, keywords: 'jd keywords', run: () => openReview('job') },
     { id: 'review-ats', group: 'Go to', label: 'ATS view', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking parse', run: () => openReview('ats') },
-    { id: 'ask', group: 'Go to', label: 'Ask the resume coach', icon: <MessageSquareText size={14} />, keywords: 'chat ai assistant question help coach', run: () => openReview('ask') },
+    ...(aiOff(settings) ? [] : [{ id: 'ask', group: 'Go to', label: 'Ask the resume coach', icon: <MessageSquareText size={14} />, keywords: 'chat ai assistant question help coach', run: () => openReview('ask') }]),
     ...(resume && isApplication(job) ? [{ id: 'interview', group: 'Go to', label: 'Get ready for the interview', icon: <MessagesSquare size={14} />, keywords: 'prepare questions answers', run: () => getReady({ ...resume, job }, setJob) }] : []),
     { id: 'live-spell', group: 'Edit', label: liveSpell ? 'Turn off spelling underlines while typing' : 'Underline spelling while typing (macOS)', icon: <ListChecks size={14} />, keywords: 'spell check typo dictionary', run: () => setLiveSpell((v) => !v) },
     { id: 'spell-reset', group: 'Edit', label: `Forget ignored spellings (${learned.length})`, icon: <ListChecks size={14} />, keywords: 'spell dictionary', run: () => { setLearned([]); try { localStorage.removeItem('rb-spell-ignore') } catch {} } },
@@ -2131,7 +2197,7 @@ export default function App(): React.JSX.Element {
             <div key={doc.mode} hidden={pane !== 'write'} className="min-h-0 flex-1">
               {doc.mode === 'form' && resume && (
                 <LibraryContext.Provider value={onlyResumes.some((f) => f.abs !== doc.path) ? loadLibrary : null}>
-                  <ResumeForm key={doc.key} doc={resume} jd={aiReady(settings) ? jd : null} onChange={editResume} onRemoved={offerUndo} onReplaced={onReplaced} tools={modeButton} />
+                  <ResumeForm key={doc.key} doc={resume} pen={pen} onChange={editResume} onRemoved={offerUndo} onReplaced={onReplaced} tools={modeButton} />
                 </LibraryContext.Provider>
               )}
               {doc.mode === 'latex' && (
@@ -2187,6 +2253,8 @@ export default function App(): React.JSX.Element {
                   settings={settings}
                   pages={letterLayout?.pages ?? null}
                   typos={letterTypos}
+                  wrong={wrongInLetter}
+                  onKeepLine={keepLine}
                   onIgnoreWord={ignoreWord}
                   onChange={(letter, step) => editResume({ ...(resumeRef.current ?? resume), letter }, step)}
                   onRemove={() => {
@@ -2209,13 +2277,14 @@ export default function App(): React.JSX.Element {
             {(pane === 'review' || reviewed) && (
               <div hidden={pane !== 'review'} className="min-h-0 flex-1">
                 <ReviewPane
-                  tab={reviewTab}
+                  tab={reviewTab === 'ask' && aiOff(settings) ? 'score' : reviewTab}
                   onTab={setReviewTab}
                   resume={doc.mode === 'form' ? printed : null}
                   plainResume={plainResume}
                   aiResume={aiResume}
                   layout={layout}
                   checks={checks}
+                  reading={reading}
                   job={doc.mode === 'form' && resume ? job : undefined}
                   onJobChange={setJob}
                   jd={jd}

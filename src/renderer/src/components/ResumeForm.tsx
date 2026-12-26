@@ -16,7 +16,7 @@ import { LibraryContext, LibraryDialog } from './form/Library'
 import { JumpPill, useJump } from './form/jump'
 import { Lines, moved } from './form/Lines'
 import { Grip, useReorder } from './form/reorder'
-import { JobContext, RichText, selectGap } from './form/RichText'
+import { PenContext, RichText, selectGap } from './form/RichText'
 
 interface Props {
   doc: ResumeDoc
@@ -26,10 +26,13 @@ interface Props {
   onRemoved?(what: string): void
   /** “Replace all” ran, and changed this many places. */
   onReplaced?(count: number): void
-  jd?: string | null
+  /** Who rewrites a line, and the job post to rewrite it towards. Null while there is no AI. */
+  pen?: { jd: string; onMac: boolean } | null
   /** Sits at the end of the section bar. */
   tools?: ReactNode
 }
+
+const NO_POST = { jd: '', onMac: false }
 
 type Edit = (fn: (d: ResumeDoc) => void, step?: boolean) => void
 
@@ -188,7 +191,7 @@ function arrowKeys(e: KeyboardEvent, el: HTMLTextAreaElement): void {
   to.setSelectionRange(caret, caret)
 }
 
-export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tools }: Props) {
+export function ResumeForm({ doc, onChange, onRemoved, onReplaced, pen = NO_POST, tools }: Props) {
   const edit = useEdit(doc, onChange)
   const latest = useRef(doc)
   latest.current = doc
@@ -274,7 +277,7 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tool
 
   return (
     <Whole.Provider value={whole}>
-      <JobContext.Provider value={jd}>
+      <PenContext.Provider value={pen}>
         <div className="flex h-full flex-col bg-bg t-colors" data-form>
           <SectionBar sections={sections} scroller={scroller} onMove={(from, to) => edit((d) => void (d.data.sections = moved(d.data.sections, from, to)), true)} tools={tools} />
           <FindBar
@@ -366,7 +369,7 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, jd = '', tool
             </div>
           </div>
         </div>
-      </JobContext.Provider>
+      </PenContext.Provider>
     </Whole.Provider>
   )
 }
@@ -527,7 +530,7 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
     >
       {s.kind === 'text' && (
         <div data-at={place(s.id, 'body')}>
-          <RichText value={s.body} rows={3} label={s.title || 'Paragraph'} placeholder="Two or three sentences: who you are, what you’re best at, what you want next." onChange={(v) => edit((x) => x.kind === 'text' && void (x.body = v))} />
+          <RichText prose value={s.body} rows={3} label={s.title || 'Paragraph'} placeholder="Two or three sentences: who you are, what you’re best at, what you want next." onChange={(v) => edit((x) => x.kind === 'text' && void (x.body = v))} />
           {draftable && !s.body.trim() && /summary|profile|about|objective|statement/i.test(s.title) && (
             <button type="button" className={`mt-1.5 ${IDEAS}`} onClick={draft}>
               <Lightbulb size={13} /> Start with one made from your resume

@@ -63,7 +63,10 @@ export interface FileNode {
 }
 
 export type AgentId = 'claude-code' | 'codex' | 'opencode' | 'antigravity'
-export type AiProvider = AgentId
+/** `apple` is the model that comes with macOS, `none` is for doing without. */
+export type AiProvider = AgentId | 'apple' | 'none'
+/** The model on this Mac: there, turned off in System Settings, still being downloaded, or not for this Mac. */
+export type MacModel = 'ready' | 'off' | 'loading' | 'unsupported'
 
 export interface AgentStatus {
   id: AgentId
@@ -119,6 +122,16 @@ export interface AiRequest {
 }
 
 export type AiResult = { ok: true; text: string } | { ok: false; error: string }
+
+/** A word macOS doesn't know, `start` letters into the text with that number. */
+export interface Misspelling {
+  text: number
+  start: number
+  len: number
+  word: string
+  /** What it should be, where macOS has no doubt. */
+  fix: string | null
+}
 
 export type UpdateStatus =
   | { status: 'notConfigured' }
@@ -252,8 +265,13 @@ export interface RendererApi {
   setSettings(patch: Partial<Omit<Settings, 'workspace'>>): Promise<Settings>
   aiRewrite(req: AiRequest): Promise<AiResult>
   update(install: boolean): Promise<UpdateStatus>
-  spellCheck(texts: string[], ignore: string[]): Promise<{ text: number; start: number; len: number; word: string }[]>
+  spellCheck(texts: string[], ignore: string[]): Promise<Misspelling[]>
   aiJson<T>(system: string, prompt: string, schema: Record<string, unknown>, request?: string): Promise<T>
+  macModel(): Promise<MacModel>
+  /** Asks the model on this Mac. `again` when its last answer to the same couldn't be used. */
+  askMac(system: string, prompt: string, again?: number): Promise<string>
+  /** Opens the page of System Settings where Apple Intelligence is turned on. */
+  macModelSettings(): Promise<void>
   githubSignals(username: string): Promise<GithubSignals>
   pickImportFile(): Promise<ImportFile | null>
 

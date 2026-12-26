@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUpRight, Braces, Check, CodeXml, LogIn, Orbit, RefreshCw, SquareTerminal, Zap } from 'lucide-react'
-import type { AgentId, AgentStatus, AiProvider, Settings } from '../../../shared/ipc'
+import { ArrowUpRight, Braces, Check, CodeXml, Laptop, LogIn, Orbit, RefreshCw, SquareTerminal, Zap } from 'lucide-react'
+import type { AgentId, AgentStatus, AiProvider, MacModel, Settings } from '../../../shared/ipc'
 import { AGENT_NAMES, AGENT_ORDER, AGENT_PLANS, isAgent } from '../lib/ai'
 import { Spinner } from './ui'
 
@@ -29,25 +29,28 @@ const ICONS: Record<AgentId, ReactNode> = {
 
 type Found = Partial<Record<AgentId, AgentStatus>>
 let cache: Found = {}
+let macCache: MacModel | null = null
 let forceScan = false
 
 /** Each agent reports as soon as it answers: a signed-out one can take seconds. */
-function useAgents(): { agents: Found; refresh(): void; scanning: boolean } {
+function useAgents(): { agents: Found; mac: MacModel | null; refresh(): void; scanning: boolean } {
   const [agents, setAgents] = useState(cache)
+  const [mac, setMac] = useState(macCache)
   const [scanning, setScanning] = useState(false)
   const busy = useRef(false)
   const refresh = useCallback(() => {
     if (busy.current) return
     busy.current = true
     setScanning(true)
-    void Promise.allSettled(
-      AGENT_ORDER.map((id) =>
+    void Promise.allSettled([
+      window.api.macModel().then((m) => setMac((macCache = m))),
+      ...AGENT_ORDER.map((id) =>
         window.api.detectAgent(id).then((a) => {
           cache = { ...cache, [id]: a }
           setAgents(cache)
         })
       )
-    ).then(() => {
+    ]).then(() => {
       busy.current = false
       setScanning(false)
     })
@@ -64,7 +67,7 @@ function useAgents(): { agents: Found; refresh(): void; scanning: boolean } {
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [refresh])
-  return { agents, refresh, scanning }
+  return { agents, mac, refresh, scanning }
 }
 
 interface Props {
@@ -73,7 +76,7 @@ interface Props {
 }
 
 export function AiProviders({ settings, save }: Props) {
-  const { agents, refresh, scanning } = useAgents()
+  const { agents, mac, refresh, scanning } = useAgents()
   const [test, setTest] = useState<{ busy: boolean; text?: string; ok?: boolean }>({ busy: false })
   const testRun = useRef(0)
   const pick = (p: AiProvider): void => {
@@ -110,12 +113,32 @@ export function AiProviders({ settings, save }: Props) {
 
   const current = isAgent(settings.aiProvider) ? agents[settings.aiProvider] : undefined
 
+  const mine = mac !== null && mac !== 'unsupported'
+
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
+    <div className="space-y-3" role={mine || AGENT_ORDER.some((id) => agents[id]?.installed) ? 'radiogroup' : 'group'} aria-label="Which AI to use">
+      {mine && <MacCard state={mac} active={settings.aiProvider === 'apple'} onPick={() => pick('apple')} />}
+      {mine && mac !== 'ready' && settings.aiProvider === 'apple' && (
+        <div className="anim-rise flex items-center gap-2 rounded-xl border border-line bg-bg/50 p-3">
+          <p className="min-w-0 flex-1 text-xs text-warning">{mac === 'off' ? 'Apple Intelligence is turned off on this Mac.' : 'macOS is still downloading it. It works as soon as that is done.'}</p>
+          <button
+            className={`btn h-7 ${mac === 'off' ? 'btn-primary' : 'btn-outline'}`}
+            onClick={() => {
+              forceScan = true
+              void window.api.macModelSettings()
+            }}
+          >
+            {mac === 'off' ? 'Turn it on in System Settings' : 'Open System Settings'}
+          </button>
+        </div>
+      )}
+
+      <div className="flex items-center gap-2 pt-1">
         <div className="min-w-0 flex-1">
-          <div className="text-[13px]">AI apps on this Mac</div>
-          <div className="text-xs text-fg-faint">Each works with a plan or account you may already have. No API key needed.</div>
+          <div className="text-[13px]">{mine ? 'Or an AI app, for more' : 'AI apps on this Mac'}</div>
+          <div className="text-xs leading-relaxed text-fg-faint">
+            They also draft letters, score your resume and answer questions, with a plan or account you may already have. What you ask about is sent to them, without your email address and phone number.
+          </div>
         </div>
         <button
           className="btn btn-icon h-7 w-7"
@@ -128,7 +151,7 @@ export function AiProviders({ settings, save }: Props) {
         </button>
       </div>
 
-      <div className="grid grid-cols-4 gap-2" role={AGENT_ORDER.every((id) => agents[id] && !agents[id].installed) ? 'group' : 'radiogroup'} aria-label="AI app">
+      <div className="grid grid-cols-4 gap-2">
         {AGENT_ORDER.map((id) => (
           <AgentCard
             key={id}
@@ -145,7 +168,7 @@ export function AiProviders({ settings, save }: Props) {
         ))}
       </div>
 
-      {!scanning && !settings.aiProvider && (
+      {!scanning && !settings.aiProvider && !mine && (
         <p className="anim-rise text-xs text-fg-muted">
           {Object.values(agents).some((a) => a.signedIn)
             ? 'Pick the one to use. Until you do, the first one signed in is used.'
@@ -214,6 +237,41 @@ export function AiProviders({ settings, save }: Props) {
         </div>
       )}
     </div>
+  )
+}
+
+const STATES: Record<Exclude<MacModel, 'unsupported'>, string> = { ready: 'Ready', off: 'Turned off', loading: 'Getting ready' }
+
+/** The model that comes with macOS. */
+function MacCard({ state, active, onPick }: { state: Exclude<MacModel, 'unsupported'>; active: boolean; onPick(): void }) {
+  return (
+    <button
+      role="radio"
+      aria-checked={active}
+      onClick={onPick}
+      className={`group relative flex w-full items-center gap-3 rounded-xl border p-3 pr-10 text-left outline-none transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.99] focus-visible:shadow-[0_0_0_2px_var(--accent)] ${
+        active ? 'border-accent bg-accent-soft shadow-card' : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2'
+      }`}
+    >
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 ${active ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-muted group-hover:text-fg'}`}>
+        <Laptop size={17} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-[13px] font-semibold">
+          Apple Intelligence
+          <span className="flex items-center gap-1.5 text-[11px] font-normal text-fg-muted">
+            <span className={`h-1.5 w-1.5 rounded-full ${state === 'ready' ? 'bg-success' : 'bg-warning'}`} />
+            {STATES[state]}
+          </span>
+        </span>
+        <span className="mt-0.5 block text-xs font-normal leading-relaxed text-fg-muted">On this Mac and free. Improves, shortens and corrects your lines, and nothing you write leaves the Mac.</span>
+      </span>
+      {active && (
+        <span className="anim-rise absolute right-2.5 top-2.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-accent-fg">
+          <Check size={10} strokeWidth={3} />
+        </span>
+      )}
+    </button>
   )
 }
 

@@ -5,9 +5,14 @@ pub fn resources<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     app.path().resource_dir().expect("resource dir")
 }
 
-pub fn tectonic() -> PathBuf {
+/// A program that comes with the app, next to its own.
+pub fn beside(name: &str) -> PathBuf {
     let exe = std::env::current_exe().expect("current exe");
-    exe.parent().expect("exe dir").join("tectonic")
+    exe.parent().expect("exe dir").join(name)
+}
+
+pub fn tectonic() -> PathBuf {
+    beside("tectonic")
 }
 
 pub fn tex_cache<R: Runtime>(app: &AppHandle<R>) -> PathBuf {

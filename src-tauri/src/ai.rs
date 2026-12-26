@@ -55,6 +55,10 @@ fn rewrite_prompt(req: &AiRequest) -> String {
 /// The agent to use: the one picked in Settings, or the first one installed.
 fn provider<R: Runtime>(app: &AppHandle<R>) -> Result<(&'static str, String), String> {
     let s = settings::stored(app);
+    // Neither of these stands for "any agent will do".
+    if [crate::apple::ID, "none"].contains(&s.ai_provider.as_str()) {
+        return Err("This needs one of the AI apps in Settings → AI.".into());
+    }
     let id = agents::pick(&s.ai_provider).ok_or(
         "No coding agent found. Install Claude Code, Codex, Antigravity or OpenCode, then pick it in Settings → AI.",
     )?;

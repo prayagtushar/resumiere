@@ -17,7 +17,7 @@ export interface Piece {
 }
 
 /** Longest common subsequence of two lists, as index pairs. */
-function common<T>(a: T[], b: T[], same: (x: T, y: T) => boolean): [number, number][] {
+export function common<T>(a: T[], b: T[], same: (x: T, y: T) => boolean): [number, number][] {
   const n = a.length
   const m = b.length
   const best = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1))

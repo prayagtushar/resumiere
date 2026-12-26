@@ -39,7 +39,7 @@ export interface EditorHandle {
  *  were found in; results for older text are dropped). */
 export interface Typos {
   text: string
-  ranges: { from: number; to: number; word: string }[]
+  ranges: { from: number; to: number; word: string; fix: string | null }[]
 }
 
 const setTypos = StateEffect.define<Range<Decoration>[]>()
@@ -132,6 +132,8 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
   onChangeRef.current = onChange
   const onIgnoreRef = useRef(onIgnoreWord)
   onIgnoreRef.current = onIgnoreWord
+  const typosRef = useRef(typos)
+  typosRef.current = typos
 
   useEffect(() => {
     const v = new EditorView({
@@ -173,10 +175,18 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
                 dom.className = 'cm-typo-tip'
                 const msg = document.createElement('span')
                 msg.textContent = `“${word}” isn’t in the macOS dictionary.`
-                const ignore = document.createElement('button')
-                ignore.textContent = 'Ignore'
-                ignore.onclick = () => onIgnoreRef.current?.(word)
-                dom.append(msg, ignore)
+                const button = (label: string, run: () => void): HTMLButtonElement => {
+                  const b = document.createElement('button')
+                  b.textContent = label
+                  b.onclick = run
+                  return b
+                }
+                const fix = typosRef.current?.ranges.find((t) => t.word === word)?.fix
+                dom.append(
+                  msg,
+                  ...(fix ? [button(`Change to “${fix}”`, () => v.dispatch({ changes: { from, to, insert: fix }, userEvent: 'input' }))] : []),
+                  button('Ignore', () => onIgnoreRef.current?.(word))
+                )
                 return { dom }
               }
             }

@@ -111,7 +111,7 @@ import { linesPrinting, movedPlace } from '../../shared/resume/places'
 import { SMALL_OVERFLOW_LINES, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
 import { resumeFileName, sampleFor } from '../../shared/resume/samples'
 import { mainFontLine, replaceMainFont } from '../../shared/resume/fonts'
-import { confirm } from './lib/confirm'
+import { askToSave, confirm } from './lib/confirm'
 import { forgetKept, isSaved, keep, readKept, savesItself, type Kept } from './lib/kept'
 import { pdfText, pictureText, type FileText as Read } from './lib/pdfText'
 import { textOf } from './lib/pasted'
@@ -544,7 +544,14 @@ export default function App(): React.JSX.Element {
       } catch {
       }
     }
-    return confirm('Discard unsaved changes?\n\nYour edits to this resume have not been saved.', 'Discard')
+    return !!(await saveOrDrop('Your changes will be lost if you don’t save them.'))
+  }
+  /** Asks what is to become of unsaved changes. Null: nothing yet, the resume stays open. */
+  const saveOrDrop = async (otherwise: string): Promise<'saved' | 'dropped' | null> => {
+    const answer = await askToSave(`Save the changes to “${name}”?\n\n${otherwise}`)
+    if (answer !== 'save') return answer === 'drop' ? 'dropped' : null
+    await Promise.resolve(actions.current.save()).catch(() => {})
+    return diskRef.current === mineNow ? 'saved' : null
   }
 
   const startBlank = async (template = resume?.template ?? 'classic'): Promise<void> => {
@@ -1231,6 +1238,7 @@ export default function App(): React.JSX.Element {
   const quitFlow = useRef(async (_reopen?: boolean) => {})
   quitFlow.current = async (reopen = false) => {
     const quit = async (): Promise<void> => {
+      forgetKept()
       // The PDF beside the file should say what the file says. One that takes long isn't waited for.
       const last = async (): Promise<void> => {
         await leaving.current
@@ -1240,7 +1248,9 @@ export default function App(): React.JSX.Element {
       await Promise.race([last(), new Promise((r) => window.setTimeout(r, 5000))]).catch(() => {})
       await window.api.quitNow(reopen)
     }
-    if (!dirty || !doc || (files && (await fileIt()))) return quit()
+    if (!dirty || !doc) return quit()
+    keepRecovery()
+    if (files && (await fileIt())) return quit()
     if (doc.path && autosave && !lossy.current.has(doc.path)) {
       try {
         await actions.current.save()
@@ -1248,10 +1258,21 @@ export default function App(): React.JSX.Element {
       } catch {
       }
     }
-    keepRecovery()
-    if (await confirm(`Quit with unsaved changes?\n\n“${name}” hasn’t been saved. Next time you open the app you can restore it.`, 'Quit')) await window.api.quitNow(reopen)
+    const left = await saveOrDrop('If you don’t, you can still bring them back the next time you open Résumière.')
+    if (left === 'saved') return quit()
+    if (left) await window.api.quitNow(reopen)
   }
-  useEffect(() => window.api.onQuitRequested(() => void quitFlow.current()), [])
+  const quitting = useRef(false)
+  useEffect(
+    () =>
+      window.api.onQuitRequested(() => {
+        // Asked for again while a question about it is open: that question is still the answer.
+        if (quitting.current) return void window.api.holdQuit()
+        quitting.current = true
+        void quitFlow.current().finally(() => (quitting.current = false))
+      }),
+    []
+  )
   /** A copy of the unsaved text, for the next start. */
   const keepRecovery = (): void => {
     if (dirty && doc) keep({ path: doc.path, mode: doc.mode, content: snapshot, form: formBackup, on: diskRef.current, at: Date.now() })

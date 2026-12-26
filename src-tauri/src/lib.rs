@@ -18,6 +18,7 @@ mod page;
 mod paths;
 mod pdf_text;
 mod print;
+mod quit;
 mod settings;
 mod share;
 mod spell;
@@ -25,8 +26,7 @@ mod updates;
 mod versions;
 mod workspace;
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{Emitter, Manager, RunEvent};
+use tauri::{Manager, RunEvent};
 
 /// Opens a window where it was left, and as large. macOS keeps that by the window's name, and sees to it
 /// that it is on a screen that is there.
@@ -41,26 +41,15 @@ fn remember_place<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
     });
 }
 
-#[derive(Default)]
-struct Unsaved(AtomicBool);
-
-#[tauri::command]
-fn set_unsaved(state: tauri::State<'_, Unsaved>, unsaved: bool) {
-    state.0.store(unsaved, Ordering::SeqCst);
-}
-
-#[tauri::command]
-fn quit_now(app: tauri::AppHandle, state: tauri::State<'_, Unsaved>, reopen: bool) {
-    state.0.store(false, Ordering::SeqCst);
-    // Started the way Finder does it, the new window comes to the front. Tauri's own restart can leave it behind others.
-    let me = std::env::current_exe().unwrap_or_default();
-    if let (true, Some(bundle)) = (reopen, me.ancestors().nth(3)) {
-        let _ = std::process::Command::new("/usr/bin/open")
-            .arg("-n")
-            .arg(bundle)
-            .spawn();
+/// Something is to happen in the main window: it comes to the front for that, also from the Dock.
+fn bring_up<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let Some(w) = app.get_webview_window("main") else {
+        return;
+    };
+    if !w.is_focused().unwrap_or(false) {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
     }
-    app.exit(0);
 }
 
 async fn smoke(app: tauri::AppHandle) -> i32 {
@@ -245,7 +234,7 @@ pub fn run() {
         .manage(files::PendingOpens::default())
         .manage(files::Granted::default())
         .manage(files::Elsewhere::default())
-        .manage(Unsaved::default())
+        .manage(quit::Unsaved::default())
         .manage(forms::Pieces::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::ThemeChanged(theme) = event {
@@ -267,9 +256,8 @@ pub fn run() {
                 finder::record_drop(paths);
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.state::<Unsaved>().0.load(Ordering::SeqCst) {
+                if quit::first_save(window.app_handle()) {
                     api.prevent_close();
-                    let _ = window.emit("quit-requested", ());
                 }
             }
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
@@ -291,6 +279,7 @@ pub fn run() {
                 let _ = w.as_ref().window().set_background_color(Some(color));
                 remember_place(&w);
             }
+            quit::ask_before_ending(app.handle());
             compile::clear_work_dirs(app.handle());
             menu::show_recents(app.handle(), &files::read_recents(app.handle()));
             let handle = app.handle().clone();
@@ -372,8 +361,9 @@ pub fn run() {
             workspace::close_workspace,
             workspace::workspace_op,
             workspace::workspace_import,
-            set_unsaved,
-            quit_now,
+            quit::set_unsaved,
+            quit::quit_now,
+            quit::hold_quit,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the app");
@@ -387,10 +377,14 @@ pub fn run() {
                 }
             }
         }
+        // A click on the app in the Dock. The small window for forms alone isn't what is wanted then.
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen { .. } = &event {
+            bring_up(handle);
+        }
         if let RunEvent::ExitRequested { api, code, .. } = &event {
-            if code.is_none() && handle.state::<Unsaved>().0.load(Ordering::SeqCst) {
+            if code.is_none() && quit::first_save(handle) {
                 api.prevent_exit();
-                let _ = handle.emit("quit-requested", ());
             }
         }
         let _ = (handle, event);

@@ -124,8 +124,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   - Each resume's PDF is a tag on its row: click to open it, or drag it into an email or an upload box, where it's
     called after you ("Jane Doe Resume.pdf").
   - Click any other PDF or DOCX to import it.
-- **Autosave and recovery.** Saved files autosave as you type (Settings). Unsaved work is restored after a crash. The app
-  opens with the window and the resume as you left them.
+- **Autosave and recovery.** Files save themselves as you type (Settings), and before the app quits. Unsaved work is
+  restored after a crash. The app opens with the window and the resume as you left them.
 - **Mistakes, found and put right.** Typos, doubled words, "a apple", and lines about a past job that are still in the
   present tense show up in Review with the correction next to them, one press each or all at once. The spell check knows
   technical terms and takes both British and American spelling. Where the Mac has Apple Intelligence it also reads every

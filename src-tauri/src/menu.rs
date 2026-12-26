@@ -259,5 +259,14 @@ pub fn forward<R: Runtime>(app: &AppHandle<R>, id: &str) {
     if id == "clear-recents" {
         crate::files::write_recents(app, &[]);
     }
+    // Undo is for the window being typed in. Everything else happens in the main one.
+    let forms = app
+        .get_webview_window(crate::forms::LABEL)
+        .filter(|w| w.is_focused().unwrap_or(false));
+    if let (Some(w), "undo" | "redo") = (forms, id) {
+        let _ = w.eval(format!("document.execCommand('{id}')"));
+        return;
+    }
+    crate::bring_up(app);
     let _ = app.emit("menu-command", id);
 }

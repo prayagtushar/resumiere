@@ -328,5 +328,7 @@ export interface RendererApi {
   agentCancel(request: string): Promise<void>
   setUnsaved(unsaved: boolean): Promise<void>
   quitNow(reopen?: boolean): Promise<void>
+  /** The user is being asked something: macOS, if it wants the app to end, isn't kept waiting for that. */
+  holdQuit(): Promise<void>
   onQuitRequested(cb: () => void): () => void
 }

@@ -581,6 +581,7 @@ pub fn handle_open_request<R: Runtime>(app: &AppHandle<R>, path: PathBuf) {
         return;
     }
     if let Ok(file) = open_path_impl(app, &path) {
+        crate::bring_up(app);
         let _ = app.emit("open-request", file);
     }
 }

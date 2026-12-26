@@ -52,6 +52,7 @@ interface Props {
   onSent?(): void
   onInterview?(): void
   onThanks?(): void
+  onFollowUp?(): void
   onUseAtsLayout?(): void
   atsLayout: boolean
   settings: Settings | null
@@ -97,7 +98,7 @@ export function ReviewPane(p: Props) {
           )}
           {visited.has('job') && (
             <div hidden={p.tab !== 'job'}>
-              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onThanks={p.onThanks} a4={p.resume?.page?.paper === 'a4'} />
+              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onThanks={p.onThanks} onFollowUp={p.onFollowUp} a4={p.resume?.page?.paper === 'a4'} />
             </div>
           )}
         </div>

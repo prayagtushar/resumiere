@@ -2385,6 +2385,7 @@ export default function App(): React.JSX.Element {
                   onSent={markSent}
                   onInterview={() => resume && getReady({ ...resume, job }, setJob)}
                   onThanks={() => resume && writeNote('thanks', { ...resume, job }, () => setJob({ ...job, followed: today() }))}
+                  onFollowUp={() => resume && writeNote('follow-up', { ...resume, job }, () => setJob({ ...job, followed: today() }))}
                   onUseAtsLayout={doc.mode === 'form' && resume ? () => editResume({ ...resume, template: ATS_TEMPLATE, font: null }, true) : undefined}
                   atsLayout={resume?.template === ATS_TEMPLATE && !resume.font}
                   settings={settings}

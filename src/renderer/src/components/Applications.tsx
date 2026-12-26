@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Briefcase, Copy, FolderOpen, Mail, MessagesSquare, Plus } from 'lucide-react'
 import type { FileNode } from '../../../shared/ipc'
-import { applicationTable, closesWhen, closingSoon, daysSince, hasFollowed, interviewed, isApplication, needsFollowUp, STATUSES, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
+import { applicationTable, closesWhen, closingSoon, daysSince, hasFollowed, interviewed, isApplication, needsFollowUp, sentLabel, STATUSES, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
 import { matchJob, resumeText } from '../../../shared/resume/jd'
 import { shownResume } from '../../../shared/resume/shown'
 import type { NoteKind } from '../../../shared/resume/note'
@@ -244,13 +244,6 @@ export function Applications(p: Props) {
 
 /** Before the role, so a narrow window can't cut it off. */
 const interviewLabel = ({ job, doc }: Row): string => (job.status === 'interview' && job.interview ? `Interview ${whenIs(job.interview, doc.page?.paper === 'a4')}` : '')
-
-const ago = (day: string): string => ((d) => (d === null ? '' : d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`))(daysSince(day))
-function sentLabel(j: JobInfo): string {
-  if (j.status === 'interview' && j.interview) return interviewed(j) && hasFollowed(j) ? `Wrote ${ago(j.followed!)}` : ''
-  if (j.status === 'preparing' || !j.sent) return ''
-  return j.status === 'sent' && hasFollowed(j) ? `Followed up ${ago(j.followed!)}` : `Sent ${ago(j.sent)}`
-}
 
 function Blank({ icon, title, text, action, onAction }: { icon: React.ReactNode; title: string; text: string; action: string; onAction(): void }) {
   return (

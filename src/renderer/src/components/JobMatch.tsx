@@ -1,13 +1,13 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeftRight, ArrowUpToLine, Briefcase, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Plus, Undo2, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowUpToLine, Briefcase, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Pencil, Plus, Undo2, X } from 'lucide-react'
 import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField, OpenLink, openPost, quoted, Ring, useStartIn } from './ui'
 import { applyAddress } from '../../../shared/resume/byMail'
 import { unmark } from '../../../shared/resume/exports'
 import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
-import { STATUSES, closesWhen, isApplication, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
+import { STATUSES, closesWhen, isApplication, needsFollowUp, sentLabel, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
 import type { JobInfo, JobStatus, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { matchJob, skillLabel, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
@@ -48,13 +48,15 @@ interface Props {
   /** What to have ready for the interview, and the note after it. */
   onInterview?(): void
   onThanks?(): void
+  /** After a week without an answer. */
+  onFollowUp?(): void
   a4?: boolean
 }
 
 /** Something to compare with. A link alone says where the post is, not what it asks for. */
 const isPost = (text: string): boolean => !!text.trim() && !onlyLink(text)
 
-export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, data, others, onPutIn, onSent, onInterview, onThanks, a4 }: Props) {
+export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, data, others, onPutIn, onSent, onInterview, onThanks, onFollowUp, a4 }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (isPost(deferredJd) ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
@@ -69,7 +71,11 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   saved.current = jd
   // Out of sight, behind another pane.
   useEffect(() => {
-    const o = new ResizeObserver(() => !pane.current?.clientHeight && isPost(saved.current) && setFolded(true))
+    const o = new ResizeObserver(() => {
+      if (pane.current?.clientHeight) return
+      setEdit(false)
+      if (isPost(saved.current)) setFolded(true)
+    })
     o.observe(pane.current!)
     return () => o.disconnect()
   }, [])
@@ -79,8 +85,16 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   const tracked = !!job && (!!(job.sent || job.link || job.notes) || isApplication(job))
   const [track, setTrack] = useState(tracked)
   /** Where the post was read from. A resume that isn't for one job doesn't keep it. */
-  const [link, setLink] = useState('')
+  const [postAt, setPostAt] = useState('')
   if (tracked && !track) setTrack(true)
+
+  /** The job at a glance, or its fields: until both are filled in, and when asked for. */
+  const whole = !!(job?.company.trim() && job.role.trim())
+  const [edit, setEdit] = useState(!whole)
+  const fields = edit || !whole
+  const company = useRef<HTMLInputElement>(null)
+  const pencil = useRef<HTMLButtonElement>(null)
+  const link = job ? webLink(job.link) : null
 
   const deferredData = useDeferredValue(data)
   // A resume that isn't for one job keeps the order that suits them all.
@@ -115,14 +129,117 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
     </button>
   )
 
+  const status = (className: string): ReactNode =>
+    job && (
+      <select className={`select ${className}`} aria-label="Status" value={job.status} onChange={(e) => onJobChange?.(withStatus(job, e.target.value as JobStatus))}>
+        {STATUSES.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.label}
+          </option>
+        ))}
+      </select>
+    )
+  /** What comes next for this job, and the ways to do it. */
+  const step: { id: string; title: ReactNode; ways: ReactNode } | null =
+    !job || !mine
+      ? null
+      : job.status === 'preparing' && onForms && onSent
+        ? {
+            id: 'apply',
+            title: <>Ready to apply?{job.closes && <span className="font-normal text-fg-muted"> {closesWhen(job, a4)}.</span>}</>,
+            ways: (
+              <>
+                {link && (
+                  <button className="btn h-7 px-2" onClick={() => openPost(link)} title={link}>
+                    <ExternalLink size={13} /> Open the post
+                  </button>
+                )}
+                {onEmail && address && (
+                  <button className="btn h-7 px-2" onClick={onEmail} title={`They ask for resumes at ${address}. Opens an email with yours`}>
+                    <Mail size={13} /> Email it
+                  </button>
+                )}
+                <button className="btn h-7 px-2" onClick={onForms} title="Copy for online forms: a small window over your browser with this resume in pieces, one click to copy each">
+                  <ClipboardList size={13} /> Fill in the form
+                </button>
+                <button className="btn h-7 px-2" onClick={onSent}>
+                  <Check size={13} /> Mark as sent
+                </button>
+              </>
+            )
+          }
+        : job.status === 'interview' && onInterview && onThanks
+          ? {
+              id: 'interview',
+              title: job.interview ? `Interview ${whenIs(job.interview, a4)}` : 'Interview coming up?',
+              ways: (
+                <>
+                  <button className="btn h-7 px-2" onClick={onInterview} title="What they ask for and what you did that shows it, with the questions to expect">
+                    <MessagesSquare size={13} /> Get ready
+                  </button>
+                  <button className="btn h-7 px-2" onClick={onThanks} title="A thank-you note for the day after">
+                    <Mail size={13} /> Say thanks
+                  </button>
+                </>
+              )
+            }
+          : onFollowUp && needsFollowUp(job)
+            ? {
+                id: 'follow',
+                title: 'No answer yet?',
+                ways: (
+                  <button className="btn h-7 px-2" onClick={onFollowUp} title="A short email that asks how it stands, ready to send">
+                    <Mail size={13} /> Follow up
+                  </button>
+                )
+              }
+            : null
+  const foot = (className: string): ReactNode =>
+    step && (
+      <div className={`flex flex-wrap items-center gap-x-1 bg-accent-soft px-1.5 pb-1.5 pt-2 ${className}`} data-testid={step.id}>
+        <div className="w-full px-2 text-[12.5px] font-medium">{step.title}</div>
+        {step.ways}
+      </div>
+    )
+
   return (
     <>
       <div ref={pane} className="flex flex-col">
-        {job && onJobChange && track && (
-          <div className="grid grid-cols-2 gap-3 px-4 pt-4" data-testid="job-details">
+        {job && onJobChange && track && !fields && (
+          <div className="panel mx-4 mt-4 overflow-hidden" data-testid="job-card">
+            <div className="flex items-start gap-1 py-2.5 pl-3.5 pr-2">
+              <div className="min-w-0 flex-1 pt-0.5">
+                <h2 className="text-[13.5px] font-semibold leading-snug [overflow-wrap:anywhere]">{job.role.trim()}</h2>
+                <p className="mt-0.5 text-xs text-fg-muted [overflow-wrap:anywhere]">{[job.company.trim(), sentLabel(job)].filter(Boolean).join(' · ')}</p>
+              </div>
+              {link && job.status !== 'preparing' && <OpenLink url={link} />}
+              <button
+                ref={pencil}
+                className="btn btn-icon h-7 w-7 shrink-0"
+                title="Edit the details of this job"
+                aria-label="Edit details"
+                onClick={() => {
+                  flushSync(() => setEdit(true))
+                  company.current?.focus()
+                }}
+              >
+                <Pencil size={13} />
+              </button>
+              {status('h-7 w-auto shrink-0')}
+            </div>
+            {job.notes.trim() && (
+              <div className="border-t border-line px-3.5 py-2">
+                <p className="line-clamp-3 whitespace-pre-line text-xs leading-relaxed text-fg-muted [overflow-wrap:anywhere]">{job.notes.trim()}</p>
+              </div>
+            )}
+            {foot('border-t border-line')}
+          </div>
+        )}
+        {job && onJobChange && track && fields && (
+          <div className="grid grid-cols-2 gap-3 px-4 pt-4" data-testid="job-details" onFocus={() => setEdit(true)}>
             <label className="block">
               <span className="label">Company</span>
-              <input className="field" autoFocus={!tracked} value={job.company} placeholder="Who this version is for" onChange={(e) => onJobChange({ ...job, company: e.target.value })} />
+              <input ref={company} className="field" autoFocus={!tracked} value={job.company} placeholder="Who this version is for" onChange={(e) => onJobChange({ ...job, company: e.target.value })} />
             </label>
             <label className="block">
               <span className="label">Role</span>
@@ -130,13 +247,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
             </label>
             <label className="block">
               <span className="label">Status</span>
-              <select className="select h-9 w-full" value={job.status} onChange={(e) => onJobChange(withStatus(job, e.target.value as JobStatus))}>
-                {STATUSES.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
+              {status('h-9 w-full')}
             </label>
             {job.status === 'preparing' && !job.sent ? (
               <DayField key="closes" label="Closes on" value={job.closes ?? ''} empty="No date given" first={today()} calendar onChange={(closes) => onJobChange({ ...job, closes: closes || undefined })} />
@@ -146,50 +257,28 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
             <label className="block">
               <span className="label">Link</span>
               <span className="relative block">
-                <input className={`field ${webLink(job.link) ? 'pr-9' : ''}`} value={job.link} placeholder="Where it was posted" onChange={(e) => onJobChange({ ...job, link: e.target.value })} />
-                {webLink(job.link) && <OpenLink url={webLink(job.link)!} className="absolute right-1 top-1/2 -translate-y-1/2" />}
+                <input className={`field ${link ? 'pr-9' : ''}`} value={job.link} placeholder="Where it was posted" onChange={(e) => onJobChange({ ...job, link: e.target.value })} />
+                {link && <OpenLink url={link} className="absolute right-1 top-1/2 -translate-y-1/2" />}
               </span>
             </label>
             <label className="block">
               <span className="label">Notes</span>
               <textarea className="field block" rows={1} value={job.notes} placeholder="Contact, salary…" onChange={(e) => onJobChange({ ...job, notes: e.target.value })} />
             </label>
-          </div>
-        )}
-        {job && onForms && onSent && isApplication(job) && job.status === 'preparing' && (
-          <div className="mx-4 mt-4 flex flex-wrap items-center gap-x-1 rounded-xl bg-accent-soft px-1.5 pb-1.5 pt-2" data-testid="apply">
-            <div className="w-full px-2 text-[12.5px] font-medium">
-              Ready to apply?{job.closes && <span className="font-normal text-fg-muted"> {closesWhen(job, a4)}.</span>}
-            </div>
-            {webLink(job.link) && (
-              <button className="btn h-7 px-2" onClick={() => openPost(webLink(job.link)!)} title={webLink(job.link)!}>
-                <ExternalLink size={13} /> Open the post
+            {whole && (
+              <button
+                className="btn btn-outline col-start-2 justify-self-end"
+                onClick={() => {
+                  flushSync(() => setEdit(false))
+                  pencil.current?.focus()
+                }}
+              >
+                Done
               </button>
             )}
-            {onEmail && address && (
-              <button className="btn h-7 px-2" onClick={onEmail} title={`They ask for resumes at ${address}. Opens an email with yours`}>
-                <Mail size={13} /> Email it
-              </button>
-            )}
-            <button className="btn h-7 px-2" onClick={onForms} title="Copy for online forms: a small window over your browser with this resume in pieces, one click to copy each">
-              <ClipboardList size={13} /> Fill in the form
-            </button>
-            <button className="btn h-7 px-2" onClick={onSent}>
-              <Check size={13} /> Mark as sent
-            </button>
           </div>
         )}
-        {job && onInterview && onThanks && job.status === 'interview' && (
-          <div className="mx-4 mt-4 flex flex-wrap items-center gap-x-1 rounded-xl bg-accent-soft px-1.5 pb-1.5 pt-2" data-testid="interview">
-            <div className="w-full px-2 text-[12.5px] font-medium">{job.interview ? `Interview ${whenIs(job.interview, a4)}` : 'Interview coming up?'}</div>
-            <button className="btn h-7 px-2" onClick={onInterview} title="What they ask for and what you did that shows it, with the questions to expect">
-              <MessagesSquare size={13} /> Get ready
-            </button>
-            <button className="btn h-7 px-2" onClick={onThanks} title="A thank-you note for the day after">
-              <Mail size={13} /> Say thanks
-            </button>
-          </div>
-        )}
+        {track && fields && foot('mx-4 mt-4 rounded-xl')}
         <div className="flex flex-col p-4 pb-2">
           <span className="label">Job post</span>
           {folded ? (
@@ -197,14 +286,16 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
               data-testid="jd-folded"
               className="field flex items-center gap-2 text-left text-[12.5px]"
               aria-expanded={false}
-              aria-label="Show the job post"
               onClick={() => {
                 flushSync(() => setFolded(false))
                 post.current?.focus({ preventScroll: true })
                 post.current?.setSelectionRange(0, 0)
               }}
             >
-              <span className="min-w-0 flex-1 truncate">{jd.split('\n').map((l) => l.trim()).filter(Boolean).join('  ·  ').slice(0, 200)}</span>
+              <span className="min-w-0 flex-1 truncate">
+                <span className="sr-only">Show the job post: </span>
+                {jd.split('\n').map((l) => l.trim()).filter(Boolean).join('  ·  ').slice(0, 200)}
+              </span>
               <ChevronDown size={14} className="shrink-0 text-fg-muted" />
             </button>
           ) : (
@@ -213,21 +304,21 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
               className="resize-y font-[inherit] text-[12.5px]"
               placeholder="Paste the job post here, or just the link to it."
               value={jd}
-              link={job?.link || link}
+              link={job?.link || postAt}
               onChange={(text) => {
-                if (!samePost(jd, text)) setLink('')
+                if (!samePost(jd, text)) setPostAt('')
                 const closes = job && onJobChange && track && job.status === 'preparing' && !job.closes && closingDay(text, a4)
                 if (closes) onJobChange({ ...job, post: text, closes })
                 else onJdChange(text)
               }}
               onRead={(page, from) => {
                 onJdChange(page.post)
-                setLink(from)
+                setPostAt(from)
                 if (job && onJobChange && track) onJobChange({ ...job, post: page.post, company: job.company || page.company, role: job.role || page.role, link: job.link || from, ...(!job.closes && (page.closes || closingDay(page.post, a4)) && { closes: page.closes || closingDay(page.post, a4) }) })
               }}
               onLink={(from) => {
                 onJdChange('')
-                setLink(from)
+                setPostAt(from)
                 if (job && onJobChange && track && !job.link) onJobChange({ ...job, post: '', link: from })
               }}
             />
@@ -237,7 +328,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
               {job && onJobChange && !track && (
                 <>
                   {onCopyForJob && (
-                    <button className="btn btn-outline" title="Tailor a copy and keep this resume as it is" onClick={() => onCopyForJob(link)}>
+                    <button className="btn btn-outline" title="Tailor a copy and keep this resume as it is" onClick={() => onCopyForJob(postAt)}>
                       <Briefcase size={13} /> Copy for this job…
                     </button>
                   )}
@@ -245,7 +336,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                     setTrack(true)
                     const { company, role } = readPost(jd)
                     const closes = closingDay(jd, a4)
-                    if (company || role || link || closes) onJobChange({ ...job, company, role, link, ...(closes && { closes }) })
+                    if (company || role || postAt || closes) onJobChange({ ...job, company, role, link: postAt, ...(closes && { closes }) })
                   }}>
                     Track on this resume
                   </button>
@@ -255,7 +346,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                 <button
                   className="btn text-fg-muted"
                   onClick={() => {
-                    setLink('')
+                    setPostAt('')
                     onJdChange('')
                     post.current?.focus()
                   }}

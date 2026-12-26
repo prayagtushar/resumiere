@@ -33,6 +33,14 @@ export const hasFollowed = (j: JobInfo, now = new Date()): boolean => !!j.follow
 export const needsFollowUp = (j: JobInfo, now = new Date()): boolean =>
   (j.status === 'sent' || interviewed(j, now)) && (daysSince(hasFollowed(j, now) ? j.followed! : heard(j, now), now) ?? 0) >= FOLLOW_UP_DAYS
 
+const ago = (day: string, now: Date): string => ((d) => (d === null ? '' : d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`))(daysSince(day, now))
+/** "Sent 3 days ago", "Followed up yesterday"; empty when there is nothing to tell. */
+export function sentLabel(j: JobInfo, now = new Date()): string {
+  if (j.status === 'interview' && j.interview) return interviewed(j, now) && hasFollowed(j, now) ? `Wrote ${ago(j.followed!, now)}` : ''
+  if (j.status === 'preparing' || !j.sent) return ''
+  return j.status === 'sent' && hasFollowed(j, now) ? `Followed up ${ago(j.followed!, now)}` : `Sent ${ago(j.sent, now)}`
+}
+
 /** Days left to apply, for one that isn't sent; below zero it has closed. */
 const daysLeft = (j: JobInfo, now: Date): number | null => (j.status === 'preparing' ? ((d) => (d === null ? null : -d))(daysSince(j.closes ?? '', now)) : null)
 /** Near enough to do it now. */

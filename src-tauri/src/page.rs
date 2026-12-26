@@ -1,6 +1,9 @@
 //! One page off the web: the job post somebody gave the link of.
 
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::{redirect, Client, Url};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Far more than any job post needs.
@@ -13,7 +16,7 @@ fn public(url: &Url) -> bool {
         return false;
     };
     let last = host.trim_end_matches('.').rsplit('.').next().unwrap_or("");
-    matches!(url.scheme(), "http" | "https")
+    url.scheme() == "https"
         && url.port().is_none()
         && url.username().is_empty()
         && host.trim_end_matches('.').contains('.')
@@ -29,8 +32,66 @@ fn public(url: &Url) -> bool {
         .contains(&last)
 }
 
+/// An address out on the internet. A name in a link can stand for a router or a printer just as well.
+fn outside(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v) => {
+            let [a, b, c, _] = v.octets();
+            !(v.is_private()
+                || v.is_loopback()
+                || v.is_link_local()
+                || v.is_documentation()
+                || v.is_multicast()
+                || a == 0
+                || a >= 240
+                || (a == 100 && (64..128).contains(&b))
+                || (a == 192 && b == 0 && c == 0)
+                || (a == 198 && (b == 18 || b == 19)))
+        }
+        IpAddr::V6(v) => {
+            let s = v.segments();
+            // Where there is only IPv6, an IPv4 address comes wrapped in one.
+            let wrapped = v
+                .to_ipv4_mapped()
+                .or((s[..6] == [0x64, 0xff9b, 0, 0, 0, 0]).then(|| {
+                    let [a, b] = s[6].to_be_bytes();
+                    let [c, d] = s[7].to_be_bytes();
+                    Ipv4Addr::new(a, b, c, d)
+                }));
+            match wrapped {
+                Some(v4) => outside(IpAddr::V4(v4)),
+                None => {
+                    s[0] & 0xe000 == 0x2000
+                        && s[0] != 0x2002
+                        && !(s[0] == 0x2001 && (s[1] == 0 || s[1] == 0xdb8))
+                }
+            }
+        }
+    }
+}
+
+/// Looks names up, and only hands out addresses on the internet.
+struct Outside;
+impl Resolve for Outside {
+    fn resolve(&self, name: Name) -> Resolving {
+        Box::pin(async move {
+            let found: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), 0))
+                .await?
+                .filter(|a| outside(a.ip()))
+                .collect();
+            if found.is_empty() {
+                return Err("not an address on the internet".into());
+            }
+            Ok(Box::new(found.into_iter()) as Addrs)
+        })
+    }
+}
+
 fn client(allowed: fn(&Url) -> bool) -> Result<Client, String> {
     Client::builder()
+        // A proxy would look the names up itself.
+        .no_proxy()
+        .dns_resolver(Arc::new(Outside))
         .user_agent(concat!(
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Resumiere/",
             env!("CARGO_PKG_VERSION")
@@ -128,23 +189,73 @@ mod tests {
 
     #[test]
     fn asks_only_public_sites() {
-        for ok in ["https://jobs.example.com/1?a=b", "http://example.co.uk/"] {
+        for ok in ["https://jobs.example.com/1?a=b", "https://example.co.uk/"] {
             assert!(public(&Url::parse(ok).unwrap()), "{ok}");
         }
         for no in [
             "file:///etc/passwd",
-            "http://localhost/x",
-            "http://127.0.0.1/",
-            "http://192.168.1.1/admin",
-            "http://[::1]/",
-            "http://printer.local/",
-            "http://router.lan/",
+            "http://example.com/",
+            "https://localhost/x",
+            "https://127.0.0.1/",
+            "https://192.168.1.1/admin",
+            "https://[::1]/",
+            "https://printer.local/",
+            "https://router.lan/",
             "https://example.com:8443/",
             "https://me:secret@example.com/",
             "ftp://example.com/",
         ] {
             assert!(!public(&Url::parse(no).unwrap()), "{no}");
         }
+    }
+
+    #[test]
+    fn knows_the_internet_from_the_house() {
+        let at = |s: &str| outside(s.parse().unwrap());
+        for yes in [
+            "93.184.216.34",
+            "8.8.8.8",
+            "2606:4700::1111",
+            "::ffff:8.8.8.8",
+            "64:ff9b::808:808",
+        ] {
+            assert!(at(yes), "{yes}");
+        }
+        for no in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.3.4",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "198.18.0.1",
+            "224.0.0.1",
+            "255.255.255.255",
+            "::1",
+            "::",
+            "fe80::1",
+            "fd00::1",
+            "ff02::1",
+            "2002:c0a8:101::",
+            "::ffff:192.168.1.1",
+            "64:ff9b::c0a8:101",
+        ] {
+            assert!(!at(no), "{no}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_name_for_this_mac_leads_nowhere() {
+        // Allowed by its spelling here, not by where it leads.
+        let port = site(vec![answer("200 OK", "text/html", "secret")])
+            .port()
+            .unwrap();
+        let url = Url::parse(&format!("http://localhost:{port}/")).unwrap();
+        assert!(get(&client(|_| true).unwrap(), url)
+            .await
+            .unwrap_err()
+            .contains("Could not reach"));
     }
 
     #[tokio::test]
@@ -198,5 +309,12 @@ mod tests {
             .await
             .unwrap_err()
             .contains("internet"));
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn reads_a_page_off_the_internet() {
+        let page = read_page("http://example.com".into()).await.unwrap();
+        assert!(page.contains("Example Domain"), "{page}");
     }
 }

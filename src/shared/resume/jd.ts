@@ -296,6 +296,21 @@ function tally(spots: Spot[]): Map<string, number> {
 }
 const countSkills = (text: string, whole = text): Map<string, number> => tally(skillSpots(text, whole).spots)
 
+/** Skills that are also the names of teams. "Partner with logistics and product marketing" asks for neither. */
+const TEAMS = new Set(
+  (
+    'store management|business development|supply chain|procurement|product development|logistics|product marketing|housekeeping|payroll|manufacturing|billing|quality assurance|quality control|' +
+    'project management|program management|product management|account management|sales management|recruiting|customer success|regulatory affairs|pharmacy|case management|social work|' +
+    'physical therapy|occupational therapy|respiratory therapy|speech therapy|systems engineering|mechanical engineering|electrical engineering|underwriting|shipping and receiving|' +
+    'public relations|utilization review|customer service|data science|business intelligence|warehouse|law enforcement|merchandising|construction|rehabilitation|nutrition|radiology|' +
+    'technical support|admissions|front desk|digital marketing|store operations|industrial engineering|process engineering|graphic design|data engineering|loss prevention'
+  ).split('|')
+)
+/** Up to a name in a list of people to work with; not "experience working with", nor what is done with them: "with vendors to negotiate". */
+const TOGETHER =
+  /(?<!\bexperience (?:of |in )?)\b(?:(?:work(?:s|ing)?|partner(?:s|ing)?|collaborat(?:e|es|ing)|liais(?:e|es|ing)|coordinat(?:e|es|ing)|interfac(?:e|es|ing)|interact(?:s|ing)?|communicat(?:e|es|ing)|cooperat(?:e|es|ing))(?:,? (?:and|or|[a-z]+ly|cross[- ]functionally|hand in hand|side by side|together))*|(?:in )?(?:partnership|collaboration|coordination|conjunction)) with (?:(?!\b(?:to|on|in|for|using|via|through|by|while|as|who|that|which|ensuring|experience)\b)[^.;:()])*$/i
+const isTeam = (text: string, s: Spot): boolean => TEAMS.has(s.name) && TOGETHER.test(text.slice(0, s.at)) && !/^ (?:software|systems?|tools?|programs?|process(?:es)?|principles|procedures|practices|methods|concepts|techniques|standards)\b/i.test(text.slice(s.end))
+
 /** "C" and "Spring" are only what they sound like next to something else a developer uses. */
 const isWord = (s: { name: string; kind: KeywordKind }): boolean => !/field|program|practice|credential|term/.test(s.kind) && s.name !== 'Excel' && (EXACT.has(s.name) || s.name.length < 3)
 const isTechnical = (s: { name: string; kind: KeywordKind }): boolean => /language|framework|cloud|ai/.test(s.kind) && !isWord(s)
@@ -640,8 +655,10 @@ export function extractKeywords(jd: string): Keyword[] {
   const kinds = new Map(SKILLS.map((s) => [s.name, s.kind]))
   const found = new Map<string, Keyword>()
   for (const l of lines)
-    for (const { name } of l.spots) {
+    for (const spot of l.spots) {
+      const { name } = spot
       const kind = kinds.get(name)!
+      if (isTeam(l.text, spot)) continue
       // "Kitchen Manager" over a post doesn't ask for kitchen management. "Java Developer" does ask for Java.
       if (SOFT.has(name) || ((l.them || title.includes(l.text)) && kind === 'field') || (SPOKEN.has(name) && !ON_LANGUAGE.test(l.text.replace(name, '')) && !(l.text.trim().startsWith(name) && JUST_LANGUAGE.test(l.text)))) continue
       const k = found.get(name)

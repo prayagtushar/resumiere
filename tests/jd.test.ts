@@ -258,6 +258,13 @@ describe('words that mean something else', () => {
     expect(line('Polish silver and glasses')).not.toContain('Polish')
     expect(line('Polish glasses')).not.toContain('Polish')
   })
+  it('tells a team from what it does', () => {
+    const asked = (l: string): string[] => names(`Unit Lead\n\nWhat you will do\n- ${l}\n- Epic`)
+    expect(asked('Work with physicians, pharmacy and case management on safe discharges')).toEqual(['Epic', ...asked('Work with physicians on safe discharges').filter((n) => n !== 'Epic')])
+    for (const l of ['Collaborate cross-functionally with logistics, procurement and sales', 'Partners closely with product management', 'Working in partnership with quality assurance']) for (const n of ['pharmacy', 'logistics', 'procurement', 'product management', 'quality assurance']) expect(asked(l), l).not.toContain(n)
+    // What is done there, or with others.
+    for (const [l, n] of [['3 years of experience in case management', 'case management'], ['Work with vendors to negotiate contracts', 'contract negotiation'], ['Experience working with logistics', 'logistics'], ['Work with our quality control software', 'quality control'], ['Partner with recruiting on procurement', 'procurement']]) expect(asked(l), l).toContain(n)
+  })
   it("leaves out an employer's own letters", () => {
     expect(names('Customer Service Technician\nD.R. Holbrook\n\nRequirements:\n- Knowledge of DRH standards required\n- Drywall repair')).not.toContain('DRH')
   })

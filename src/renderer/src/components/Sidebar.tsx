@@ -22,7 +22,7 @@ import {
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { OWN_COPY, UNLISTED, type FileDrag, type FileNode, type Workspace } from '../../../shared/ipc'
-import { useMenu } from './ui'
+import { quoted, useMenu } from './ui'
 
 interface Props {
   ws: Workspace | null
@@ -457,7 +457,7 @@ const Files = memo(function Files(p: Props) {
       <div className="px-2.5 pb-2" hidden={!query && countFiles(whole) < FILTER_FROM}>
         <div className="relative">
           <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-fg-faint" />
-          <input className="field h-7 py-0 pl-6 text-[12px]" aria-label="Filter files" placeholder="Filter files" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
+          <input className="field h-7 py-0 pl-6 pr-7 text-[12px]" aria-label="Filter files" placeholder="Filter files" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
               const first = firstFile(tree)
               if (e.key === 'Escape' && query) setQuery('')
               else if (e.key === 'Enter' && query.trim() && first) p.onOpen(first)
@@ -494,7 +494,7 @@ const Files = memo(function Files(p: Props) {
       >
         {tree.length === 0 && (
           <div className="flex flex-col items-center gap-2.5 px-3 py-6 text-center text-xs leading-relaxed text-fg-muted">
-            {query ? `No file here is called “${query.trim()}”.` : p.writing ? 'Your resume is saved here as soon as you start typing.' : 'This folder has no resumes yet.'}
+            {query ? `No file here is called ${quoted(query.trim())}.` : p.writing ? 'Your resume is saved here as soon as you start typing.' : 'This folder has no resumes yet.'}
             {!query && !p.writing && (
               <button className="btn btn-outline" onClick={() => p.onNewResume('')}>
                 <FilePlus2 size={13} /> New resume

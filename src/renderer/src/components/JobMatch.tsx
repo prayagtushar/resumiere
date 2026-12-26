@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { ArrowLeftRight, ArrowUpToLine, Briefcase, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Plus, Undo2, X } from 'lucide-react'
 import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
-import { DayField, OpenLink, openPost, Ring, useStartIn } from './ui'
+import { DayField, OpenLink, openPost, quoted, Ring, useStartIn } from './ui'
 import { applyAddress } from '../../../shared/resume/byMail'
 import { unmark } from '../../../shared/resume/exports'
 import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
@@ -312,8 +312,6 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   )
 }
 
-const quoted = (t: string): string => `“${t.length > 90 ? `${t.slice(0, 88).trimEnd()}…` : t}”`
-
 /** Lines of their own that would do more for this job than they do now. */
 function Own({ id, title, tips, onPutIn, children }: { id: string; title: string; tips: Tip[]; onPutIn(tip: Tip): void; children: ReactNode }) {
   return (
@@ -328,7 +326,7 @@ function Own({ id, title, tips, onPutIn, children }: { id: string; title: string
           return (
             <li key={t.entry + t.line} className="py-2.5 pl-3.5 pr-2">
               <div className="pr-1.5 text-[13px] leading-snug">{unmark(t.line)}</div>
-              {t.instead && <div className="mt-1 pr-1.5 text-xs text-fg-muted">In place of {quoted(unmark(t.instead))}</div>}
+              {t.instead && <div className="mt-1 pr-1.5 text-xs text-fg-muted">In place of {quoted(unmark(t.instead), 90)}</div>}
               <div className="mt-1 flex items-end gap-2">
                 <div className="min-w-0 flex-1 text-xs text-fg-muted">
                   <div className="font-medium text-fg">Shows {t.shows.slice(0, 4).map(skillLabel).join(', ')}</div>

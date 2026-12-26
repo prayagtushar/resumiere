@@ -324,6 +324,9 @@ export function DayField({ label, value, empty, first, calendar, onChange }: { l
   )
 }
 
+/** “In quotes”, and cut where it would fill the page. */
+export const quoted = (text: string, most = 60): string => `“${text.length > most ? `${text.slice(0, most - 2).trimEnd()}…` : text}”`
+
 /** A finished PDF to take into another window with the pointer, or to see in Finder. */
 export function PdfChip({ name, className = '', onDrag, onShow, onError }: { name: string; className?: string; onDrag(): Promise<unknown>; onShow(): Promise<unknown>; onError(e: unknown): void }) {
   const press = useRef<{ x: number; y: number } | null>(null)

@@ -238,12 +238,17 @@ const DATES = [
 /** What a post says right before the last day to apply. */
 const LAST_DAY =
   /\b(?:clos(?:ing|e) dates?|applications? (?:will |window [^.\n]{0,40}?)?(?:close|closes|closing|due|deadline)|application window[^.\n]{0,30}?close|deadline (?:to apply|for (?:applications|applying|submission|[^.\n]{0,20}?consideration))|deadline(?=\s*[:–-])|(?:posting|vacancy|advert|job|position|post|recruitment) (?:will )?clos(?:es|ing|e)|closes(?=\s*(?:on|at|:))|apply (?:by|before|no later than)|applications? (?:must|should|will) be (?:received|submitted|accepted)[^.\n]{0,30}?(?:by|before|until|through|no later than)|accepting applications (?:until|through)|(?:last|final) (?:date|day) (?:to apply|for applications)|open until(?! filled)|(?:job )?(?:posting|post) (?:end|expiration|expiry) date)(?=([^\n]{0,60}(?:\n[^\n]{0,40})?))/gi
+/** The same as a sentence: "Send your resume to Ana by 5 pm on January 9". First the word before the day, then what comes before that. */
+const BY = /\b(?:by|before|no later than|until|through)\b(?=([^\n]{0,60}))/gi
+const SENDING =
+  /\b(?:apply|(?:submit|send|e-?mail|forward|upload|complete|accept)(?:s|ing)?\b.{0,160}?\b(?:r[eé]sum[eé]s?|cvs?|applications?|candidates|cover letters?|letters? of (?:interest|intent)|materials)|applications? (?:\w+ ){0,3}?(?:received|submitted|sent))\b.{0,160}$/i
 /** All that may stand between that and the day: "is 5 pm on Monday,". */
 const BEFORE_DAY = words('is are will be on by at the of no later than before until through end close business day date dates noon midnight am pm a.m p.m est edt et cst cdt ct pst pdt pt mst gmt bst time pacific eastern central local monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun this for position job role posting post advert vacancy anticipated window close closes assuring full consideration and open opening from to midday')
 
 /** The last day to apply, as YYYY-MM-DD, where the post names one. `dayFirst` settles 03/04/2027. */
 export function closingDay(post: string, dayFirst = false, now = new Date()): string {
-  for (const { 1: near, index } of post.matchAll(LAST_DAY)) {
+  const sent = [...post.matchAll(BY)].filter(({ index }) => SENDING.test(post.slice(Math.max(0, index - 330), index).split(/\n|[.!?]\s/).at(-1)!))
+  for (const { 1: near, index } of [...post.matchAll(LAST_DAY), ...sent]) {
     // "Open and closing dates: 4/18/27 – 4/28/27"
     const from = /open(?:ing)?\W+(?:and|&|to)?\W*$/i.test(post.slice(0, index)) ? near.search(/\d\s*(?:to|[-–])\s*\w/) + 1 : 0
     const first = DATES.map((re) => near.slice(from).match(re)).filter((x) => !!x).sort((a, b) => a!.index! - b!.index!)[0]

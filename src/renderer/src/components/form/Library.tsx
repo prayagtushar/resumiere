@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Plus, Search } from 'lucide-react'
 import { bulletLibrary } from '../../../../shared/resume/library'
 import type { Entry, ResumeDoc } from '../../../../shared/resume/types'
-import { Dialog, Spinner } from '../ui'
+import { Dialog, quoted, Spinner } from '../ui'
 
 /** Reads the other resumes in the folder; null when there are none to read. */
 export const LibraryContext = createContext<(() => Promise<{ name: string; doc: ResumeDoc }[]>) | null>(null)
@@ -54,7 +54,7 @@ export function LibraryDialog({ entry, onAdd, onClose }: { entry: Entry; onAdd(t
             <Spinner size={16} />
           </div>
         ) : !groups.length ? (
-          <p className="py-12 text-center text-[13px] text-fg-muted">{query ? `Nothing matches “${query}”.` : 'No other bullets yet. As you make versions for different jobs, everything you’ve written shows up here.'}</p>
+          <p className="py-12 text-center text-[13px] text-fg-muted">{query ? `Nothing matches ${quoted(query)}.` : 'No other bullets yet. As you make versions for different jobs, everything you’ve written shows up here.'}</p>
         ) : (
           groups.map((g) => (
             <section key={g.title}>

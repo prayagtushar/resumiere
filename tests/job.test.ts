@@ -130,6 +130,11 @@ describe('the last day to apply', () => {
     for (const l of ['Closing date: 9am, Monday 18 January', 'Applications close on 18th January 2027', 'Apply by January 18, 2027.', 'Application deadline: 2027-01-18', 'Deadline to Apply 01/18/2027', 'Posting Closes 01/18/27', 'Closing date\n18 January 2027', 'The application window is anticipated to close on Jan. 18', 'Applications must be received by 5pm on Monday, January 18', 'Open and closing dates: 1/4/27 - 1/18/27'])
       expect(day(`Office Manager\nCedar Clinic\n\n${l}\nWe open at 9.`), l).toBe('2027-01-18')
   })
+  it('is read from a sentence about applying too', () => {
+    for (const l of ['To apply, use our careers site by January 18, 2027.', 'Please submit your résumé and cover letter by 5 pm on January 18.', 'Send your resume to jobs@cedar.example by Monday, January 18.', 'For full consideration, please submit materials by January 18, 2027.', 'Applications received by January 18, 2027 will be read first.', 'We will accept applications for the role until January 18, 2027.', 'If you wish to apply, email your CV and a writing sample to Ana Ruiz no later than 6pm EST on January 18, 2027.'])
+      expect(day(`Office Manager\nCedar Clinic\n\nWe open at 9. ${l}`), l).toBe('2027-01-18')
+    for (const l of ['You must finish your degree by January 18, 2027.', 'Sign-on bonus for offers accepted prior to January 18, 2027.', 'We review applications starting January 18, 2027.', 'Apply today. Training is done by January 18, 2027.', 'Lead the project through January 18, 2027.']) expect(day(l), l).toBe('')
+  })
   it('follows the country where the numbers could mean two days', () => {
     expect(day('Closing date: 03/02/2027')).toBe('2027-03-02')
     expect(day('Closing date: 03/02/2027', true)).toBe('2027-02-03')

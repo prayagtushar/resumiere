@@ -6,7 +6,7 @@ import { matchJob, resumeText } from '../../../shared/resume/jd'
 import { shownResume } from '../../../shared/resume/shown'
 import type { NoteKind } from '../../../shared/resume/note'
 import type { JobInfo, JobStatus, ResumeDoc } from '../../../shared/resume/types'
-import { OpenLink, Spinner } from './ui'
+import { OpenLink, quoted, Spinner } from './ui'
 
 export interface ResumeFile {
   node: FileNode
@@ -186,7 +186,7 @@ export function Applications(p: Props) {
           <Blank icon={<Briefcase size={22} />} title="Keep track of where you’ve applied" text="Start with a company and a job post. You get a copy of your resume to tailor, a keyword match, and a reminder to follow up after a week." action="New application" onAction={p.onNew} />
         ) : (
           <div ref={list} className="space-y-6">
-            {!shown.length && <p className="py-10 text-center text-[13px] text-fg-muted">No application matches “{filter.trim()}”.</p>}
+            {!shown.length && <p className="py-10 text-center text-[13px] text-fg-muted">No application matches {quoted(filter.trim())}.</p>}
             {GROUPS.map((g) => {
               const list = shown.filter((r) => groupOf(r.job) === g.title)
               if (!list.length) return null

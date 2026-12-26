@@ -1,3 +1,4 @@
+import { doing } from './doing'
 import { JOB_WORD, readPost } from './readPost'
 import { FILLER } from './filler'
 import { CREDENTIALS, EVERYDAY, PROGRAMS } from './skillNames'
@@ -104,7 +105,10 @@ export interface Keyword {
 export interface KeywordMatch extends Keyword {
   found: boolean
   hits: number
+  /** Another skill that shows this one: Git shows version control. */
   coveredBy?: string
+  /** What the resume says that shows it without naming it. */
+  said?: string
 }
 
 export interface JobMatch {
@@ -743,7 +747,7 @@ export function shownBy(jd: string, lines: string[]): { names: string[]; worth: 
   const whole = lines.join('\n')
   return lines.map((l) => {
     const hits = hitsIn(l, whole)
-    const shown = keywords.filter((k) => hits(k))
+    const shown = keywords.filter((k) => hits(k) || (k.kind !== 'term' && doing(k.name, l)))
     return { names: shown.map((k) => k.name), worth: shown.reduce((sum, k) => sum + weight(k), 0) }
   })
 }
@@ -759,8 +763,9 @@ export function matchJob(jd: string, resume: string): JobMatch {
     if (!k.found) {
       const alt = keywords.find((o) => o.found && k.alternatives?.includes(o.name))?.name ?? own(SHOWN_BY, k.name)?.find((n) => inResume.has(n) || (k.exact && new RegExp(`\\b${n}\\b`).test(resume)))
       if (alt) k.coveredBy = alt
+      else if (k.kind !== 'term') k.said = doing(k.name, resume) ?? undefined
     }
   const total = keywords.reduce((s, k) => s + weight(k), 0)
-  const got = keywords.reduce((s, k) => s + (k.found || k.coveredBy ? weight(k) : 0), 0)
+  const got = keywords.reduce((s, k) => s + (k.found || k.coveredBy || k.said ? weight(k) : 0), 0)
   return { keywords, score: total ? Math.round((got / total) * 100) : 0, years: yearsAsked(jd) }
 }

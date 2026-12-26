@@ -86,7 +86,7 @@ export function prepare(raw: ResumeDoc, now = new Date()): Prep {
   return {
     stories,
     named: asked.filter((k) => k.found && k.kind !== 'term').slice(0, 5).map((k) => k.name),
-    missing: asked.filter((k) => !k.found && !k.coveredBy && k.kind !== 'term').slice(0, 4).map((k) => k.name),
+    missing: asked.filter((k) => !k.found && !k.coveredBy && !k.said && k.kind !== 'term').slice(0, 4).map((k) => k.name),
     questions: [
       { ask: 'Tell me about yourself.', help: person ? `Start with “${person.said}.” Then your best result, and why this job.` : 'What you do, your best result, and why this job. One minute is enough.' },
       { ask: company ? `Why do you want to work at ${company}?` : 'Why do you want this job?', help: 'Name one thing about them that you looked up, and how it fits what you do.' },

@@ -1,0 +1,406 @@
+/**
+ * How people write that they have done a thing. A post names a skill, "scheduling"; a resume says
+ * "Scheduled 40 nurses across three shifts". A line each: the skill, then what shows it.
+ *   ~plan   the verb in every form: plan, plans, planned, planning
+ *   …       up to four words in between
+ *   |       one or the other      /   another way to say it
+ *   RUN     one of the groups below
+ */
+const GROUPS: Record<string, string> = {
+  RUN: '~manage|~run|~lead|~oversee|~handle|~direct|~head|~coordinate|~supervise|~own|~organize|~organise|~keep|~look after|~take care of|responsible for|in charge of',
+  LEAD: '~manage|~lead|~oversee|~supervise|~direct|~head|~run|~build|~grow|~motivate|responsible for|in charge of',
+  MAKE: '~build|~make|~write|~prepare|~create|~develop|~design|~produce|~set up|~draw up|~put together|~compile|~plan|~do|~draft',
+  TEACH: '~train|~teach|~coach|~mentor|~guide|~show|~instruct|~onboard|~orient',
+  STAFF:
+    'staff|teams?|crews?|employees?|colleagues?|hires?|associates?|reps?|agents?|servers?|nurses?|cashiers?|technicians?|volunteers?|interns?|people|team members?|drivers?|cooks?|workers?|engineers?|developers?|' +
+    'operators?|assistants?|graduates?|apprentices?|supervisors?|managers?|baristas?|teachers?|officers?|analysts?|designers?|bartenders?|waiters?|clerks?|coordinators?|specialists?|subcontractors?|electricians?|welders?|mechanics?',
+  GUESTS: 'customers?|guests?|clients?|shoppers?|visitors?|patrons?|callers?|diners?|members?|buyers?|tenants?|passengers?|users?|students?|families',
+  MONEY: '[$£€]\\d[\\d,.]*[kmb]?'
+}
+
+const TABLE = `
+  calendar management: RUN|~juggle|~maintain … calendars?|diary|diaries
+  appointment scheduling: ~book|~schedule|~set|~make|~confirm|~arrange … appointments?|visits?|patients?|consultations?
+  travel arrangements: ~book|~arrange|~plan|~organize|~organise … travel|trips?|flights?|hotels?
+  expense reports: ~process|~file|~submit|~approve|~check|~reconcile … expenses?
+  meeting minutes: ~take|~write … minutes|notes
+  correspondence: ~write|~answer|~draft|~reply to|~handle|~send|~type … letters?|emails?|mail|messages?
+  presentations: ~give|~deliver|~make|~prepare|~build … presentations?|talks?|slides?|decks?|demos? / ~speak at|~speak to|presented|presenting|~pitch
+  data entry: ~enter|~type|~key|~input|~log … data|records?|orders?|forms?|entries|invoices?|claims?|accounts?|receipts?
+  typing: words a minute|words per minute|wpm|typed
+  record keeping: ~keep|~maintain|~update|~file|~log|~record|~document … records|logs?|files?|charts?|books|paperwork|registers? / ~track … attendance|records|hours
+  document management: ~file|~organize|~organise|~scan|~archive|~index|~digitize|~sort … documents?|files|records?|contracts?|paperwork|pages|papers
+  administrative support: ~support|~assist|~help … executives?|directors?|office|managers?|partners?|department / ~file|~scan|~copy|~sort … documents?|mail|paperwork|forms?|letters? / administrative assistant|office assistant|secretary|receptionist
+  front desk: receptionist|reception / ~greet|~check in|~welcome … visitors?|guests?|patients?|clients?
+  answering phones: ~answer|~take|~handle|~field|~route … calls?|phones? / receptionist|switchboard
+  office management: RUN … office|offices / office manager
+  office equipment: copiers?|printers?|scanners?
+  mail handling: ~sort|~open|~deliver|~distribute … mail|post|parcels?|packages?
+  confidentiality: confidential|sensitive|private … records?|information|data|files?|documents?|matters / confidential
+  graphic design: ~design|~draw|~make|~create|~lay out … logos?|posters?|flyers?|brochures?|banners?|graphics|packaging|menus?|ads?|labels?|layouts?|cards?|signs?|illustrations?|covers?
+  web design: ~design|~redesign|~build|~launch|~create|~make … websites?|sites?|webpages?|web pages|landing pages?|online stores?
+  illustration: ~illustrate|~draw / illustrator
+  photography: ~photograph|photographer / ~shoot … photos?|portraits?|weddings?|products?|events?
+  video production: ~film|~shoot|~edit|~produce|~make … videos?|films?|clips|reels|footage|episodes?
+  copywriting: ~write|~edit … copy|ads?|headlines?|landing pages?|slogans?|taglines?|scripts?|descriptions?
+  proofreading: ~proofread / ~edit|~check … articles?|copy|reports?|pages|manuscripts?|texts?
+  journalism: ~report|~write|~cover … stories|articles?|news|features / reporter|journalist
+  content creation: ~write|~make|~film|~shoot|~edit|~produce|~create|~post … posts?|videos?|articles?|blogs?|copy|photos?|stories|reels|podcasts?|content|guides?
+  content marketing: ~write|~publish|~run … articles?|blogs?|newsletters?|guides?|posts?
+  digital marketing: ~run|~manage|~launch|~plan … ads?|campaigns?|newsletters?
+  email marketing: newsletters? / ~send|~write|~run … emails? … readers|subscribers|customers|people|donors
+  advertising: ~place|~run|~buy|~write|~design … ads?|adverts?|advertisements?|advertising
+  marketing campaigns: ~run|~launch|~plan|~lead|~create|~manage|~build|~organize … campaigns?|promotions?
+  marketing strategy: ~write|~set|~plan|~build|~develop … marketing plans?|marketing strategy|campaigns?
+  brand management: ~launch|~build|~refresh|~protect|~run … brands?
+  social media: Instagram|Facebook|TikTok|Twitter|YouTube|Pinterest|Snapchat|followers|hashtags?
+  market research: ~research|~study|~survey|~analyze|~analyse … markets?|competitors?|buyers?|trends?|shoppers? / focus groups?
+  lead generation: ~generate|~bring in|~find|~create|~gather|~win|~capture|~qualify|~source|~add … leads?|prospects?|sign-?ups?|inquiries|enquiries
+  public relations: ~pitch|~place|~write|~win|~secure … stories|press|coverage|journalists|reporters|media
+  press releases: ~write|~send|~draft … press|releases?
+  event planning: ~plan|~run|~organize|~organise|~host|~coordinate|~put on|~arrange|~set up … events?|conferences?|weddings?|parties|fairs?|fundraisers?|galas?|festivals?|concerts?|dinners?|banquets?|retreats?|shows?|tournaments?|workshops?|open houses?
+  trade shows: trade fairs?|expos?|booths?
+  fundraising: ~raise … MONEY / ~raise … money|funds|donations? / donors?|donations?|fundraisers?
+  grant writing: ~write|~win|~secure|~submit|~draft … grants?
+  grant management: ~manage|~report on|~track|~spend … grants?
+  volunteer management: LEAD|~recruit|~train|~schedule|~coordinate … volunteers?
+  community outreach: ~reach|~visit|~meet|~sign up|~work with … families|residents|neighbors|neighbours|schools|churches|communities|community
+  public speaking: ~speak at|~speak to|~speak before / ~give|~deliver … talks?|speech|speeches|lectures?|keynotes?|presentations? / presented|~lecture
+  account management: RUN|~grow|~renew|~serve|~support … accounts?|book of business|portfolio / account manager|account executive
+  business development: ~win|~sign|~bring in|~open|~land|~close|~find|~grow|~add … clients?|accounts?|deals?|contracts?|partners?|customers?|business|territory|markets?
+  prospecting: cold calls?|cold calling|door to door|~prospect / ~find|~call|~visit|~research|~contact … prospects?|leads?
+  cold calling: cold calls?|cold called|~call … strangers|prospects|leads
+  outside sales: field sales|door to door / ~visit … customers?|clients?|accounts?|buyers?
+  closing sales: ~close … deals?|sales?|contracts?|accounts?
+  sales goals: ~beat|~exceed|~meet|~hit|~reach|~surpass|~top|~pass … quotas?|targets?|goals?|plan / of quota|above quota|over quota|of target|above target|over target|of goal|above goal|over goal|of plan|above plan|over plan / ~raise|~grow|~increase|~lift|~boost|~double … sales|revenue
+  sales presentations: presented|presenting|~pitch|~demo … buyers?|clients?|customers?
+  sales strategy: ~write|~set|~plan|~build|~change … sales … plans?|strategy|approach
+  sales management: LEAD|~coach|~hire|~train … sales|reps?|account executives / sales manager
+  territory management: RUN|~cover|~grow … territory|territories|region
+  customer retention: ~retain|~keep|~renew|~win back … GUESTS|accounts?|contracts? / churn|renewals?|regulars
+  contract negotiation: ~negotiate|~renegotiate … contracts?|leases?|terms|agreements?|deals?|rates?|prices?
+  negotiation: ~negotiate|~renegotiate
+  client relationships: ~manage|~build|~grow|~advise|~keep|~look after|~win|~develop|~maintain … clients?|accounts?|relationships? / ~retain|~win|~keep … customers
+  product demonstrations: ~demo|~demonstrate / demos?
+  quoting: ~quote / ~write|~prepare|~give|~send … quotes?|estimates?|bids?
+  proposal writing: ~write|~prepare|~draft|~win|~submit … proposals?|bids?|tenders?|rfps?
+  retail: stores?|shops?|shoppers?|cashier|boutique|sales floor
+  store management: LEAD … stores?|shops?|branch|branches|boutique|locations? / store manager|shop manager|branch manager
+  store operations: LEAD|~open|~close … stores?|shops?|branch|sales floor
+  merchandising: ~merchandise / ~build|~set|~set up|~arrange|~design|~make|~change|~stock|~dress … displays?|windows?|shelves|endcaps?|planograms?|racks?
+  stocking: ~stock|~restock|~replenish|~fill … shelves|shelf|store|displays?|aisles?|stock|freezers?|floor / ~restock|~replenish
+  loss prevention: shrink|shrinkage|theft|shoplifting|shoplifters?
+  point of sale: registers?|tills?|checkout|cashier / ~ring up
+  cash handling: ~handle|~count|~take|~balance|~deposit|~manage|~run|~close out|~reconcile|~process … cash|drawers?|tills?|registers?|deposits?|takings|payments? / ~cash out|~close out / cashier|bank teller / ~count|~handle|~close out|~deposit … MONEY
+  upselling: ~upsell|~cross-sell / ~suggest|~recommend … add-ons|extras|upgrades?|desserts?|wine|warranties
+  customer service: ~help|~serve|~assist|~greet|~welcome|~support|~advise … GUESTS / ~answer|~resolve|~solve|~handle|~take|~settle … GUESTS … questions?|calls?|complaints?|requests?|issues?|orders?|problems?|concerns? / ~answer|~take|~handle … calls?|complaints?|chats
+  customer satisfaction: satisfaction|nps|csat|five-star|stars|online reviews?|positive reviews?|ratings? / ~cut|~reduce|~resolve … complaints?
+  customer success: ~onboard|~renew|~keep|~train … customers?|accounts?|clients?
+  conflict resolution: ~resolve|~settle|~handle|~defuse|~calm|~mediate|~solve … conflicts?|disputes?|complaints?|disagreements?|arguments?|upset|angry|concerns?|fights?|grievances? / ~de-escalate|~mediate
+  live chat: chats?
+  call center: calls? a day|calls? per day|calls? a shift|calls? per shift|calls? an hour|calls? per hour|calls? a week
+  restaurant management: LEAD … restaurants?|dining room|café|cafe|kitchen / restaurant manager
+  kitchen management: LEAD … kitchens?|brigade|cooks?|line / head chef|executive chef|sous chef|kitchen manager
+  food safety: food|kitchen … safe|safely|safety|temperatures?|allergens? / health inspections?|kitchen inspections?|temperature logs?
+  food preparation: ~prepare|~prep|~chop|~cook|~make|~slice|~portion|~plate|~butcher … food|meals?|ingredients|vegetables?|salads?|dishes|sandwiches|sauces?|covers|plates|fish|meat|soups?|pizzas?
+  cooking: ~cook|~grill|~roast|~braise|~fry / chef / ~work|~run … line|grill|fryer|sauté|saute
+  baking: ~bake / baker|pastry
+  menu planning: ~write|~plan|~design|~develop|~build|~create|~change|~cost … menus?|specials?|recipes?|dishes
+  food service: ~serve|~carry|~plate|~bus|~wait … tables?|meals?|food|covers|diners?|orders?|guests? / waiter|waitress|server
+  table service: ~serve|~wait|~bus … tables?|diners?|guests?|covers / waiter|waitress|server
+  food cost: food … costs?|waste
+  labor cost: labor|labour|overtime|staffing … costs? / overtime
+  bartending: ~mix|~pour|~make|~serve … cocktails?|drinks?|beers?|wines? / bartender
+  barista: ~make|~pull|~pour … coffees?|espresso|lattes?
+  catering: ~cater
+  hotel operations: hotel|inn|resort
+  hospitality: guests?|hotel|restaurant|diners?
+  housekeeping: ~clean|~make up|~prepare|~turn over … rooms?|beds?|suites?
+  cleaning: ~clean … rooms?|kitchens?|tables?|floors?|equipment|machines?|surfaces|areas?|offices?|bathrooms?|restrooms?|stations?|stores?|windows|vehicles?|cars|houses?|homes?|buildings?|sites?|bars?|counters?|dishes|tools|instruments|units?|spaces?|cages|toys|after|up / ~sanitize|~sanitise|~disinfect|~sweep|~mop|~scrub|~tidy|~vacuum
+  laundry: ~wash|~fold|~iron|~press … linens?|clothes|laundry|uniforms?|towels?|sheets
+  P&L management: profits?|margins?|profitability|profitable
+  cost control: ~cut|~reduce|~lower|~keep|~hold|~save|~trim|~bring|~control … costs?|spend|spending|expenses?|waste|overtime|budget / under budget|below budget|within budget / ~save|~cut … MONEY
+  budgeting: ~budget / MONEY … budget
+  forecasting: ~forecast / ~predict|~project|~plan … demand|sales|revenue|costs?|needs|cash|spend|volumes?
+  financial planning: ~budget|~forecast / MAKE|~manage … budgets?|forecasts?
+  financial modeling: ~model … revenue|cash|costs?|deals?|valuations?|scenarios? / ~build|~make … models?
+  financial reporting: ~prepare|~write|~produce|~compile|~file|~close|~present|~send|~report … financial|financials|monthly|quarterly|annual|weekly … reports?|statements?|accounts|books|results|numbers|close / month-?end|year-?end
+  financial analysis: ~analyze|~analyse|~model|~review|~compare … costs?|financials?|budgets?|spend|spending|cash|margins?|profits?|profitability|revenue|variances?|investments?
+  financial management: ~manage|~control|~oversee|~track … budgets?|finances|funds|spend|spending
+  financial statements: ~prepare|~close|~review … statements?|books|accounts
+  cash flow: ~forecast|~manage|~plan|~track … cash
+  journal entries: ~post|~book|~record … entries|journals?
+  month-end close: ~close … books|month / month-?end
+  reconciliation: ~reconcile / ~balance|~match … accounts?|books|drawers?|tills?|registers?|statements?|ledgers?|invoices?
+  accounts payable: ~pay|~process|~code|~match|~approve|~enter … invoices?|bills?|vendors?|suppliers?
+  accounts receivable: ~collect|~chase|~recover|~follow up … payments?|invoices?|balances?|debts?|accounts? / overdue|past-due … payments?|invoices?|balances?|accounts?
+  invoicing: ~invoice|~bill / ~send|~issue|~process|~prepare … invoices?|bills?
+  billing: ~bill|~invoice / ~send|~issue|~process|~prepare … bills?|invoices?
+  payments: ~take|~process|~handle|~collect|~accept|~post|~make … payments?|cards?|deposits?|transactions?|checks|cheques|rent
+  collections: ~collect|~recover|~chase … payments?|debts?|balances?|accounts?|rent|money|invoices?|MONEY
+  bookkeeping: ~keep|~do|~balance|~reconcile … books|ledgers?|accounts / bookkeeper|QuickBooks|Xero
+  payroll: ~pay … STAFF / timesheets?
+  variance analysis: variances?|actuals
+  auditing: ~audit|auditor / ~review|~check|~inspect … records?|books|files|charts|statements|controls|timesheets?
+  internal controls: ~audit|~test|~write|~set up … controls?
+  tax preparation: ~prepare|~file|~do|~complete … tax|taxes|returns?
+  loan processing: ~process|~close|~review|~underwrite|~approve … loans?|mortgages?|applications?
+  claims processing: ~process|~review|~handle|~settle|~adjust|~pay|~close … claims?
+  banking: teller|banker|bank
+  recruiting: ~hire|~recruit|~headhunt|recruiter / ~interview|~screen|~source|~find … candidates?|applicants? / ~fill … roles?|positions?|openings?|vacancies|jobs|seats
+  interviewing: interviewed|interviewing / ~interview … candidates?|applicants?
+  onboarding: ~onboard|~orient / ~train|~welcome|~set up … new
+  employee relations: ~handle|~resolve|~investigate|~settle|~advise|~mediate … grievances?|employees?|staff|managers?|disputes?
+  benefits administration: ~enroll|~manage|~run|~explain|~administer … benefits|insurance|enrollment|pensions?
+  performance management: performance reviews?|annual reviews?|yearly reviews?|appraisals?|performance evaluations? / ~review|~evaluate|~assess|~appraise|~rate … staff|employees?|performance|teams?|nurses?|reps?
+  learning and development: TEACH … STAFF|new / MAKE|~run|~deliver|~lead … training|courses?|workshops?|onboarding
+  staff training: TEACH … STAFF|new
+  coaching: ~mentor|~coach|~tutor / ~guide|~develop … STAFF / ~train|~teach … graduates?|interns?|trainees?|apprentices?|reps?|juniors? / one-on-ones?
+  team leadership: ~manage|~lead|~oversee|~supervise|~direct|~head|~grow|~build|~motivate|responsible for|in charge of … STAFF|shifts?|department|unit / ~run … shifts?|crews?|teams?|department|unit / supervisor|foreman|team lead
+  scheduling: ~schedule / RUN|MAKE … schedules?|rotas?|rosters? / ~fill|~cover|~assign|~plan … shifts?
+  project management: RUN|~deliver|~complete|~finish|~launch|~plan … projects? / project manager|project coordinator|project lead / projects? … on time|on budget|under budget|on schedule
+  program management: RUN|~start|~build|~launch|~create … programs?|programmes? / program manager|programme manager|program coordinator|program director
+  project planning: ~plan … projects?|work|rollouts?|builds?|launch|launches|moves? / project plans?|timelines?|milestones?|gantt
+  project scheduling: timelines?|milestones?|gantt / ~schedule … projects?|crews?|trades|work|jobs
+  change management: ~lead|~manage|~guide|~run|~roll out|~train|~bring|~plan … change|switch|move|rollout|transition|migration|merger / ~move|~switch|~migrate|~roll out … new
+  operations management: LEAD … operations|stores?|restaurants?|plants?|warehouses?|sites?|branch|branches|locations?|units?|departments?|shifts?|floor|facility / operations manager
+  strategic planning: ~write|~set|~build|~lead|~develop|~shape|~draw up|~create … strategy|strategic|roadmap|business plan|annual plan
+  process improvement: ~improve|~streamline|~simplify|~redesign|~rewrite|~rework|~automate|~speed up|~optimize|~optimise|~overhaul|~standardize|~standardise|~fix|~change … process|processes|procedures?|workflows?|steps|checklists?|forms?|operations|handoffs?|routes?|layout|system / ~cut|~reduce|~shorten|~save|~halve … time|times|hours|minutes|days|weeks|steps|delays?|waits?|turnaround|backlog / ~automate|~streamline
+  business analysis: ~gather|~write|~collect|~map|~document … requirements|processes|user stories|needs / business analyst
+  stakeholder management: ~report to|~brief|~update|~present to|~keep|~advise|~work with … executives?|board|directors?|leadership|leaders|partners|investors|sponsors?|stakeholders?
+  policy development: ~write|~draft|~develop|~update|~create … policy|policies|rules|guidelines?
+  risk management: ~assess|~identify|~reduce|~manage|~mitigate|~lower|~spot … risks?|exposure|hazards?
+  risk assessment: ~assess|~identify|~spot … risks?|hazards?
+  compliance: compliant / ~comply with / ~pass|~prepare for|~lead|~clear … audits?|inspections?|surveys? / HIPAA|OSHA|GDPR|SOX|regulations
+  quality control: ~inspect|~check|~test|~sample|~measure|~grade … parts?|products?|batch|batches|items?|units?|goods|samples?|quality|welds?|orders?|work|pieces / defects?|scrap|rework|rejects?
+  quality assurance: ~test … releases?|builds?|software|features?|products?|code|apps?|changes|parts?|batch|batches / ~write|~automate … tests? / bugs|defects?
+  quality improvement: ~cut|~reduce|~lower|~raise|~improve|~lift|~bring|~drop … falls|infections?|errors?|readmissions?|defects?|complaints?|outcomes?|scores?|quality|returns?|injuries|scrap|satisfaction|ratings?
+  root cause analysis: root causes?|post-?mortems? / ~trace|~find|~track down … cause|causes|source|reason|fault
+  product development: ~develop|~launch|~design|~bring … products?|prototypes?|product lines?|models?|features?
+  KPIs: ~track|~measure|~report|~monitor … targets?|metrics?|numbers|results|performance|goals?
+  go-to-market: ~launch … products?|markets?|lines?
+  SOPs: ~write|~rewrite|~update|~create|~document|~draft … procedures?|manuals?|checklists?|guides?|playbooks?|handbooks?|instructions|processes
+  workshops: ~run|~teach|~lead|~host|~give … class|classes|sessions?|seminars?
+  report writing: ~write|~prepare|~compile|~file|~produce|~send|~draft|~build … reports?
+  data analysis: ~analyze|~analyse|~study|~mine … data|numbers|figures|results|sales|trends|records|surveys?|metrics|usage|spend|feedback|patterns|logs? / MAKE|~maintain|~run … dashboards?|models?|pivot tables?|queries / ~analyze|~analyse / data analyst
+  data collection: ~collect|~gather|~record|~survey|~log … data|samples?|responses|information|measurements?|feedback|readings
+  data visualization: ~chart|~visualize|~visualise / MAKE … dashboards?|charts?|graphs?
+  statistical analysis: regression|statistical|statistics|significance
+  procurement: ~buy|~purchase|~source|~order|~procure|~negotiate … parts?|supplies|materials?|equipment|goods|food|products?|ingredients|stock|services|vendors?|suppliers? / purchase orders? / buyer
+  vendor management: ~manage|~choose|~negotiate with|~renegotiate with|~work with|~move to|~switch|~consolidate|~source|~oversee|~cut|~pick|~replace … vendors?|suppliers?|contractors?
+  inventory management: ~count|~track|~order|~manage|~keep|~take|~control|~maintain|~rotate|~reduce … stock|inventory|supplies|parts|skus?
+  cycle counts: ~count … stock|inventory|parts|items|skus?
+  supply chain: ~source|~ship|~order … suppliers?|materials?|parts?|containers?
+  logistics: ~ship|~deliver|~route|~dispatch|~transport|~arrange|~plan|~coordinate|~track|~load … shipments?|delivery|deliveries|freight|loads?|trucks?|parcels?|transport|containers?|fleet
+  order processing: ~process|~enter|~fill|~take|~handle|~ship … orders?
+  order picking: ~pick|~pull … orders?|items?|lines?|units?|cases?|pallets?
+  packing: ~pack|~box|~wrap|~package
+  shipping and receiving: ~ship|~receive|~unload|~send out|~load|~sign for … orders?|goods|parcels?|shipments?|pallets?|delivery|deliveries|stock|packages?|freight|trucks?
+  loading and unloading: ~load|~unload
+  material handling: ~move|~load|~lift|~unload|~stack|~stage … pallets?|materials?|boxes|freight|loads?|goods|stock
+  route planning: ~plan|~map|~set|~design|~build|~change … routes?
+  deliveries: ~deliver … orders?|parcels?|packages?|food|goods|meals?|mail|furniture|loads?|freight|supplies / ~drive|~make … delivery|deliveries|stops|route / driver
+  dispatching: ~dispatch / ~send|~route|~assign … drivers?|crews?|trucks?|technicians?|units / dispatcher
+  fleet management: ~manage|~run|~maintain|~keep … fleet|trucks|vans|vehicles
+  warehouse: ~pick|~pack|~load|~unload|~store|~ship|~receive|~stage … orders?|pallets?|goods|stock|trucks?|boxes|parcels?|shipments? / forklift|pallets?
+  manufacturing: ~manufacture|production line|assembly line|plant|factory / ~build|~assemble|~run|~operate|~produce … parts?|units?|products?|components?|machines?|lines?|press|presses
+  production planning: ~plan|~schedule … production|runs?|shifts?|lines?
+  assembly: ~assemble / ~put together|~build … units?|parts?|furniture|components?|machines?|kits?|engines?|panels?
+  machine operation: ~operate|~run|~set up … machines?|press|presses|lathes?|mills?|cnc|saws?|lines?|equipment|robots? / machine operator|machinist
+  machining: ~machine|~mill|~turn|~drill … parts?|steel|metal|aluminum|components? / machinist
+  welding: ~weld / welder
+  fabrication: ~fabricate / ~cut|~bend|~weld|~form … metal|steel|parts?|sheet|aluminum|frames? / fabricator
+  soldering: ~solder
+  calibration: ~calibrate
+  lean manufacturing: ~cut|~reduce … waste|scrap|changeover|downtime / kaizen|kanban
+  equipment maintenance: ~maintain|~service|~repair|~fix|~overhaul|~look after|~rebuild … equipment|machines?|machinery|vehicles?|tools?|engines?|pumps?|trucks?|units?|motors?
+  preventive maintenance: ~service|~maintain|~inspect|~lubricate|~grease … machines?|equipment|vehicles?|units?|systems?|engines?|motors?|trucks?|pumps?
+  facilities maintenance: ~maintain|~repair|~fix|~look after … buildings?|facility|facilities|offices?|grounds|apartments?|property|properties|units|school|campus / maintenance technician
+  work orders: ~complete|~close|~finish … jobs?|repairs?|service calls?|tickets?
+  workplace safety: injury|injuries|accidents?|accident-free|incident-free / safety … record|training|meetings?|inspections?|checks?|audits?|talks?|walks?|program / OSHA
+  power tools: drills?|saws?|grinders?|sanders?
+  blueprint reading: ~read|~work from … drawings|plans|blueprints?|prints
+  construction: ~build|~frame|~renovate|~remodel|~install|~pour … homes?|houses?|buildings?|kitchens?|decks?|additions?|roofs?|walls?|bathrooms?|foundations?
+  carpentry: ~frame|~trim|~build|~hang|~install … cabinets?|decks?|doors?|walls?|stairs|furniture|windows|trim / carpenter
+  plumbing: ~install|~repair|~fix|~replace|~unclog|~clear … pipes?|toilets?|sinks?|drains?|water heaters?|faucets?|leaks?|boilers? / plumber
+  electrical work: ~wire|~rewire / ~install|~run|~pull|~replace … wiring|wires?|cables?|conduit|panels?|outlets?|circuits?|lighting|lights / electrician
+  HVAC: ~install|~service|~repair … furnaces?|air conditioners?|boilers?|heat pumps?|ducts?|ductwork|chillers?
+  painting: ~paint / painter
+  concrete: ~pour|~finish … concrete|slabs?|foundations?
+  roofing: ~shingle|~roof / roofs?|roofer
+  landscaping: ~mow|~plant|~prune|~landscape / lawns?|gardens? / landscaper|gardener
+  heavy equipment: excavators?|bulldozers?|backhoes?|loaders?|cranes?
+  automotive repair: ~repair|~fix|~service|~replace|~diagnose … cars?|vehicles?|brakes?|engines?|transmissions?|trucks? / mechanic
+  security patrols: ~patrol
+  access control: ~check|~control … ids?|badges?|visitors?|doors?|gates?|entry
+  surveillance: ~watch|~monitor … cameras?|cctv|screens
+  emergency response: ~respond to|~answer|~handle|~attend|~treat … emergency|emergencies|alarms?|incidents?|codes?|fires?|accidents?
+  investigations: ~investigate|~look into
+  property management: ~manage|~look after|~run|~oversee|~maintain|~rent … property|properties|units?|apartments?|buildings?|tenants?|rentals?|homes
+  leasing: ~lease / ~show|~rent|~fill|~sign|~let … apartments?|units?|homes?|tenants?|leases?|properties
+  tenant relations: tenants?|residents?
+  cost estimating: ~estimate|~quote|~bid / ~write|~prepare|~give|~price … quotes?|estimates?|bids?|jobs?|takeoffs? / estimator
+  subcontractor management: LEAD|~hire|~schedule|~coordinate … subcontractors?|crews?|trades|subs|contractors?
+  construction management: LEAD|~build|~deliver … sites?|builds?|crews?|construction / site manager|construction manager|superintendent
+  site inspections: ~inspect|~walk|~visit … sites?|buildings?|homes?|roofs?|jobs?|projects?
+  permitting: ~pull|~get|~obtain|~file|~secure … permits?
+  technical writing: ~write|~document|~draft … documentation|docs|manuals?|guides?|specs?|specifications?|instructions / technical writer
+  patient care: ~care for|~look after|~treat|~assess|~nurse|~attend|~help|~see|~monitor|~room|~support|~move … patients?|residents? / nurse|caregiver
+  patient assessment: ~assess|~triage|~examine|~evaluate … patients?|residents? / ~take|~check|~record … vitals?|vital signs|history|histories|blood pressure
+  patient education: ~teach|~show|~explain|~educate|~coach|~advise … patients?|family|families|residents?
+  patient safety: falls|bed alarms?|hourly rounds|medication errors?|two identifiers
+  medication administration: ~give|~pass|~administer|~scan|~hand out|~draw up … medications?|meds|medicines?|doses?|insulin|tablets
+  vital signs: vitals|blood pressure
+  IV therapy: ivs?|infusions?|cannulas?
+  critical care: icu|intensive care|ventilators?|ventilated
+  acute care: med-surg|medical-surgical|step-down|icu|intensive care|emergency department|emergency room|telemetry
+  emergency department: emergency room|trauma|er nurse|ed nurse
+  phlebotomy: ~draw|~take … blood / blood draws?|venipunctures?|phlebotomist
+  specimen collection: ~collect|~draw|~take|~label … specimens?|samples?|blood|swabs?
+  laboratory testing: ~run|~perform|~do|~process|~test|~analyze|~analyse … tests?|assays?|samples?|specimens?|cultures?|panels?
+  triage: ~triage|~prioritize|~prioritise … patients?|calls?|tickets?|cases? / ~triage
+  infection control: infections?|ppe / ~sterilize|~sterilise|~disinfect
+  sterile technique: ~sterilize|~sterilise|sterile
+  wound care: wounds?|dressings?|bedsores?
+  care planning: care plans?|plans of care
+  care coordination: ~coordinate|~arrange|~set up|~organize … care|referrals?|services|discharges?|follow-ups?
+  discharge planning: ~discharge / discharges?
+  charting: ~chart / ~document … care|visits?|patients?|vitals
+  fall prevention: falls
+  precepting: ~precept|preceptor / ~train|~orient|~mentor … new … nurses?|graduates?|grads?
+  personal care: ~bathe|~dress|~feed|~help|~groom|~lift|~transfer … residents?|patients?|clients? / bathing|toileting|feeding|grooming|dressing
+  dementia care: dementia|alzheimer's
+  medical records: ~file|~update|~request|~scan|~pull|~chart … charts?|records?
+  medical billing: ~bill|~code|~submit … claims?|insurance|insurers?
+  insurance verification: ~verify|~check|~confirm … insurance|coverage|eligibility|benefits
+  pharmacy: pharmacist|prescriptions?
+  counseling: ~counsel / counselor|counsellor|therapist
+  case management: caseloads? / ~manage|~handle|~carry|~open|~close … cases?|caseload / caseworker|case manager
+  crisis intervention: crisis|crises|suicide / ~de-escalate
+  treatment planning: treatment plans?
+  advocacy: ~advocate|~speak up for|~stand up for
+  social work: social worker|caseworker
+  classroom management: ~manage|~lead|~run|~teach|~keep … class|classes|classrooms?|students?|pupils?|children|kids|behavior|behaviour / teacher
+  lesson planning: ~plan|~write|~prepare|~build … lessons?|units?|classes
+  curriculum development: ~write|~develop|~design|~build|~create|~plan|~revise|~rewrite … curriculum|curricula|courses?|units?|syllabus|syllabi|lessons?
+  assessment and feedback: ~grade|~mark|~assess … papers?|tests?|work|essays?|exams?|students?
+  special education: ieps?|special needs|disability|disabilities
+  tutoring: ~tutor / tutor
+  parent communication: ~meet|~call|~update|~email|~write|~keep … parents?|families|guardians?
+  childcare: ~look after|~care for|~watch|~supervise … children|kids|toddlers?|infants?|babies / nanny|babysitter
+  early childhood: toddlers?|preschool|preschoolers|infants?
+  admissions: ~admit / ~interview|~enroll … students?|applicants?|patients?
+  academic advising: ~advise … students?
+  legal research: ~research … law|laws|cases?|statutes?|precedents?|legal
+  legal writing: ~draft|~write … briefs?|motions?|memos?|memoranda|pleadings?|contracts?|letters?
+  contract drafting: ~draft|~write|~review … contracts?|agreements?|leases?
+  litigation: trials?|depositions?|lawsuits?|hearings? / ~litigate
+  hair styling: ~cut|~color|~colour|~style … hair|clients? / hairdresser|hairstylist|barber|stylist
+  personal training: ~train|~coach … clients?|members?
+  translation: ~translate|~interpret / interpreter|translator
+  troubleshooting: ~troubleshoot|~diagnose|~debug / ~fix|~repair|~resolve|~solve|~trace … problems?|issues?|faults?|outages?|errors?|bugs?|breakdowns?|failures?|machines?|equipment|networks?|printers?|computers?|jams?|leaks?
+  technical support: ~fix|~solve|~resolve|~answer|~handle|~close|~support|~help … tickets?|users?|laptops?|computers?|printers?|passwords?
+  help desk: tickets?|service desk
+  knowledge base: ~write|~update … help articles?|support articles?|how-to|how-tos|faqs?
+  mentoring: ~mentor / ~coach|~guide|~teach|~train|~support … junior|new|younger|interns?|apprentices?|graduates?|trainees?|students?
+  technical leadership: ~lead|~guide|~mentor|~direct … engineers?|developers?|architecture|migration|design reviews?
+  cross-functional: ~work with|~partner with|~coordinate with|~lead|across|between … teams|departments|functions|disciplines / ~work with|~partner with … design|engineering|product|marketing|sales|finance|legal|operations|support
+  product management: product manager|product owner / ~write|~own|~set|~prioritize … roadmap|backlog|specs?
+  user research: ~interview|~survey|~watch|~observe|~talk to|~test with … users?|customers?|people|participants?|shoppers?|patients? / usability tests?|usability testing
+  UX: ~design|~redesign|~test|~sketch|~simplify … screens?|flows?|interfaces?|apps?|checkout|websites?|prototypes?|forms?|navigation / usability|wireframes? / ~wireframe
+  UI design: ~design|~redesign|~draw … screens?|interfaces?|buttons|layouts?|components|mock-?ups?|icons?
+  prototyping: ~prototype / prototypes?|mock-?ups?
+  documentation: ~document / ~write … docs|documentation|guides?|manuals?|runbooks?
+  accessibility: wcag|screen readers?|accessible
+  performance optimization: ~cut|~reduce|~improve|~lower|~speed up|~halve|~drop … latency|load times?|response times?|memory|page speed|build times?|runtime|queries
+  monitoring: ~monitor / alerts?|on-?call|uptime
+  incident response: ~respond to|~handle|~run|~lead|~resolve … incidents?|outages?|pages?|alerts? / on-?call|post-?mortems?
+  code review: ~review … code|pull requests?|prs?|merge requests?
+  unit testing: ~write|~add|~run … unit|automated … tests?
+  software testing: ~test … releases?|builds?|software|features?|code|apps?|changes / ~write|~automate … tests?|test cases?|test plans? / ~run … test cases?|unit tests?|regression tests?|manual tests? / bugs
+  test automation: ~automate … tests?|testing|regression
+  Agile: sprints?|stand-?ups?|kanban|retrospectives?|backlog
+  Scrum: sprints?|stand-?ups?
+  DevOps: ~deploy … services?|releases?|apps?|infrastructure / ~automate … deployments?|infrastructure|pipelines?|deploys?
+  microservices: ~split|~break up|~move … monolith|microservices
+  system design: ~design|~architect|~redesign … systems?|services?|architecture|platform|pipelines?|schema|database
+  API design: ~design|~build|~write … apis?|endpoints?
+  web development: ~build|~develop|~launch|~write … websites?|web apps?|sites?|webpages?
+  mobile development: ios|android / ~ship|~launch|~build|~develop … apps?
+  software development: ~build|~write|~ship|~develop|~code|~program … software|apps?|applications?|features?|services?|tools?|code|programs?|systems?|platform / software engineer|developer|programmer
+  scripting: ~script / scripts?
+  database administration: ~manage|~tune|~migrate|~back up|~maintain|~run … databases?
+  data migration: ~migrate|~move … data|databases?|records?|accounts|customers?
+  data engineering: ~build|~maintain|~run … pipelines?|data warehouse|etl
+  disaster recovery: ~restore|~recover|~back up
+  backups: ~back up|~restore
+  scalability: ~scale
+  high availability: uptime|downtime
+  A/B testing: ~test … versions?|variants?|headlines?|pages? / experiments?
+  SEO: organic traffic|search rankings?|search results
+  hardware troubleshooting: ~fix|~repair|~replace|~set up … laptops?|computers?|pcs?|printers?|desktops?|drives?
+  system administration: ~manage|~maintain|~run|~set up|~patch … servers?|systems|linux|windows|accounts
+`
+
+const PAST: Record<string, string> = Object.fromEntries(
+  (
+    'lead led,run ran,build built,write wrote|written,rewrite rewrote|rewritten,teach taught,sell sold,upsell upsold,cross-sell cross-sold,buy bought,keep kept,hold held,give gave|given,take took|taken,make made,do did|done,get got,win won,draw drew|drawn,' +
+    'speak spoke|spoken,speed sped|speeded,lay laid,ring rang|rung,rebuild rebuilt,drive drove|driven,grow grew|grown,meet met,send sent,pay paid,cut cut,set set,put put,bring brought,oversee oversaw|overseen,see saw|seen,spend spent,find found,feed fed,hang hung,bend bent,shoot shot,sweep swept,' +
+    'troubleshoot troubleshot,proofread proofread,read read,input input,beat beat|beaten,hit hit,let let,break broke|broken,stand stood,underwrite underwrote|underwritten,bid bid,split split'
+  )
+    .split(',')
+    .map((p) => p.split(' ') as [string, string])
+)
+/** They double their last letter: planned, planning. */
+const DOUBLED = new Set('plan ship scan prep drop stop map tag log mop trim wrap submit run cut set put get win hit let bid input chat bus skip chop split admit patrol transfer control program unclog'.split(' '))
+
+/** "Plan" and "hires" are things as well as deeds. They are deeds where a line begins and after "and", "to" or "I". */
+const STARTS = '(?:(?<![^\\n])|(?<=\\b(?:and|to|or|I|also|we) |[,&;:•–-] ?))'
+
+function forms(verb: string): string {
+  const past = PAST[verb]
+  const stem = verb.endsWith('e') && !/(?:ee|oe|ye)$/.test(verb) ? verb.slice(0, -1) : DOUBLED.has(verb) ? verb + verb.at(-1) : verb
+  const s = /[^aeiou]y$/.test(verb) ? `${verb.slice(0, -1)}ies` : /(?:s|x|z|ch|sh|do)$/.test(verb) ? `${verb}es` : `${verb}s`
+  const ed = past ?? (/[^aeiou]y$/.test(verb) ? `${verb.slice(0, -1)}ied` : /[^aeiou]el$/.test(verb) || verb === 'counsel' || verb === 'model' ? `${stem}l?ed` : `${stem}ed`)
+  return `(?:${STARTS}(?:${verb}|${s})|${ed}|${stem}${/el$/.test(stem) ? 'l?' : ''}ing)`
+}
+
+const SPACE = '[^\\S\\n]+'
+/** One word or phrase between the bars. Its spaces may be hyphens: "door to door", "door-to-door". */
+const phrase = (w: string): string => {
+  if (GROUPS[w]) return GROUPS[w].split('|').map(phrase).join('|')
+  const [, verb, rest] = /^~([a-z-]+)(.*)$/.exec(w) ?? []
+  return (verb ? `(?:${forms(verb)})${rest}` : w).replace(/ /g, `(?:${SPACE}|-)`)
+}
+/** One way to say it, with up to four words where the dots are. */
+const pattern = (way: string): string =>
+  way
+    .split(' … ')
+    .map((part) => `(?:${part.split('|').map(phrase).join('|')})`)
+    .join(`(?:${SPACE}[^\\s.;:!?]+){0,4}?${SPACE}`)
+
+const WAYS = new Map(
+  TABLE.trim()
+    .split('\n')
+    .map((l) => {
+      const at = l.indexOf(':')
+      return [l.slice(0, at).trim(), l.slice(at + 1).trim()] as const
+    })
+)
+export const DOABLE = [...WAYS.keys()]
+const made = new Map<string, RegExp>()
+
+/** What a text says that shows a skill without naming it: its sentence, from where it matters. Null when nothing does. */
+export function doing(skill: string, text: string): string | null {
+  const ways = WAYS.get(skill)
+  if (!ways) return null
+  let re = made.get(skill)
+  if (!re) made.set(skill, (re = new RegExp(`(?<![\\w-])(?:${ways.split(' / ').map(pattern).join('|')})(?![\\w])`, 'i')))
+  const at = text.replace(/[’‘]/g, "'").search(re)
+  if (at < 0) return null
+  const end = text.indexOf('\n', at)
+  const before = text.slice(text.lastIndexOf('\n', at) + 1, at).split(/(?<=[.!?;]) /).at(-1)!
+  const said = text.slice(at, end < 0 ? undefined : end).split(/(?<=[^.\s]{2}[.!?;]) /)[0]
+  // Far into a long sentence, what comes before it only gets in the way.
+  return (before.length < 40 ? before + said : `…${said}`).trim().replace(/[.;]$/, '')
+}

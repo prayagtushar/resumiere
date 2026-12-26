@@ -82,7 +82,7 @@ const gist = (t: string): string => (unmark(t).toLowerCase().match(/[\p{L}\p{N}]
  * in another resume under the same job. The fewest that show the most.
  */
 export function written(data: ResumeData, post: string, keywords: KeywordMatch[], files: { name: string; doc: ResumeDoc }[]): Tip[] {
-  const lacking = new Map(keywords.filter((k) => k.kind !== 'term' && !k.found && !k.coveredBy).map((k) => [k.name, k.required ? 2 : 1]))
+  const lacking = new Map(keywords.filter((k) => k.kind !== 'term' && !k.found && !k.coveredBy && !k.said).map((k) => [k.name, k.required ? 2 : 1]))
   if (!lacking.size) return []
   const entries = jobsIn(data)
   const spare = entries.flatMap((e): { e: Entry; line: string; now: Tip['now'] }[] => {

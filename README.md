@@ -209,13 +209,14 @@ bun run test         # includes a check that every template compiles offline to 
   kind of work, whichever way they're written, and was measured against 5,000 real job ads (from the public collections
   [LinkedIn job listings](https://huggingface.co/datasets/datastax/linkedin_job_listings) and
   [LinkedIn jobs & skills 2024](https://huggingface.co/datasets/pwrpff/linkedin-jobs-skills-2024), ODC-BY; none of them is in the app).
+  It reads verbs too: "Scheduled 40 nurses" shows scheduling, and is listed under "In other words" with the line that says so.
   In a copy made for one job it also points to your own lines: those you wrote before (set aside, or in another resume)
   that show something missing, and those worth moving to the top of their job.
 - **ATS view:** the PDF's text exactly as a parser reads it, and one-click ATS-safe layout.
 - **Coach:** ask about your resume and apply the edits it suggests.
 
 The rules live in `src/shared/resume/score.ts`, `checks.ts`, `slips.ts`, `alike.ts`, `ats.ts` and `jd.ts` (its words in
-`skillNames.ts`); `ownLines.ts` picks the lines worth using for a job and `readPost.ts` finds the title and the employer in a post. What the Mac's
+`skillNames.ts`, the verbs that show them in `doing.ts`); `ownLines.ts` picks the lines worth using for a job and `readPost.ts` finds the title and the employer in a post. What the Mac's
 own model is asked is in `onMac.ts`, and what is taken from its proofreading in `grammar.ts`: only changes that put
 something right get through, never another way to say it. Page layout is measured from the
 compiled PDF in `PdfPreview.tsx`.

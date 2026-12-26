@@ -166,7 +166,7 @@ export function draftLetter(raw: ResumeData, job: Pick<JobInfo, 'company' | 'rol
   const post = job.post.trim()
   const results = bestFor(sections, post)
   while (results.length < 2) results.push(results.length ? '[A second result, or a skill the job asks for and where you used it.]' : '[A result that fits this job, with a number.]')
-  const asked = post ? matchJob(post, aiText(raw)).keywords.filter((k) => k.found && k.kind !== 'term').slice(0, 3).map((k) => inside(k.name)) : []
+  const asked = post ? matchJob(post, aiText(raw)).keywords.filter((k) => (k.found || k.said) && k.kind !== 'term').slice(0, 3).map((k) => inside(k.name)) : []
   return [
     `I am applying for the ${job.role.trim() || '[Role]'} position at ${company}. ${person.said}. [One sentence: why this job, in your own words.]`,
     `${post ? 'What I bring to this job' : 'What I bring'}:\n${results.map((r) => `- ${r}`).join('\n')}`,

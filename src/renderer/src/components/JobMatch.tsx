@@ -91,7 +91,8 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
     return [had, fitFirst(deferredData, deferredJd).filter((t) => !had.some((h) => h.entry === t.entry && (h.line === t.line || h.first)))]
   }, [mine, deferredData, deferredJd, m, others])
   const address = useMemo(() => applyAddress(deferredJd), [deferredJd])
-  const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy) ?? []
+  const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy && !k.said) ?? []
+  const said = m?.keywords.filter((k) => k.said) ?? []
   const have = m?.keywords.filter((k) => k.found || k.coveredBy) ?? []
   const tone = !m ? '' : m.score >= 75 ? 'text-success' : m.score >= 50 ? 'text-warning' : 'text-danger'
 
@@ -303,6 +304,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
               {lists.map(([title, items], i) => (
                 <Missing key={title} title={title} items={items} onAddSkill={onAddSkill} right={i === 0 && copy} />
               ))}
+              <Said items={said} onAddSkill={onAddSkill} />
               <Covered items={have} />
             </div>
           )}
@@ -384,6 +386,37 @@ function Missing({ title, items, onAddSkill, right }: { title: string; items: Ke
           Show all {items.length}
         </button>
       )}
+    </section>
+  )
+}
+
+/** Shown by what they did, but not named. A person sees it; a filter that looks for the word may not. */
+function Said({ items, onAddSkill }: { items: KeywordMatch[]; onAddSkill?(k: KeywordMatch): void }) {
+  if (!items.length) return null
+  return (
+    <section data-testid="said">
+      <h2 className="text-[12px] font-semibold text-fg-muted">In other words ({items.length})</h2>
+      <p className="mb-1.5 mt-0.5 text-pretty text-xs leading-relaxed text-fg-muted">
+        Your resume shows {items.length > 1 ? 'these' : 'this'}, but doesn’t name {items.length > 1 ? 'them' : 'it'}. People see it; some filters only look for the word.
+      </p>
+      <ul className="space-y-px">
+        {items.map((k) => (
+          <li key={k.name} data-keyword={k.name} data-said className="flex min-h-8 items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-surface-2">
+            <Check size={14} strokeWidth={2.5} className="mx-px shrink-0 text-success" />
+            <span className="min-w-0 flex-1">
+              <span className="text-[13px] font-medium">{skillLabel(k.name)}</span>
+              <span className="block truncate text-xs text-fg-muted" title={k.said}>
+                {quoted(k.said!, 90)}
+              </span>
+            </span>
+            {onAddSkill && (
+              <button className="btn h-6 shrink-0 px-2 text-[11.5px] text-accent" aria-label={`Add ${skillLabel(k.name)} to Skills`} title="Adds the word to your Skills section" onClick={() => onAddSkill(k)}>
+                <Plus size={12} /> Skills
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

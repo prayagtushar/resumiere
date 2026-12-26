@@ -51,7 +51,7 @@ export function NoteDialog({ kind, doc, onSent, onError, onClose }: { kind: Note
           <span className="label">Message</span>
           <textarea ref={text} className="field block" rows={12} value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} />
         </label>
-        {kind === 'follow-up' && <p className="text-xs text-fg-muted">{company || 'It'} then goes back to “Waiting to hear”, and you’re reminded again in a week.</p>}
+        {kind === 'follow-up' && <p className="text-xs text-fg-muted">{company || 'It'} then goes back to “{doc.job?.status === 'interview' ? 'Interviewing' : 'Waiting to hear'}”, and you’re reminded again in a week.</p>}
       </div>
     </Dialog>
   )

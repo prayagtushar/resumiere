@@ -50,8 +50,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
 - **Applications.** Copy your resume for a job with its company, role and post, then track it from preparing to offer.
   Anything quiet for a week moves to "Time to follow up", with a count in the sidebar and an email ready to look over
-  and send; there's a thank-you note for after an interview too. ⌘F filters a long list, and Copy list gives you a table
-  for a spreadsheet or a work-search report. It's all in your `.resume` files.
+  and send. For an interview, "Get ready" puts your own results next to what the post asks for, with questions to expect
+  and to ask, and there's a thank-you note for the day after. ⌘F filters a long list, and Copy list gives you a table for
+  a spreadsheet or a work-search report. It's all in your `.resume` files.
 - **Version history and compare.** Go back to any earlier version, or see word by word how two resumes differ.
 - **LaTeX mode** (⌘L). Turns the resume into a plain LaTeX document you can edit freely; going back restores the
   form and drops LaTeX edits (you're warned first).

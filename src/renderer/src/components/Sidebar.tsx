@@ -27,6 +27,8 @@ interface Props {
   ws: Workspace | null
   activePath: string | null
   dirty: boolean
+  /** A new resume is open that gets its file in this folder once there is something in it. */
+  writing: boolean
   /** The PDFs the app wrote next to its resumes, by full path. */
   ownPdfs: ReadonlySet<string>
   /** What a resume's PDF is called outside the app: “Jane Doe Resume.pdf”, whatever its file is called here. */
@@ -491,8 +493,8 @@ const Files = memo(function Files(p: Props) {
       >
         {tree.length === 0 && (
           <div className="flex flex-col items-center gap-2.5 px-3 py-6 text-center text-xs leading-relaxed text-fg-muted">
-            {query ? `No file here is called “${query.trim()}”.` : 'This folder has no resumes yet.'}
-            {!query && (
+            {query ? `No file here is called “${query.trim()}”.` : p.writing ? 'Your resume is saved here as soon as you start typing.' : 'This folder has no resumes yet.'}
+            {!query && !p.writing && (
               <button className="btn btn-outline" onClick={() => p.onNewResume('')}>
                 <FilePlus2 size={13} /> New resume
               </button>

@@ -38,8 +38,18 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
       if (prev?.isConnected) prev.focus({ preventScroll: true })
     }
   }, [])
+  const body = useRef<HTMLDivElement>(null)
+  /** Text without anything to tab to is read with the arrow keys, as in a window of its own. */
+  const read = (e: ReactKeyboardEvent): void => {
+    const el = body.current!
+    const page = el.clientHeight * 0.9
+    const by: Record<string, number> = { ArrowDown: 50, ArrowUp: -50, PageDown: page, PageUp: -page, Home: -el.scrollHeight, End: el.scrollHeight, ...(e.target === ref.current && { ' ': e.shiftKey ? -page : page }) }
+    if (!by[e.key] || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest('input,select,textarea,[contenteditable],[role=radio],[role=tab],[role=option]')) return
+    e.preventDefault()
+    el.scrollTop += by[e.key]
+  }
   const trap = (e: ReactKeyboardEvent): void => {
-    if (e.key !== 'Tab' || !ref.current) return
+    if (e.key !== 'Tab' || !ref.current) return read(e)
     const items = [...ref.current.querySelectorAll<HTMLElement>('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(
       (el) => !el.hasAttribute('disabled') && el.offsetParent !== null
     )
@@ -76,7 +86,7 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
             <X size={16} />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+        <div ref={body} className="min-h-0 flex-1 overflow-auto">{children}</div>
         {footer && <div className="flex items-center gap-2 border-t border-line px-6 py-3">{footer}</div>}
       </div>
     </div>
@@ -198,6 +208,32 @@ export function useExit<T>(value: T | null | false | undefined, ms = 180): { sho
 
 /** Opens a saved job post in the browser. */
 export const openPost = (url: string): void => void window.api.openLink(url).catch((e) => window.dispatchEvent(new CustomEvent('rb-error', { detail: String(e) })))
+
+/** A day. An empty date box shows today's date on macOS, as if it were filled in, so until there is one it's a button. */
+export function DayField({ label, value, empty, first, onChange }: { label: string; value: string; empty: string; first: string; onChange(day: string): void }) {
+  // Emptying one part of the date empties all of it; the rest is still being typed.
+  const [typing, setTyping] = useState(false)
+  return (
+    <label className="block">
+      <span className="label">{label}</span>
+      {value || typing ? (
+        <input className="field h-9" type="date" autoFocus={typing} value={value} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onChange={(e) => onChange(e.target.value)} />
+      ) : (
+        <button
+          type="button"
+          className="field h-9 text-left text-fg-muted"
+          aria-label={`${label}: ${empty}`}
+          onClick={() => {
+            setTyping(true)
+            onChange(first)
+          }}
+        >
+          {empty}
+        </button>
+      )}
+    </label>
+  )
+}
 
 export function OpenLink({ url, className = '' }: { url: string; className?: string }) {
   return (

@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useState } from 'react'
-import { Briefcase, Check, ClipboardCopy, ClipboardList, ExternalLink, Plus, X } from 'lucide-react'
-import { OpenLink, openPost, Ring } from './ui'
-import { STATUSES, isApplication, readPost, today, webLink, withStatus } from '../../../shared/resume/job'
+import { Briefcase, Check, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Plus, X } from 'lucide-react'
+import { DayField, OpenLink, openPost, Ring } from './ui'
+import { STATUSES, isApplication, readPost, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
 import type { JobInfo, JobStatus } from '../../../shared/resume/types'
 import { matchJob, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
 
@@ -30,9 +30,13 @@ interface Props {
   /** The window with the resume in pieces, for an application form. */
   onForms?(): void
   onSent?(): void
+  /** What to have ready for the interview, and the note after it. */
+  onInterview?(): void
+  onThanks?(): void
+  a4?: boolean
 }
 
-export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onSent }: Props) {
+export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onSent, onInterview, onThanks, a4 }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (deferredJd.trim() ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
@@ -71,17 +75,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                 ))}
               </select>
             </label>
-            <label className="block">
-              <span className="label">Sent on</span>
-              {job.sent ? (
-                <input className="field h-9" type="date" value={job.sent} onChange={(e) => onJobChange({ ...job, sent: e.target.value })} />
-              ) : (
-                // An empty date box shows today's date on macOS, as if it were filled in.
-                <button type="button" className="field h-9 text-left text-fg-muted" onClick={() => onJobChange({ ...job, sent: today() })}>
-                  Not sent yet
-                </button>
-              )}
-            </label>
+            <DayField label="Sent on" value={job.sent} empty="Not sent yet" first={today()} onChange={(sent) => onJobChange({ ...job, sent })} />
             <label className="block">
               <span className="label">Link</span>
               <span className="relative block">
@@ -108,6 +102,17 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
             </button>
             <button className="btn h-7 px-2" onClick={onSent}>
               <Check size={13} /> Mark as sent
+            </button>
+          </div>
+        )}
+        {job && onInterview && onThanks && job.status === 'interview' && (
+          <div className="mx-4 mt-4 flex flex-wrap items-center gap-x-1 rounded-xl bg-accent-soft px-1.5 pb-1.5 pt-2" data-testid="interview">
+            <div className="w-full px-2 text-[12.5px] font-medium">{job.interview ? `Interview ${whenIs(job.interview, a4)}` : 'Interview coming up?'}</div>
+            <button className="btn h-7 px-2" onClick={onInterview} title="What they ask for and what you did that shows it, with the questions to expect">
+              <MessagesSquare size={13} /> Get ready
+            </button>
+            <button className="btn h-7 px-2" onClick={onThanks} title="A thank-you note for the day after">
+              <Mail size={13} /> Say thanks
             </button>
           </div>
         )}

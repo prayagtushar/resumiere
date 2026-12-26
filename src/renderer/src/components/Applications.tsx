@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Briefcase, Copy, FolderOpen, Mail, Plus } from 'lucide-react'
+import { ArrowLeft, Briefcase, Copy, FolderOpen, Mail, MessagesSquare, Plus } from 'lucide-react'
 import type { FileNode } from '../../../shared/ipc'
-import { applicationTable, daysSince, hasFollowed, isApplication, needsFollowUp, STATUSES, today, webLink, withStatus } from '../../../shared/resume/job'
+import { applicationTable, daysSince, hasFollowed, interviewed, isApplication, needsFollowUp, STATUSES, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
 import { matchJob, resumeText } from '../../../shared/resume/jd'
 import { shownResume } from '../../../shared/resume/shown'
 import type { NoteKind } from '../../../shared/resume/note'
@@ -31,6 +31,8 @@ interface Props {
   onCopied(text: string, failed?: boolean): void
   /** Write to them; `sent` is for when that is done. */
   onNote(kind: NoteKind, doc: ResumeDoc, sent: () => void): void
+  /** What to have ready for the interview; `keep` saves its day and notes. */
+  onInterview(doc: ResumeDoc, keep: (job: JobInfo) => void): void
 }
 
 interface Row {
@@ -40,16 +42,20 @@ interface Row {
   doc: ResumeDoc
 }
 
+/** An application is under the first one it fits. */
 const GROUPS: { title: string; has(j: JobInfo): boolean }[] = [
   { title: 'Time to follow up', has: (j) => needsFollowUp(j) },
   { title: 'Interviewing', has: (j) => j.status === 'interview' },
   { title: 'Offers', has: (j) => j.status === 'offer' },
   { title: 'Preparing', has: (j) => j.status === 'preparing' },
-  { title: 'Waiting to hear', has: (j) => j.status === 'sent' && !needsFollowUp(j) },
+  { title: 'Waiting to hear', has: (j) => j.status === 'sent' },
   { title: 'Closed', has: (j) => j.status === 'closed' }
 ]
 
 const groupOf = (j: JobInfo): string => GROUPS.find((g) => g.has(j))!.title
+
+/** The order of interviews: a thank-you to write, then the next ones by day, then those without a day, then the ones behind you. */
+const turn = (j: JobInfo): string => `${interviewed(j) ? (hasFollowed(j) ? 3 : 0) : j.interview ? 1 : 2}${j.interview ?? ''}`
 
 /** How many of the post's keywords each resume shows, worked out once for each version of it. */
 const matches = new WeakMap<ResumeDoc, number | null>()
@@ -126,9 +132,9 @@ export function Applications(p: Props) {
     if (document.activeElement === el) went.current = r.abs
     change(r, withStatus(r.job, status))
   }
+  /** Thanking them or asking for news, either starts the quiet week again. */
   const writeTo = (r: Row): void =>
     p.onNote(needsFollowUp(r.job) ? 'follow-up' : 'thanks', { ...r.doc, job: r.job }, () => {
-      if (!needsFollowUp(r.job)) return
       went.current = r.abs
       change(r, { ...r.job, followed: today() })
     })
@@ -179,8 +185,9 @@ export function Applications(p: Props) {
           <div ref={list} className="space-y-6">
             {!shown.length && <p className="py-10 text-center text-[13px] text-fg-muted">No application matches “{filter.trim()}”.</p>}
             {GROUPS.map((g) => {
-              const list = shown.filter((r) => g.has(r.job))
+              const list = shown.filter((r) => groupOf(r.job) === g.title)
               if (!list.length) return null
+              if (g.title === 'Interviewing') list.sort((a, b) => turn(a.job).localeCompare(turn(b.job)))
               return (
                 <section key={g.title}>
                   <h2 className="mb-2 text-[13px] font-semibold">
@@ -191,7 +198,7 @@ export function Applications(p: Props) {
                       <li key={r.abs} data-abs={r.abs} data-application={r.job.company} className="flex items-center gap-3 pr-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-surface-2">
                         <button className="min-w-0 flex-1 rounded-xl py-3 pl-4 text-left" onClick={() => p.onOpen(r.abs)} title={`Open ${r.file}`}>
                           <span className="block truncate text-[13.5px] font-medium">{r.job.company || r.file}</span>
-                          <span className="block truncate text-xs text-fg-muted">{[r.job.role || r.file, sentLabel(r.job)].filter(Boolean).join(' · ')}</span>
+                          <span className="block truncate text-xs text-fg-muted">{[interviewLabel(r), r.job.role || r.file, sentLabel(r.job)].filter(Boolean).join(' · ')}</span>
                           {r.job.notes.trim() && <span className="mt-0.5 block truncate text-xs text-fg-muted">{r.job.notes.trim().split('\n')[0]}</span>}
                         </button>
                         {matches.get(r.doc) != null && (
@@ -200,9 +207,14 @@ export function Applications(p: Props) {
                           </span>
                         )}
                         <span className="w-7 shrink-0">{webLink(r.job.link) && <OpenLink url={webLink(r.job.link)!} />}</span>
-                        {(needsFollowUp(r.job) || r.job.status === 'interview') && (
-                          <button className={`btn h-7 shrink-0 text-xs ${needsFollowUp(r.job) ? 'btn-outline' : 'text-fg-muted'}`} onClick={() => writeTo(r)}>
+                        {(needsFollowUp(r.job) || (interviewed(r.job) && !hasFollowed(r.job))) && (
+                          <button className="btn btn-outline h-7 shrink-0 text-xs" onClick={() => writeTo(r)}>
                             <Mail size={12} /> {needsFollowUp(r.job) ? 'Follow up' : 'Say thanks'}
+                          </button>
+                        )}
+                        {r.job.status === 'interview' && !interviewed(r.job) && (
+                          <button className="btn btn-outline h-7 shrink-0 text-xs" onClick={() => p.onInterview({ ...r.doc, job: r.job }, (job) => put(r, job))}>
+                            <MessagesSquare size={12} /> Get ready
                           </button>
                         )}
                         <select className="select w-32 shrink-0" aria-label={`Status of ${r.job.company || r.file}`} value={r.job.status} onChange={(e) => setStatus(r, e.target.value as JobStatus, e.target)}>
@@ -225,11 +237,14 @@ export function Applications(p: Props) {
   )
 }
 
+/** Before the role, so a narrow window can't cut it off. */
+const interviewLabel = ({ job, doc }: Row): string => (job.status === 'interview' && job.interview ? `Interview ${whenIs(job.interview, doc.page?.paper === 'a4')}` : '')
+
+const ago = (day: string): string => ((d) => (d === null ? '' : d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`))(daysSince(day))
 function sentLabel(j: JobInfo): string {
-  const again = j.status === 'sent' && hasFollowed(j)
-  const d = daysSince(again ? j.followed! : j.sent)
-  if (d === null || j.status === 'preparing') return ''
-  return `${again ? 'Followed up' : 'Sent'} ${d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`}`
+  if (j.status === 'interview' && j.interview) return interviewed(j) && hasFollowed(j) ? `Wrote ${ago(j.followed!)}` : ''
+  if (j.status === 'preparing' || !j.sent) return ''
+  return j.status === 'sent' && hasFollowed(j) ? `Followed up ${ago(j.followed!)}` : `Sent ${ago(j.sent)}`
 }
 
 function Blank({ icon, title, text, action, onAction }: { icon: React.ReactNode; title: string; text: string; action: string; onAction(): void }) {

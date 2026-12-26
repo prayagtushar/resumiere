@@ -90,13 +90,13 @@ describe('the list as a table', () => {
   const job = (over: Partial<JobInfo>): JobInfo => ({ ...emptyJob(), ...over })
   it('has one line for each, whatever is in the notes', () => {
     const { html, text } = applicationTable([
-      job({ company: 'Cedar & Co', role: 'Office Manager', status: 'sent', sent: '2026-12-02', followed: '2026-12-10', link: 'example.com/jobs/1', notes: 'Spoke to\tDana.\nCalls back <Friday>.' }),
+      job({ company: 'Cedar & Co', role: 'Office Manager', status: 'sent', sent: '2026-12-02', followed: '2026-12-10', interview: '2026-12-15', link: 'example.com/jobs/1', notes: 'Spoke to\tDana.\nCalls back <Friday>.' }),
       job({ company: 'Harbor', status: 'preparing', link: 'from Ana' })
     ])
     expect(text).toBe(
-      'Company\tRole\tStatus\tSent\tFollowed up\tJob post\tNotes\n' +
-        'Cedar & Co\tOffice Manager\tSent\t2026-12-02\t2026-12-10\thttps://example.com/jobs/1\tSpoke to Dana. Calls back <Friday>.\n' +
-        'Harbor\t\tPreparing\t\t\tfrom Ana\t\n'
+      'Company\tRole\tStatus\tSent\tFollowed up\tInterview\tJob post\tNotes\n' +
+        'Cedar & Co\tOffice Manager\tSent\t2026-12-02\t2026-12-10\t2026-12-15\thttps://example.com/jobs/1\tSpoke to Dana. Calls back <Friday>.\n' +
+        'Harbor\t\tPreparing\t\t\t\tfrom Ana\t\n'
     )
     expect(html).toContain('<td>Cedar &amp; Co</td>')
     expect(html).toContain('<td>Spoke to Dana. Calls back &lt;Friday&gt;.</td>')
@@ -107,7 +107,7 @@ describe('the list as a table', () => {
     const cells = text.split('\n')[1].split('\t')
     expect(cells.filter((c) => /^[=+\-@]/.test(c))).toEqual([])
     expect(cells[0]).toBe('\'=IMAGE("https://x.example/?"&A1)')
-    expect(cells[6]).toBe("'- called back +1 555 0100")
+    expect(cells[7]).toBe("'- called back +1 555 0100")
     expect(html).not.toMatch(/<td>[=+\-@]/)
     // Read the way a spreadsheet does: quotes around a cell come off, then what is left counts.
     const read = (c: string): string => (/^"(?:[^"]|"")*"$/.test(c) ? c.slice(1, -1).replace(/""/g, '"') : c)
@@ -116,6 +116,6 @@ describe('the list as a table', () => {
       expect(read(cell)).toMatch(/^'/)
     }
     const quote = '"Great fit", said Dana'
-    expect(read(applicationTable([job({ notes: quote })]).text.split('\n')[1].split('\t')[6])).toBe(quote)
+    expect(read(applicationTable([job({ notes: quote })]).text.split('\n')[1].split('\t')[7])).toBe(quote)
   })
 })

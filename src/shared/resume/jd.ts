@@ -861,12 +861,13 @@ function hitsIn(text: string): (k: Keyword) => number {
 
 const weight = (k: Keyword): number => (k.kind === 'term' ? 0.5 : 1) * (k.required ? 2 : 1)
 
-/** How much of what a post asks for each line shows. */
-export function relevance(jd: string, lines: string[]): number[] {
+/** What a post asks for that each line shows, and how much that counts for. */
+export function shownBy(jd: string, lines: string[]): { names: string[]; worth: number }[] {
   const keywords = extractKeywords(jd)
   return lines.map((l) => {
     const hits = hitsIn(l)
-    return keywords.reduce((sum, k) => sum + (hits(k) ? weight(k) : 0), 0)
+    const shown = keywords.filter((k) => hits(k))
+    return { names: shown.map((k) => k.name), worth: shown.reduce((sum, k) => sum + weight(k), 0) }
   })
 }
 

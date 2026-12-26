@@ -23,11 +23,24 @@ export function daysSince(date: string, now = new Date()): number | null {
   return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) / 86_400_000)
 }
 
-/** Sent or last followed up, and quiet for this long: time to follow up. */
-export const FOLLOW_UP_DAYS = 7
-export const hasFollowed = (j: JobInfo): boolean => !!j.followed && j.followed >= j.sent
-export const needsFollowUp = (j: JobInfo, now = new Date()): boolean => j.status === 'sent' && (daysSince(hasFollowed(j) ? j.followed! : j.sent, now) ?? 0) >= FOLLOW_UP_DAYS
+/** The interview was before today. */
+export const interviewed = (j: JobInfo, now = new Date()): boolean => j.status === 'interview' && (daysSince(j.interview ?? '', now) ?? 0) > 0
 
+/** Quiet for this long since they had it, talked to you or were written to: time to follow up. */
+export const FOLLOW_UP_DAYS = 7
+const heard = (j: JobInfo, now: Date): string => (interviewed(j, now) ? j.interview! : j.sent)
+export const hasFollowed = (j: JobInfo, now = new Date()): boolean => !!j.followed && j.followed >= heard(j, now)
+export const needsFollowUp = (j: JobInfo, now = new Date()): boolean =>
+  (j.status === 'sent' || interviewed(j, now)) && (daysSince(hasFollowed(j, now) ? j.followed! : heard(j, now), now) ?? 0) >= FOLLOW_UP_DAYS
+
+/** The day of the interview as a sentence says it: "tomorrow", "on Tue, Jan 6". Empty when it isn't known. */
+export function whenIs(day: string | undefined, a4 = false, now = new Date()): string {
+  const d = daysSince(day ?? '', now)
+  if (d === null) return ''
+  if (Math.abs(d) < 2) return d < 0 ? 'tomorrow' : d ? 'yesterday' : 'today'
+  const [y, m, n] = day!.split('-').map(Number)
+  return `on ${new Date(y, m - 1, n).toLocaleDateString(a4 ? 'en-GB' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`
+}
 /** Moving to "Sent" fills in today, unless a date is already there. */
 export function withStatus(j: JobInfo, status: JobStatus, now = new Date()): JobInfo {
   return { ...j, status, sent: status !== 'preparing' && !j.sent && j.status === 'preparing' ? today(now) : j.sent }
@@ -136,8 +149,8 @@ export function applicationTable(jobs: JobInfo[]): { html: string; text: string 
   // A cell that starts with a quote is one in quotes, where each quote inside is doubled.
   const tabbed = (t: string): string => (t.startsWith('"') ? `"${t.replace(/"/g, '""')}"` : t)
   const rows = [
-    ['Company', 'Role', 'Status', 'Sent', 'Followed up', 'Job post', 'Notes'],
-    ...jobs.map((j) => [j.company, j.role, statusLabel(j.status), j.sent, hasFollowed(j) ? j.followed! : '', webLink(j.link) ?? j.link, j.notes].map(one))
+    ['Company', 'Role', 'Status', 'Sent', 'Followed up', 'Interview', 'Job post', 'Notes'],
+    ...jobs.map((j) => [j.company, j.role, statusLabel(j.status), j.sent, j.followed && j.followed >= j.sent ? j.followed : '', j.interview ?? '', webLink(j.link) ?? j.link, j.notes].map(one))
   ]
   const cell = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   return {

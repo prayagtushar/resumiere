@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { contentChecks, layoutChecks } from '../src/shared/resume/checks'
-import { draftLetter, draftSummary, yearsLike } from '../src/shared/resume/draft'
+import { draftLetter, draftSummary, spokenTitle, yearsLike } from '../src/shared/resume/draft'
 import { dropItem, hasItem, withItem } from '../src/shared/resume/editing'
 import { canDraft } from '../src/shared/resume/exports'
 import { gapsIn } from '../src/shared/resume/gaps'
 import { allJobs, anyIdeas, ideaParts, inBritish, jobLike } from '../src/shared/resume/ideas'
-import { relevance, skillsLeftOut } from '../src/shared/resume/jd'
+import { shownBy, skillsLeftOut } from '../src/shared/resume/jd'
 import { letterBlocks, letterGaps, letterOutline } from '../src/shared/resume/letter'
 import { takesAn } from '../src/shared/resume/letterReuse'
 import { bulletHint } from '../src/shared/resume/score'
@@ -200,7 +200,7 @@ describe('a first letter', () => {
 
   it('says who writes, what they did that fits, and leaves the rest open', () => {
     const body = draftLetter(chef, { company: 'Harbor Table', role: 'Kitchen Manager', post }, now)
-    expect(body).toMatch(/^I am applying for the Kitchen Manager position at Harbor Table\. I am an Executive Chef with 12 years of experience, now at The Alder Room\. \[One sentence: why this job/)
+    expect(body).toMatch(/^I am applying for the Kitchen Manager position at Harbor Table\. I am an executive chef with 12 years of experience, now at The Alder Room\. \[One sentence: why this job/)
     const list = letterBlocks(body).find((b) => 'list' in b) as { list: string[] }
     // What the post asks for comes before what only sounds good.
     expect(list.list[0]).toBe('Built weekly schedules in Excel for a team of 22')
@@ -219,10 +219,15 @@ describe('a first letter', () => {
 
   it('leaves gaps for results nobody wrote down, and is an outline for an empty resume', () => {
     const thin = draftLetter(resume([entry('Barista', 'Harbor Coffee', '2025 – Present')]), { company: 'The Alder Room', role: 'Server', post: '' }, now)
-    expect(thin).toMatch(/I am a Barista, now at Harbor Coffee\./)
+    expect(thin).toMatch(/I am a barista, now at Harbor Coffee\./)
     expect(letterGaps(thin)).toHaveLength(3)
     const job = { company: 'The Alder Room', role: 'Server', post: '' }
     expect(draftLetter(resume([]), job, now)).toBe(letterOutline(job))
+  })
+
+  it('says a job title in lower case inside a sentence, and leaves names alone', () => {
+    const said = { 'Registered Nurse': 'registered nurse', 'Senior ICU Nurse': 'senior ICU nurse', 'Java Developer': 'Java developer', 'Spanish Teacher': 'Spanish teacher', 'VP of Sales': 'VP of sales', 'CASHIER': 'cashier', 'Co-Founder': 'co-founder', 'Head Start Teacher': 'Head Start teacher', 'iOS Engineer II': 'iOS engineer II', 'Uber Driver': 'Uber driver' }
+    for (const [title, spoken] of Object.entries(said)) expect(spokenTitle(title), title).toBe(spoken)
   })
 
   it('has every sample write a letter without a slip', () => {
@@ -235,8 +240,8 @@ describe('a first letter', () => {
   })
 
   it('knows which lines a post is after', () => {
-    expect(relevance('Required: Excel, scheduling', ['Built schedules in Excel', 'Kept Excel sheets', 'Cooked'])).toEqual([expect.any(Number), expect.any(Number), 0])
-    const [both, one] = relevance('Required: Excel, scheduling', ['Built staff scheduling in Excel', 'Kept Excel sheets'])
+    expect(shownBy('Required: Excel, scheduling', ['Built schedules in Excel', 'Kept Excel sheets', 'Cooked']).map((l) => !!l.worth)).toEqual([true, true, false])
+    const [both, one] = shownBy('Required: Excel, scheduling', ['Built staff scheduling in Excel', 'Kept Excel sheets']).map((l) => l.worth)
     expect(both).toBeGreaterThan(one)
   })
 })

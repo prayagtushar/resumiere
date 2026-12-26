@@ -9,7 +9,8 @@
 - Ideas to start from for bullets and skills, by job, with gaps to fill in; and a first summary made from the resume.
 - Reuse bullets from your other resumes.
 - Hints on the bullet you're writing.
-- Applications: a copy per job, status, follow-up reminders with an email ready to send, and keyword match.
+- Applications: a copy per job, status, follow-up reminders with an email ready to send, keyword match, and what to have
+  ready for an interview.
 - Print, find and replace, share, recent files, and a look for updates once a day if you want it.
 - Downloaded copies open (they were reported as damaged), and the window works from macOS 13.3 on.
 - Cover letters written in a form, saved with the resume and in its design, started from the resume and the job post or

@@ -113,6 +113,8 @@ export interface JobInfo {
   sent: string
   /** The last day you followed up, once you have. */
   followed?: string
+  /** The day of the next interview, once it is known. */
+  interview?: string
   notes: string
   /** The job post's text, for keyword matching. */
   post: string

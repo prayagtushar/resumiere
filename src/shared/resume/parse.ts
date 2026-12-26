@@ -95,6 +95,7 @@ function job(v: unknown): { job?: JobInfo } {
     status: STATUSES.find((s) => s.id === j.status)?.id ?? 'preparing',
     sent: day(j.sent),
     ...(day(j.followed) && { followed: day(j.followed) }),
+    ...(day(j.interview) && { interview: day(j.interview) }),
     notes: str(j.notes, MAX_POST),
     post: str(j.post, MAX_POST)
   }

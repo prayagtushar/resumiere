@@ -1,7 +1,7 @@
 import { aiText, jobsIn, kindOf, unmark } from './exports'
 import { gapsIn } from './gaps'
 import { jobLike } from './ideas'
-import { matchJob, relevance, SKILLS, skillsLeftOut } from './jd'
+import { matchJob, shownBy, SKILLS, skillsLeftOut } from './jd'
 import { letterOutline } from './letter'
 import { takesAn } from './letterReuse'
 import { hasNumber, opensWithVerb, WEAK } from './score'
@@ -9,7 +9,7 @@ import { clean, visible } from './templates/common'
 import type { Entry, JobInfo, ResumeData, Section } from './types'
 
 const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
-const NOW = /\b(?:present|now|current(?:ly)?|today|ongoing|to date)\b/i
+export const NOW = /\b(?:present|now|current(?:ly)?|today|ongoing|to date)\b/i
 
 /** One end of a date range in months, or null when it can't be told. */
 function moment(text: string, now: Date): number | null {
@@ -23,7 +23,7 @@ function moment(text: string, now: Date): number | null {
 }
 
 /** "Mar 2019 – Present" in months from start to end. */
-function span(date: string, now: Date): [number, number] | null {
+export function span(date: string, now: Date): [number, number] | null {
   const [from, to, ...more] = date.trim().split(/\s*[–—]\s*|\s+(?:-|to|until|till)\s+|(?<=\d)-(?=\d{4}|present|now|current)/i)
   if (!to || more.length) return null
   const end = moment(to, now)
@@ -51,7 +51,7 @@ const NOT_SKILLS = /interest|hobb|activit|award|hono[u]?r|licen[cs]e|certif|memb
 const LEVEL = /^(?:(?:highly |very )?(?:advanced|intermediate|proficient|basic|expert|experienced|skilled|strong)(?: (?:in|with|at|knowledge of|user of))? )+/i
 const EVERYDAY = new Set(SKILLS.map((s) => s.name).filter((n) => !/\p{Lu}/u.test(n)))
 /** A skill as it is written inside a sentence: "Patient assessment" and "Scheduling" only had a capital because they came first. */
-const inside = (skill: string): string =>
+export const inside = (skill: string): string =>
   EVERYDAY.has(skill.toLowerCase()) || /^\p{Lu}\p{Ll}+(?:ing|tion|sion|ment|ance|ence)$|^\p{Lu}\p{Ll}+(?: (?:and |or )?\p{Ll}+)+$/u.test(skill) ? skill[0].toLowerCase() + skill.slice(1) : skill
 
 /** Three skills, one from each group while there are groups to take from. */
@@ -64,7 +64,7 @@ function topSkills(sections: Section[]): string[] {
   return out.slice(0, 3)
 }
 
-const and = (list: string[]): string => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : (list[0] ?? ''))
+export const and = (list: string[]): string => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : (list[0] ?? ''))
 
 /** What was done and is over, as a sentence can say it: "Cut costs 12%", not "Manage a team of 6". */
 const DID = /^(?!(?:Learned|Worked|Assisted|Helped|Participated|Collaborated|Utilized)\b)(?:\p{Lu}\p{Ll}+ed|Led|Built|Grew|Cut|Ran|Won|Held|Sold|Taught|Wrote|Made|Kept|Drove|Took|Brought|Set|Oversaw|Beat|Gave|Rebuilt|Rewrote)\b/u
@@ -72,28 +72,62 @@ const DID = /^(?!(?:Learned|Worked|Assisted|Helped|Participated|Collaborated|Uti
 /** Lines with a verb in front and no gap in them, as plain text without a full stop. */
 const linesOf = (e: Entry, max: number): string[] => e.bullets.map((b) => unmark(b).trim().replace(/[.;]$/, '')).filter((t) => t && t.length <= max && !gapsIn(t).length && !WEAK.test(t) && opensWithVerb(t))
 /** What a line is worth as proof: money and percentages first, then any number, then more than a few words. */
-const proof = (t: string): number => (/[$£€]\s?\d|\d\s?%/.test(t) ? 3 : hasNumber(t) ? 1.5 : 0) + (t.length > 45 ? 1 : 0)
+export const proof = (t: string): number => (/[$£€]\s?\d|\d\s?%/.test(t) ? 3 : hasNumber(t) ? 1.5 : 0) + (t.length > 45 ? 1 : 0)
 const best = (lines: { t: string; w: number }[]): string[] => lines.sort((a, b) => b.w - a.w).map((l) => l.t)
 
 /** The first part of "Charge Nurse, Cardiac ICU" or "Editor | Freelance". */
 const plainTitle = (t: string): string => unmark(t).split(/\s*[,|(–—]|\s+-\s/)[0].trim()
 
+const TITLE_WORDS = new Set(
+  `abuse account accountant accounting accounts acquisition actor adjunct adjuster admin administrative administrator admissions advanced adviser advisor after agent aide aircraft ambassador analyst analytics apprentice
+architect architectural archivist area art artist assembler assembly assistant associate assurance attendant attorney audit auditor auto automation automotive babysitter back baker bank banker banking banquet bar barber
+barista bartender basketball beautician beauty behavior behavioral behaviour behavioural benefits beverage bike biller billing biology bookkeeper brand broker builder building bus business busser buyer cabin cafe call
+camp captain cardiac care caregiver carer caretaker carpenter carrier case cashier catering center centre certified chain chair charge chef chemist chemistry chess chief childcare circulation civil claims classroom
+cleaner cleaning clerk client clinical cloud club co coach coaching coding commercial communications community compliance computer concierge conference construction consultant consulting content contract contractor
+control controller cook coordinator copywriter corporate correctional cosmetologist counsellor counselor courier creative creator credit crew curator curriculum custodian customer cyber cybersecurity data database day
+daycare delivery demand dental dentist department deputy design designer desk desktop detective developer development diesel digital dining director dishwasher dispatcher distribution doctor dog drafter drive driver
+early ecommerce economics economist editor editorial education educator electrical electrician elementary email embedded emergency employed employee employment end energy engineer engineering enrollment enterprise
+entrepreneur entry environmental equipment estate esthetician evening event events executive experience fabricator facilities facility factory farm fast field film finance financial firefighter fitness fleet flight floor
+florist food foreman forklift founder founding freelance front frontend fulfillment full fundraiser fundraising gardener gas general generalist geography graduate grant graphic grocery groomer grounds groundskeeper group
+growth guard guest guidance guide hair hairdresser handler handyman head health healthcare help high history holder home hospital hospitality host hostess hotel house housekeeper housekeeping human hygienist illustrator
+industrial infantryman information infrastructure innovation inside inspector installer instruction instructional instructor insurance integration intelligence interaction interior intern internal international
+interpreter inventory investment investor janitor jeweler job journalist journeyman junior key kindergarten kitchen lab labor laboratory laborer labourer landscape landscaper language law lawyer lead leader learning
+leasing lecturer legal librarian library licensed lieutenant life lifeguard line literacy loan locksmith logistics loss machine machinist mail maintenance makeup management manager managing manufacturing market marketer
+marketing mason massage master material materials math mathematics mechanic mechanical media medical member membership mental mentor merchandise merchandiser merchandising metal middle midwife military mobile model
+morning mortgage motion museum music musician nail nanny network night nonprofit nurse nursery nursing nutritionist occupational of office officer online operations operative operator optician optometrist order organizer
+orientation orthodontic outdoor outreach outside overnight owner package packer painter paralegal paramedic paraprofessional parking parts pastry pathologist patient payable payroll pediatric peer penetration people
+performance personal petty pharmacist pharmacy phlebotomist photographer physical physician physics physiotherapist picker pilot pipefitter planner planning plant platform platoon plumber police policy pool port porter
+postal postdoctoral practical practice practitioner prep preparer preschool president press prevention principal print private process procurement producer product production professor program programme programmer
+project projects property psychologist public publicist purchasing quality radiographer radiologic real realtor receivable receiving reception receptionist records recreation recruiter recruiting recruitment regional
+registered relations relationship reliability repair reporter reporting representative research researcher reservations resident residential resource resources respiratory restaurant retail revenue risk roofer room route
+runner safety sales sanitation school science scientist scribe seasonal secondary secretary security self senior sergeant server service services shared sheet shelter sheriff shift shipping shop site social software
+solutions sous special specialist speech sports squad stack staff statistician stock stocker store strategic strategist strategy structural student stylist substance substitute success summer superintendent supervisor
+supplemental supply support surgeon surgical sustainability swim system systems tailor talent tax teacher teaching team tech technical technician technologist telemarketer teller test tester testing theater theatre
+therapist therapy thru ticket tour toy trade traffic trainee trainer training transit translator transport transportation travel treasurer treasury truck tutor undergraduate underwriter unit user utility valet vehicle
+veterinarian veterinary vice video videographer virtual visual volunteer waiter waitress walker warehouse waste water web wedding welder welding wellness wholesale window wireless women worker workforce workshop writer
+writing yard years yoga youth zoo`.split(/\s+/)
+)
+/** A job title inside a sentence: "a registered nurse", "an ICU nurse", "a Java developer". A word that isn't known keeps its capital, for it may be a name. */
+export const spokenTitle = (t: string): string => t.replace(/\bHead Start\b|\p{L}+/gu, (w) => (TITLE_WORDS.has(w.toLowerCase()) ? w.toLowerCase() : w))
+
 interface Person {
   /** "Executive Chef with 12 years of experience, now at The Alder Room" */
   short: string
-  /** "I am an Executive Chef with 12 years of experience, now at The Alder Room" */
+  /** "I am an executive chef with 12 years of experience, now at The Alder Room" */
   said: string
   working: boolean
 }
 
-function personIn(sections: Section[], now: Date): Person | null {
+export function personIn(sections: Section[], now: Date): Person | null {
   const jobs = jobsIn(sections, 'work')
   const [job] = jobs
   if (job) {
     const years = yearsLike(jobs, now)
     const where = unmark(job.subtitle).trim().replace(/\.$/, '')
-    const short = `${plainTitle(job.title)}${years > 1 ? ` with ${years > 15 ? 'more than 15' : years} years of experience` : ''}${where ? `, ${NOW.test(job.date) ? 'now' : 'most recently'} at ${where}` : ''}`
-    return { short, said: `I am ${takesAn(short) ? 'an' : 'a'} ${short}`, working: true }
+    const title = plainTitle(job.title)
+    const spoken = spokenTitle(title)
+    const rest = `${years > 1 ? ` with ${years > 15 ? 'more than 15' : years} years of experience` : ''}${where ? `, ${NOW.test(job.date) ? 'now' : 'most recently'} at ${where}` : ''}`
+    return { short: title + rest, said: `I am ${takesAn(spoken) ? 'an' : 'a'} ${spoken}${rest}`, working: true }
   }
   const [school] = jobsIn(sections, 'education')
   if (!school) return null
@@ -134,8 +168,8 @@ export function draftLetter(raw: ResumeData, job: Pick<JobInfo, 'company' | 'rol
     .flatMap((s) => (s.kind === 'entries' && kindOf(s.title) !== 'education' ? s.items : []))
     .slice(0, 6)
     .flatMap((e, n) => linesOf(e, 170).map((t) => ({ t, w: proof(t) - n })))
-  const fits = post ? relevance(post, lines.map((l) => l.t)) : []
-  const results = best(lines.map((l, i) => ({ ...l, w: l.w + 1.5 * (fits[i] ?? 0) }))).slice(0, 3)
+  const fits = post ? shownBy(post, lines.map((l) => l.t)) : []
+  const results = best(lines.map((l, i) => ({ ...l, w: l.w + 1.5 * (fits[i]?.worth ?? 0) }))).slice(0, 3)
   while (results.length < 2) results.push(results.length ? '[A second result, or a skill the job asks for and where you used it.]' : '[A result that fits this job, with a number.]')
   const asked = post ? matchJob(post, aiText(raw)).keywords.filter((k) => k.found && k.kind !== 'term').slice(0, 3).map((k) => inside(k.name)) : []
   return [

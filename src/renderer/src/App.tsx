@@ -28,7 +28,7 @@ import { useResumes } from './hooks/useResumes'
 import type { NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { CompareDialog, type CompareWith } from './components/CompareDialog'
-import { needsFollowUp, applicationName, emptyJob, isApplication, withStatus } from '../../shared/resume/job'
+import { needsFollowUp, applicationName, emptyJob, isApplication, today, withStatus } from '../../shared/resume/job'
 import { hasAccent } from '../../shared/resume/accent'
 import { toWebPage } from '../../shared/resume/webpage'
 import { redactContacts } from '../../shared/resume/redact'
@@ -173,6 +173,7 @@ const onOwnPdfs = (f: () => void): (() => void) => {
 const markOwnPdf = (p: string): void => setOwnPdfs([p, ...ownPdfs().filter((x) => x !== p)])
 
 const LatexEditor = lazy(() => import('./components/LatexEditor').then((m) => ({ default: m.LatexEditor })))
+const InterviewDialog = lazy(() => import('./components/InterviewDialog').then((m) => ({ default: m.InterviewDialog })))
 
 type Mode = 'form' | 'latex'
 
@@ -229,8 +230,9 @@ export default function App(): React.JSX.Element {
   const [formBackup, setFormBackup] = useState<{ resume: ResumeDoc; path: string | null; saved: string } | null>(null)
   const [templates, setTemplates] = useState<TemplateInfo[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
-  const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | 'application' | 'compare' | 'note' | null>(null)
+  const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | 'application' | 'compare' | 'note' | 'interview' | null>(null)
   const [note, setNote] = useState<{ kind: NoteKind; doc: ResumeDoc; sent(): void } | null>(null)
+  const [interview, setInterview] = useState<{ doc: ResumeDoc; keep(job: JobInfo): void } | null>(null)
   const [pane, setPane] = useState<Pane>('write')
   const [reviewTab, setReviewTab] = useState<ReviewTab>(() => stored('rb-review-tab', ['score', 'job', 'ats', 'ask'], 'score'))
   const openLetter = (): void => {
@@ -317,6 +319,14 @@ export default function App(): React.JSX.Element {
     const { status, sent } = job
     setJob(withStatus(job, 'sent'))
     notify('Marked as sent. After a quiet week it moves to “Time to follow up”.', false, { label: 'Undo', run: () => setJob({ ...(resumeRef.current?.job ?? job), status, sent }) })
+  }
+  const writeNote = (kind: NoteKind, about: ResumeDoc, sent: () => void): void => {
+    setNote({ kind, doc: about, sent })
+    setDialog('note')
+  }
+  const getReady = (about: ResumeDoc, keep: (job: JobInfo) => void): void => {
+    setInterview({ doc: about, keep })
+    setDialog('interview')
   }
   const setJd = (v: string): void => {
     if (resume) return setJob({ ...job, post: v })
@@ -2014,6 +2024,7 @@ export default function App(): React.JSX.Element {
           ws={ws}
           activePath={view === 'doc' ? relOf(doc?.path) : null}
           dirty={dirty}
+          writing={files}
           ownPdfs={ownPdfSet}
           pdfName={(pdf) => `${resumeFileName(docs?.get(absOf(pdf.path.replace(/\.pdf$/i, '.resume')))?.data.basics.name ?? '') ?? pdf.name.replace(/\.pdf$/i, '')}.pdf`}
           due={due}
@@ -2089,10 +2100,8 @@ export default function App(): React.JSX.Element {
             onSetJob={setJobIn}
             onMoved={(text, undo) => notify(text, false, { label: 'Undo', run: undo })}
             onCopied={notify}
-            onNote={(kind, about, sent) => {
-              setNote({ kind, doc: about, sent })
-              setDialog('note')
-            }}
+            onNote={writeNote}
+            onInterview={getReady}
           />
         </main>
       )}
@@ -2213,6 +2222,8 @@ export default function App(): React.JSX.Element {
                   onCopyForJob={startApplication}
                   onForms={() => runSafe(() => actions.current.forms())}
                   onSent={markSent}
+                  onInterview={() => resume && getReady({ ...resume, job }, setJob)}
+                  onThanks={() => resume && writeNote('thanks', { ...resume, job }, () => setJob({ ...job, followed: today() }))}
                   onUseAtsLayout={doc.mode === 'form' && resume ? () => editResume({ ...resume, template: ATS_TEMPLATE, font: null }, true) : undefined}
                   atsLayout={resume?.template === ATS_TEMPLATE && !resume.font}
                   settings={settings}
@@ -2301,6 +2312,11 @@ export default function App(): React.JSX.Element {
         <FontPanel current={doc?.mode === 'form' ? (resume?.font ?? null) : null} sample={[person || 'Alex Morgan', (resume ?? formBackup?.resume)?.data.basics.headline || 'Office Manager', '2019 – 2026'].join('  ·  ')} onUse={useFontLatest} onClose={() => setDialog(null)} />
       )}
       {dialog === 'note' && note && <NoteDialog kind={note.kind} doc={note.doc} onSent={note.sent} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />}
+      {dialog === 'interview' && interview && (
+        <Suspense fallback={null}>
+          <InterviewDialog doc={interview.doc} onJob={interview.keep} onThanks={(j) => writeNote('thanks', { ...interview.doc, job: j }, () => interview.keep({ ...j, followed: today() }))} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />
+        </Suspense>
+      )}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
       {dialog === 'application' && (

@@ -15,9 +15,10 @@ import type { GithubSignals, Settings } from '../../../shared/ipc'
 import type { Check as ResumeCheck, PdfLayout } from '../../../shared/resume/checks'
 import { analyzeAtsText } from '../../../shared/resume/ats'
 import type { KeywordMatch } from '../../../shared/resume/jd'
+import type { Tip } from '../../../shared/resume/ownLines'
 import { firstSteps, isDraft, offlineScore } from '../../../shared/resume/score'
 import { ROLES, normalizeScore, scorePrompt, scoreSchema, type AiScore } from '../../../shared/resume/roles'
-import type { JobInfo, ResumeDoc } from '../../../shared/resume/types'
+import type { JobInfo, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { JobMatch } from './JobMatch'
 import { Mended } from './Mended'
 import { Ring, Segmented, Spinner } from './ui'
@@ -44,6 +45,10 @@ interface Props {
   onCopyForJob?(link: string): void
   onForms?(): void
   onEmail?(): void
+  /** All of the resume, what was set aside too, and the other ones in the folder. */
+  data?: ResumeData
+  others?: { name: string; doc: ResumeDoc }[]
+  onPutIn?(tip: Tip): void
   onSent?(): void
   onInterview?(): void
   onThanks?(): void
@@ -92,7 +97,7 @@ export function ReviewPane(p: Props) {
           )}
           {visited.has('job') && (
             <div hidden={p.tab !== 'job'}>
-              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} onSent={p.onSent} onInterview={p.onInterview} onThanks={p.onThanks} a4={p.resume?.page?.paper === 'a4'} />
+              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onThanks={p.onThanks} a4={p.resume?.page?.paper === 'a4'} />
             </div>
           )}
         </div>

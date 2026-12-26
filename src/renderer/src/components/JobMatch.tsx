@@ -1,13 +1,15 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Briefcase, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Plus, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowUpToLine, Briefcase, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Plus, Undo2, X } from 'lucide-react'
 import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField, OpenLink, openPost, Ring, useStartIn } from './ui'
 import { applyAddress } from '../../../shared/resume/byMail'
+import { unmark } from '../../../shared/resume/exports'
+import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
 import { STATUSES, closesWhen, isApplication, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
-import type { JobInfo, JobStatus } from '../../../shared/resume/types'
+import type { JobInfo, JobStatus, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { matchJob, skillLabel, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
 
 /** What an ordinary skill is needs no saying. */
@@ -38,6 +40,10 @@ interface Props {
   onForms?(): void
   /** An email to apply with, for a post that gives an address. */
   onEmail?(): void
+  /** The resume with all it holds, and the other ones: they have the lines worth using here. */
+  data?: ResumeData
+  others?: { name: string; doc: ResumeDoc }[]
+  onPutIn?(tip: Tip): void
   onSent?(): void
   /** What to have ready for the interview, and the note after it. */
   onInterview?(): void
@@ -48,7 +54,7 @@ interface Props {
 /** Something to compare with. A link alone says where the post is, not what it asks for. */
 const isPost = (text: string): boolean => !!text.trim() && !onlyLink(text)
 
-export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, onSent, onInterview, onThanks, a4 }: Props) {
+export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, data, others, onPutIn, onSent, onInterview, onThanks, a4 }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (isPost(deferredJd) ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
@@ -76,6 +82,14 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   const [link, setLink] = useState('')
   if (tracked && !track) setTrack(true)
 
+  const deferredData = useDeferredValue(data)
+  // A resume that isn't for one job keeps the order that suits them all.
+  const mine = !!job && isApplication(job)
+  const [had, first] = useMemo((): [Tip[], Tip[]] => {
+    if (!mine || !deferredData || !m) return [[], []]
+    const had = written(deferredData, deferredJd, m.keywords, others ?? [])
+    return [had, fitFirst(deferredData, deferredJd).filter((t) => !had.some((h) => h.entry === t.entry && (h.line === t.line || h.first)))]
+  }, [mine, deferredData, deferredJd, m, others])
   const address = useMemo(() => applyAddress(deferredJd), [deferredJd])
   const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy) ?? []
   const have = m?.keywords.filter((k) => k.found || k.coveredBy) ?? []
@@ -276,6 +290,16 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                   </div>
                 </div>
               </div>
+              {onPutIn && had.length > 0 && (
+                <Own id="written" title="Already written" tips={had} onPutIn={onPutIn}>
+                  {had.length > 1 ? 'You wrote these before, but they aren’t in this resume. Each shows' : 'You wrote this before, but it isn’t in this resume. It shows'} something that is missing here.
+                </Own>
+              )}
+              {onPutIn && first.length > 0 && (
+                <Own id="first" title="Worth putting first" tips={first} onPutIn={onPutIn}>
+                  The top line of each job is the one that gets read. {first.length > 1 ? 'These show' : 'This one shows'} more of what they ask for.
+                </Own>
+              )}
               {lists.map(([title, items], i) => (
                 <Missing key={title} title={title} items={items} onAddSkill={onAddSkill} right={i === 0 && copy} />
               ))}
@@ -285,6 +309,40 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
         </div>
       </div>
     </>
+  )
+}
+
+const quoted = (t: string): string => `“${t.length > 90 ? `${t.slice(0, 88).trimEnd()}…` : t}”`
+
+/** Lines of their own that would do more for this job than they do now. */
+function Own({ id, title, tips, onPutIn, children }: { id: string; title: string; tips: Tip[]; onPutIn(tip: Tip): void; children: ReactNode }) {
+  return (
+    <section data-testid={id}>
+      <h2 className="text-[12px] font-semibold text-fg-muted">
+        {title} ({tips.length})
+      </h2>
+      <p className="mb-2 mt-0.5 text-pretty text-xs leading-relaxed text-fg-muted">{children}</p>
+      <ul className="panel divide-y divide-line">
+        {tips.map((t) => {
+          const [does, Icon] = t.instead ? (['Swap in', ArrowLeftRight] as const) : t.now === 'here' ? (['Move to top', ArrowUpToLine] as const) : t.now === 'aside' ? (['Bring back', Undo2] as const) : (['Add', Plus] as const)
+          return (
+            <li key={t.entry + t.line} className="py-2.5 pl-3.5 pr-2">
+              <div className="pr-1.5 text-[13px] leading-snug">{unmark(t.line)}</div>
+              {t.instead && <div className="mt-1 pr-1.5 text-xs text-fg-muted">In place of {quoted(unmark(t.instead))}</div>}
+              <div className="mt-1 flex items-end gap-2">
+                <div className="min-w-0 flex-1 text-xs text-fg-muted">
+                  <div className="font-medium text-fg">Shows {t.shows.slice(0, 4).map(skillLabel).join(', ')}</div>
+                  <div className="mt-0.5">{[t.where, t.now === 'aside' ? 'set aside' : t.now !== 'here' && `in ${quoted(t.now.file)}`].filter(Boolean).join(' · ')}</div>
+                </div>
+                <button className="btn h-7 shrink-0 px-2 text-accent" aria-label={`${does}: ${unmark(t.line)}`} onClick={() => onPutIn(t)}>
+                  <Icon size={13} /> {does}
+                </button>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 

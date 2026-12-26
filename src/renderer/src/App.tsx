@@ -99,6 +99,7 @@ import type { PageSetup } from '../../shared/resume/types'
 import { IMPORTS, OWN_COPY, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MacModel, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
+import { putIn } from '../../shared/resume/ownLines'
 import { isFinished, isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
 import { formPieces } from '../../shared/resume/pieces'
 import { LetterPane, type EarlierLetter } from './components/LetterPane'
@@ -1665,7 +1666,8 @@ export default function App(): React.JSX.Element {
   const absOf = (rel: string): string => `${ws!.root}/${rel}`
   const relOf = (abs: string | null | undefined): string | null =>
     ws && abs && abs.startsWith(ws.root + '/') ? abs.slice(ws.root.length + 1) : null
-  const loadLibrary = useCallback(async () => [...(docs ?? [])].filter(([abs]) => abs !== doc?.path).slice(0, 200).map(([abs, d]) => ({ name: stem(abs), doc: d })), [docs, doc?.path])
+  const otherDocs = useMemo(() => [...(docs ?? [])].filter(([abs]) => abs !== doc?.path).slice(0, 200).map(([abs, d]) => ({ name: stem(abs), doc: d })), [docs, doc?.path])
+  const loadLibrary = useCallback(async () => otherDocs, [otherDocs])
   const letters = useMemo(
     (): EarlierLetter[] =>
       pane !== 'letter' || resume?.letter
@@ -2342,6 +2344,14 @@ export default function App(): React.JSX.Element {
                   onCopyForJob={startApplication}
                   onForms={() => runSafe(() => actions.current.forms())}
                   onEmail={() => runSafe(applyByMail)}
+                  data={doc.mode === 'form' ? resume?.data : undefined}
+                  others={otherDocs}
+                  onPutIn={(tip) => {
+                    if (!resume) return
+                    editResume({ ...resume, data: putIn(resume.data, tip) }, true)
+                    const place = tip.first ? 'at the top of its job' : 'second in its job'
+                    undoable(tip.instead ? 'Swapped. The line it replaces is set aside.' : tip.now === 'here' ? 'Moved to the top of its job.' : tip.now === 'aside' ? `Back in the resume, ${place}.` : `Added, ${place}.`)
+                  }}
                   onSent={markSent}
                   onInterview={() => resume && getReady({ ...resume, job }, setJob)}
                   onThanks={() => resume && writeNote('thanks', { ...resume, job }, () => setJob({ ...job, followed: today() }))}

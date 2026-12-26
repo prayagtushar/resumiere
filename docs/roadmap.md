@@ -15,7 +15,8 @@
   interview. A job post can be pasted as text, as a whole page or as its link; the company, the role and the last day
   to apply are read from it, and what closes soon is listed first. The copies have a folder of their own, and a job you
   already applied for is pointed out. Posts that want the resume by email open one, with the PDF.
-- Job match for every kind of work, not only software, measured against 5,000 real job ads.
+- Job match for every kind of work, not only software, measured against 5,000 real job ads. It also points to lines you
+  wrote before that show what is missing, and to those worth reading first.
 - Print, find and replace, share, recent files, and a look for updates once a day if you want it.
 - Downloaded copies open (they were reported as damaged), and the window works from macOS 13.3 on.
 - Cover letters written in a form, saved with the resume and in its design, started from the resume and the job post or

@@ -86,6 +86,7 @@ import {
   TriangleAlert,
   Type,
   Copy,
+  FileDown,
   Undo2,
   Redo2,
   PanelLeftClose,
@@ -96,7 +97,7 @@ import {
   Mail
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
-import { IMPORTS, OWN_COPY, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MacModel, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
+import { IMPORTS, OPENS, OWN_COPY, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MacModel, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
 import { putIn } from '../../shared/resume/ownLines'
@@ -1097,18 +1098,32 @@ export default function App(): React.JSX.Element {
     if (await confirmDiscard()) loadFile(f)
   }
   useEffect(() => window.api.onOpenRequest((f) => openRef.current(f)), [])
+  /** Not a copy of our own that comes back, nor what the window for fonts or the file list takes by itself. */
+  const taken = (paths: string[], x: number, y: number): string | null | undefined => {
+    if (!paths.length || dialogRef.current === 'fonts' || paths.every((p) => OWN_COPY.test(p))) return null
+    if (document.elementFromPoint(x, y)?.closest('[data-testid="file-tree"]') && !paths.every((p) => UNLISTED.test(p))) return null
+    return paths.find((p) => OPENS.test(p)) ?? paths.find((p) => IMPORTS.test(p))
+  }
+  /** A file held over the window, and what letting go of it does. */
+  const [held, setHeld] = useState<{ does: string; what: string } | null>(null)
+  useEffect(
+    () =>
+      window.api.onFileDrag(({ kind, paths, x, y }) => {
+        const file = kind === 'over' ? taken(paths, x, y) : null
+        const does = file === null ? '' : !file ? 'This can’t be read' : OPENS.test(file) ? 'Drop to open' : 'Drop to import'
+        setHeld((h) => (!does ? null : h?.does === does ? h : { does, what: file ? basename(file) : 'Try a PDF, a Word file or a photo of a resume.' }))
+      }),
+    []
+  )
   useEffect(
     () =>
       window.api.onDropPaths(async (paths, x, y) => {
-        if (dialogRef.current === 'fonts' || paths.every((p) => OWN_COPY.test(p))) return
-        // Drops on the file list are filed into the workspace by the sidebar itself, except what it wouldn't show.
-        if (document.elementFromPoint(x, y)?.closest('[data-testid="sidebar"]') && !paths.every((p) => UNLISTED.test(p))) return
-        const path = paths.find((p) => /\.(resume|tex)$/i.test(p))
-        const other = paths.find((p) => IMPORTS.test(p))
+        const file = taken(paths, x, y)
+        if (file === null) return
         try {
-          if (path) openRef.current(await window.api.openPath(path))
-          else if (other) await importRef.current(await window.api.importDropped(other))
-          else if (paths.length) notify('Drop a .resume or .tex file to open it, or a PDF, Word file or photo of a resume to import it.', 'hint')
+          if (file && OPENS.test(file)) openRef.current(await window.api.openPath(file))
+          else if (file) await importRef.current(await window.api.importDropped(file))
+          else notify('Drop a .resume or .tex file to open it, or a PDF, Word file or photo of a resume to import it.', 'hint')
         } catch (e) {
           notify(String(e), true)
         }
@@ -2546,6 +2561,16 @@ export default function App(): React.JSX.Element {
             notify(rel ? 'Imported. Check that everything landed in the right place.' : 'Imported. Check each section, then save.')
           }}
         />
+      )}
+
+      {held && (
+        <div className="anim-swap pointer-events-none fixed inset-0 z-[55] flex items-center justify-center bg-bg/70 p-8 backdrop-blur-[2px]" data-testid="held">
+          <div className="flex max-w-md flex-col items-center rounded-2xl border-2 border-dashed border-accent bg-surface px-10 py-8 text-center shadow-pop">
+            <FileDown size={26} className="mb-3 text-accent" />
+            <span className="text-[15px] font-semibold">{held.does}</span>
+            <span className="mt-1 text-[12.5px] text-fg-muted [overflow-wrap:anywhere]">{held.what}</span>
+          </div>
+        </div>
       )}
 
       {toast && (

@@ -108,6 +108,8 @@ export interface GithubSignals {
   contributions: { repo: string; stars: number; mergedPrs: number }[]
 }
 
+/** Files that open as they are. */
+export const OPENS = /\.(resume|tex)$/i
 /** Files a resume can be read from. The file list shows only some of them. */
 export const IMPORTS = /\.(pdf|docx?|rtf|odt|txt|pages|json|png|jpe?g|heic|tiff?)$/i
 /** A PDF on its way out of the app (see share.rs), let go of before it got anywhere. */

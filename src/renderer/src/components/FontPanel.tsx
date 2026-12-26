@@ -1,7 +1,7 @@
 import { createContext, use, useEffect, useMemo, useRef, useState } from 'react'
 import type { CatalogFont, InstalledFont } from '../../../shared/fonts'
 import type { FontChoice } from '../../../shared/resume/types'
-import { BUNDLED_FONTS, fontName } from '../../../shared/resume/fonts'
+import { BUNDLED_FONTS, findFonts, fontName, STANDS_FOR, USUAL_FONTS } from '../../../shared/resume/fonts'
 import { previewBundled, previewCatalog, previewInstalled } from '../lib/fontPreview'
 import { confirm } from '../lib/confirm'
 import { Check, Download, FolderPlus, Search, Trash2, Upload } from 'lucide-react'
@@ -67,8 +67,15 @@ export function FontPanel({ current, sample, onUse, onClose }: Props) {
         .catch(() => setCatalogError('The Google Fonts catalog needs an internet connection the first time. Fonts you download keep working offline.'))
   }, [tab, system, catalog])
 
-  const q = query.trim().toLowerCase()
-  const match = (s: string): boolean => !q || s.toLowerCase().includes(q)
+  const searching = !!query.trim()
+  // Icons and fonts for other scripts alone are of no use here.
+  const letters = useMemo(() => catalog?.filter((f) => f.subsets.includes('latin') && !/^(icons|other)$/.test(f.category)), [catalog])
+  const builtIn = findFonts(BUNDLED_FONTS, query, (f) => fontName(f.family), (f) => `${f.family} ${f.category}`)
+  const onMac = system && findFonts(system, query, (f) => f)
+  const own = findFonts(mine, query, (f) => f.family)
+  const online = letters && findFonts(letters, query, (f) => f.family, (f) => f.category)
+  const usualOf = <T,>(all: T[], names: string[], name: (f: T) => string): T[] => (searching ? [] : names.flatMap((n) => all.find((f) => name(f) === n) ?? []))
+  const none = searching && !{ bundled: builtIn, system: onMac ?? [0], mine: mine.length ? own : [0], google: online ?? [0] }[tab].length
 
   const importFiles = async (paths?: string[]) => {
     let r: Awaited<ReturnType<typeof window.api.importFontsDialog>>
@@ -168,17 +175,19 @@ export function FontPanel({ current, sample, onUse, onClose }: Props) {
           {tab === 'bundled' && (
             <>
               <Hint>Included with the app and always available offline.</Hint>
-              <Row
-                name="Template default"
-                detail="Use the font the template was designed with"
-                active={!current}
-                onUse={() => onUse(null)}
-              />
-              {BUNDLED_FONTS.filter((f) => match(f.family)).map((f) => (
+              {!searching && (
+                <Row
+                  name="Template default"
+                  detail="Use the font the template was designed with"
+                  active={!current}
+                  onUse={() => onUse(null)}
+                />
+              )}
+              {builtIn.map((f) => (
                 <Row
                   key={f.family}
                   name={f.like ?? f.family}
-                  preview={previewBundled(f.files.regular)}
+                  preview={() => previewBundled(f.files.regular)}
                   detail={f.like ? `${f.family.replace(/ \(.*/, '')}, ${f.category}` : f.category}
                   active={isCurrent(f.family)}
                   onUse={() => onUse({ family: f.family, source: 'bundled', files: f.files })}
@@ -189,22 +198,16 @@ export function FontPanel({ current, sample, onUse, onClose }: Props) {
 
           {tab === 'system' && (
             <>
-              <Hint>Fonts installed on this Mac, including ones you installed with Font Book. A resume using these only compiles on Macs that have the same font.</Hint>
-              {!system && <Loading />}
-              {system
-                ?.filter((f) => match(f))
-                .slice(0, limit)
-                .map((f) => (
-                  <Row
-                    key={f}
-                    name={f}
-                    preview={f}
-                    detail="installed on this Mac"
-                    active={isCurrent(f)}
-                    onUse={() => onUse({ family: f, source: 'system' })}
-                  />
-                ))}
-              <More shown={limit} total={system?.filter((f) => match(f)).length ?? 0} onMore={() => setLimit((l) => l + PAGE)} />
+              <Hint>Fonts installed on this Mac. The PDF looks the same everywhere. To change the resume on another Mac, that one needs the font too.</Hint>
+              {!onMac && <Loading />}
+              {onMac && (
+                <Groups
+                  usual={usualOf(onMac, USUAL_FONTS.mac, (f) => f)}
+                  all={onMac.slice(0, limit)}
+                  row={(f) => <Row key={f} name={f} preview={f} active={isCurrent(f)} onUse={() => onUse({ family: f, source: 'system' })} />}
+                />
+              )}
+              <More shown={limit} total={onMac?.length ?? 0} onMore={() => setLimit((l) => l + PAGE)} />
             </>
           )}
 
@@ -224,73 +227,104 @@ export function FontPanel({ current, sample, onUse, onClose }: Props) {
                   No fonts yet. Drop font files here, or download one from Google Fonts.
                 </div>
               )}
-              {mine
-                .filter((f) => match(f.family))
-                .map((f) => (
-                  <Row
-                    key={f.dir}
-                    name={f.family}
-                    preview={previewInstalled(f)}
-                    detail={`${f.source === 'google' ? 'Google Fonts' : 'Custom'} · ${Object.values(f.files).filter(Boolean).length} styles`}
-                    active={isCurrent(f.family)}
-                    onUse={() => onUse({ family: f.family, source: 'custom', dir: f.dir, files: f.files })}
-                    onRemove={async () => {
-                      if (!(await confirm(`Remove ${f.family}?\n\nResumes using it will show an error until you pick another font.`, 'Remove'))) return
-                      try {
-                        await window.api.removeFont(f.dir)
-                      } catch (e) {
-                        setMessage(`Could not remove ${f.family}: ${String(e)}`)
-                      }
-                      refreshMine()
-                    }}
-                  />
-                ))}
+              {own.map((f) => (
+                <Row
+                  key={f.dir}
+                  name={f.family}
+                  preview={() => previewInstalled(f)}
+                  detail={[f.source === 'google' ? 'Google Fonts' : 'added by you', ...lacks(!!f.files.bold, !!f.files.italic)].join(' · ')}
+                  active={isCurrent(f.family)}
+                  onUse={() => onUse({ family: f.family, source: 'custom', dir: f.dir, files: f.files })}
+                  onRemove={async () => {
+                    if (!(await confirm(`Remove ${f.family}?\n\nResumes using it will show an error until you pick another font.`, 'Remove'))) return
+                    try {
+                      await window.api.removeFont(f.dir)
+                    } catch (e) {
+                      setMessage(`Could not remove ${f.family}: ${String(e)}`)
+                    }
+                    refreshMine()
+                  }}
+                />
+              ))}
             </>
           )}
 
           {tab === 'google' && (
             <>
               <Hint>
-                {catalog ? `${catalog.length.toLocaleString()} families. ` : ''}Downloading needs internet once; the font then works offline and in every resume.
+                {letters ? `${letters.length.toLocaleString()} families. ` : ''}Downloading needs internet once; the font then works offline and in every resume.
               </Hint>
               {catalogError && <Hint>{catalogError}</Hint>}
               {!catalog && !catalogError && <Loading />}
-              {catalog
-                ?.filter((f) => match(f.family) || match(f.category))
-                .slice(0, limit)
-                .map((f) => {
-                  const dir = `google-${f.family.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
-                  const installed = installedDirs.has(dir)
-                  return (
-                    <Row
-                      key={f.id}
-                      name={f.family}
-                      preview={previewCatalog(f)}
-                      lazy
-                      detail={`${f.category} · ${f.weights.length} weights${f.styles.includes('italic') ? ' · italic' : ''}`}
-                      active={isCurrent(f.family)}
-                      busy={busy === f.id}
-                      disabled={!!busy && !installed}
-                      actionLabel={installed ? 'Use' : 'Download & Use'}
-                      onUse={() => {
-                        const m = mine.find((x) => x.dir === dir)
-                        if (m) onUse({ family: m.family, source: 'custom', dir: m.dir, files: m.files })
-                        else install(f)
-                      }}
-                    />
-                  )
-                })}
-              <More
-                shown={limit}
-                total={catalog?.filter((f) => match(f.family) || match(f.category)).length ?? 0}
-                onMore={() => setLimit((l) => l + PAGE)}
-              />
+              {online && (
+                <Groups
+                  usual={usualOf(online, USUAL_FONTS.google, (f) => f.family)}
+                  all={online.slice(0, limit)}
+                  row={(f) => {
+                    const dir = `google-${f.family.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
+                    const installed = installedDirs.has(dir)
+                    const like = STANDS_FOR[f.family]
+                    return (
+                      <Row
+                        key={f.id}
+                        name={f.family}
+                        preview={() => previewCatalog(f)}
+                        detail={[like ? `takes the place of ${like}` : f.category, ...lacks(f.weights.some((w) => w > 500), f.styles.includes('italic'))].join(' · ')}
+                        active={isCurrent(f.family)}
+                        busy={busy === f.id}
+                        disabled={!!busy && !installed}
+                        actionLabel={installed ? 'Use' : 'Download & Use'}
+                        onUse={() => {
+                          const m = mine.find((x) => x.dir === dir)
+                          if (m) onUse({ family: m.family, source: 'custom', dir: m.dir, files: m.files })
+                          else install(f)
+                        }}
+                      />
+                    )
+                  }}
+                />
+              )}
+              <More shown={limit} total={online?.length ?? 0} onMore={() => setLimit((l) => l + PAGE)} />
             </>
+          )}
+          {none && (
+            <div className="px-6 py-10 text-center text-[13px] text-fg-muted">
+              No font here is called “{query.trim()}”. {tab === 'google' && 'If you have its file, add it under My Fonts.'}
+              <div className="mt-3 flex justify-center gap-2">
+                {tab !== 'system' && (
+                  <button className="btn btn-outline" onClick={() => setTab('system')}>
+                    Look on this Mac
+                  </button>
+                )}
+                {tab !== 'google' && (
+                  <button className="btn btn-outline" onClick={() => setTab('google')}>
+                    Look in Google Fonts
+                  </button>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </div>
     </Dialog>
     </Sample.Provider>
+  )
+}
+
+/** What a font can't do that resumes make use of. */
+const lacks = (bold: boolean, italic: boolean): string[] => (bold ? (italic ? [] : ['no italic']) : italic ? ['no bold'] : ['no bold, no italic'])
+
+/** The usual ones for a resume under a heading of their own, then all of them. */
+function Groups<T>({ usual, all, row }: { usual: T[]; all: T[]; row(font: T): React.ReactNode }) {
+  const heading = 'px-6 pt-3 pb-1 text-xs font-semibold'
+  if (!usual.length) return all.map(row)
+  return (
+    <>
+      <h3 className={heading}>Often used for resumes</h3>
+      <div>{usual.map(row)}</div>
+      <h3 className={heading}>All, from A to Z</h3>
+      <div>{all.map(row)}</div>
+    </>
   )
 }
 
@@ -324,47 +358,37 @@ function More({ shown, total, onMore }: { shown: number; total: number; onMore()
 
 interface RowProps {
   name: string
-  detail: string
+  detail?: string
   active: boolean
   onUse(): void
   onRemove?(): void
-  preview?: string | Promise<string>
-  lazy?: boolean
+  /** What the font is called on this page, or how to get it here. That happens once the row is in sight. */
+  preview?: string | (() => Promise<string>)
   busy?: boolean
   disabled?: boolean
   actionLabel?: string
 }
 
-function Row({ name, detail, active, onUse, onRemove, preview, lazy, busy, disabled, actionLabel = 'Use' }: RowProps) {
-  const [family, setFamily] = useState<string | null>(null)
+function Row({ name, detail, active, onUse, onRemove, preview, busy, disabled, actionLabel = 'Use' }: RowProps) {
+  const [family, setFamily] = useState(typeof preview === 'string' ? preview : null)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!preview) return
+    if (typeof preview !== 'function') return
     let alive = true
-    const start = (): void => {
-      Promise.resolve(preview)
-        .then((f) => alive && setFamily(f))
-        .catch(() => undefined)
-    }
-    if (!lazy) start()
-    else {
-      const io = new IntersectionObserver((entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          io.disconnect()
-          start()
-        }
-      })
-      io.observe(ref.current!)
-      return () => {
-        alive = false
-        io.disconnect()
-      }
-    }
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return
+      io.disconnect()
+      preview().then((f) => alive && setFamily(f), () => {})
+    })
+    io.observe(ref.current!)
     return () => {
       alive = false
+      io.disconnect()
     }
-  }, [preview, lazy])
+    // The name says which font it is; the function is a new one every time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name])
 
   return (
     <div

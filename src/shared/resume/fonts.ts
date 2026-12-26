@@ -14,6 +14,25 @@ export const BUNDLED_FONTS: { family: string; /** The name people know it by. */
   { family: 'TeX Gyre Cursor (Courier-like)', like: 'Courier style', category: 'monospace', files: { regular: 'texgyrecursor-regular.otf', bold: 'texgyrecursor-bold.otf', italic: 'texgyrecursor-italic.otf', boldItalic: 'texgyrecursor-bolditalic.otf' } }
 ]
 
+/** What resumes are often set in, beside the fonts that come with the app. */
+export const USUAL_FONTS = {
+  mac: ['Arial', 'Avenir Next', 'Baskerville', 'Calibri', 'Cambria', 'Garamond', 'Georgia', 'Gill Sans', 'Helvetica Neue', 'Optima', 'Palatino', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'],
+  google: ['Inter', 'Roboto', 'Open Sans', 'Montserrat', 'Raleway', 'Work Sans', 'Nunito Sans', 'IBM Plex Sans', 'Carlito', 'Arimo', 'Lora', 'Merriweather', 'Libre Baskerville', 'Crimson Pro', 'PT Serif', 'Cormorant Garamond', 'Caladea', 'Gelasio', 'Tinos']
+}
+/** Free fonts made to take up the same room as one people know from Word. */
+export const STANDS_FOR: Record<string, string> = { Carlito: 'Calibri', Caladea: 'Cambria', Arimo: 'Arial', Tinos: 'Times New Roman', Gelasio: 'Georgia' }
+
+/** The fonts a search finds, the closest name first. `kind` is found too: "serif". */
+export function findFonts<T>(fonts: readonly T[], search: string, name: (font: T) => string, kind: (font: T) => string = () => ''): T[] {
+  const q = search.trim().toLowerCase()
+  const far = (font: T): number => {
+    const [n, like] = [name(font).toLowerCase(), STANDS_FOR[name(font)]?.toLowerCase() ?? '']
+    if (n === q || like === q) return 0
+    return [n.startsWith(q), like.startsWith(q), n.includes(` ${q}`), n.includes(q) || kind(font).toLowerCase().includes(q), true].indexOf(true) + 1
+  }
+  return fonts.map((font) => ({ font, d: q ? far(font) : 0 })).filter((x) => x.d < 5).sort((a, b) => a.d - b.d).map((x) => x.font)
+}
+
 /** What to call a font on screen. Resumes keep the full name. */
 export const fontName = (family: string): string => BUNDLED_FONTS.find((b) => b.family === family)?.like ?? family
 

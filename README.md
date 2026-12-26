@@ -104,7 +104,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   line numbers; the last good PDF stays on screen.
 - **Fonts.** 11 built-in fonts that always work offline, every font installed on your Mac, your own
   font files (Add Font Files… or drag them onto the Fonts window), and the full Google Fonts
-  catalog (about 2,000 families) downloaded on demand. Downloaded and added fonts keep working offline.
+  catalog (about 2,800 families) downloaded on demand. Downloaded and added fonts keep working offline. The ones that suit
+  a resume come first, and a search for Calibri finds the free font that takes its place.
 - **Cover letter.** Kept with the resume, in the same design. Start from a draft made of your resume and the job post, an
   AI draft that marks what only you can fill in, or a letter you wrote for another job: the names change, and you're
   asked about what was only true there.

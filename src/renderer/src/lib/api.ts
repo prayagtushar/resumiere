@@ -83,26 +83,21 @@ export const api: RendererApi = {
   workspaceOp: (op, path, name, content) => invoke('workspace_op', { op, path, name, content }),
   workspaceImport: (path) => invoke('workspace_import', { path }),
   importDropped: (path) => invoke('import_dropped', { path }),
+  // Tauri calls these positions physical, but on a Mac they come in points, which are the page's own pixels.
   onDropPaths: (cb) =>
     subscribe(() =>
-      getCurrentWebview().onDragDropEvent((e) => {
-        if (e.payload.type === 'drop') {
-          const r = window.devicePixelRatio || 1
-          cb(e.payload.paths, e.payload.position.x / r, e.payload.position.y / r)
-        }
+      getCurrentWebview().onDragDropEvent(({ payload: p }) => {
+        if (p.type === 'drop') cb(p.paths, p.position.x, p.position.y)
       })
     ),
   onFileDrag: (cb) => {
     let paths: string[] = []
     return subscribe(() =>
-      getCurrentWebview().onDragDropEvent((e) => {
-        const r = window.devicePixelRatio || 1
-        const p = e.payload
+      getCurrentWebview().onDragDropEvent(({ payload: p }) => {
         if (p.type === 'enter') paths = p.paths
-        if (p.type === 'leave') return cb({ kind: 'leave', paths, x: -1, y: -1 })
-        const at = { x: p.position.x / r, y: p.position.y / r }
-        if (p.type === 'enter' || p.type === 'over') cb({ kind: 'over', paths, ...at })
-        else if (p.type === 'drop') cb({ kind: 'drop', paths: p.paths, ...at })
+        if (p.type === 'leave') cb({ kind: 'leave', paths, x: -1, y: -1 })
+        else if (p.type === 'drop') cb({ kind: 'drop', paths: p.paths, x: p.position.x, y: p.position.y })
+        else cb({ kind: 'over', paths, x: p.position.x, y: p.position.y })
       })
     )
   },

@@ -27,7 +27,7 @@ import { NoteDialog, type Attachment } from './components/NoteDialog'
 import { useResumes } from './hooks/useResumes'
 import type { NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
-import { CompareDialog, type CompareWith } from './components/CompareDialog'
+import { CompareDialog, whenLabel, type CompareWith } from './components/CompareDialog'
 import type { Application } from '../../shared/resume/before'
 import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, today, withStatus } from '../../shared/resume/job'
 import { hasAccent } from '../../shared/resume/accent'
@@ -112,6 +112,7 @@ import { SMALL_OVERFLOW_LINES, contentChecks, layoutChecks, type Check as Resume
 import { resumeFileName, sampleFor } from '../../shared/resume/samples'
 import { mainFontLine, replaceMainFont } from '../../shared/resume/fonts'
 import { confirm } from './lib/confirm'
+import { forgetKept, isSaved, keep, readKept, savesItself, type Kept } from './lib/kept'
 import { pdfText, pictureText, type FileText as Read } from './lib/pdfText'
 import { textOf } from './lib/pasted'
 import { fromLinkedInPage } from '../../shared/resume/importer'
@@ -1154,13 +1155,8 @@ export default function App(): React.JSX.Element {
       const answer = (label: string, checkUpdates: boolean): Answer => ({ label, run: () => runSafe(async () => setSettings(await window.api.setSettings({ checkUpdates }))) })
       window.setTimeout(() => toastRef.current ?? setToast({ msg: 'Look for new versions of Résumière once a day?', kind: 'hint', action: answer('Yes', true), other: answer('No', false) }), 4000)
     })
-    const recovering = (() => {
-      try {
-        return !!localStorage.getItem('rb-recovery')
-      } catch {
-        return false
-      }
-    })()
+    const kept = readKept()
+    recovering.current = !!kept
     const skip = localStorage.getItem(SKIP_LAST)
     localStorage.removeItem(SKIP_LAST)
     void (async () => {
@@ -1168,14 +1164,32 @@ export default function App(): React.JSX.Element {
       setWs(w)
       wsRootRef.current = w?.root ?? null
       await window.api.listRecents().then(setRecents).catch(() => {})
-      if (recovering) return setReady(true)
-      const last = skip ? null : lastFile(w?.root ?? null)
+      const before = lastFile(w?.root ?? null)
+      // A new resume that had just got its file is the last one opened.
+      const file = kept && (kept.path ?? before)
+      const now = file ? await window.api.peekFile(file).catch(() => null) : null
+      const left = kept && !isSaved(kept, now) ? kept : null
+      const autosave = !skip && !!(await window.api.getSettings().catch(() => null))?.autosave
+      if (left && autosave && savesItself(left, now, !!w && !w.missing) && bringBack(left, now)) {
+        notify('Résumière stopped before your last changes were saved. They’re back.')
+        return setReady(true)
+      }
+      const last = skip ? null : before
       if (last && !(w?.missing && last.startsWith(w.root + '/'))) {
         const why = await window.api.openPath(last).then(loadFile).then(() => null, String)
         if (why) forgetLast(last)
         if (why) notify(why, true)
       }
       setReady(true)
+      if (left) {
+        const since = left.path && now !== null && left.on !== undefined && left.on !== now ? ' The file has changed since then. What it says now stays in Version history.' : ''
+        const when = whenLabel(left.at).replace(/^[TY]/, (c) => c.toLowerCase())
+        const ok = await confirm(`Restore unsaved changes?\n\n${left.path ? basename(left.path) : 'An untitled resume'} has changes that weren’t saved (${when}).${since}`, 'Restore', true, 'Don’t restore')
+        const back = ok && bringBack(left, now)
+        if (!back) forgetKept()
+        if (ok && !back) notify('That copy can’t be read.', true)
+      } else if (kept) forgetKept()
+      recovering.current = false
     })()
   }, [loadForm])
 
@@ -1238,59 +1252,39 @@ export default function App(): React.JSX.Element {
     if (await confirm(`Quit with unsaved changes?\n\n“${name}” hasn’t been saved. Next time you open the app you can restore it.`, 'Quit')) await window.api.quitNow(reopen)
   }
   useEffect(() => window.api.onQuitRequested(() => void quitFlow.current()), [])
-  /** A copy of the unsaved text, for the next launch. In LaTeX it holds the form it came from too. */
+  /** A copy of the unsaved text, for the next start. */
   const keepRecovery = (): void => {
-    try {
-      if (dirty && doc) localStorage.setItem('rb-recovery', JSON.stringify({ path: doc.path, mode: doc.mode, content: snapshot, form: formBackup, at: Date.now() }))
-      else localStorage.removeItem('rb-recovery')
-    } catch {
-    }
+    if (dirty && doc) keep({ path: doc.path, mode: doc.mode, content: snapshot, form: formBackup, on: diskRef.current, at: Date.now() })
+    else forgetKept()
   }
-  /** Until the question about the last copy is answered, that copy stays. */
+  /** Until it is settled what becomes of the last copy, that copy stays. */
   const recovering = useRef(false)
   useEffect(() => {
     const t = window.setTimeout(() => !recovering.current && keepRecovery(), 800)
     return () => window.clearTimeout(t)
   }, [dirty, doc, snapshot, formBackup])
-  useEffect(() => {
-    let rec: { path: string | null; mode: 'form' | 'latex'; content: string; form?: typeof formBackup; at: number } | null = null
-    try {
-      rec = JSON.parse(localStorage.getItem('rb-recovery') ?? 'null')
-    } catch {
-      rec = null
+  /** Opens the copy as it was being written. `now` is what its file holds. */
+  const bringBack = ({ path, mode, content, form }: Kept, now: string | null): boolean => {
+    const read = (text: string): ResumeDoc | null => parseResume(text, Object.keys(renderers))
+    if (mode === 'form') {
+      const r = read(content)
+      if (!r) return false
+      loadForm(r, path)
+    } else {
+      loadTex(content, path)
+      const from = form && read(JSON.stringify(form.resume))
+      if (form && from) setFormBackup({ ...form, resume: from })
     }
-    if (!rec?.content) return
-    const { path, mode, content, form, at: when } = rec
-    recovering.current = true
-    void (async () => {
-      const ok = await confirm(`Restore unsaved changes?\n\n${path ? basename(path) : 'An untitled resume'} had edits that weren’t saved (${new Date(when).toLocaleString()}).`, 'Restore', true)
-      const read = (text: string): ResumeDoc | null => parseResume(text, Object.keys(renderers))
-      const r = ok && mode === 'form' ? read(content) : null
-      const now = ok && path ? await window.api.peekFile(path).catch(() => null) : null
-      if (r || (ok && mode === 'latex')) {
-        if (r) loadForm(r, path)
-        else {
-          loadTex(content, path)
-          const from = form && read(JSON.stringify(form.resume))
-          if (form && from) setFormBackup({ ...form, resume: from })
-        }
-        setSaved('')
-        // What the file holds now is read first: one with content this app can’t keep isn't saved over unasked.
-        if (path && now !== null) {
-          diskRef.current = now
-          const lost = mode === 'form' ? resumeLosses(now, Object.keys(renderers)) : []
-          if (lost.length) lossy.current.set(path, lost)
-        }
-      } else {
-        if (ok) notify('That copy can’t be read.', true)
-        try {
-          localStorage.removeItem('rb-recovery')
-        } catch {
-        }
-      }
-      recovering.current = false
-    })()
-  }, [loadForm, loadTex])
+    setSaved('')
+    // A file with content this app can’t keep isn't saved over unasked.
+    if (path && now !== null) {
+      diskRef.current = now
+      const lost = mode === 'form' ? resumeLosses(now, Object.keys(renderers)) : []
+      if (lost.length) lossy.current.set(path, lost)
+    }
+    recovering.current = false
+    return true
+  }
 
   useEffect(() => {
     window.api.listRecents().then(setRecents)

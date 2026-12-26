@@ -99,7 +99,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **Version history and compare.** Go back to any earlier version, or see word by word how two resumes differ.
 - **LaTeX mode** (⌘L). Turns the resume into a plain LaTeX document you can edit freely; going back restores the
   form and drops LaTeX edits (you're warned first).
-- **Live preview.** The page follows while you type in the form, and is up to date about half a second after the last
+- **Live preview.** The page follows while you type in the form, and is up to date less than a second after the last
   key. LaTeX waits for a pause of a second. Double-click text in the page to go to its field or line. Errors show with
   line numbers; the last good PDF stays on screen.
 - **Fonts.** 11 built-in fonts that always work offline, every font installed on your Mac, your own

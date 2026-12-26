@@ -235,31 +235,6 @@ fn fn_paths(nodes: &[workspace::Node]) -> Vec<String> {
         .collect()
 }
 
-#[cfg(debug_assertions)]
-fn e2e_drop(app: tauri::AppHandle) {
-    use tauri::Emitter;
-    let Ok(list) = std::env::var("RB_E2E_DROP") else {
-        return;
-    };
-    let delay: u64 = std::env::var("RB_E2E_DROP_DELAY")
-        .ok()
-        .and_then(|d| d.parse().ok())
-        .unwrap_or(8);
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_secs(delay));
-        let paths: Vec<&str> = list.split(',').collect();
-        let payload = serde_json::json!({ "paths": paths, "position": { "x": 400, "y": 300 } });
-        let _ = app.emit_to(
-            tauri::EventTarget::AnyLabel {
-                label: "main".into(),
-            },
-            "tauri://drag-drop",
-            payload,
-        );
-        println!("[e2e] dropped {} file(s)", paths.len());
-    });
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -327,8 +302,6 @@ pub fn run() {
                     handle.exit(code);
                 });
             }
-            #[cfg(debug_assertions)]
-            e2e_drop(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

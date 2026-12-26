@@ -578,7 +578,7 @@ fn workspace_op_sync<R: Runtime>(
                         .into(),
                 );
             }
-            w.bring_in(&path, &sources).map(|v| v.last().cloned())
+            w.bring_in(&path, &sources).map(|v| Some(v.join("\n")))
         }
         "open-default" => {
             let p = w.resolve(&path)?;

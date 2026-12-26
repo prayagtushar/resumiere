@@ -101,8 +101,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **LaTeX mode** (⌘L). Turns the resume into a plain LaTeX document you can edit freely; going back restores the
   form and drops LaTeX edits (you're warned first).
 - **Live preview.** The page follows while you type in the form, and is up to date less than a second after the last
-  key. LaTeX waits for a pause of a second. Double-click text in the page to go to its field or line. Errors show with
-  line numbers; the last good PDF stays on screen.
+  key. LaTeX waits for a pause of a second. Double-click text in the page to go to its field or line, and
+  zoom with two fingers. Errors show with line numbers; the last good PDF stays on screen.
 - **Fonts.** 11 built-in fonts that always work offline, every font installed on your Mac, your own
   font files (Add Font Files… or drag them onto the Fonts window), and the full Google Fonts
   catalog (about 2,800 families) downloaded on demand. Downloaded and added fonts keep working offline. The ones that suit
@@ -122,7 +122,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   Cedar Clinic.docx"). ⌘P prints the page as it is.
 - **Files.** `.resume` (form data, JSON) and `.tex`. Double-click either in Finder to open it.
 - **Project folder.** Choose a folder (sidebar, ⌃⌘S) to manage every resume, version and cover letter in one place:
-  - Create, rename, duplicate, drag to move, delete and filter; pick several with ⌘-click or ⇧-click. What you deleted or moved comes back with Undo or ⌘Z.
+  - Create, rename, duplicate, drag to move, delete and filter; pick several with ⌘-click or ⇧-click. Deleting, moving and adding can be undone with ⌘Z.
   - Each resume's PDF is a tag on its row: click to open it, or drag it into an email or an upload box, where it's
     called after you ("Jane Doe Resume.pdf").
   - Click any other PDF or DOCX to import it.

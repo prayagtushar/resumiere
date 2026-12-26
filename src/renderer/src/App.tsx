@@ -1925,7 +1925,7 @@ export default function App(): React.JSX.Element {
     if (rel) await followed(n, rel)
     return rel ? { ...n, path: rel } : null
   }
-  const called = (nodes: FileNode[]): string => (nodes.length > 1 ? `${nodes.length} items` : `“${nodes[0].name.replace(/\.resume$/, '')}”`)
+  const called = (files: string[]): string => (files.length > 1 ? `${files.length} items` : `“${basename(files[0]).replace(/\.resume$/, '')}”`)
   /** The resume last made from the file list. */
   const justMade = useRef('')
   const newInWorkspace = async (dir: string): Promise<void> => {
@@ -2295,7 +2295,7 @@ export default function App(): React.JSX.Element {
               for (const { now, from } of moved.reverse()) await moveNode(now, from)
               await refreshWs()
             }
-            notify(`Moved ${called(nodes)} to “${basename(dir) || ws!.name}”.`, false, { label: 'Undo', run: () => runSafe(back) })
+            notify(`Moved ${called(nodes.map((n) => n.path))} to “${basename(dir) || ws!.name}”.`, false, { label: 'Undo', run: () => runSafe(back) })
           }}
           onDuplicate={async (nodes) => {
             let last: string | null = null
@@ -2339,10 +2339,16 @@ export default function App(): React.JSX.Element {
               }
               if (again && !docKeyRef.current) loadFile(await window.api.openPath(again))
             }
-            notify(`Moved ${called(nodes)}${nodes.length === 1 && nodes[0].pdf ? ' and its PDF' : ''} to the Trash.`, false, gone.every((g) => g.id) ? { label: 'Undo', run: () => runSafe(back) } : undefined)
+            notify(`Moved ${called(nodes.map((n) => n.path))}${nodes.length === 1 && nodes[0].pdf ? ' and its PDF' : ''} to the Trash.`, false, gone.every((g) => g.id) ? { label: 'Undo', run: () => runSafe(back) } : undefined)
           }}
           onBringIn={async (dir, paths) => {
-            await wsOp('bring-in', dir, { content: JSON.stringify(paths) })
+            const added = (await wsOp('bring-in', dir, { content: JSON.stringify(paths) }))?.split('\n') ?? []
+            const back = async (): Promise<void> => {
+              for (const path of added) await window.api.workspaceOp('trash', path)
+              await refreshWs()
+            }
+            if (added.length) notify(`Added ${called(added)} to “${basename(dir) || ws!.name}”.`, false, { label: 'Undo', run: () => runSafe(back) })
+            return added
           }}
           notify={notify}
           onReveal={(n) => void wsOp('reveal', n.path)}

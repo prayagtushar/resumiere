@@ -48,7 +48,8 @@ interface Props {
   onLook(node: FileNode, follow?: boolean): void
   onReveal(node: FileNode): void
   /** Copy files from anywhere on disk (Finder drop, Paste) into `dir`. */
-  onBringIn(dir: string, paths: string[]): void
+  /** Copies files from elsewhere into a folder of the list. The answer is where they are now. */
+  onBringIn(dir: string, paths: string[]): Promise<string[]>
   notify(text: string, how?: boolean | 'hint'): void
   onApplications(): void
   applicationsOpen: boolean
@@ -253,7 +254,14 @@ const Files = memo(function Files(p: Props) {
   const paste = async (dir: string): Promise<void> => {
     const files = await window.api.pasteboardFiles().catch(() => [])
     if (!files.length) return p.notify('Nothing to paste. Copy files here or in Finder first.', 'hint')
-    p.onBringIn(dir, files)
+    await bringIn(dir, files)
+  }
+  const bringIn = async (dir: string, files: string[]): Promise<void> => {
+    const added = await p.onBringIn(dir, files)
+    if (!added.length) return
+    if (dir) setExpanded((x) => new Set([...x, dir]))
+    setSelection(new Set(added))
+    setAnchor(added[0])
   }
 
   /** Where a drop at (x, y) would land: a folder path, '' for the top level, or null (not on the list). */
@@ -363,11 +371,7 @@ const Files = memo(function Files(p: Props) {
     if (target === null || e.paths.every((x) => UNLISTED.test(x) || OWN_COPY.test(x))) return
     const inside = (x: string): string | null => (root && x.startsWith(root + '/') ? x.slice(root.length + 1) : null)
     const ours = e.paths.map(inside)
-    if (ours.every((x) => x !== null)) void moveInto(ours as string[], target)
-    else {
-      p.onBringIn(target, e.paths)
-      if (target) setExpanded((x) => new Set([...x, target]))
-    }
+    void (ours.every((x) => x !== null) ? moveInto(ours as string[], target) : bringIn(target, e.paths))
   }
   useEffect(() => window.api.onFileDrag((e) => dropRef.current(e)), [])
   useEffect(

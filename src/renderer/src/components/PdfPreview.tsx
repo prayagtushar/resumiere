@@ -69,6 +69,12 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
   const pages = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const [zoom, setZoom] = useState(1)
+  /** The zoom while two fingers are on the trackpad. The page is stretched to it, and drawn anew once they lift. */
+  const [held, setHeld] = useState<number | null>(null)
+  /** The width of a page at 100%. */
+  const fit = Math.min(width - 48, 1100)
+  const now = useRef({ zoom, fit })
+  now.current = { zoom, fit }
   const [ready, setReady] = useState(false)
   const [renderError, setRenderError] = useState(false)
   const resetScroll = useRef(false)
@@ -83,8 +89,8 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
     let first = true
     const ro = new ResizeObserver(() => {
       clearTimeout(t)
-      if (el.clientWidth === 0) return
-      t = window.setTimeout(() => setWidth((w) => (Math.abs(w - el.clientWidth) < 2 ? w : el.clientWidth)), first ? 0 : 200)
+      if (el.offsetWidth === 0) return
+      t = window.setTimeout(() => setWidth((w) => (Math.abs(w - el.offsetWidth) < 2 ? w : el.offsetWidth)), first ? 0 : 200)
       first = false
     })
     ro.observe(el)
@@ -109,7 +115,6 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
     ;(async () => {
       const doc = await task.promise
       const dpr = window.devicePixelRatio || 1
-      const fit = Math.min(width - 48, 1100)
       const nodes: HTMLElement[] = []
       let first: Measured | null = null
       let last: Measured | null = null
@@ -182,9 +187,8 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
   }, [pdf, width, zoom])
 
   const step = (dir: 1 | -1): void => {
-    const i = ZOOMS.findIndex((z) => z >= zoom - 1e-6)
-    const next = ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i < 0 ? ZOOMS.length - 1 : i) + dir))]
-    setZoom(next)
+    const next = dir > 0 ? ZOOMS.find((z) => z > zoom + 1e-6) : ZOOMS.filter((z) => z < zoom - 1e-6).at(-1)
+    if (next) setZoom(next)
   }
 
   const onLocateRef = useRef(onLocate)
@@ -258,17 +262,64 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
   }, [])
   useEffect(() => {
     const el = scroller.current!
-    let acc = 0
+    let from = 1
+    let live: number | null = null
+    let settle = 0
+    /** Stretches the pages; what is under the fingers stays under them. */
+    const hold = (to: number, x: number, y: number): void => {
+      const far = (p: { canvas: HTMLElement }): number => {
+        const r = p.canvas.getBoundingClientRect()
+        return Math.max(r.top - y, y - r.bottom, 0)
+      }
+      const page = [...shown.current].sort((a, b) => far(a) - far(b))[0]?.canvas
+      if (!page) return
+      live = Math.min(ZOOMS[ZOOMS.length - 1], Math.max(ZOOMS[0], to))
+      const was = page.getBoundingClientRect()
+      for (const { canvas, w, h } of shown.current) {
+        canvas.style.width = `${now.current.fit * live}px`
+        canvas.style.height = `${(now.current.fit * live * h) / w}px`
+      }
+      const is = page.getBoundingClientRect()
+      el.scrollLeft += is.left + ((x - was.left) / was.width) * is.width - x
+      el.scrollTop += is.top + ((y - was.top) / was.height) * is.height - y
+      setHeld(live)
+    }
+    const letGo = (): void => {
+      // Close to 100% means 100%: the page as wide as its half of the window.
+      if (live !== null) setZoom(Math.abs(live - 1) < 0.04 ? 1 : live)
+      live = null
+      setHeld(null)
+    }
+    // How WebKit tells of a pinch; not every version of TypeScript has a name for it.
+    type Pinch = MouseEvent & { scale: number }
+    const start = (e: Event): void => {
+      e.preventDefault()
+      from = now.current.zoom
+    }
+    const change = (e: Event): void => {
+      e.preventDefault()
+      const { scale, clientX, clientY } = e as Pinch
+      hold(from * scale, clientX, clientY)
+    }
+    // And how others do, or a wheel turned with ⌃ held.
     const onWheel = (e: WheelEvent): void => {
       if (!e.ctrlKey) return
       e.preventDefault()
-      acc += e.deltaY
-      if (Math.abs(acc) < 12) return
-      stepRef.current(acc < 0 ? 1 : -1)
-      acc = 0
+      hold((live ?? now.current.zoom) * Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) / 100), e.clientX, e.clientY)
+      window.clearTimeout(settle)
+      settle = window.setTimeout(letGo, 200)
     }
+    el.addEventListener('gesturestart', start, { passive: false })
+    el.addEventListener('gesturechange', change, { passive: false })
+    el.addEventListener('gestureend', letGo)
     el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
+    return () => {
+      window.clearTimeout(settle)
+      el.removeEventListener('gesturestart', start)
+      el.removeEventListener('gesturechange', change)
+      el.removeEventListener('gestureend', letGo)
+      el.removeEventListener('wheel', onWheel)
+    }
   }, [])
 
   return (
@@ -279,7 +330,8 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
           <div className="progress-bar h-full w-2/5 rounded-full bg-accent" />
         </div>
       )}
-      <div ref={scroller} className="h-full overflow-auto pb-16 pt-6 outline-none" data-testid="preview" tabIndex={0} role="region" aria-label="PDF preview">
+      {/* The scroll bar always has its place, or the page would be drawn twice when zooming makes it appear. */}
+      <div ref={scroller} className="h-full overflow-x-auto overflow-y-scroll pb-16 pl-2.5 pt-6 outline-none" data-testid="preview" tabIndex={0} role="region" aria-label="PDF preview">
         <div
           ref={pages}
           onDoubleClick={onDoubleClick}
@@ -316,7 +368,7 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
           <Minus size={14} />
         </button>
         <button className="btn h-7 min-w-12 justify-center px-1 text-[11.5px] tabular-nums text-fg-muted" title="Fit to width" onClick={() => setZoom(1)}>
-          {Math.round(zoom * 100)}%
+          {Math.round((held ?? zoom) * 100)}%
         </button>
         <button className="btn btn-icon h-7 w-7" title="Zoom in" aria-label="Zoom in" onClick={() => step(1)} disabled={zoom >= ZOOMS[ZOOMS.length - 1]}>
           <Plus size={14} />

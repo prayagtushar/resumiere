@@ -122,7 +122,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   Cedar Clinic.docx"). ⌘P prints the page as it is.
 - **Files.** `.resume` (form data, JSON) and `.tex`. Double-click either in Finder to open it.
 - **Project folder.** Choose a folder (sidebar, ⌃⌘S) to manage every resume, version and cover letter in one place:
-  - Create, rename, duplicate, drag to move, trash and filter.
+  - Create, rename, duplicate, drag to move, delete and filter; pick several with ⌘-click or ⇧-click. What you deleted or moved comes back with Undo or ⌘Z.
   - Each resume's PDF is a tag on its row: click to open it, or drag it into an email or an upload box, where it's
     called after you ("Jane Doe Resume.pdf").
   - Click any other PDF or DOCX to import it.

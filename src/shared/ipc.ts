@@ -87,7 +87,7 @@ export interface Workspace {
   blocked?: boolean
 }
 
-export type WorkspaceOp = 'new-resume' | 'new-application' | 'new-tex' | 'new-folder' | 'rename' | 'move' | 'duplicate' | 'trash' | 'reveal' | 'abs' | 'bring-in' | 'quick-look' | 'open-default'
+export type WorkspaceOp = 'new-resume' | 'new-application' | 'new-tex' | 'new-folder' | 'rename' | 'move' | 'duplicate' | 'trash' | 'put-back' | 'reveal' | 'abs' | 'bring-in' | 'quick-look' | 'open-default'
 
 /** A file drag from Finder (or from the sidebar itself) over the window. x/y are CSS pixels. */
 export interface FileDrag {

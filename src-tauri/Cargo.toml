@@ -28,7 +28,6 @@ base64 = "0.22"
 flate2 = "1"
 woff2-patched = "0.4"
 zip = { version = "2", default-features = false, features = ["deflate"] }
-trash = "5"
 
 [profile.release]
 opt-level = 3
@@ -54,5 +53,5 @@ debug = false
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSRange", "NSURL", "NSGeometry", "NSObject", "NSDictionary", "NSBundle", "NSData"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSRange", "NSURL", "NSGeometry", "NSObject", "NSDictionary", "NSBundle", "NSData", "NSError", "NSFileManager"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSSpellChecker", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSView", "NSResponder", "NSEvent", "NSApplication", "NSDocumentController", "NSImage", "NSWorkspace", "NSPasteboard", "NSPasteboardItem", "NSGraphics", "NSGraphicsContext", "NSPrintInfo", "NSPrintOperation", "NSSharingService", "NSWindow"] }

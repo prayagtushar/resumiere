@@ -22,6 +22,7 @@ mod quit;
 mod settings;
 mod share;
 mod spell;
+mod trash;
 mod updates;
 mod versions;
 mod workspace;
@@ -187,7 +188,7 @@ async fn smoke_extras(app: tauri::AppHandle) -> i32 {
         let renamed = w.rename(&file, "Backend")?;
         let moved = w.move_to(&renamed, &folder)?;
         let copy = w.duplicate(&moved)?;
-        w.trash(&copy)?;
+        std::fs::remove_file(w.resolve(&copy)?).map_err(|e| e.to_string())?;
         Ok(vec![folder, file, renamed, moved, copy])
     })();
     let tree: Vec<String> = fn_paths(&w.tree());
@@ -283,7 +284,10 @@ pub fn run() {
             compile::clear_work_dirs(app.handle());
             menu::show_recents(app.handle(), &files::read_recents(app.handle()));
             let handle = app.handle().clone();
-            std::thread::spawn(move || versions::prune(&handle));
+            std::thread::spawn(move || {
+                versions::prune(&handle);
+                let _ = std::fs::remove_dir_all(trash::aside(&handle));
+            });
             if std::env::var("RB_SMOKE").as_deref() == Ok("1") {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {

@@ -64,7 +64,7 @@ pub fn valid_name(name: &str) -> bool {
 }
 
 pub struct Ws {
-    root: PathBuf,
+    pub root: PathBuf,
 }
 
 impl Ws {
@@ -98,7 +98,7 @@ impl Ws {
         Ok(p)
     }
 
-    fn rel(&self, p: &Path) -> String {
+    pub fn rel(&self, p: &Path) -> String {
         p.strip_prefix(&self.root)
             .map(|r| r.to_string_lossy().replace('\\', "/"))
             .unwrap_or_default()
@@ -333,7 +333,7 @@ impl Ws {
 
     /// A name in `dir` for `src` that doesn't clash: "Name", then "Name 2"…
     /// (or "Name copy", "Name copy 2"… with a suffix), keeping the extension.
-    fn free_name(&self, dir: &Path, src: &Path, suffix: &str) -> PathBuf {
+    pub fn free_name(&self, dir: &Path, src: &Path, suffix: &str) -> PathBuf {
         let (stem, ext) = if src.is_dir() {
             (
                 src.file_name()
@@ -388,18 +388,10 @@ impl Ws {
         }
         Ok(out)
     }
-
-    pub fn trash(&self, rel: &str) -> Result<(), String> {
-        let p = self.resolve(rel)?;
-        if p == self.root {
-            return Err("The folder itself can't be deleted here.".into());
-        }
-        trash::delete(&p).map_err(|e| format!("Could not move to Trash: {e}"))
-    }
 }
 
 /// Limits so a stray drop of a huge folder can't fill the disk or hang the app.
-struct Budget {
+pub struct Budget {
     files: usize,
     bytes: u64,
 }
@@ -413,7 +405,7 @@ impl Default for Budget {
     }
 }
 
-fn copy_tree(from: &Path, to: &Path, budget: &mut Budget) -> Result<(), String> {
+pub fn copy_tree(from: &Path, to: &Path, budget: &mut Budget) -> Result<(), String> {
     let meta = std::fs::symlink_metadata(from).map_err(|e| e.to_string())?;
     if meta.file_type().is_symlink() {
         return Ok(());
@@ -614,7 +606,11 @@ fn workspace_op_sync<R: Runtime>(
                 .map_err(|e| e.to_string())?;
             Ok(None)
         }
-        "trash" => w.trash(&path).map(|_| None),
+        "trash" => crate::trash::remove(&w, &path, &crate::trash::aside(&app)),
+        // `name` is what deleting it answered.
+        "put-back" => {
+            crate::trash::put_back(&w, &path, &name, &crate::trash::aside(&app)).map(Some)
+        }
         "reveal" => {
             let p = w.resolve(&path)?;
             std::process::Command::new("/usr/bin/open")

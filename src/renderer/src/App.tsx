@@ -423,13 +423,23 @@ export default function App(): React.JSX.Element {
     return true
   }, [])
   const undoable = useCallback((msg: string) => notify(msg, false, { label: 'Undo', run: () => void stepHistory('undo') }), [notify, stepHistory])
+  /** ⌘Z right after something outside the form, a file deleted or moved, is for that: the message about it has the way back. */
+  const takeBack = (): boolean => {
+    const offer = toastRef.current?.action
+    if (offer?.label !== 'Undo') return false
+    dismissToast(null)
+    offer.run()
+    return true
+  }
   const offerUndo = useCallback((what: string) => undoable(`Deleted “${what.length > 40 ? `${what.slice(0, 40)}…` : what}”.`), [undoable])
   const onReplaced = useCallback((n: number) => (n ? undoable(`Replaced ${n === 1 ? 'one place' : `${n} places`}.`) : notify('Nothing to replace: it already reads that way.', 'hint')), [undoable, notify])
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (!e.metaKey || e.key.toLowerCase() !== 'z') return
       const t = e.target as HTMLElement | null
-      if (ownUndo(t) || t?.closest('.cm-editor') || !resumeRef.current || !resumeInSight()) return
+      if (ownUndo(t) || t?.closest('.cm-editor') || dialogRef.current) return
+      if (!e.shiftKey && takeBack()) return e.preventDefault()
+      if (!resumeRef.current || !resumeInSight()) return
       e.preventDefault()
       stepHistory(e.shiftKey ? 'redo' : 'undo')
     }
@@ -484,6 +494,17 @@ export default function App(): React.JSX.Element {
     setFormBackup(null)
     setSaved(content)
   }, [])
+
+  /** Nothing open: the start screen. */
+  const closeDoc = (): void => {
+    history.current.clear()
+    diskRef.current = null
+    setDoc(null)
+    setResume(null)
+    setTex('')
+    setFormBackup(null)
+    setSaved('')
+  }
 
   const docKeyRef = useRef<string | undefined>(undefined)
   docKeyRef.current = doc?.key
@@ -647,6 +668,7 @@ export default function App(): React.JSX.Element {
     const el = document.activeElement as HTMLElement | null
     if (el?.closest('.cm-editor')) editor.current?.step(dir)
     else if (ownUndo(el)) document.execCommand(dir)
+    else if (dir === 'undo' && !dialogRef.current && takeBack()) return
     else if (resume && resumeInSight()) stepHistory(dir)
   }
   const openCompare = (w: CompareWith): void => {
@@ -1884,6 +1906,13 @@ export default function App(): React.JSX.Element {
     } catch {
     }
   }
+  /** The file or folder as it is after the move; null if it could not be moved. */
+  const moveNode = async (n: FileNode, dir: string): Promise<FileNode | null> => {
+    const rel = await window.api.workspaceOp('move', n.path, dir).catch((e) => (notify(String(e), true), null))
+    if (rel) await followed(n, rel)
+    return rel ? { ...n, path: rel } : null
+  }
+  const called = (nodes: FileNode[]): string => (nodes.length > 1 ? `${nodes.length} items` : `“${nodes[0].name.replace(/\.resume$/, '')}”`)
   /** The resume last made from the file list. */
   const justMade = useRef('')
   const newInWorkspace = async (dir: string): Promise<void> => {
@@ -2241,10 +2270,19 @@ export default function App(): React.JSX.Element {
             if (rel) await followed(n, rel)
             await refreshWs()
           }}
-          onMove={async (n, dir) => {
-            const rel = await window.api.workspaceOp('move', n.path, dir).catch((e) => (notify(String(e), true), null))
-            if (rel) await followed(n, rel)
+          onMove={async (nodes, dir) => {
+            const moved: { now: FileNode; from: string }[] = []
+            for (const n of nodes) {
+              const now = await moveNode(n, dir)
+              if (now) moved.push({ now, from: n.path.split('/').slice(0, -1).join('/') })
+            }
             await refreshWs()
+            if (moved.length < nodes.length) return
+            const back = async (): Promise<void> => {
+              for (const { now, from } of moved.reverse()) await moveNode(now, from)
+              await refreshWs()
+            }
+            notify(`Moved ${called(nodes)} to “${basename(dir) || ws!.name}”.`, false, { label: 'Undo', run: () => runSafe(back) })
           }}
           onDuplicate={async (nodes) => {
             let last: string | null = null
@@ -2253,21 +2291,42 @@ export default function App(): React.JSX.Element {
           }}
           onTrash={async (nodes) => {
             if (!nodes.length) return
-            // A resume's own PDF goes with it.
-            const pdfs = nodes.flatMap((n) => (n.pdf ? [n.pdf.path] : []))
-            const what = nodes.length === 1 ? `“${nodes[0].name.replace(/\.resume$/, '')}”${pdfs.length ? ' and its PDF' : ''}` : `${nodes.length} items`
-            if (!(await confirm(`Move ${what} to the Trash?`, 'Move to Trash'))) return
-            const holds = (path: string | null | undefined): boolean => !!path && nodes.some((n) => absOf(n.path) === path || (n.isDir && path.startsWith(absOf(n.path) + '/')))
-            const failed: string[] = []
-            for (const n of nodes) await window.api.workspaceOp('trash', n.path).catch((e) => failed.push(`${n.name}: ${e}`))
-            if (!failed.length) for (const path of pdfs) await window.api.workspaceOp('trash', path).catch(() => {})
-            await refreshWs()
-            if (failed.length) notify(failed.join('\n'), true)
-            // Still here with its text, but no longer a file.
-            if (!failed.length && holds(diskState.current.path)) {
-              setDoc((d) => d && { ...d, path: null, loose: true })
-              setSaved('')
+            const inside = (rel: string, path: string | null | undefined): boolean => path === absOf(rel) || !!path?.startsWith(absOf(rel) + '/')
+            const was = doc && nodes.some((n) => inside(n.path, doc.path)) ? doc.path! : null
+            if (was) {
+              // It goes with what was written last, and is closed before that, or its PDF could be drawn again after it.
+              if (dirty && !lossy.current.has(was)) {
+                await Promise.resolve(actions.current.save()).catch(() => {})
+                if (diskRef.current !== mineNow) return
+              }
+              owedPdf.current = null
+              setOwes(false)
+              closeDoc()
             }
+            await leaving.current
+            const gone: { path: string; id: string | null }[] = []
+            const failed: string[] = []
+            for (const path of nodes.flatMap((n) => [n.path, ...(n.pdf ? [n.pdf.path] : [])]))
+              await window.api.workspaceOp('trash', path).then(
+                (id) => gone.push({ path, id }),
+                (e) => failed.push(`${basename(path)}: ${e}`)
+              )
+            await refreshWs()
+            await window.api.listRecents().then(setRecents)
+            if (failed.length) {
+              if (was && !gone.some((g) => inside(g.path, was))) await window.api.openPath(was).then(loadFile, () => {})
+              return notify(failed.join('\n'), true)
+            }
+            if (was) forgetLast(was)
+            const back = async (): Promise<void> => {
+              let again: string | null = null
+              for (const { path, id } of gone.reverse()) {
+                const rel = await wsOp('put-back', path, { name: id! })
+                if (rel && was && inside(path, was)) again = absOf(rel) + was.slice(absOf(path).length)
+              }
+              if (again && !docKeyRef.current) loadFile(await window.api.openPath(again))
+            }
+            notify(`Moved ${called(nodes)}${nodes.length === 1 && nodes[0].pdf ? ' and its PDF' : ''} to the Trash.`, false, gone.every((g) => g.id) ? { label: 'Undo', run: () => runSafe(back) } : undefined)
           }}
           onBringIn={async (dir, paths) => {
             await wsOp('bring-in', dir, { content: JSON.stringify(paths) })

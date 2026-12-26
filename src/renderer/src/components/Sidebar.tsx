@@ -41,7 +41,7 @@ interface Props {
   onNewResume(dir: string): void
   onNewFolder(dir: string): void
   onRename(node: FileNode, name: string): void
-  onMove(node: FileNode, dir: string): Promise<void>
+  onMove(nodes: FileNode[], dir: string): Promise<void>
   onDuplicate(nodes: FileNode[]): void
   onTrash(nodes: FileNode[]): void
   onReveal(node: FileNode): void
@@ -202,6 +202,14 @@ const Files = memo(function Files(p: Props) {
     return all.filter((n) => !all.some((o) => o !== n && o.isDir && n.path.startsWith(o.path + '/')))
   }
 
+  /** Rows about to go: the keyboard carries on from the one that takes their place. */
+  const stepOff = (items: FileNode[], from: HTMLElement): void => {
+    const rows = visibleRows(from)
+    const stays = (el: HTMLElement): boolean => !items.some((n) => `${el.dataset.path}/`.startsWith(`${n.path}/`))
+    const at = rows.indexOf(from)
+    ;(rows.slice(at).find(stays) ?? rows.slice(0, at).reverse().find(stays))?.focus()
+  }
+
   /** Set when it is a resume's own PDF that leaves the app. */
   const outside = (items: FileNode[]): string | undefined => (findNode(whole, items[0].path) ? undefined : p.pdfName(items[0]))
   const copy = async (nodes: FileNode[]): Promise<void> => {
@@ -248,7 +256,7 @@ const Files = memo(function Files(p: Props) {
   }
   /** Moves workspace items (relative paths) into `target`, skipping no-ops. */
   const moveInto = async (rels: string[], target: string): Promise<void> => {
-    let moved = 0
+    const going: FileNode[] = []
     for (const rel of rels) {
       const n = findNode(p.ws?.tree ?? [], rel)
       if (!n || parentOf(rel) === target || rel === target) continue
@@ -256,10 +264,11 @@ const Files = memo(function Files(p: Props) {
         p.notify(`“${n.name}” can’t be moved into itself.`, true)
         continue
       }
-      await p.onMove(n, target)
-      moved++
+      going.push(n)
     }
-    if (moved && target) setExpanded((x) => new Set([...x, target]))
+    if (!going.length) return
+    await p.onMove(going, target)
+    if (target) setExpanded((x) => new Set([...x, target]))
   }
 
   // Drags that start in the list are handled here (fast, exact). Only when the
@@ -505,7 +514,7 @@ const Files = memo(function Files(p: Props) {
         <Nodes
           nodes={tree}
           depth={0}
-          {...{ expanded, toggle, selection, setSelection, anchor, setAnchor, renaming, setRenaming, finishName, dropTarget, openMenu, forceOpen: !!query, focusPath: focusPath ?? undefined, targets, copy, paste, dirFor, startDrag, dragging: !!drag }}
+          {...{ expanded, toggle, selection, setSelection, anchor, setAnchor, renaming, setRenaming, finishName, dropTarget, openMenu, forceOpen: !!query, focusPath: focusPath ?? undefined, targets, stepOff, copy, paste, dirFor, startDrag, dragging: !!drag }}
           props={p}
         />
       </div>
@@ -578,6 +587,7 @@ interface NodesProps {
   forceOpen: boolean
   focusPath: string | undefined
   targets(node: FileNode): FileNode[]
+  stepOff(items: FileNode[], from: HTMLElement): void
   copy(nodes: FileNode[]): Promise<void>
   paste(dir: string): Promise<void>
   dirFor(node: FileNode | null): string
@@ -589,13 +599,16 @@ interface NodesProps {
 /** Pointer travel before a press becomes a drag, like Finder. */
 const DRAG_SLOP = 4
 
+const visibleRows = (from: Element): HTMLElement[] =>
+  [...(from.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].filter((el) => !el.closest('[inert]'))
+
 function Nodes(n: NodesProps) {
   const p = n.props
   /** The press that is going on became a drag, so the click at its end isn't one. */
   const dragged = useRef(false)
-  const visibleRows = (from: Element): HTMLElement[] =>
-    [...(from.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].filter((el) => !el.closest('[inert]'))
-
+  /** The focus that comes now leaves the selection alone: a press or ⇧ with an arrow sees to that itself. */
+  const keep = useRef(false)
+  const many = n.selection.size > 1
   return (
     <ul role={n.depth ? 'group' : 'none'}>
       {n.nodes.map((node) => {
@@ -604,9 +617,16 @@ function Nodes(n: NodesProps) {
         const picked = n.selection.has(node.path)
         const isDoc = /\.(resume|tex)$/i.test(node.name)
         const Icon = node.isDir ? (open ? FolderOpen : Folder) : node.name.endsWith('.tex') ? FileCode2 : isDoc ? FileText : FileInput
-        const select = (only: boolean): void => {
-          n.setSelection(new Set(only ? [node.path] : [...n.selection, node.path]))
-          n.setAnchor(node.path)
+        const pickOnly = (path = node.path): void => {
+          n.setSelection(new Set([path]))
+          n.setAnchor(path)
+        }
+        /** Everything from the row picked first to this one. */
+        const pickTo = (row: HTMLElement): boolean => {
+          const paths = visibleRows(row).map((el) => el.dataset.path!)
+          const [i, j] = [paths.indexOf(n.anchor ?? node.path), paths.indexOf(row.dataset.path!)].sort((x, y) => x - y)
+          if (i >= 0) n.setSelection(new Set(paths.slice(i, j + 1)))
+          return i >= 0
         }
         /** Follows the pointer anywhere in the window: a quick pull leaves the row before it moves in it. */
         const press = (e: React.PointerEvent, what: FileNode): void => {
@@ -619,7 +639,7 @@ function Nodes(n: NodesProps) {
             if (!(m.buttons & 1)) return
             dragged.current = true
             const items = n.targets(what)
-            if (!n.selection.has(node.path)) select(true)
+            if (!n.selection.has(node.path)) pickOnly()
             n.startDrag(items, m.clientX, m.clientY)
           }
           const done = (): void => {
@@ -638,14 +658,18 @@ function Nodes(n: NodesProps) {
               tabIndex={n.focusPath === node.path ? 0 : -1}
               title={`${node.name}\nModified ${new Date(node.modified * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`}
               className={`group flex h-7 cursor-default select-none items-center gap-1.5 rounded-md pr-2 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 ${
-                active ? 'bg-accent-soft font-medium text-accent' : picked ? 'bg-surface-3' : 'hover:bg-surface-2'
-              } ${n.dropTarget === node.path ? 'ring-2 ring-accent ring-inset' : ''} ${!node.isDir && !isDoc ? 'text-fg-muted' : ''}`}
+                active ? 'font-medium text-accent' : ''
+              } ${picked && many ? 'bg-accent-soft' : active && !many ? 'bg-accent-soft' : picked ? 'bg-surface-3' : 'hover:bg-surface-2'} ${n.dropTarget === node.path ? 'ring-2 ring-accent ring-inset' : ''} ${!node.isDir && !isDoc ? 'text-fg-muted' : ''}`}
               style={{ paddingLeft: 6 + n.depth * 14 }}
               // The app does the dragging. Without the mark, though, WebKit selects the text of every field that the row
               // is dragged across, and carries that along the next time.
               draggable={n.renaming !== node.path}
               onDragStart={(e) => e.preventDefault()}
-              onPointerDown={(e) => press(e, node)}
+              onPointerDown={(e) => {
+                keep.current = true
+                window.setTimeout(() => (keep.current = false))
+                press(e, node)
+              }}
               onClick={(e) => {
                 if (dragged.current) return
                 if (e.metaKey) {
@@ -656,23 +680,22 @@ function Nodes(n: NodesProps) {
                   n.setAnchor(node.path)
                   return
                 }
-                if (e.shiftKey && n.anchor) {
-                  const rows = visibleRows(e.currentTarget).map((el) => el.dataset.path!)
-                  const [i, j] = [rows.indexOf(n.anchor), rows.indexOf(node.path)].sort((x, y) => x - y)
-                  if (i >= 0 && j >= 0) return n.setSelection(new Set(rows.slice(i, j + 1)))
-                }
-                select(true)
+                if (e.shiftKey && pickTo(e.currentTarget)) return
+                pickOnly()
                 if (node.isDir) n.toggle(node.path)
                 else p.onOpen(node)
               }}
-              onFocus={() => !picked && select(true)}
+              onFocus={() => !picked && !keep.current && pickOnly()}
               onKeyDown={(e) => {
                 if (e.target !== e.currentTarget) return
                 const rows = (): HTMLElement[] => visibleRows(e.currentTarget)
                 const go = (el: HTMLElement | undefined): void => {
                   if (!el) return
                   e.preventDefault()
+                  if (!e.shiftKey || !pickTo(el)) pickOnly(el.dataset.path)
+                  keep.current = true
                   el.focus()
+                  keep.current = false
                   el.scrollIntoView({ block: 'nearest' })
                 }
                 const key = e.key.toLowerCase()
@@ -690,7 +713,9 @@ function Nodes(n: NodesProps) {
                   else void window.api.workspaceOp('quick-look', node.path)
                 } else if (cmd && e.key === 'Backspace') {
                   e.preventDefault()
-                  p.onTrash(n.targets(node))
+                  const items = n.targets(node)
+                  n.stepOff(items, e.currentTarget)
+                  p.onTrash(items)
                 } else if (cmd && e.altKey && key === 'c') {
                   e.preventDefault()
                   void navigator.clipboard.writeText(n.targets(node).map((x) => `${p.ws!.root}/${x.path}`).join('\n')).then(() => p.notify('Path copied.'))
@@ -711,9 +736,7 @@ function Nodes(n: NodesProps) {
                   n.setSelection(new Set([node.path]))
                 } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                   const all = rows()
-                  const next = all[all.indexOf(e.currentTarget) + (e.key === 'ArrowDown' ? 1 : -1)]
-                  if (next && e.shiftKey) n.setSelection(new Set([...n.selection, next.dataset.path!]))
-                  go(next)
+                  go(all[all.indexOf(e.currentTarget) + (e.key === 'ArrowDown' ? 1 : -1)])
                 } else if (e.key === 'Home') go(rows()[0])
                 else if (e.key === 'End') go(rows().at(-1))
                 else if (e.key === 'ArrowRight' && node.isDir) {
@@ -733,7 +756,7 @@ function Nodes(n: NodesProps) {
               onContextMenu={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
-                if (!picked) select(true)
+                if (!picked) pickOnly()
                 void n.openMenu(e.clientX, e.clientY, node)
               }}
             >

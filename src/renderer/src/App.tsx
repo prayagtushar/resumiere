@@ -42,7 +42,7 @@ import { analyzeAtsText } from '../../shared/resume/ats'
 import { resumeText, texText, type KeywordKind, type KeywordMatch } from '../../shared/resume/jd'
 import { newId } from '../../shared/resume/types'
 import { useCompile, type CompileStatus } from './hooks/useCompile'
-import { Segmented, Spinner, useExit } from './components/ui'
+import { Segmented, Spinner, useExit, useMenu } from './components/ui'
 import { aiOff, aiReady, chooseAi } from './lib/ai'
 import { useProofs } from './lib/proofs'
 import { useTheme } from './lib/theme'
@@ -2528,39 +2528,13 @@ type MenuItem =
 
 function Menu({ label, trigger, items, primary, icon }: { label: string; trigger: React.ReactNode; items: MenuItem[]; primary?: boolean; icon?: boolean }) {
   const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent): void => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const items = (): HTMLElement[] => [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
-    const onKey = (e: KeyboardEvent): void => {
-      const all = items()
-      const i = all.indexOf(document.activeElement as HTMLElement)
-      const go = (n: number): void => {
-        e.preventDefault()
-        all[(n + all.length) % all.length]?.focus()
-      }
-      if (e.key === 'Escape') {
-        setOpen(false)
-        box.current?.querySelector('button')?.focus()
-      } else if (e.key === 'ArrowDown') go(i + 1)
-      else if (e.key === 'ArrowUp') go(i < 0 ? all.length - 1 : i - 1)
-      else if (e.key === 'Home') go(0)
-      else if (e.key === 'End') go(all.length - 1)
-      else if (e.key === 'Tab') setOpen(false)
-    }
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  const button = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  useMenu(open, list, () => setOpen(false), button)
   return (
-    <div ref={box} className="relative">
+    <div className="relative">
       <button
+        ref={button}
         className={`btn ${primary ? 'btn-primary' : ''} ${icon ? 'btn-icon' : ''} ${open && !primary ? 'bg-surface-3' : ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -2571,7 +2545,7 @@ function Menu({ label, trigger, items, primary, icon }: { label: string; trigger
         {trigger}
       </button>
       {open && (
-        <div role="menu" className="anim-menu absolute right-0 top-[34px] z-30 min-w-52 rounded-xl border border-line bg-surface p-1 shadow-pop">
+        <div ref={list} role="menu" className="anim-menu absolute right-0 top-[34px] z-30 min-w-52 rounded-xl border border-line bg-surface p-1 shadow-pop">
           {items.map((it, i) =>
             'separator' in it ? (
               <div key={i} className="my-1 h-px bg-line" />

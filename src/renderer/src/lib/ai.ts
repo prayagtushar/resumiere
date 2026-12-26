@@ -36,10 +36,16 @@ export function aiLabel(s: Settings | null): string {
 
 /** For someone who hasn't chosen: the first AI app they are signed in to, or else the model on this Mac. */
 export async function chooseAi(): Promise<Settings | null> {
-  const found = async (): Promise<AiProvider | null> => {
-    for (const id of AGENT_ORDER) if ((await window.api.detectAgent(id).catch(() => null))?.signedIn) return id
-    return (await window.api.macModel().catch(() => null)) === 'ready' ? 'apple' : null
+  // All asked at once, so one that is slow to answer holds up nobody but itself.
+  const agents = AGENT_ORDER.map((id) => window.api.detectAgent(id).catch(() => null))
+  const mac = window.api.macModel().catch(() => null)
+  const first = async (): Promise<AiProvider | null> => {
+    for (const asked of agents) {
+      const agent = await asked
+      if (agent?.signedIn) return agent.id
+    }
+    return (await mac) === 'ready' ? 'apple' : null
   }
-  const aiIfUnset = await found()
+  const aiIfUnset = await first()
   return aiIfUnset && window.api.setSettings({ aiIfUnset })
 }

@@ -294,7 +294,7 @@ function AgentCard({
   const tone = !agent?.installed ? 'bg-fg-faint' : agent.signedIn ? 'bg-success' : 'bg-warning'
   return (
     <button
-      {...(missing ? { title: `Open the web page of ${AGENT_NAMES[id]}` } : { role: 'radio', 'aria-checked': active })}
+      {...(missing ? { title: `Open the web page of ${AGENT_NAMES[id]}` } : { role: 'radio', 'aria-checked': active, title: agent?.version ? `${AGENT_NAMES[id]} ${agent.version}` : undefined })}
       onClick={missing ? onGet : onPick}
       className={`group relative flex h-[118px] flex-col items-start gap-1 overflow-hidden rounded-xl border p-3 text-left outline-none transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.97] focus-visible:shadow-[0_0_0_2px_var(--accent)] ${
         active
@@ -307,14 +307,7 @@ function AgentCard({
       >
         {ICONS[id]}
       </span>
-      <span className="mt-auto flex w-full items-center gap-1.5 text-[13px] font-semibold">
-        <span className="whitespace-nowrap">{AGENT_NAMES[id]}</span>
-        {agent?.version && (
-          <span title={agent.version} className="min-w-0 truncate text-[10.5px] font-normal tabular-nums text-fg-faint">
-            {agent.version}
-          </span>
-        )}
-      </span>
+      <span className="mt-auto w-full truncate text-[13px] font-semibold">{AGENT_NAMES[id]}</span>
       <span className="w-full truncate text-[11px] text-fg-muted">{AGENT_PLANS[id]}</span>
       {missing ? (
         <span className="flex items-center gap-0.5 text-[11px] font-medium text-accent group-hover:underline">
@@ -322,11 +315,7 @@ function AgentCard({
         </span>
       ) : (
         <span className="flex w-full items-center gap-1.5 text-[11px] text-fg-muted">
-          <span className={`relative h-1.5 w-1.5 shrink-0 rounded-full ${tone}`}>
-            {agent?.signedIn && active && (
-              <span className={`absolute inset-0 animate-ping rounded-full ${tone} opacity-60`} />
-            )}
-          </span>
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone}`} />
           <span className="truncate">{agent?.detail ?? 'Checking…'}</span>
         </span>
       )}

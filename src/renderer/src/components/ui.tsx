@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { ExternalLink, X } from 'lucide-react'
 
 interface DialogProps {
@@ -91,6 +91,59 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
       </div>
     </div>
   )
+}
+
+type Ref = RefObject<HTMLElement | null>
+
+/**
+ * What every menu does with the keyboard, with a press elsewhere and when what it belongs to scrolls away.
+ * `button` opens and closes it. Left from the keyboard, the focus goes back there, or to `from`.
+ */
+export function useMenu(open: boolean, list: Ref, close: () => void, button?: Ref, from: Ref | undefined = button): void {
+  const done = useRef(close)
+  done.current = close
+  useEffect(() => {
+    if (!open) return
+    const items = (): HTMLElement[] => [...(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])]
+    const leave = (back = list.current?.contains(document.activeElement)): void => {
+      done.current()
+      if (back) from?.current?.focus({ preventScroll: true })
+    }
+    // Opened with a key, the button has the focus and hands it on. After a click nothing is picked yet, as in every Mac menu.
+    if (button?.current && button.current === document.activeElement) items()[0]?.focus({ preventScroll: true })
+    const onDown = (e: MouseEvent): void => {
+      const on = e.target as Node
+      if (!list.current?.contains(on) && !button?.current?.contains(on)) done.current()
+    }
+    const onScroll = (e: Event): void => {
+      if (from?.current && (e.target as Node).contains(from.current)) leave()
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === 'Tab') return leave()
+      const all = items()
+      const i = all.indexOf(document.activeElement as HTMLElement)
+      const to: Record<string, number> = { ArrowDown: (i + 1) % all.length, ArrowUp: i < 0 ? -1 : i - 1, Home: 0, End: -1 }
+      const next = e.key in to ? all.at(to[e.key]) : e.key.length === 1 && [...all.slice(i + 1), ...all].find((el) => el.textContent?.trim().toLowerCase().startsWith(e.key.toLowerCase()))
+      if (e.key === 'Escape') leave(true)
+      else if (next) next.focus()
+      else return
+      // Neither the page behind nor a window around the menu should act on it as well.
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    const onResize = (): void => leave()
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [open, list, button, from])
 }
 
 interface SegmentedProps<T extends string> {

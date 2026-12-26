@@ -4,7 +4,7 @@ use std::process::Stdio;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, Runtime};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::Notify;
 
@@ -258,16 +258,39 @@ async fn run(
     }
     let never = Arc::new(Notify::new());
     let stop = cancel.cloned().unwrap_or(never);
-    let out = tokio::select! {
-        r = tokio::time::timeout(limit, child.wait_with_output()) => r
+    let hear = async {
+        let (Some(mut out), Some(err)) = (child.stdout.take(), child.stderr.take()) else {
+            return Err(std::io::Error::other("nothing to read"));
+        };
+        let said = tokio::spawn(async move {
+            let mut all = Vec::new();
+            let _ = out.read_to_end(&mut all).await;
+            all
+        });
+        let (mut err, mut stderr) = (BufReader::new(err), Vec::new());
+        loop {
+            let at = stderr.len();
+            if err.read_until(b'\n', &mut stderr).await? == 0 {
+                break;
+            }
+            // Signed out, Antigravity asks for a sign-in and waits a minute for it, but nobody sees that here.
+            if stderr[at..].starts_with(b"Authentication required") {
+                return Ok((false, Vec::new(), stderr));
+            }
+        }
+        let stdout = said.await.unwrap_or_default();
+        Ok((child.wait().await?.success(), stdout, stderr))
+    };
+    let (ok, stdout, stderr) = tokio::select! {
+        r = tokio::time::timeout(limit, hear) => r
             .map_err(|_| "The agent took too long to answer.".to_string())?
             .map_err(|e| e.to_string())?,
         _ = stop.notified() => return Err("Stopped.".into()),
     };
     Ok(Output {
-        ok: out.status.success(),
-        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        ok,
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
     })
 }
 
@@ -524,6 +547,7 @@ fn failure(id: &str, o: &Output) -> String {
     let raw = format!("{}\n{}", o.stderr, o.stdout);
     let lower = raw.to_lowercase();
     if lower.contains("not logged in")
+        || lower.contains("authentication required")
         || lower.contains("please run") && lower.contains("login")
         || lower.contains("unauthorized")
     {
@@ -792,6 +816,43 @@ fn strict(schema: &serde_json::Value) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn answer_of(name: &str, script: &str) -> Output {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("rb-agent-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bin = dir.join(name);
+        std::fs::write(&bin, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let o = run(&bin, &[], None, &dir, Duration::from_secs(20), None).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        o.unwrap()
+    }
+
+    #[tokio::test]
+    async fn one_that_waits_for_a_sign_in_is_not_waited_for() {
+        let t = std::time::Instant::now();
+        let o = answer_of("waits", "echo starting >&2; echo 'Authentication required. Please visit the URL to log in:' >&2; sleep 15; echo late").await;
+        assert!(t.elapsed() < Duration::from_secs(10), "{:?}", t.elapsed());
+        assert!(!o.ok);
+        assert_eq!(
+            failure("antigravity", &o),
+            "Antigravity isn't signed in. Use Sign in in Settings → AI."
+        );
+    }
+
+    #[tokio::test]
+    async fn everything_said_is_heard() {
+        let o = answer_of(
+            "talks",
+            "echo one; echo two >&2; seq 1 20000; seq 1 20000 >&2; printf three; exit 3",
+        )
+        .await;
+        assert!(!o.ok);
+        assert!(o.stdout.starts_with("one\n1\n") && o.stdout.ends_with("\n20000\nthree"));
+        assert!(o.stderr.starts_with("two\n1\n") && o.stderr.ends_with("\n20000\n"));
+        assert!(answer_of("fine", "echo ok").await.ok);
+    }
 
     #[tokio::test]
     #[ignore]

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { UNLISTED, type FileDrag, type FileNode, type Workspace } from '../../../shared/ipc'
+import { useMenu } from './ui'
 
 interface Props {
   ws: Workspace | null
@@ -836,33 +837,13 @@ interface MenuItemDef {
 function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: (MenuItemDef | { sep: true })[]; onClose(): void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y })
+  const from = useRef(document.activeElement as HTMLElement | null)
+  useMenu(true, ref, onClose, undefined, from)
   useEffect(() => {
     const r = ref.current!.getBoundingClientRect()
     setPos({ x: Math.min(x, window.innerWidth - r.width - 8), y: Math.min(y, window.innerHeight - r.height - 8) })
-    const down = (e: MouseEvent): void => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
-    }
-    const prev = document.activeElement as HTMLElement | null
-    ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true })
-    const key = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-        prev?.focus({ preventScroll: true })
-      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault()
-        const all = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])]
-        const i = all.indexOf(document.activeElement as HTMLElement)
-        all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
-      } else if (e.key === 'Tab') onClose()
-    }
-    window.addEventListener('mousedown', down)
-    window.addEventListener('keydown', key)
-    return () => {
-      window.removeEventListener('mousedown', down)
-      window.removeEventListener('keydown', key)
-    }
-  }, [x, y, onClose])
+    ref.current!.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true })
+  }, [x, y])
   return createPortal(
     <div ref={ref} role="menu" data-testid="context-menu" className="anim-menu fixed z-50 min-w-48 rounded-xl border border-line bg-surface p-1 shadow-pop" style={{ left: pos.x, top: pos.y, transformOrigin: 'top left' }}>
       {items.map((it, i) =>

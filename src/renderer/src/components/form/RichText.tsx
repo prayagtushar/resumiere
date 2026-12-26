@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { flushSync } from 'react-dom'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { PenLine, Scissors, SpellCheck, Target, TrendingUp, Undo2 } from 'lucide-react'
 import type { AiAction } from '../../../../shared/ipc'
 import { newNumbers } from '../../../../shared/resume/applyEdit'
@@ -7,7 +7,7 @@ import { isUrl, makeLink, toggleMark, type Edited } from '../../../../shared/res
 import { gapsIn, type Gap } from '../../../../shared/resume/gaps'
 import { rewriteOnMac, type MacAction } from '../../../../shared/resume/onMac'
 import { redactContacts } from '../../../../shared/resume/redact'
-import { Spinner } from '../ui'
+import { Spinner, useMenu } from '../ui'
 
 /** Who does the rewriting, and the job post to rewrite towards. Null while there is no AI. */
 export const PenContext = createContext<{ jd: string; onMac: boolean } | null>(null)
@@ -105,20 +105,17 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
     return () => el.removeEventListener('rb-format', on)
   }, [])
 
-  useEffect(() => {
-    if (!menu) return
-    const onDown = (e: MouseEvent): void => {
-      if (!box.current?.contains(e.target as Node)) setMenu(false)
-    }
-    const onKey = (e: globalThis.KeyboardEvent): void => {
-      if (e.key === 'Escape') setMenu(false)
-    }
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
-    }
+  const button = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  useMenu(menu, list, () => setMenu(false), button)
+  /** Drawn above everything, or the card around the box would cut it off. With no room for it below, it opens above. */
+  const [place, setPlace] = useState<CSSProperties>()
+  useLayoutEffect(() => {
+    if (!list.current) return
+    const { top, right } = box.current!.getBoundingClientRect()
+    const side = window.innerWidth - right
+    const tall = list.current.offsetHeight
+    setPlace(top + 40 + tall > window.innerHeight && top > tall ? { right: side, bottom: window.innerHeight - top + 4, transformOrigin: 'bottom right' } : { right: side, top: top + 32 })
   }, [menu])
 
   const rewritten = async (action: AiAction): Promise<{ text: string } | { why: string }> => {
@@ -151,6 +148,14 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
     produced.current = r.text
     now.current.onChange(r.text)
   }
+
+  /** Chosen with the keyboard: once the answer is there, the writing goes on in the same place. */
+  const onwards = useRef(false)
+  useEffect(() => {
+    if (busy || !onwards.current) return
+    onwards.current = false
+    if (document.activeElement === document.body) area.current?.focus({ preventScroll: true })
+  }, [busy])
 
   return (
     <div ref={box} className="group/ai relative">
@@ -202,6 +207,7 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
         }}
       />
       {pen && <button
+        ref={button}
         title="Rewrite with AI"
         aria-label="Rewrite with AI"
         aria-haspopup="menu"
@@ -214,10 +220,18 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
       >
         {busy ? <Spinner size={11} /> : <PenLine size={13} />}
       </button>}
-      {menu && (
-        <div role="menu" className="anim-menu absolute right-0 top-8 z-20 w-60 rounded-xl border border-line bg-surface p-1 shadow-pop">
+      {menu && createPortal(
+        <div ref={list} role="menu" className="anim-menu fixed z-50 w-60 rounded-xl border border-line bg-surface p-1 shadow-pop" style={place}>
           {[...AI_ACTIONS.filter(([a]) => !onMac || ON_MAC.includes(a)), ...(jd.trim() && !onMac ? ([['tailor', 'Tailor to job', 'Use the job post’s wording', <Target key="t" size={13} />]] as typeof AI_ACTIONS) : [])].map(([a, name, hint, icon]) => (
-            <button key={a} role="menuitem" className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-surface-2" onClick={() => run(a)}>
+            <button
+              key={a}
+              role="menuitem"
+              className="no-ring flex w-full items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
+              onClick={(e) => {
+                onwards.current = !e.detail
+                void run(a)
+              }}
+            >
               <span className="mt-0.5 text-fg-muted">{icon}</span>
               <span className="min-w-0">
                 <span className="block text-[13px]">{name}</span>
@@ -225,7 +239,8 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
               </span>
             </button>
           ))}
-        </div>
+        </div>,
+        document.body
       )}
       {(error || note || undo !== null) && (
         <div className="anim-rise mt-1 flex gap-2 text-[11.5px]" role="status">

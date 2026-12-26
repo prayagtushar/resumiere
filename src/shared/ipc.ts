@@ -262,7 +262,8 @@ export interface RendererApi {
   pasteboardFiles(): Promise<string[]>
 
   getSettings(): Promise<Settings>
-  setSettings(patch: Partial<Omit<Settings, 'workspace'>>): Promise<Settings>
+  /** `aiIfUnset` is what was found for someone who hasn't chosen: what they chose in the meantime stands. */
+  setSettings(patch: Partial<Omit<Settings, 'workspace'>> & { aiIfUnset?: AiProvider }): Promise<Settings>
   aiRewrite(req: AiRequest): Promise<AiResult>
   update(install: boolean): Promise<UpdateStatus>
   spellCheck(texts: string[], ignore: string[]): Promise<Misspelling[]>

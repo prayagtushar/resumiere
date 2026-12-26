@@ -46,6 +46,8 @@ pub type Settings = Stored;
 pub struct Patch {
     compile_delay_ms: Option<u32>,
     ai_provider: Option<String>,
+    /// What was found for someone who hasn't chosen. Whatever they chose while it was looked for stands.
+    ai_if_unset: Option<String>,
     agent_model: Option<String>,
     autosave: Option<bool>,
     check_updates: Option<bool>,
@@ -85,9 +87,7 @@ pub fn get_settings<R: Runtime>(app: AppHandle<R>) -> Settings {
     with_paper(stored(&app))
 }
 
-#[tauri::command]
-pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Settings, String> {
-    let mut s = stored(&app);
+fn change(s: &mut Stored, patch: Patch) {
     if let Some(ms) = patch.compile_delay_ms {
         s.compile_delay_ms = ms.clamp(300, 5000);
     }
@@ -96,6 +96,11 @@ pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Setti
             if p != s.ai_provider {
                 s.agent_model = String::new();
             }
+            s.ai_provider = p;
+        }
+    }
+    if let Some(p) = patch.ai_if_unset {
+        if s.ai_provider.is_empty() && known(&p) {
             s.ai_provider = p;
         }
     }
@@ -113,6 +118,12 @@ pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Setti
     if patch.check_updates.is_some() {
         s.check_updates = patch.check_updates;
     }
+}
+
+#[tauri::command]
+pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Settings, String> {
+    let mut s = stored(&app);
+    change(&mut s, patch);
     std::fs::write(file(&app), serde_json::to_string_pretty(&s).unwrap())
         .map_err(|e| e.to_string())?;
     Ok(with_paper(s))
@@ -127,6 +138,26 @@ pub fn set_workspace<R: Runtime>(app: &AppHandle<R>, root: Option<String>) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_found_never_replaces_a_choice() {
+        let after = |chosen: &str, patch: &str| {
+            let mut s = Stored {
+                ai_provider: chosen.into(),
+                ..Stored::default()
+            };
+            change(&mut s, serde_json::from_str(patch).unwrap());
+            s.ai_provider
+        };
+        assert_eq!(after("", r#"{"aiIfUnset":"apple"}"#), "apple");
+        for chosen in ["none", "apple", "codex"] {
+            assert_eq!(after(chosen, r#"{"aiIfUnset":"claude-code"}"#), chosen);
+        }
+        assert_eq!(after("codex", r#"{"aiProvider":"none"}"#), "none");
+        assert_eq!(after("none", r#"{"aiProvider":""}"#), "");
+        assert_eq!(after("none", r#"{"aiProvider":"something"}"#), "none");
+        assert_eq!(after("", r#"{"aiIfUnset":"something"}"#), "");
+    }
 
     #[test]
     fn settings_from_before_still_load_and_nothing_is_decided_for_you() {

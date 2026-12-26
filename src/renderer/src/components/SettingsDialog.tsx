@@ -2,7 +2,7 @@ import { AiProviders } from './AiProviders'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
-import { findAi } from '../lib/ai'
+import { chooseAi } from '../lib/ai'
 import { useTheme, type ThemePref } from '../lib/theme'
 import { Dialog, Segmented, Switch } from './ui'
 
@@ -34,8 +34,10 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
 
   const useAi = async (on: boolean): Promise<void> => {
     await save({ aiProvider: on ? '' : 'none' })
-    const found = on && (await findAi())
-    if (found) await save({ aiProvider: found })
+    const chosen = on && (await chooseAi())
+    if (!chosen) return
+    setSettings(chosen)
+    onSaved(chosen)
   }
 
   return (

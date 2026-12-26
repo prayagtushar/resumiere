@@ -34,8 +34,12 @@ export function aiLabel(s: Settings | null): string {
   return AGENT_NAMES[s.aiProvider] + (s.agentModel ? ` · ${s.agentModel}` : '')
 }
 
-/** What to use for someone who hasn't picked: the first AI app they are signed in to, or else the model on this Mac. */
-export async function findAi(): Promise<AiProvider | null> {
-  for (const id of AGENT_ORDER) if ((await window.api.detectAgent(id).catch(() => null))?.signedIn) return id
-  return (await window.api.macModel().catch(() => null)) === 'ready' ? 'apple' : null
+/** For someone who hasn't chosen: the first AI app they are signed in to, or else the model on this Mac. */
+export async function chooseAi(): Promise<Settings | null> {
+  const found = async (): Promise<AiProvider | null> => {
+    for (const id of AGENT_ORDER) if ((await window.api.detectAgent(id).catch(() => null))?.signedIn) return id
+    return (await window.api.macModel().catch(() => null)) === 'ready' ? 'apple' : null
+  }
+  const aiIfUnset = await found()
+  return aiIfUnset && window.api.setSettings({ aiIfUnset })
 }

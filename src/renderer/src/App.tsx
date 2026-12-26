@@ -43,7 +43,7 @@ import { resumeText, texText, type KeywordKind, type KeywordMatch } from '../../
 import { newId } from '../../shared/resume/types'
 import { useCompile, type CompileStatus } from './hooks/useCompile'
 import { Segmented, Spinner, useExit } from './components/ui'
-import { aiOff, aiReady, findAi } from './lib/ai'
+import { aiOff, aiReady, chooseAi } from './lib/ai'
 import { useProofs } from './lib/proofs'
 import { useTheme } from './lib/theme'
 import {
@@ -1061,10 +1061,8 @@ export default function App(): React.JSX.Element {
     window.api.getSettings().then(async (st) => {
       setSettings(st)
       if (st.aiProvider) return
-      const found = await findAi()
-      // Picked in Settings while this was looking: that choice stands.
-      if (!found || (await window.api.getSettings()).aiProvider) return
-      setSettings(await window.api.setSettings({ aiProvider: found }))
+      const chosen = await chooseAi()
+      if (chosen) setSettings(chosen)
     })
     // Going online is for the user to allow: asked once, of someone who has come back.
     void Promise.all([window.api.getSettings(), window.api.listRecents()]).then(([st, before]) => {

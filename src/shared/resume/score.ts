@@ -300,7 +300,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   })
 
   const spill = !!layout && layout.pages === 2 && layout.lastPageLines <= SMALL_OVERFLOW_LINES
-  const fit = !layout ? 10 : layout.pages > 1 ? (spill ? 8 : 12) : layout.lastPageFill >= 0.75 ? 15 : layout.lastPageFill >= UNDERFILL ? 12 : 7
+  const fit = !layout ? 10 : layout.pages > 1 ? (spill ? 8 : 12) : layout.lastPageFill >= UNDERFILL ? 15 : 7
   cats.push({
     key: 'length',
     where,

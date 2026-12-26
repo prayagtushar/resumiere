@@ -2262,6 +2262,7 @@ export default function App(): React.JSX.Element {
             <Start
               recents={recents}
               templates={templates}
+              onApply={onlyResumes.length ? () => runSafe(startApplication) : undefined}
               onImport={() => void actions.current.import()}
               onBlank={() => void startBlank()}
               onOpen={() => runSafe(() => actions.current.open())}

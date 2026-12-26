@@ -42,12 +42,12 @@ interface Row {
   doc: ResumeDoc
 }
 
-/** An application is under the first one it fits. */
+/** What can't wait comes first. */
 const GROUPS: { title: string; has(j: JobInfo): boolean }[] = [
-  { title: 'Time to follow up', has: (j) => needsFollowUp(j) },
   { title: 'Closing soon', has: (j) => closingSoon(j) },
-  { title: 'Interviewing', has: (j) => j.status === 'interview' },
+  { title: 'Interviewing', has: (j) => j.status === 'interview' && !needsFollowUp(j) },
   { title: 'Offers', has: (j) => j.status === 'offer' },
+  { title: 'Time to follow up', has: (j) => needsFollowUp(j) },
   { title: 'Preparing', has: (j) => j.status === 'preparing' },
   { title: 'Waiting to hear', has: (j) => j.status === 'sent' },
   { title: 'Closed', has: (j) => j.status === 'closed' }
@@ -206,12 +206,6 @@ export function Applications(p: Props) {
                           <span className="block truncate text-xs text-fg-muted">{[interviewLabel(r), closesWhen(r.job, r.doc.page?.paper === 'a4'), r.job.role || r.file, sentLabel(r.job)].filter(Boolean).join(' · ')}</span>
                           {r.job.notes.trim() && <span className="mt-0.5 block truncate text-xs text-fg-muted">{r.job.notes.trim().split('\n')[0]}</span>}
                         </button>
-                        {matches.get(r.doc) != null && (
-                          <span className="hidden shrink-0 text-right text-xs tabular-nums text-fg-muted @2xl:block" title="Keywords from the job post your resume shows">
-                            {matches.get(r.doc)}% match
-                          </span>
-                        )}
-                        <span className="w-7 shrink-0">{webLink(r.job.link) && <OpenLink url={webLink(r.job.link)!} />}</span>
                         {(needsFollowUp(r.job) || (interviewed(r.job) && !hasFollowed(r.job))) && (
                           <button className="btn btn-outline h-7 shrink-0 text-xs" onClick={() => writeTo(r)}>
                             <Mail size={12} /> {needsFollowUp(r.job) ? 'Follow up' : 'Say thanks'}
@@ -222,6 +216,12 @@ export function Applications(p: Props) {
                             <MessagesSquare size={12} /> Get ready
                           </button>
                         )}
+                        {matches.get(r.doc) != null && (
+                          <span className="hidden w-[72px] shrink-0 text-right text-xs tabular-nums text-fg-muted @2xl:block" title="Keywords from the job post your resume shows">
+                            {matches.get(r.doc)}% match
+                          </span>
+                        )}
+                        <span className="w-7 shrink-0">{webLink(r.job.link) && <OpenLink url={webLink(r.job.link)!} />}</span>
                         <select className="select w-32 shrink-0" aria-label={`Status of ${r.job.company || r.file}`} value={r.job.status} onChange={(e) => setStatus(r, e.target.value as JobStatus, e.target)}>
                           {STATUSES.map((s) => (
                             <option key={s.id} value={s.id}>

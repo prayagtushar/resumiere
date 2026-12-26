@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowRight, FileCode2, FileInput, FilePlus2, FileText, FolderOpen } from 'lucide-react'
+import { ArrowRight, Briefcase, FileCode2, FileInput, FilePlus2, FileText, FolderOpen } from 'lucide-react'
 import type { TemplateInfo } from '../../../shared/ipc'
 import { Segmented } from './ui'
 
 interface Props {
   recents: string[]
   templates: TemplateInfo[]
+  /** A copy of a resume for a job, once there is one to copy. */
+  onApply?(): void
   onImport(): void
   onBlank(): void
   onOpen(): void
@@ -46,7 +48,8 @@ export function Start(p: Props) {
             <FolderOpen size={14} /> Open a file…
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className={`grid gap-3 ${p.onApply ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          {p.onApply && <Choice icon={<Briefcase size={18} />} title="Apply for a job" detail="Paste the job post or its link. You get a copy of your resume to tailor." onClick={p.onApply} />}
           <Choice icon={<FileInput size={18} />} title="Import mine" detail="A PDF, a Word file or a photo. LinkedIn’s “Save to PDF” works too." onClick={p.onImport} />
           <Choice icon={<FilePlus2 size={18} />} title="Start blank" detail="An empty form to fill in, step by step" onClick={p.onBlank} />
         </div>

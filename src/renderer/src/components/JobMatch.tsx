@@ -99,11 +99,13 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   const deferredData = useDeferredValue(data)
   // A resume that isn't for one job keeps the order that suits them all.
   const mine = !!job && isApplication(job)
+  /** They have it already: nothing in it can be put better for them now. */
+  const gone = mine && job.status !== 'preparing'
   const [had, first] = useMemo((): [Tip[], Tip[]] => {
-    if (!mine || !deferredData || !m) return [[], []]
+    if (!mine || gone || !deferredData || !m) return [[], []]
     const had = written(deferredData, deferredJd, m.keywords, others ?? [])
     return [had, fitFirst(deferredData, deferredJd).filter((t) => !had.some((h) => h.entry === t.entry && (h.line === t.line || h.first)))]
-  }, [mine, deferredData, deferredJd, m, others])
+  }, [mine, gone, deferredData, deferredJd, m, others])
   const address = useMemo(() => applyAddress(deferredJd), [deferredJd])
   const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy && !k.said) ?? []
   const said = m?.keywords.filter((k) => k.said) ?? []
@@ -377,8 +379,12 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                   <div className="mt-0.5 text-xs leading-relaxed text-fg-muted">
                     {missing.length === 0
                       ? 'Every keyword is covered.'
-                      : `${missing.length} missing. Add the ones you genuinely have, in a bullet that shows how you used them; ATS filters and recruiters both look for them.`}
-                    {m.years.length > 0 && <> Asks for {m.years.join(', ')} of experience.</>}
+                      : gone
+                        ? `${missing.length} missing.${/sent|interview/.test(job.status) ? ' Have an answer ready in case they ask.' : ''}`
+                        : missing.some((k) => k.required)
+                          ? `${missing.length} missing. Add the ones you genuinely have, in a bullet that shows how you used them; ATS filters and recruiters both look for them.`
+                          : 'Your resume shows everything they require. What’s missing is only nice to have.'}
+                    {m.years.length > 0 && <span className="block">They ask for {m.years.join(', ')} of experience.</span>}
                   </div>
                 </div>
               </div>

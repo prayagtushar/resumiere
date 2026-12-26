@@ -272,4 +272,11 @@ describe('words that mean something else', () => {
     const found = names('Billing Clerk\n\nWhat we offer\n- Dental and vision\n- 401k\n\nWhat Is Required (Qualifications)\n- Medical billing with ICD-10 and CPT codes\n- QuickBooks')
     expect(found).toEqual(expect.arrayContaining(['medical billing', 'QuickBooks']))
   })
+
+  it('knows a certificate by what is said about it, whatever its letters are', () => {
+    const kind = (post: string, name: string): string | undefined => extractKeywords(post).find((k) => k.name === name)?.kind
+    expect(kind('Clinical Nurse Leader\nNice to have\n- CNL certification', 'CNL')).toBe('credential')
+    expect(kind('Installer\nRequirements\n- Must be certified in AMPP', 'AMPP')).toBe('credential')
+    expect(kind('Administrator\nRequirements\n- Experience with SSL certificates', 'SSL')).not.toBe('credential')
+  })
 })

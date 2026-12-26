@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { contentChecks, layoutChecks } from '../src/shared/resume/checks'
-import { draftLetter, draftSummary, spokenTitle, yearsLike } from '../src/shared/resume/draft'
+import { draftLetter, draftMail, draftSummary, spokenTitle, yearsLike } from '../src/shared/resume/draft'
 import { dropItem, hasItem, withItem } from '../src/shared/resume/editing'
 import { canDraft } from '../src/shared/resume/exports'
 import { gapsIn } from '../src/shared/resume/gaps'
@@ -205,9 +205,30 @@ describe('a first letter', () => {
     // What the post asks for comes before what only sounds good.
     expect(list.list[0]).toBe('Built weekly schedules in Excel for a team of 22')
     expect(list.list).toHaveLength(3)
-    expect(body).toMatch(/You ask for .*Excel/)
+    // Those lines show what is asked for already, so there is nothing to add.
+    expect(body).not.toMatch(/You ask for/)
     expect(body).not.toMatch(/\[number\]|Responsible for/)
     expect(letterGaps(body).length).toBeLessThan(3)
+  })
+
+  it('says which licenses you have in a finished sentence, and picks lines that each show something else', () => {
+    const nurse = resume(
+      [
+        entry('Charge Nurse', 'Larkspur Medical Center', '2021 – Present', ['Trained 14 new graduates on the step-down unit', 'Trained 9 travel nurses on the step-down unit', 'Cut patient falls by 38% in one year', 'Scheduled 40 nurses across three shifts']),
+        entry('Registered Nurse', 'Maple Ridge Hospital', '2018 – 2021', ['Cared for 6 patients a shift'])
+      ],
+      [['Licenses', 'RN, BLS and ACLS'], ['Systems', 'Epic, Pyxis']]
+    )
+    const post = 'Clinical Nurse Leader\nRequirements:\n- Active RN license\n- BLS and ACLS\n- Staff training\n- Scheduling\n- Epic and Pyxis\n- CCRN'
+    const body = draftLetter(nurse, { company: 'Silver Birch', role: 'Clinical Nurse Leader', post }, now)
+    expect(body).toMatch(/\n\nI have the RN license, ACLS and BLS you ask for\. You also ask for Pyxis and Epic\. \[One sentence: where you used both\.\]\n/)
+    const { list } = letterBlocks(body).find((b) => 'list' in b) as { list: string[] }
+    expect(list.filter((l) => /^Trained/.test(l))).toHaveLength(1)
+    expect(list).toContain('Scheduled 40 nurses across three shifts')
+    // The email has the licenses too, and nothing to fill in.
+    const mail = draftMail(nurse, { company: 'Silver Birch', role: 'Clinical Nurse Leader', post }, now)
+    expect(mail).toMatch(/I have the RN license, ACLS and BLS you ask for\./)
+    expect(letterGaps(mail)).toHaveLength(0)
   })
 
   it('works without a post, a company or a role', () => {

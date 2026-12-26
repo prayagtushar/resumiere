@@ -134,25 +134,64 @@ export function draftSummary(raw: ResumeData, now = new Date()): string | null {
   return [`${person.short}.`, skills && `Skilled in ${skills}.`, result && `${result}.`].filter(Boolean).join(' ')
 }
 
-/** The lines of a resume that speak best for this job, up to three. */
-function bestFor(sections: Section[], post: string): string[] {
+/** The lines of a resume that speak best for this job. Each next one shows something the ones before it don't. */
+function bestFor(sections: Section[], post: string, most: number): { t: string; names: string[] }[] {
   const lines = sections
     .flatMap((s) => (s.kind === 'entries' && kindOf(s.title) !== 'education' ? s.items : []))
     .slice(0, 6)
     .flatMap((e, n) => linesOf(e, 170).map((t) => ({ t, w: proof(t) - n })))
   const fits = post ? shownBy(post, lines.map((l) => l.t)) : []
-  return best(lines.map((l, i) => ({ ...l, w: l.w + 1.5 * (fits[i]?.worth ?? 0) }))).slice(0, 3)
+  const left = lines.map((l, i) => ({ ...l, names: fits[i]?.names ?? [], each: fits[i]?.each ?? [] }))
+  const out: typeof left = []
+  const worth = (l: (typeof left)[number]): number => l.w + 1.5 * l.names.reduce((sum, name, i) => sum + l.each[i] * (out.some((o) => o.names.includes(name)) ? 0.2 : 1), 0)
+  while (left.length && out.length < most) {
+    const next = left.reduce((a, b) => (worth(b) > worth(a) ? b : a))
+    left.splice(left.indexOf(next), 1)
+    out.push(next)
+  }
+  return out
+}
+
+/** Papers whose short name is not what one has: "the RN license", "a CPR certificate". */
+const PAPERS: Record<string, string> = {
+  RN: 'RN license',
+  LPN: 'LPN license',
+  CNA: 'CNA certificate',
+  'nurse practitioner': 'nurse practitioner license',
+  'physician assistant': 'physician assistant license',
+  EMT: 'EMT license',
+  CPR: 'CPR certificate',
+  'first aid': 'first aid certificate',
+  CPA: 'CPA license',
+  'Series 7': 'Series 7 license',
+  notary: 'notary commission',
+  'enrolled agent': 'enrolled agent license',
+  'registered architect': 'architect license',
+  ITIL: 'ITIL certificate',
+  hazmat: 'hazmat endorsement'
+}
+/** "I have the RN license, BSN and ACLS you ask for." There is nothing to add to that. */
+const papersSaid = (names: string[]): string => (names.length ? `I have the ${and(names.slice(0, 4).map((n) => (Object.hasOwn(PAPERS, n) ? PAPERS[n] : inside(n))))} you ask for.` : '')
+
+/** What the post asks for and the resume has: the papers to hold, and the skills. */
+function askedOf(raw: ResumeData, post: string): { papers: string[]; skills: string[] } {
+  const got = matchJob(post, aiText(raw)).keywords.filter((k) => (k.found || k.said) && k.kind !== 'term')
+  const names = (paper: boolean): string[] => got.filter((k) => (k.kind === 'credential') === paper).map((k) => k.name)
+  return { papers: names(true), skills: names(false) }
 }
 
 /** A short email to apply with, the resume attached. All of it comes from the resume, so nothing is left to fill in. */
 export function draftMail(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role' | 'post'>, now = new Date()): string {
   const sections = visible(clean(raw).sections)
   const person = personIn(sections, now)
-  const results = bestFor(sections, job.post.trim()).slice(0, 2)
+  const post = job.post.trim()
+  const results = bestFor(sections, post, 2)
+  const papers = papersSaid(post ? askedOf(raw, post).papers : [])
   const [role, company] = [job.role.trim(), job.company.trim()]
   return [
     `I would like to apply for ${role ? `the ${role} position` : 'the position you posted'}${company ? ` at ${company}` : ''}. My resume is attached.${person ? ` ${person.said}.` : ''}`,
-    ...(results.length ? [`${job.post.trim() ? 'What I bring to this job' : 'What I bring'}:\n${results.map((r) => `- ${r}`).join('\n')}`] : []),
+    ...(results.length ? [`${post ? 'What I bring to this job' : 'What I bring'}:\n${results.map((r) => `- ${r.t}`).join('\n')}`] : []),
+    ...(papers ? [papers] : []),
     'I would be glad to tell you more. Thank you for your time.'
   ].join('\n\n')
 }
@@ -164,13 +203,16 @@ export function draftLetter(raw: ResumeData, job: Pick<JobInfo, 'company' | 'rol
   if (!person) return letterOutline(job)
   const company = job.company.trim() || '[Company]'
   const post = job.post.trim()
-  const results = bestFor(sections, post)
+  const picked = bestFor(sections, post, 3)
+  const results = picked.map((b) => b.t)
   while (results.length < 2) results.push(results.length ? '[A second result, or a skill the job asks for and where you used it.]' : '[A result that fits this job, with a number.]')
-  const asked = post ? matchJob(post, aiText(raw)).keywords.filter((k) => (k.found || k.said) && k.kind !== 'term').slice(0, 3).map((k) => inside(k.name)) : []
+  const { papers, skills } = post ? askedOf(raw, post) : { papers: [], skills: [] }
+  const more = skills.filter((n) => !picked.some((b) => b.names.includes(n))).slice(0, 3)
+  const has = [papersSaid(papers), more.length > 1 ? `You ${papers.length ? 'also ask' : 'ask'} for ${and(more.map(inside))}. [One sentence: where you used ${more.length > 2 ? 'them' : 'both'}.]` : ''].filter(Boolean).join(' ')
   return [
     `I am applying for the ${job.role.trim() || '[Role]'} position at ${company}. ${person.said}. [One sentence: why this job, in your own words.]`,
     `${post ? 'What I bring to this job' : 'What I bring'}:\n${results.map((r) => `- ${r}`).join('\n')}`,
-    ...(asked.length > 1 ? [`You ask for ${and(asked)}. [One sentence: where you used ${asked.length > 2 ? 'them' : 'both'}.]`] : []),
+    ...(has ? [has] : []),
     `I would be glad to talk through how I can help ${company}. Thank you for your time.`
   ].join('\n\n')
 }

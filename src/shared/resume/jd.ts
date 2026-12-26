@@ -614,6 +614,7 @@ function otherTerms(lines: (Line & { rest: string })[], company: string, title: 
     } else into.set(k, { n: 1, nice, name })
   }
   const acronyms: Seen = new Map()
+  const papers = new Set<string>()
   const words: Seen = new Map()
   for (const { rest, text, nice, them } of lines) {
     // Acronyms (ICU, ACLS, QTS, CPA) name licences, units and qualifications; one mention is enough.
@@ -625,6 +626,8 @@ function otherTerms(lines: (Line & { rest: string })[], company: string, title: 
         if (!a.split(/[ -]/).some((x) => COMMON.has(x)) && !CREDENTIAL.test(text) && !ASKED.test(rest.slice(0, m.index))) continue
         if (!/[A-Z].*[A-Z]/.test(a) || employer.has(a.toLowerCase()) || STOP.has(a.toLowerCase()) || KNOWN.has(a.toLowerCase()) || a.split(/[ -]/).every((x) => NOT_ACRONYM.has(x))) continue
         seen(acronyms, a, nice)
+        // "CNL certification", "certified in CNL". An SSL certificate is something else.
+        if (!/^(?:SSL|TLS)/.test(a) && (/^\s*(?:certif|licen[sc]|credential)/i.test(rest.slice(m.index + m[0].length)) || /\b(?:certified|licensed) (?:(?:as|in) )?(?:an? )?$/i.test(rest.slice(0, m.index)))) papers.add(a)
       }
     const plain = (w: string | undefined, min: number): boolean => {
       const l = w?.toLowerCase() ?? ''
@@ -640,7 +643,7 @@ function otherTerms(lines: (Line & { rest: string })[], company: string, title: 
       })
     })
   }
-  const out: Keyword[] = [...acronyms].map(([name, v]) => ({ name, kind: 'term', required: !v.nice, mentions: v.n, exact: true }))
+  const out: Keyword[] = [...acronyms].map(([name, v]) => ({ name, kind: papers.has(name) ? 'credential' : 'term', required: !v.nice, mentions: v.n, exact: true }))
   for (const [k, v] of words) {
     // A lone word has to be what the job title is about. Always in capitals, it's a place or a person.
     const [first, second] = k.split(' ')
@@ -741,14 +744,15 @@ function hitsIn(text: string, whole = text): (k: Keyword) => number {
 
 const weight = (k: Keyword): number => (k.kind === 'term' ? 0.5 : 1) * (k.required ? 2 : 1)
 
-/** What a post asks for that each line shows, and how much that counts for. */
-export function shownBy(jd: string, lines: string[]): { names: string[]; worth: number }[] {
+/** What a post asks for that each line shows, and how much that counts for, in all and one by one. */
+export function shownBy(jd: string, lines: string[]): { names: string[]; each: number[]; worth: number }[] {
   const keywords = extractKeywords(jd)
   const whole = lines.join('\n')
   return lines.map((l) => {
     const hits = hitsIn(l, whole)
     const shown = keywords.filter((k) => hits(k) || (k.kind !== 'term' && doing(k.name, l)))
-    return { names: shown.map((k) => k.name), worth: shown.reduce((sum, k) => sum + weight(k), 0) }
+    const each = shown.map(weight)
+    return { names: shown.map((k) => k.name), each, worth: each.reduce((sum, w) => sum + w, 0) }
   })
 }
 

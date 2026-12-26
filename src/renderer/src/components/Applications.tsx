@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Briefcase, Copy, FolderOpen, Mail, MessagesSquare, Plus } from 'lucide-react'
 import type { FileNode } from '../../../shared/ipc'
-import { applicationTable, closesWhen, closingSoon, daysSince, hasFollowed, interviewed, isApplication, needsFollowUp, sentLabel, STATUSES, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
+import { applicationTable, closesWhen, closingSoon, daysSince, hasFollowed, interviewed, interviewWhen, isApplication, needsFollowUp, sentLabel, STATUSES, today, webLink, withStatus } from '../../../shared/resume/job'
 import { matchJob, resumeText } from '../../../shared/resume/jd'
 import { shownResume } from '../../../shared/resume/shown'
 import type { NoteKind } from '../../../shared/resume/note'
@@ -56,7 +56,7 @@ const GROUPS: { title: string; has(j: JobInfo): boolean }[] = [
 const groupOf = (j: JobInfo): string => GROUPS.find((g) => g.has(j))!.title
 
 /** The order of interviews: a thank-you to write, then the next ones by day, then those without a day, then the ones behind you. */
-const turn = (j: JobInfo): string => `${interviewed(j) ? (hasFollowed(j) ? 3 : 0) : j.interview ? 1 : 2}${j.interview ?? ''}`
+const turn = (j: JobInfo): string => `${interviewed(j) ? (hasFollowed(j) ? 3 : 0) : j.interview ? 1 : 2}${j.interview ?? ''}${j.interviewAt ?? ''}`
 
 const lastCall = (j: JobInfo): string => (j.closes ? `${j.closes < today() ? 2 : 0}${j.closes}` : '1')
 
@@ -243,7 +243,7 @@ export function Applications(p: Props) {
 }
 
 /** Before the role, so a narrow window can't cut it off. */
-const interviewLabel = ({ job, doc }: Row): string => (job.status === 'interview' && job.interview ? `Interview ${whenIs(job.interview, doc.page?.paper === 'a4')}` : '')
+const interviewLabel = ({ job, doc }: Row): string => (job.status === 'interview' && job.interview ? `Interview ${interviewWhen(job, doc.page?.paper === 'a4')}` : '')
 
 function Blank({ icon, title, text, action, onAction }: { icon: React.ReactNode; title: string; text: string; action: string; onAction(): void }) {
   return (

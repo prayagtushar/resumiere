@@ -331,6 +331,7 @@ pub fn run() {
             share::show_pdf,
             share::drag_pdf,
             share::open_link,
+            share::add_day,
             forms::show_pieces,
             forms::pieces,
             forms::copy_text,

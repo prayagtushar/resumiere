@@ -26,6 +26,9 @@ export function daysSince(date: string, now = new Date()): number | null {
 /** The interview was before today. */
 export const interviewed = (j: JobInfo, now = new Date()): boolean => j.status === 'interview' && (daysSince(j.interview ?? '', now) ?? 0) > 0
 
+/** Today or later. */
+export const ahead = (day: string | undefined, now = new Date()): boolean => (daysSince(day ?? '', now) ?? 1) <= 0
+
 /** Quiet for this long since they had it, talked to you or were written to: time to follow up. */
 export const FOLLOW_UP_DAYS = 7
 const heard = (j: JobInfo, now: Date): string => (interviewed(j, now) ? j.interview! : j.sent)
@@ -60,6 +63,15 @@ export function whenIs(day: string | undefined, a4 = false, now = new Date()): s
   const [y, m, n] = day!.split('-').map(Number)
   return `on ${new Date(y, m - 1, n).toLocaleDateString(a4 ? 'en-GB' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`
 }
+
+/** "on Tue, Jan 6 at 2:30 PM": the interview, with its time once that is known. */
+export function interviewWhen(j: JobInfo, a4 = false, now = new Date()): string {
+  const when = whenIs(j.interview, a4, now)
+  const [h, m] = (j.interviewAt ?? '').split(':')
+  if (!when || !m) return when
+  return `${when} at ${a4 ? `${h}:${m}` : `${Number(h) % 12 || 12}${m === '00' ? '' : `:${m}`} ${Number(h) < 12 ? 'AM' : 'PM'}`}`
+}
+
 /** Moving to "Sent" fills in today, unless a date is already there. */
 export function withStatus(j: JobInfo, status: JobStatus, now = new Date()): JobInfo {
   return { ...j, status, sent: status !== 'preparing' && !j.sent && j.status === 'preparing' ? today(now) : j.sent }
@@ -90,7 +102,7 @@ export function applicationTable(jobs: JobInfo[]): { html: string; text: string 
   const closes = jobs.some((j) => j.status === 'preparing' && j.closes)
   const rows = [
     ['Company', 'Role', 'Status', ...(closes ? ['Closes'] : []), 'Sent', 'Followed up', 'Interview', 'Job post', 'Notes'],
-    ...jobs.map((j) => [j.company, j.role, statusLabel(j.status), ...(closes ? [(j.status === 'preparing' && j.closes) || ''] : []), j.sent, j.followed && j.followed >= j.sent ? j.followed : '', j.interview ?? '', webLink(j.link) ?? j.link, j.notes].map(one))
+    ...jobs.map((j) => [j.company, j.role, statusLabel(j.status), ...(closes ? [(j.status === 'preparing' && j.closes) || ''] : []), j.sent, j.followed && j.followed >= j.sent ? j.followed : '', [j.interview, j.interview && j.interviewAt].filter(Boolean).join(' '), webLink(j.link) ?? j.link, j.notes].map(one))
   ]
   const cell = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   return {

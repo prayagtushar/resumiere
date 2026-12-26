@@ -2,7 +2,7 @@ import { and, NOW, personIn, proof, span } from './draft'
 import { jobsIn, kindOf, unmark } from './exports'
 import { gapsIn } from './gaps'
 import { matchJob, resumeText, shownBy } from './jd'
-import { whenIs } from './job'
+import { interviewWhen } from './job'
 import { shownResume } from './shown'
 import type { JobInfo, ResumeDoc } from './types'
 
@@ -102,7 +102,7 @@ export function prepare(raw: ResumeDoc, now = new Date()): Prep {
 /** All of it as text, to print or keep on a phone. */
 export function prepText(p: Prep, job: JobInfo | undefined, a4 = false): string {
   const list = (items: string[]): string => items.map((i) => `- ${i}`).join('\n')
-  const when = whenIs(job?.interview, a4)
+  const when = job ? interviewWhen(job, a4) : ''
   return [
     [[job?.role.trim(), job?.company.trim()].filter(Boolean).join(', '), when && `Interview ${when}`, job?.notes.trim()].filter(Boolean).join('\n'),
     p.stories.length && `WHAT TO TELL THEM\n${list(p.stories.map((s) => `${s.asked.length ? `${and(s.asked)}: ` : ''}${s.line}${s.where ? ` (${s.where})` : ''}`))}`,

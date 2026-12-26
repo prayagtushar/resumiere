@@ -92,7 +92,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   your email is a web page.
   Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar counts
   both. For an interview, "Get ready" puts your own results next to what the post asks for, with questions to expect
-  and to ask, and there's a thank-you note for the day after. ⌘F filters a long list, and Copy list gives you a table for
+  and to ask, and there's a thank-you note for the day after. The interview, or the last day to apply, goes to your
+  calendar with a reminder. ⌘F filters a long list, and Copy list gives you a table for
   a spreadsheet or a work-search report. It's all in your `.resume` files.
 - **Version history and compare.** Go back to any earlier version, or see word by word how two resumes differ.
 - **LaTeX mode** (⌘L). Turns the resume into a plain LaTeX document you can edit freely; going back restores the

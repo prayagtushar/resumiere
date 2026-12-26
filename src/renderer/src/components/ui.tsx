@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { ExternalLink, FileText, X } from 'lucide-react'
+import { dayFile } from '../../../shared/resume/calendar'
+import type { JobInfo } from '../../../shared/resume/types'
 
 interface DialogProps {
   title: ReactNode
@@ -269,11 +271,18 @@ export function useExit<T>(value: T | null | false | undefined, ms = 180): { sho
 }
 
 /** Opens a saved job post in the browser. */
-export const openPost = (url: string): void => void window.api.openLink(url).catch((e) => window.dispatchEvent(new CustomEvent('rb-error', { detail: String(e) })))
+const say = (e: unknown): void => void window.dispatchEvent(new CustomEvent('rb-error', { detail: String(e) }))
+export const openPost = (url: string): void => void window.api.openLink(url).catch(say)
+
+/** The last day to apply, or the interview, in the calendar app of this Mac. */
+export function addDay(job: JobInfo, what: 'closes' | 'interview'): void {
+  const file = dayFile(job, what)
+  if (file) void window.api.addDay(file.name, file.event).catch(say)
+}
 
 /** A day. An empty date box shows today's date on macOS, as if it were filled in, so until there is one it's a button.
  *  With `calendar` the button opens the calendar too, for a day that is seldom the first one offered. */
-export function DayField({ label, value, empty, first, calendar, onChange }: { label: string; value: string; empty: string; first: string; calendar?: boolean; onChange(day: string): void }) {
+export function DayField({ label, value, empty, first, calendar, time, off, onChange }: { label: string; value: string; empty: string; first: string; calendar?: boolean; /** The time on that day instead. */ time?: boolean; off?: boolean; onChange(day: string): void }) {
   // Emptying one part of the date empties all of it; the rest is still being typed.
   const [typing, setTyping] = useState(false)
   const box = useRef<HTMLInputElement>(null)
@@ -300,7 +309,7 @@ export function DayField({ label, value, empty, first, calendar, onChange }: { l
         <input
           ref={box}
           className="field h-9"
-          type="date"
+          type={time ? 'time' : 'date'}
           autoFocus={typing}
           value={value}
           onFocus={() => setTyping(true)}
@@ -316,7 +325,7 @@ export function DayField({ label, value, empty, first, calendar, onChange }: { l
           onChange={(e) => onChange(e.target.value)}
         />
       ) : (
-        <button type="button" className="field h-9 text-left text-fg-muted" aria-label={`${label}: ${empty}`} onClick={pick}>
+        <button type="button" className="field h-9 text-left text-fg-muted disabled:opacity-60" disabled={off} aria-label={`${label}: ${empty}`} onClick={pick}>
           {empty}
         </button>
       )}

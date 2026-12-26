@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, Copy, Mail } from 'lucide-react'
+import { CalendarPlus, Check, Copy, Mail } from 'lucide-react'
 import { and } from '../../../shared/resume/draft'
 import { prepare, prepText } from '../../../shared/resume/interview'
-import { today, withStatus } from '../../../shared/resume/job'
+import { ahead, today, withStatus } from '../../../shared/resume/job'
 import type { JobInfo, ResumeDoc } from '../../../shared/resume/types'
-import { DayField, Dialog } from './ui'
+import { addDay, DayField, Dialog } from './ui'
 
 const upper = (t: string): string => t[0].toUpperCase() + t.slice(1)
 const tomorrow = (): string => today(new Date(Date.now() + 86_400_000))
@@ -55,6 +55,11 @@ export function InterviewDialog({ doc, onJob, onThanks, onError, onClose }: { do
           <button className="btn -ml-2.5" title="For the day after" onClick={() => (save(), onThanks(job))}>
             <Mail size={13} /> Say thanks…
           </button>
+          {ahead(job.interview) && (
+            <button className="btn" title="With a reminder the day before" onClick={() => addDay(job, 'interview')}>
+              <CalendarPlus size={13} /> Add to Calendar
+            </button>
+          )}
           <button className="btn btn-outline ml-auto" title="All of this as text, to print or keep on your phone" onClick={copy}>
             {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy'}
           </button>
@@ -65,11 +70,12 @@ export function InterviewDialog({ doc, onJob, onThanks, onError, onClose }: { do
       }
     >
       <div className="space-y-7 px-6 pb-7 pt-1" data-testid="prep">
-        <div className="grid grid-cols-[11rem_1fr] gap-3">
+        <div className="grid grid-cols-[10rem_7rem_1fr] gap-3">
           <DayField label="Interview on" value={job.interview ?? ''} empty="Pick the day" first={tomorrow()} calendar onChange={pick} />
+          <DayField label="At" time value={job.interviewAt ?? ''} empty="What time" first="10:00" off={!job.interview} onChange={(interviewAt) => change({ interviewAt: interviewAt || undefined })} />
           <label className="block">
             <span className="label">Notes</span>
-            <textarea className="field block min-h-9" rows={1} value={job.notes} placeholder="What time, where, and who you’ll meet" onChange={(e) => change({ notes: e.target.value })} />
+            <textarea className="field block min-h-9" rows={1} value={job.notes} placeholder="Where, and who you’ll meet" onChange={(e) => change({ notes: e.target.value })} />
           </label>
         </div>
 

@@ -285,6 +285,8 @@ export interface RendererApi {
   dragPdf(docId: string, name: string): Promise<void>
   /** A web address, in the user's browser. */
   openLink(url: string): Promise<void>
+  /** An event for the user's calendar app, which asks before it adds anything. */
+  addDay(name: string, event: string): Promise<void>
   pasteboardFiles(): Promise<string[]>
 
   getSettings(): Promise<Settings>

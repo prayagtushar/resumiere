@@ -1,13 +1,13 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeftRight, ArrowUpToLine, Briefcase, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Pencil, Plus, Undo2, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Pencil, Plus, Undo2, X } from 'lucide-react'
 import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
-import { DayField, OpenLink, openPost, quoted, Ring, useStartIn } from './ui'
+import { addDay, DayField, OpenLink, openPost, quoted, Ring, useStartIn } from './ui'
 import { applyAddress } from '../../../shared/resume/byMail'
 import { unmark } from '../../../shared/resume/exports'
 import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
-import { STATUSES, closesWhen, isApplication, needsFollowUp, sentLabel, today, webLink, whenIs, withStatus } from '../../../shared/resume/job'
+import { STATUSES, ahead, closesWhen, interviewWhen, isApplication, needsFollowUp, sentLabel, today, webLink, withStatus } from '../../../shared/resume/job'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
 import type { JobInfo, JobStatus, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { matchJob, skillLabel, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
@@ -142,13 +142,14 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
       </select>
     )
   /** What comes next for this job, and the ways to do it. */
-  const step: { id: string; title: ReactNode; ways: ReactNode } | null =
+  const step: { id: string; title: ReactNode; keep?: boolean; ways: ReactNode } | null =
     !job || !mine
       ? null
       : job.status === 'preparing' && onForms && onSent
         ? {
             id: 'apply',
             title: <>Ready to apply?{job.closes && <span className="font-normal text-fg-muted"> {closesWhen(job, a4)}.</span>}</>,
+            keep: ahead(job.closes),
             ways: (
               <>
                 {link && (
@@ -173,15 +174,22 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
         : job.status === 'interview' && onInterview && onThanks
           ? {
               id: 'interview',
-              title: job.interview ? `Interview ${whenIs(job.interview, a4)}` : 'Interview coming up?',
+              title: job.interview ? `Interview ${interviewWhen(job, a4)}` : 'Interview coming up?',
               ways: (
                 <>
                   <button className="btn h-7 px-2" onClick={onInterview} title="What they ask for and what you did that shows it, with the questions to expect">
                     <MessagesSquare size={13} /> Get ready
                   </button>
-                  <button className="btn h-7 px-2" onClick={onThanks} title="A thank-you note for the day after">
-                    <Mail size={13} /> Say thanks
-                  </button>
+                  {ahead(job.interview) && (
+                    <button className="btn h-7 px-2" onClick={() => addDay(job, 'interview')} title="With a reminder the day before">
+                      <CalendarPlus size={13} /> Add to Calendar
+                    </button>
+                  )}
+                  {!(job.interview && job.interview > today()) && (
+                    <button className="btn h-7 px-2" onClick={onThanks} title="A thank-you note for the day after">
+                      <Mail size={13} /> Say thanks
+                    </button>
+                  )}
                 </>
               )
             }
@@ -198,8 +206,15 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
             : null
   const foot = (className: string): ReactNode =>
     step && (
-      <div className={`flex flex-wrap items-center gap-x-1 bg-accent-soft px-1.5 pb-1.5 pt-2 ${className}`} data-testid={step.id}>
-        <div className="w-full px-2 text-[12.5px] font-medium">{step.title}</div>
+      <div className={`flex flex-wrap items-center gap-x-1 bg-accent-soft px-1.5 pb-1.5 pt-2 [&_.btn:hover]:bg-accent/10 ${className}`} data-testid={step.id}>
+        <div className="flex w-full items-center gap-1 px-2 text-[12.5px] font-medium">
+          <span>{step.title}</span>
+          {step.keep && (
+            <button className="btn btn-icon -my-1 h-6 w-6 text-fg-muted" title="Add the last day to your calendar, with a reminder two days before" aria-label="Add to Calendar" onClick={() => addDay(job!, 'closes')}>
+              <CalendarPlus size={13} />
+            </button>
+          )}
+        </div>
         {step.ways}
       </div>
     )

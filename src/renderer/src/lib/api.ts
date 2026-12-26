@@ -107,6 +107,7 @@ export const api: RendererApi = {
   workspaceDragOut: (paths, called) => invoke('workspace_drag_out', { paths, called }),
   workspaceCopy: (paths, called) => invoke('workspace_copy', { paths, called }),
   openLink: (url) => invoke('open_link', { url }),
+  addDay: (name, event) => invoke('add_day', { name, event }),
   showPieces: (content, open) => invoke('show_pieces', { content: JSON.stringify(content), open }),
   pieces: async () => JSON.parse((await invoke<string>('pieces')) || 'null') as FormsContent | null,
   onPieces: (cb) => subscribe(() => listen('pieces', () => cb())),

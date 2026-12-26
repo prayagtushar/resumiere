@@ -27,6 +27,10 @@ pub async fn share_pdf<R: Runtime>(
 /// The file stays until macOS empties its folder for temporary files: a message may be sent much later.
 /// It has a folder of its own there, so what arrives is called just `name`.
 pub async fn write(name: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
+    write_as(name, "pdf", pdf).await
+}
+
+async fn write_as(name: &str, kind: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
     let name = if valid_name(name) {
         name.trim()
     } else {
@@ -37,8 +41,8 @@ pub async fn write(name: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
         .unwrap_or_default();
     let dir = std::env::temp_dir().join(format!("resumiere-share-{}", now.as_nanos()));
     tokio::fs::create_dir_all(&dir).await?;
-    let file = dir.join(format!("{name}.pdf"));
-    tokio::fs::write(&file, pdf).await?;
+    let file = dir.join(format!("{name}.{kind}"));
+    tokio::fs::write(&file, bytes).await?;
     Ok(file)
 }
 
@@ -152,6 +156,28 @@ pub fn open_link<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), Strin
     }
     app.opener()
         .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// The last day to apply, or an interview, for the user's calendar app. It asks before it adds anything.
+#[tauri::command]
+pub async fn add_day<R: Runtime>(
+    app: AppHandle<R>,
+    name: String,
+    event: String,
+) -> Result<(), String> {
+    let file = day_file(&name, &event).await?;
+    app.opener()
+        .open_path(file.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+async fn day_file(name: &str, event: &str) -> Result<PathBuf, String> {
+    if !event.starts_with("BEGIN:VCALENDAR\r\n") || event.len() > 64 * 1024 {
+        return Err("That is not a calendar event.".into());
+    }
+    write_as(name, "ics", event.as_bytes())
+        .await
         .map_err(|e| e.to_string())
 }
 
@@ -276,6 +302,17 @@ mod tests {
         let app = mac::mail_app();
         assert!(!app.name.contains('/') && !app.name.ends_with(".app"));
         assert!(!app.attaches || app.name == "Mail");
+    }
+
+    #[tokio::test]
+    async fn only_an_event_goes_to_the_calendar() {
+        let event = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n";
+        let file = day_file("Interview ICU Nurse", event).await.unwrap();
+        assert_eq!(file.file_name().unwrap(), "Interview ICU Nurse.ics");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), event);
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+        assert!(day_file("x", "#!/bin/sh").await.is_err());
+        assert!(day_file("x", &event.repeat(2000)).await.is_err());
     }
 
     #[tokio::test]

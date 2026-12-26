@@ -117,6 +117,8 @@ export interface JobInfo {
   followed?: string
   /** The day of the next interview, once it is known. */
   interview?: string
+  /** When it starts, "14:30", once that is known too. */
+  interviewAt?: string
   notes: string
   /** The job post's text, for keyword matching. */
   post: string

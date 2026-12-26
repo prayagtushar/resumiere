@@ -96,7 +96,7 @@ function job(v: unknown): { job?: JobInfo } {
     sent: day(j.sent),
     ...(day(j.closes) && { closes: day(j.closes) }),
     ...(day(j.followed) && { followed: day(j.followed) }),
-    ...(day(j.interview) && { interview: day(j.interview) }),
+    ...(day(j.interview) && { interview: day(j.interview), ...(typeof j.interviewAt === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(j.interviewAt) && { interviewAt: j.interviewAt }) }),
     notes: str(j.notes, MAX_POST),
     post: str(j.post, MAX_POST)
   }

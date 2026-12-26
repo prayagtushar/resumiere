@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { ResumeForm } from '../src/renderer/src/components/ResumeForm'
@@ -108,8 +108,8 @@ describe('finishing the PDF on request', () => {
       }
     }
     let finish!: () => Promise<string>
-    // A pause no test waits out: whatever compiles was asked for.
-    const Probe = ({ source }: { source: string }): null => ((finish = useCompile('doc', source, 60_000).finish), null)
+    // The pause for LaTeX is one no test waits out: whatever compiles was asked for.
+    const Probe = ({ source }: { source: string }): null => ((finish = useCompile('doc', source, false).finish), null)
     const r = mount()
     const put = async (source: string): Promise<void> => act(async () => r.render(<Probe source={source} />))
     await put('first')
@@ -153,5 +153,78 @@ describe('finishing the PDF on request', () => {
     await act(async () => {})
     await c.calls[2].done('error')
     expect(await broken).toBe('older')
+  })
+})
+
+describe('the page while one types', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+  const wait = (ms: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+  /** Every drawing takes 400 ms. */
+  async function page(live: boolean, wrong = /never/) {
+    const drawn: string[] = []
+    let running = 0
+    let most = 0
+    ;(window as unknown as { api: object }).api = {
+      compile: async (_id: string, source: string) => {
+        drawn.push(source)
+        most = Math.max(most, ++running)
+        await new Promise((ok) => setTimeout(ok, 400))
+        running--
+        return wrong.test(source) ? { status: 'error', diagnostics: [], durationMs: 400 } : { status: 'ok', pdf: new Uint8Array(), diagnostics: [], durationMs: 400 }
+      }
+    }
+    let now!: ReturnType<typeof useCompile>
+    const Probe = ({ source }: { source: string }): null => ((now = useCompile('doc', source, live)), null)
+    const r = mount()
+    const put = async (source: string): Promise<void> => act(async () => r.render(<Probe source={source} />))
+    await put('a')
+    await wait(450)
+    return { drawn, put, shown: () => now.pdfSource, state: () => now.status.kind, most: () => most, finish: () => now.finish() }
+  }
+
+  it('is drawn again soon after the last key', async () => {
+    const p = await page(true)
+    expect([p.shown(), p.state()]).toEqual(['a', 'ok'])
+    await p.put('ab')
+    await wait(250)
+    expect([p.shown(), p.state()]).toEqual(['a', 'compiling'])
+    await wait(400)
+    expect([p.shown(), p.state()]).toEqual(['ab', 'ok'])
+  })
+  it('keeps up without a pause, one drawing at a time, and ends with the latest', async () => {
+    const p = await page(true)
+    const seen = new Set<string>()
+    let text = 'a'
+    for (let i = 0; i < 60; i++) {
+      await p.put((text += 'x'))
+      await wait(100)
+      seen.add(p.shown())
+    }
+    expect(seen.size).toBeGreaterThan(3)
+    expect(p.most()).toBe(1)
+    await wait(1000)
+    expect([p.shown(), p.state()]).toEqual([text, 'ok'])
+  })
+  it('waits for LaTeX to be finished, and never shows half of it', async () => {
+    const p = await page(false, /\{$/)
+    await p.put('a\\textbf{')
+    await wait(900)
+    expect([p.shown(), p.state(), p.drawn.length]).toEqual(['a', 'ok', 1])
+    await wait(200)
+    await p.put('a\\textbf{b}')
+    await wait(400)
+    // What was being drawn is out of date by now.
+    expect([p.shown(), p.state()]).toEqual(['a', 'compiling'])
+    await wait(1100)
+    expect([p.shown(), p.state()]).toEqual(['a\\textbf{b}', 'ok'])
+  })
+  it('needs no drawing for text that is on it again', async () => {
+    const p = await page(true)
+    await p.put('ab')
+    await p.put('a')
+    await wait(2000)
+    expect([p.drawn, p.state(), await p.finish()]).toEqual([['a'], 'ok', 'latest'])
   })
 })

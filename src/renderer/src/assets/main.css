@@ -575,6 +575,9 @@ body {
 .anim-rise {
   animation: rise 260ms var(--ease-out) both;
 }
+.anim-late {
+  animation: fade-in 200ms ease 600ms both;
+}
 .anim-spin {
   animation: spin 0.8s linear infinite;
 }

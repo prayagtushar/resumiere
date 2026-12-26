@@ -274,7 +274,8 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
   return (
     <div className="relative h-full bg-preview t-colors">
       {compiling && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden">
+        // Most are done before there is anything to say about it.
+        <div className="anim-late pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden">
           <div className="progress-bar h-full w-2/5 rounded-full bg-accent" />
         </div>
       )}

@@ -37,7 +37,6 @@ export interface TemplateInfo {
 }
 
 export interface Settings {
-  compileDelayMs: number
   /** Empty means "use the first agent found on this Mac". */
   aiProvider: AiProvider | ''
   agentModel: string

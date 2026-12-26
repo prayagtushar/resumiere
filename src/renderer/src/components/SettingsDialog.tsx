@@ -69,17 +69,6 @@ export function SettingsDialog({ onClose, onSaved }: { onClose(): void; onSaved(
             </Row>
           </Section>
 
-          <Section title="Preview">
-            <Row label="Update the preview" hint="How long to wait after you stop typing.">
-              <Segmented<string>
-                label="Recompile delay"
-                value={String(settings.compileDelayMs)}
-                onChange={(v) => save({ compileDelayMs: Number(v) })}
-                options={[500, 1000, 1500, 2000].map((ms) => ({ value: String(ms), label: `${ms / 1000}s` }))}
-              />
-            </Row>
-          </Section>
-
           <Section title="Saving">
             <Row label="Save automatically" hint="Saves a resume a moment after each edit, and keeps an up-to-date PDF next to it.">
               <Switch label="Save automatically" on={settings.autosave} onChange={(autosave) => save({ autosave })} />

@@ -5,7 +5,6 @@ use tauri::{AppHandle, Runtime};
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Stored {
-    pub compile_delay_ms: u32,
     /// One of `agents::IDS`, `apple::ID` for the model on this Mac, "none" for no AI at all, or empty until
     /// one of them has been found or picked.
     pub ai_provider: String,
@@ -29,7 +28,6 @@ pub struct Stored {
 impl Default for Stored {
     fn default() -> Self {
         Self {
-            compile_delay_ms: 1000,
             ai_provider: String::new(),
             agent_model: String::new(),
             workspace: None,
@@ -47,7 +45,6 @@ pub type Settings = Stored;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Patch {
-    compile_delay_ms: Option<u32>,
     ai_provider: Option<String>,
     /// What was found for someone who hasn't chosen. Whatever they chose while it was looked for stands.
     ai_if_unset: Option<String>,
@@ -91,9 +88,6 @@ pub fn get_settings<R: Runtime>(app: AppHandle<R>) -> Settings {
 }
 
 fn change(s: &mut Stored, patch: Patch) {
-    if let Some(ms) = patch.compile_delay_ms {
-        s.compile_delay_ms = ms.clamp(300, 5000);
-    }
     if let Some(p) = patch.ai_provider {
         if p.is_empty() || known(&p) {
             if p != s.ai_provider {
@@ -166,7 +160,6 @@ mod tests {
     fn settings_from_before_still_load_and_nothing_is_decided_for_you() {
         let s: Stored =
             serde_json::from_str(r#"{"compileDelayMs":500,"canUpdate":true,"gone":1}"#).unwrap();
-        assert_eq!(s.compile_delay_ms, 500);
         assert!(s.autosave && s.check_updates.is_none() && !s.can_update);
         assert!(serde_json::to_string(&s)
             .unwrap()

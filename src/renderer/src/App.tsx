@@ -281,12 +281,12 @@ export default function App(): React.JSX.Element {
   const printed = useMemo(() => (resume ? shownResume(resume) : null), [resume])
   const snapshot = doc?.mode === 'form' ? JSON.stringify(resume) : tex
   const dirty = !!doc && snapshot !== saved
-  const { pdf, pdfSource, diagnostics, status, finish: finishPdf } = useCompile(doc?.key ?? null, source, settings?.compileDelayMs ?? 1000)
+  const { pdf, pdfSource, diagnostics, status, finish: finishPdf } = useCompile(doc?.key ?? null, source, doc?.mode === 'form')
   // The letter compiles under its own id, so it never stands in for the resume's PDF.
   const letterOn = pane === 'letter' && !!resume?.letter
   const letterKey = letterOn && doc ? `${doc.key}-letter` : null
   const letterTex = useMemo(() => (letterOn && printed ? renderLetter(printed) : ''), [letterOn, printed])
-  const letterPdf = useCompile(letterKey, letterTex, settings?.compileDelayMs ?? 1000)
+  const letterPdf = useCompile(letterKey, letterTex)
   const [letterLayout, setLetterLayout] = useState<PdfLayout | null>(null)
   useEffect(() => setLetterLayout(null), [letterKey])
   const [layout, setLayout] = useState<PdfLayout | null>(null)
@@ -1394,7 +1394,7 @@ export default function App(): React.JSX.Element {
   }, [ws?.root])
 
   useEffect(() => {
-    if (!doc?.path || dirty || status.kind !== 'ok' || !pdf || !settings?.autosave || !savedPaths.current.has(doc.path)) return
+    if (!doc?.path || dirty || status.kind !== 'ok' || !pdf || pdfSource !== source || !settings?.autosave || !savedPaths.current.has(doc.path)) return
     const { key, path } = doc
     const t = window.setTimeout(
       () =>
@@ -1408,7 +1408,7 @@ export default function App(): React.JSX.Element {
       400
     )
     return () => window.clearTimeout(t)
-  }, [pdf, doc?.path, doc?.key, dirty, status.kind, settings?.autosave])
+  }, [pdf, pdfSource === source, doc?.path, doc?.key, dirty, status.kind, settings?.autosave])
   // Another file was opened before the last edit was drawn: finish that PDF in the background, so it
   // never says less than the resume it sits beside.
   useEffect(() => {
@@ -1925,7 +1925,7 @@ export default function App(): React.JSX.Element {
       fitAnnounce.current = false
       if (!found.fits) notify(`Still runs onto page 2 at the tightest setting. Cut a few lines${cur?.page?.size === 'small' ? '' : ', or pick a smaller text size in Design'}.`, true)
       else notify(found.fit <= 0 ? 'Fits on one page.' : `Fits on one page: ${FIT_STEPS[found.fit].does.toLowerCase()}.`)
-    }, fitAnnounce.current ? 0 : Math.max(400, (settings?.compileDelayMs ?? 1000) - 200))
+    }, fitAnnounce.current ? 0 : 400)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey, doc?.key])

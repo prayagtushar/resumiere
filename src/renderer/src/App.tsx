@@ -916,24 +916,32 @@ export default function App(): React.JSX.Element {
         lossy.current.delete(doc.path)
       }
       const content = doc.mode === 'form' ? fileText(resume!) : tex
-      if ((await outside(doc.path, content)) === 'theirs') throw new Error('cancelled')
-      if (docKeyRef.current !== doc.key) return
-      const was = diskRef.current
-      diskRef.current = content
-      const write = window.api.saveFile(doc.path, content, freshVersion.current)
-      writing.current = write.catch(() => {})
-      try {
-        await write
-      } catch (e) {
-        if (docKeyRef.current === doc.key) diskRef.current = was
-        notify(String(e), true)
-        throw e
+      const { key, path } = doc
+      const put = async (): Promise<void> => {
+        // Another one was opened while this waited its turn.
+        if (docKeyRef.current !== key) return
+        if ((await outside(path, content)) === 'theirs') throw new Error('cancelled')
+        if (docKeyRef.current !== key) return
+        const was = diskRef.current
+        diskRef.current = content
+        const write = window.api.saveFile(path, content, freshVersion.current)
+        writing.current = write.catch(() => {})
+        try {
+          await write
+        } catch (e) {
+          if (docKeyRef.current === key) diskRef.current = was
+          notify(String(e), true)
+          throw e
+        }
+        if (docKeyRef.current !== key) return
+        freshVersion.current = false
+        savedPaths.current.add(path)
+        owePdf(path)
+        setSaved(snapshot)
       }
-      if (docKeyRef.current !== doc.key) return
-      freshVersion.current = false
-      savedPaths.current.add(doc.path)
-      owePdf(doc.path)
-      setSaved(snapshot)
+      const mine = saves.current.then(put)
+      saves.current = mine.catch(() => {})
+      await mine
     },
     'export-pdf': async () => {
       if (letterOn) return exportLetter('pdf')
@@ -1404,6 +1412,8 @@ export default function App(): React.JSX.Element {
   const asking = useRef<Promise<'mine' | 'theirs'> | null>(null)
   /** The save on its way to the file. Read before it lands, the file would look like someone else's. */
   const writing = useRef<Promise<void>>(Promise.resolve())
+  /** Saves go one after the other. Of two at once, the older text could be the one that stays. */
+  const saves = useRef<Promise<void>>(Promise.resolve())
   const outside = async (path: string, mine: string): Promise<'same' | 'mine' | 'theirs'> => {
     if (asking.current) return asking.current
     const key = docKeyRef.current

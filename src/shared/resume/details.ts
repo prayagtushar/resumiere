@@ -114,6 +114,8 @@ export function withDetails<T extends Holder>(doc: T, changes: Detail[]): T {
 
 /** First and last name: "Priya K. Raman, RN" is Priya Raman. */
 const person = (name: string): string => ((w) => `${w[0]} ${w.at(-1)}`)(plain(name.split(',')[0]).split(' '))
+/** Not somebody else's in the same folder: the name or the email is the same, or there is no name yet. */
+export const samePerson = (a: Basics, b: Basics): boolean => !a.name.trim() || !b.name.trim() || person(a.name) === person(b.name) || (!!b.email.trim() && same('email', a.email, b.email))
 
 /** The other resumes that still have it the old way: the ones to change, and the ones an employer has already, which stay
  *  the way they were sent. Somebody else's in the same folder is neither. */
@@ -122,7 +124,7 @@ export function stillOld(files: Iterable<[string, ResumeDoc]>, changes: Detail[]
   const reach = changes.filter((d) => d.kind === 'phone' || d.kind === 'email')
   for (const [abs, doc] of files) {
     const b = doc.data.basics
-    if (b.name.trim() && ![before, after].some((x) => person(x.name) === person(b.name) || (b.email.trim() && same('email', b.email, x.email)))) continue
+    if (!samePerson(b, before) && !samePerson(b, after)) continue
     const status = isApplication(doc.job) ? doc.job.status : 'preparing'
     if (status === 'preparing' ? outdated(doc, changes).length : status !== 'closed' && outdated(doc, reach).length) out[status === 'preparing' ? 'change' : 'sent'].push(abs)
   }

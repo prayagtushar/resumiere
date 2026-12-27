@@ -116,7 +116,7 @@ function spot<T>(from: T[], i: number, both: [T, T][], at: (kept: T) => number):
 }
 
 /** A copy for another resume: an id that is in use there already becomes a new one. */
-function copyFor<T extends { id: string }>(d: ResumeDoc, item: T): T {
+export function copyFor<T extends { id: string }>(d: ResumeDoc, item: T): T {
   const used = new Set([...d.data.basics.links, ...d.data.sections, ...d.data.sections.flatMap((s): { id: string }[] => (s.kind === 'text' ? [] : s.items))].map((x) => x.id))
   const copy = structuredClone(item) as T & { items?: { id: string }[] }
   for (const x of [copy, ...(copy.items ?? [])]) if (used.has(x.id)) x.id = newId()

@@ -12,7 +12,8 @@ import { newId, type Entry, type ResumeDoc, type Section } from '../../../shared
 import { replaceAll } from '../../../shared/resume/find'
 import { FindBar } from './form/FindBar'
 import { gapHint, IdeasDialog, SkillIdeasDialog } from './form/Ideas'
-import { LibraryContext, LibraryDialog } from './form/Library'
+import { addFromLibrary, sectionKind, type LibraryEntry } from '../../../shared/resume/library'
+import { EntriesDialog, ItemsDialog, LibraryContext, LibraryDialog, useEntryLibrary, useItemLibrary } from './form/Library'
 import { JumpPill, useJump } from './form/jump'
 import { Lines, moved } from './form/Lines'
 import { Grip, useReorder } from './form/reorder'
@@ -78,9 +79,10 @@ interface Words {
   bullet: string
 }
 function wordsFor(title: string): Words {
-  if (/educat|degree|school|course/i.test(title)) return { one: 'school', title: 'Degree', subtitle: 'School', date: '2017 – 2021', bullet: 'Honors, coursework or thesis (optional)' }
-  if (/project|portfolio|open.?source/i.test(title)) return { one: 'project', title: 'Project', subtitle: 'Role or tools', date: '2024', bullet: 'What it was for and what came of it' }
-  if (/experience|employ|work|career|intern|position|appoint/i.test(title)) return { one: 'job', title: 'Job title', subtitle: 'Company', date: 'Jan 2022 – Present', bullet: 'What you did and what changed because of it' }
+  const kind = sectionKind(title)
+  if (kind === 'school') return { one: 'school', title: 'Degree', subtitle: 'School', date: '2017 – 2021', bullet: 'Honors, coursework or thesis (optional)' }
+  if (kind === 'project') return { one: 'project', title: 'Project', subtitle: 'Role or tools', date: '2024', bullet: 'What it was for and what came of it' }
+  if (kind === 'job') return { one: 'job', title: 'Job title', subtitle: 'Company', date: 'Jan 2022 – Present', bullet: 'What you did and what changed because of it' }
   return { one: 'entry', title: 'Title', subtitle: 'Organization', date: 'Jan 2022 – Present', bullet: 'One result or detail' }
 }
 
@@ -568,7 +570,14 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
               </div>
             ))}
           </div>
-          <AddBtn onClick={() => addEntry(s.items.length)}>Add {words.one}</AddBtn>
+          <div className="flex items-center gap-1">
+            <AddBtn onClick={() => addEntry(s.items.length)}>Add {words.one}</AddBtn>
+            <ReuseEntries
+              title={s.title}
+              one={words.one}
+              onAdd={(found) => editDoc((d) => void addFromLibrary(d, index, found), true)}
+            />
+          </div>
         </>
       )}
 
@@ -586,12 +595,42 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
             placeholder="First Aid and CPR, Red Cross (2024)"
             addLabel="Add item"
             at={(i) => bulletPlace(s.id, i)}
-          />
+          >
+            <ReuseItems title={s.title} onAdd={(text) => edit((x) => x.kind === 'list' && void (x.items = [...x.items.filter((l) => l.text.trim()), { id: newId(), text }]), true)} />
+          </Lines>
         </div>
       )}
     </Block>
   )
 })
+
+/** Offers what your other resumes have and this one doesn't. With nothing to offer, there is no button. */
+function ReuseEntries({ title, one, onAdd }: { title: string; one: string; onAdd(found: LibraryEntry): void }) {
+  const found = useEntryLibrary(title, useContext(Whole)())
+  const [open, setOpen] = useState(false)
+  if (!found.length && !open) return null
+  return (
+    <>
+      <button type="button" className={`mt-1.5 ${QUIET}`} title={`Add a ${one} from your other resumes, with everything in it`} onClick={() => setOpen(true)}>
+        Reuse {one === 'entry' ? 'one' : `a ${one}`}…
+      </button>
+      {open && <EntriesDialog one={one} found={found} onAdd={onAdd} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+function ReuseItems({ title, onAdd }: { title: string; onAdd(text: string): void }) {
+  const found = useItemLibrary(title, useContext(Whole)())
+  const [open, setOpen] = useState(false)
+  if (!found.length && !open) return null
+  return (
+    <>
+      <button type="button" className={QUIET} title="Add lines from your other resumes" onClick={() => setOpen(true)}>
+        Reuse…
+      </button>
+      {open && <ItemsDialog title={title} found={found} onAdd={onAdd} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
 
 function SkillRows({ section: s, edit }: { section: Section & { kind: 'skills' }; edit(fn: (s: Section) => void, step?: boolean): void }) {
   const order = useReorder<HTMLDivElement>((from, to) => edit((x) => x.kind === 'skills' && void (x.items = moved(x.items, from, to)), true))

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { bulletLibrary } from '../src/shared/resume/library'
+import { addFromLibrary, bulletLibrary, entryLibrary, itemLibrary } from '../src/shared/resume/library'
 import { fileText, parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { sampleFor } from '../src/shared/resume/samples'
-import type { ResumeDoc } from '../src/shared/resume/types'
+import type { Entry, ResumeDoc, Section } from '../src/shared/resume/types'
 
 const doc = (entries: [string, string, string[], string[]?][]): ResumeDoc => ({
   format: 'resume-builder', version: 1, template: 'classic', font: null,
@@ -29,6 +29,69 @@ describe('bulletLibrary', () => {
   it('goes by job title when there is no company', () => {
     const got = bulletLibrary([{ name: 'A', doc: doc([['QueueLens', '', ['1.2k stars']]]) }], { title: 'queuelens', subtitle: '', bullets: [] })
     expect(got[0].same).toBe(true)
+  })
+})
+
+describe('whole jobs from other resumes', () => {
+  const job = (id: string, title: string, subtitle: string, bullets: string[] = ['Did it'], more: Partial<Entry> = {}): Entry => ({ id, title, subtitle, date: '2024', location: '', url: '', urlLabel: '', bullets, ...more })
+  const mine = (sections: Section[], name = 'Priya Raman'): ResumeDoc => ({ format: 'resume-builder', version: 1, template: 'classic', font: null, data: { basics: { name, headline: '', email: '', phone: '', location: '', links: [] }, sections } })
+  const jobs = (items: Entry[], title = 'Experience', id = 's'): Section => ({ id, kind: 'entries', title, items })
+  const [now, charge, staff] = [job('n', 'Nurse Manager', 'Cedar Clinic', ['Run a unit of 40', 'Hired 12']), job('c', 'Charge Nurse', 'Harbor Health'), job('d', 'Staff Nurse', 'Riverside Clinic')]
+  it('are the ones this resume doesn’t have, however they are written', () => {
+    const here = mine([jobs([charge, { ...staff, id: 'other', title: 'staff nurse ' }])])
+    const files = [{ name: 'Main', doc: mine([jobs([now, { ...charge, title: 'Charge Nurse, ICU' }, staff], 'Work history')]) }]
+    expect(entryLibrary(files, 'Experience', here).map((f) => f.entry.title)).toEqual(['Nurse Manager'])
+    // Hidden here is still here.
+    expect(entryLibrary(files, 'Experience', mine([jobs([{ ...now, hidden: true }, charge, staff])]))).toEqual([])
+  })
+  it('come with the most that was written about them, from any resume of the same person', () => {
+    const here = mine([jobs([charge])])
+    const files = [
+      { name: 'Short', doc: mine([jobs([{ ...now, id: 'x', bullets: ['Run a unit of 40'] }])]) },
+      { name: 'Main', doc: mine([jobs([now, charge, staff])]) },
+      { name: 'Tom', doc: mine([jobs([job('t', 'Plumber', 'Raman & Sons')])], 'Tom Raman') }
+    ]
+    const found = entryLibrary(files, 'Experience', here)
+    expect(found.map((f) => [f.entry.title, f.files, f.entry.bullets.length])).toEqual([['Nurse Manager', ['Short', 'Main'], 2], ['Staff Nurse', ['Main'], 1]])
+  })
+  it('go with sections of their kind', () => {
+    const files = [{ name: 'Main', doc: mine([jobs([now]), jobs([job('b', 'BSc Nursing', 'Leeds')], 'Education', 'e'), jobs([job('v', 'Driver', 'Food bank')], 'Community', 'v')]) }]
+    const titles = (t: string) => entryLibrary(files, t, mine([])).map((f) => f.entry.title)
+    expect(titles('Employment')).toEqual(['Nurse Manager'])
+    expect(titles('Education and training')).toEqual(['BSc Nursing'])
+    expect(titles('Community')).toEqual(['Driver'])
+    expect(titles('Awards')).toEqual([])
+  })
+  it('are put where they stand in the other one', () => {
+    const files = [{ name: 'Main', doc: mine([jobs([now, charge, staff])]) }]
+    const d = mine([jobs([charge])])
+    const [first, last] = entryLibrary(files, 'Experience', d)
+    addFromLibrary(d, 0, last)
+    addFromLibrary(d, 0, first)
+    expect((d.data.sections[0] as { items: Entry[] }).items.map((e) => e.title)).toEqual(['Nurse Manager', 'Charge Nurse', 'Staff Nurse'])
+    expect((d.data.sections[0] as { items: Entry[] }).items[0]).toEqual(now)
+  })
+  it('take the place of an empty one, and are shown even if they were hidden there', () => {
+    const d = mine([jobs([job('blank', '', '', [''], { date: '' })])])
+    const [found] = entryLibrary([{ name: 'Main', doc: mine([jobs([{ ...now, hidden: true, aside: ['Later'] }])]) }], 'Experience', d)
+    addFromLibrary(d, 0, found)
+    expect((d.data.sections[0] as { items: Entry[] }).items).toEqual([{ ...now, aside: ['Later'] }])
+  })
+})
+
+describe('single lines from other resumes', () => {
+  const list = (title: string, texts: string[]): Section => ({ id: title, kind: 'list', title, items: texts.map((text, i) => ({ id: `${title}${i}`, text })) })
+  const mine = (sections: Section[]): ResumeDoc => ({ ...doc([]), data: { basics: { name: 'Priya Raman', headline: '', email: '', phone: '', location: '', links: [] }, sections } })
+  it('are those from the same section first, without the ones already here', () => {
+    const files = [
+      { name: 'Main', doc: mine([list('Awards', ['Nurse of the year 2025']), list('Licenses & Certifications', ['RN License', 'BLS (2026)', 'ACLS'])]) },
+      { name: 'Old', doc: mine([list('Certifications', ['bls (2026).', ' '])]) }
+    ]
+    expect(itemLibrary(files, 'Certifications', mine([list('Certifications', ['RN license'])])).map((i) => [i.text, i.from, i.files, i.same])).toEqual([
+      ['BLS (2026)', 'Licenses & Certifications', ['Main', 'Old'], true],
+      ['ACLS', 'Licenses & Certifications', ['Main'], true],
+      ['Nurse of the year 2025', 'Awards', ['Main'], false]
+    ])
   })
 })
 

@@ -1927,8 +1927,13 @@ export default function App(): React.JSX.Element {
   const absOf = (rel: string): string => `${ws!.root}/${rel}`
   const relOf = (abs: string | null | undefined): string | null =>
     ws && abs && abs.startsWith(ws.root + '/') ? abs.slice(ws.root.length + 1) : null
-  const otherDocs = useMemo(() => [...(docs ?? [])].filter(([abs]) => abs !== doc?.path).slice(0, 200).map(([abs, d]) => ({ name: stem(abs), doc: d })), [docs, doc?.path])
-  const loadLibrary = useCallback(async () => otherDocs, [otherDocs])
+  const lastOthers = useRef<{ name: string; doc: ResumeDoc }[]>([])
+  const otherDocs = useMemo(() => {
+    const now = [...(docs ?? [])].filter(([abs]) => abs !== doc?.path).slice(0, 200).map(([abs, d]) => ({ name: stem(abs), doc: d }))
+    // Saving the open one reads the list again. As long as the others are the same, so is this, and the form isn't drawn anew.
+    const was = lastOthers.current
+    return now.length === was.length && now.every((x, i) => x.doc === was[i].doc && x.name === was[i].name) ? was : (lastOthers.current = now)
+  }, [docs, doc?.path])
   const letters = useMemo(
     (): EarlierLetter[] =>
       pane !== 'letter' || resume?.letter
@@ -2577,7 +2582,7 @@ export default function App(): React.JSX.Element {
             {/* The writing pane stays mounted, so its place and folded cards survive a look at Design or Review. */}
             <div key={doc.mode} hidden={pane !== 'write'} className="min-h-0 flex-1">
               {doc.mode === 'form' && resume && (
-                <LibraryContext.Provider value={onlyResumes.some((f) => f.abs !== doc.path) ? loadLibrary : null}>
+                <LibraryContext.Provider value={onlyResumes.some((f) => f.abs !== doc.path) ? otherDocs : null}>
                   <MarksContext.Provider value={marks}>
                     <ResumeForm key={doc.key} doc={resume} pen={pen} onChange={editResume} onRemoved={offerUndo} onReplaced={onReplaced} tools={modeButton} />
                   </MarksContext.Provider>

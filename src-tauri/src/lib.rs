@@ -133,6 +133,7 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
         p.clone(),
         content.into(),
         None,
+        None,
     )
     .await?;
     let recents = files::read_recents(app);

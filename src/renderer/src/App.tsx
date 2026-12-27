@@ -27,6 +27,8 @@ import { Start } from './components/Start'
 import { Applications, type ResumeFile } from './components/Applications'
 import { NoteDialog, type Attachment } from './components/NoteDialog'
 import { useResumes } from './hooks/useResumes'
+import { useDetails, type Asked } from './hooks/useDetails'
+import { calledDetails, outdated, withDetails, type Detail } from '../../shared/resume/details'
 import type { NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { POST_FILE } from './components/PostBox'
@@ -917,7 +919,7 @@ export default function App(): React.JSX.Element {
       }
       const content = doc.mode === 'form' ? fileText(resume!) : tex
       const { key, path } = doc
-      const put = async (): Promise<void> => {
+      await inTurn(async () => {
         // Another one was opened while this waited its turn.
         if (docKeyRef.current !== key) return
         if ((await outside(path, content)) === 'theirs') throw new Error('cancelled')
@@ -938,10 +940,7 @@ export default function App(): React.JSX.Element {
         savedPaths.current.add(path)
         owePdf(path)
         setSaved(snapshot)
-      }
-      const mine = saves.current.then(put)
-      saves.current = mine.catch(() => {})
-      await mine
+      })
     },
     'export-pdf': async () => {
       if (letterOn) return exportLetter('pdf')
@@ -1326,8 +1325,15 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     void window.api.setUnsaved(dirty || owes).catch(() => {})
   }, [dirty, owes])
-  /** The PDF of a file just left, still being written. */
+  /** PDFs of files that aren't open, still being written. */
   const leaving = useRef<Promise<void>>(Promise.resolve())
+  const finishLater = (work: Promise<unknown>): void => {
+    setOwes(true)
+    const all = Promise.all([leaving.current, work.catch(() => {})]).then(() => {
+      if (leaving.current === all) setOwes(!!owedPdf.current)
+    })
+    leaving.current = all
+  }
   const quitFlow = useRef(async (_reopen?: boolean) => {})
   quitFlow.current = async (reopen = false) => {
     const quit = async (): Promise<void> => {
@@ -1412,8 +1418,13 @@ export default function App(): React.JSX.Element {
   const asking = useRef<Promise<'mine' | 'theirs'> | null>(null)
   /** The save on its way to the file. Read before it lands, the file would look like someone else's. */
   const writing = useRef<Promise<void>>(Promise.resolve())
-  /** Saves go one after the other. Of two at once, the older text could be the one that stays. */
-  const saves = useRef<Promise<void>>(Promise.resolve())
+  /** Files are written one after the other. Of two at once, the older text could be the one that stays. */
+  const turn = useRef<Promise<unknown>>(Promise.resolve())
+  const inTurn = <T,>(write: () => Promise<T>): Promise<T> => {
+    const mine = turn.current.then(write)
+    turn.current = mine.catch(() => {})
+    return mine
+  }
   const outside = async (path: string, mine: string): Promise<'same' | 'mine' | 'theirs'> => {
     if (asking.current) return asking.current
     const key = docKeyRef.current
@@ -1542,12 +1553,12 @@ export default function App(): React.JSX.Element {
     const owed = owedPdf.current
     if (!owed || owed.key === doc?.key) return
     owedPdf.current = null
-    leaving.current = window.api
-      .compile(owed.key, owed.source)
-      // Open again already: then its own compile sees to it.
-      .then((r) => (r.status === 'ok' && diskState.current.path !== owed.path ? writeBeside(owed.key, owed.path) : undefined))
-      .catch(() => {})
-      .then(() => setOwes(!!owedPdf.current))
+    finishLater(
+      window.api
+        .compile(owed.key, owed.source)
+        // Open again already: then its own compile sees to it.
+        .then((r) => (r.status === 'ok' && diskState.current.path !== owed.path ? writeBeside(owed.key, owed.path) : undefined))
+    )
   }, [doc?.key])
 
   useEffect(() => {
@@ -1746,6 +1757,48 @@ export default function App(): React.JSX.Element {
   }, [ws])
   const onlyResumes = useMemo(() => resumeFiles.filter((f) => f.node.name.endsWith('.resume')), [resumeFiles])
   const docs = useResumes(onlyResumes)
+  /** Changes a resume that isn't open, leaving everything else in its file alone. */
+  const rewrite = (abs: string, how: (r: ResumeDoc) => ResumeDoc): Promise<void> =>
+    inTurn(async () => window.api.saveFile(abs, JSON.stringify(how(JSON.parse(await window.api.peekFile(abs))), null, 2), false, true))
+  /** Draws the PDFs beside files that were changed without being opened, so that they say what the files say. */
+  const redraw = (files: string[]): void => {
+    const there = new Set<string>()
+    const walk = (nodes: FileNode[]): void => nodes.forEach((n) => (n.isDir ? walk(n.children) : there.add(absOf(n.path))))
+    walk(ws?.tree ?? [])
+    const beside = files.filter((abs) => ((pdf) => ownPdfs().includes(pdf) && there.has(pdf))(abs.replace(/\.resume$/, '.pdf')))
+    if (!beside.length) return
+    const draw = async (abs: string): Promise<void> => {
+      // Open by now: then its own compile sees to it.
+      if (diskState.current.path === abs) return
+      const r = parseResume(await window.api.peekFile(abs), Object.keys(renderers))
+      if (r && (await window.api.compile('beside', renderResume(r))).status === 'ok') await writeBeside('beside', abs)
+    }
+    finishLater(beside.reduce((before, abs) => before.then(() => draw(abs)).catch(() => {}), leaving.current))
+  }
+  const ask = (msg: string, action: Answer, other: Answer): Asked => {
+    const t: Toast = { msg, kind: 'hint', action, other }
+    setToast(t)
+    return { open: () => toastRef.current === t, withdraw: () => toastRef.current === t && dismissToast(t) }
+  }
+  const { old: oldDetails, keepOld } = useDetails({
+    open: doc && resume ? { key: doc.key, path: doc.path, resume } : null,
+    docs,
+    nameOf: stem,
+    edit: async (abs, how) => {
+      const r = resumeRef.current
+      if (r && abs === (diskState.current.path ?? null)) return editResume(how(r), true)
+      await rewrite(abs!, how)
+      // Opened now, it draws its PDF anew.
+      savedPaths.current.add(abs!)
+    },
+    onChanged: async (files) => {
+      await refreshWs()
+      redraw(files)
+    },
+    ask,
+    say: notify,
+    onShowApplications: () => setView('applications')
+  })
   const allChecks: ResumeCheck[] = [
     // A form says where its gaps are itself.
     ...layoutChecks(layout).filter((c) => c.id !== 'placeholder' || doc?.mode !== 'form').map((c) => ({ ...c, actions: pageFix(c)?.map((a) => ({ ...a, fix: true })) })),
@@ -1791,6 +1844,33 @@ export default function App(): React.JSX.Element {
   const others = useMemo(() => [...(docs ?? [])].flatMap(([abs, d]) => (abs !== doc?.path && d.job?.company.trim() ? [d.job.company] : [])), [docs, doc?.path])
   const stray = useMemo(() => (resume?.letter ? strayCompany(resume.letter, job, others, resume.data) : null), [resume?.letter, resume?.data, job.company, job.role, job.post, others])
   const strayHere = useMemo(() => (printed ? strayInResume(printed.data, job, others) : null), [printed, job.company, job.role, job.post, others])
+  // A phone number or an address that was changed in the others and is still the old one here.
+  const goneHere = useMemo(() => (resume && resume.job?.status !== 'closed' ? outdated({ data: resume.data }, oldDetails) : []), [resume?.data, resume?.job?.status, oldDetails])
+  const goneInLetter = useMemo(() => (resume?.letter ? outdated({ data: withDetails({ data: resume.data }, oldDetails).data, letter: resume.letter }, oldDetails) : []), [resume?.data, resume?.letter, oldDetails])
+  /** Puts the ones that count now in, in the resume and in its letter. */
+  const bringUp = (some: Detail[]): void => {
+    if (!resumeRef.current) return
+    editResume(withDetails(resumeRef.current, some), true)
+    undoable(`Your new ${calledDetails(some)} ${some.length > 1 ? 'are' : 'is'} in.`)
+  }
+  const forgetOld = (some: Detail[]): void => keepOld(oldDetails.filter((d) => !some.includes(d)))
+  if (goneHere.length)
+    allChecks.unshift({
+      id: 'old-details',
+      level: 'warning',
+      title: `Your old ${calledDetails(goneHere)} ${goneHere.length > 1 ? 'are' : 'is'} still here`,
+      detail: `You changed ${goneHere.length > 1 ? 'them' : 'it'} in another resume.`,
+      lines: goneHere.map((d) => ({
+        at: d.kind === 'link' ? 'basics.links' : `basics.${d.kind}`,
+        under: 'Personal details',
+        was: d.kind === 'link' ? d.was : resume!.data.basics[d.kind],
+        now: d.now,
+        fix: () => bringUp([d]),
+        keepLabel: 'Leave it, it is right here',
+        keep: () => forgetOld([d])
+      })),
+      actions: goneHere.length > 1 ? [{ label: `Fix all ${goneHere.length}`, fix: true, run: () => bringUp(goneHere) }] : undefined
+    })
   if (strayHere)
     allChecks.unshift({
       id: 'stray',
@@ -1866,12 +1946,11 @@ export default function App(): React.JSX.Element {
   )
   // Applications that have waited a week for an answer, and those about to close.
   const due = applications.filter(({ job: j }) => needsFollowUp(j) || closingSoon(j)).length
-  /** Updates the job kept in a file that isn't open, leaving everything else in it alone. Says so and fails if it can't. */
+  /** Updates the job kept in a file that isn't open. Says so and fails if it can't. */
   const setJobIn = async (abs: string, next: JobInfo): Promise<void> => {
     if (abs === doc?.path && resume) return setJob(next)
     try {
-      const raw = JSON.parse(await window.api.peekFile(abs))
-      await window.api.saveFile(abs, JSON.stringify({ ...raw, job: next }, null, 2))
+      await rewrite(abs, (r) => ({ ...r, job: next }))
       await refreshWs()
     } catch (e) {
       notify(String(e), true)
@@ -1889,14 +1968,17 @@ export default function App(): React.JSX.Element {
       const from = input.base ?? doc?.path
       const rel = relOf(from)
       const { base: _base, closes, ...details } = input
+      // One that was sent a while ago can have a phone number that is no longer yours.
+      const gone = outdated(base, oldDetails)
       // A letter written for one company doesn't go along to the next.
-      const { letter, ...rest } = base
+      const { letter, ...rest } = withDetails(base, gone)
       const made: ResumeDoc = { ...rest, ...(letter && !base.job?.company.trim() ? { letter } : {}), job: { ...emptyJob(), ...details, ...(closes && { closes }) } }
       const file = await wsOp('new-application', rel?.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: applicationName(input.company, input.role), content: fileText(made) })
       if (!file) return
       setDialog(null)
       loadFile(await window.api.openPath(absOf(file)))
       openReview('job')
+      if (gone.length) notify(`It has your new ${calledDetails(gone)}. ${from ? `“${stem(from)}”` : 'The resume it comes from'} still had the old.`, 'hint')
     } catch (e) {
       notify(String(e), true)
     }
@@ -2542,6 +2624,9 @@ export default function App(): React.JSX.Element {
                   doc={resume}
                   earlier={letters}
                   stray={stray}
+                  gone={goneInLetter}
+                  onBringUp={bringUp}
+                  onForget={forgetOld}
                   job={job}
                   settings={settings}
                   pages={letterLayout?.pages ?? null}

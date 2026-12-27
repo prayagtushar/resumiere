@@ -8,6 +8,7 @@ import { aiText, canDraft } from '../../../shared/resume/exports'
 import { replaceAll } from '../../../shared/resume/find'
 import { greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
 import { reuseLetter } from '../../../shared/resume/letterReuse'
+import { calledDetails, type Detail } from '../../../shared/resume/details'
 import type { JobInfo, Letter, ResumeDoc } from '../../../shared/resume/types'
 import { aiOff, aiReady } from '../lib/ai'
 import { Mended } from './Mended'
@@ -34,6 +35,12 @@ interface Props {
   earlier: EarlierLetter[]
   /** The company of another application this letter still names. */
   stray: string | null
+  /** Phone numbers and addresses in it that were changed since. */
+  gone: Detail[]
+  /** Puts the ones that count now in. */
+  onBringUp(gone: Detail[]): void
+  /** They are right as they are. */
+  onForget(gone: Detail[]): void
   job: JobInfo
   settings: Settings | null
   /** Pages the letter takes, once it's drawn. */
@@ -237,6 +244,9 @@ export function LetterPane(p: Props) {
   const mend = (f: LineFix): void => p.onChange({ ...letter, body: letter.body.split('\n').map((t) => (t === f.was ? f.now : t)).join('\n') }, true)
   const tips: { text: string; mended?: LineFix; actions?: { label: string; run(): void }[] }[] = [
     ...(p.stray ? [{ text: `It still names ${p.stray}, which is another application.`, actions: [{ label: 'Show', run: () => show(p.stray!) }] }] : []),
+    ...(p.gone.length
+      ? [{ text: `It has your old ${calledDetails(p.gone)}.`, actions: [{ label: p.gone.length > 1 ? 'Put the new ones in' : 'Put the new one in', run: () => p.onBringUp(p.gone) }, { label: 'Ignore', run: () => p.onForget(p.gone) }] }]
+      : []),
     ...(p.pages && p.pages > 1 ? [{ text: 'It runs onto a second page. Aim for one.' }] : []),
     ...(company && words > 40 && !`${letter.greeting} ${letter.to} ${letter.body}`.toLowerCase().includes(company.toLowerCase()) ? [{ text: `${company} isn’t mentioned anywhere in the letter.` }] : []),
     ...(added.length ? [{ text: `Check ${added.join(', ')}: not in your resume or the job post.` }] : []),

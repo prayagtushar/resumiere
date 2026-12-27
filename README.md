@@ -74,6 +74,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
     as gaps for you to fill in, and the app asks before a resume goes out with one still open.
   - An empty summary can start from what your resume already says. No internet or AI needed for either.
   - "Reuse…" adds bullets you wrote in your other resumes, the ones from the same job first.
+  - Change your phone number, email or name in one resume, and one press changes it in the others that still have the old
+    one. Applications you have sent stay as they went out, and you're told who has the old number.
   - Hide an entry or section, or set a bullet aside, without losing the text.
   - ⌘B, ⌘I and ⇧⌘K for bold, italic and links. ⌘Z undoes anything in the form.
   - ⌘F finds words anywhere in the form, folded cards too, and replaces them one by one or all at once.

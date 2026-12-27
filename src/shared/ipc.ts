@@ -228,8 +228,9 @@ export interface RendererApi {
   synctex(docId: string): Promise<string | null>
   openFile(): Promise<OpenedFile | null>
   openPath(path: string): Promise<OpenedFile>
-  /** `fresh` starts a new version in the history, however recent the last one is. */
-  saveFile(path: string, content: string, fresh?: boolean): Promise<void>
+  /** `fresh` starts a new version in the history, however recent the last one is. `unopened` is for one that is
+   *  changed without being opened: it doesn't become a recent file. */
+  saveFile(path: string, content: string, fresh?: boolean, unopened?: boolean): Promise<void>
   writePdfBeside(docId: string, path: string, replace: boolean): Promise<string>
   peekFile(path: string): Promise<string>
   /** Earlier versions of a saved file, newest first. Times are in ms. */

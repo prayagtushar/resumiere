@@ -370,6 +370,7 @@ pub async fn save_file<R: Runtime>(
     path: String,
     content: String,
     fresh: Option<bool>,
+    unopened: Option<bool>,
 ) -> Result<(), String> {
     granted.check(Path::new(&path))?;
     let before = crate::versions::before(Path::new(&path));
@@ -381,7 +382,9 @@ pub async fn save_file<R: Runtime>(
         &content,
         fresh.unwrap_or(false),
     );
-    add_recent(&app, &path);
+    if !unopened.unwrap_or(false) {
+        add_recent(&app, &path);
+    }
     Ok(())
 }
 

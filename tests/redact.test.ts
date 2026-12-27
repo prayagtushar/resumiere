@@ -31,6 +31,14 @@ describe('contact details before the AI', () => {
     // And the ones that plainly are one, without being told.
     for (const t of ['404 · 555 · 0126', '404∙555∙0126', '404/555-0126']) expect([t, redactContacts(`Call ${t}, or write`).text]).toEqual([t, 'Call <phone>, or write'])
   })
+  it('hides an email whole, though it has the phone number in it', () => {
+    const t = 'karen4045550126@mail.test, 404-555-0126, karen.404-555-0126@mail.test'
+    for (const known of [[], ['404-555-0126'], ['karen4045550126@mail.test', '404-555-0126']]) {
+      const r = redactContacts(t, known)
+      expect(r.text).toBe('<email>, <phone>, <email 2>')
+      expect(r.restore(r.text)).toBe(t)
+    }
+  })
   it('sends an AI none of the digits, in any form the import can read', () => {
     for (const phone of ['(404) 555-0126', '404.555.0126', '404 555 0126', '4045550126', '+1 (404) 555-0126', '1-404-555-0126', 'Cell: 404-555-0126', '404 · 555 · 0126', '404•555•0126', '215∙555∙0126', '404/555-0126', '+44 20 7946 0126', '07700 900126', '+91 98765 40126', '+61 412 340 126', '+33 6 12 34 01 26', '+971 50 123 0126']) {
       const text = `Karen Whitfield\n${phone} | karen.whitfield@mail.test | 123 Peach Street, Atlanta, GA 30309\n\nEXPERIENCE\nCashier, Target\t2019 – 2021\n• Balanced a drawer of $4,000`

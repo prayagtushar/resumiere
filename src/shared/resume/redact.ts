@@ -34,13 +34,17 @@ export function redactContacts(text: string, known: string[] = [], address: stri
     return holder
   }
   let out = text
-  for (const k of known) if (!k.includes('@')) out = out.replace(anyWritten(k) ?? /(?!)/g, hide('phone'))
   // As typed, and as it comes out in LaTeX.
-  const swap = (list: string[], kind: (k: string) => string): void => {
-    for (const k of list.map((x) => x.trim()).filter((x) => x.length > 4)) for (const form of new Set([k, esc(k)])) out = out.replaceAll(form, () => hide(kind(k))(form))
+  const swap = (list: string[], kind: string): void => {
+    for (const k of list.map((x) => x.trim()).filter((x) => x.length > 4)) for (const form of new Set([k, esc(k)])) out = out.replaceAll(form, () => hide(kind)(form))
   }
-  swap(known, (k) => (k.includes('@') ? 'email' : 'phone'))
-  swap(address, () => 'street')
-  out = out.replace(EMAIL, hide('email')).replace(PHONE, hide('phone'))
+  const phones = known.filter((k) => !k.includes('@'))
+  // Emails first: one can have the phone number in it.
+  swap(known.filter((k) => k.includes('@')), 'email')
+  out = out.replace(EMAIL, hide('email'))
+  for (const k of phones) out = out.replace(anyWritten(k) ?? /(?!)/g, hide('phone'))
+  swap(phones, 'phone')
+  swap(address, 'street')
+  out = out.replace(PHONE, hide('phone'))
   return { text: out, restore: (t) => swaps.reduce((s, [holder, real]) => s.replaceAll(holder, () => real), t) }
 }

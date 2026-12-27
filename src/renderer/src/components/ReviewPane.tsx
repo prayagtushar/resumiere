@@ -15,6 +15,7 @@ import type { GithubSignals, Settings } from '../../../shared/ipc'
 import type { Check as ResumeCheck, PdfLayout } from '../../../shared/resume/checks'
 import { analyzeAtsText } from '../../../shared/resume/ats'
 import type { KeywordMatch } from '../../../shared/resume/jd'
+import type { NoteKind } from '../../../shared/resume/note'
 import type { Tip } from '../../../shared/resume/ownLines'
 import { firstSteps, isDraft, offlineScore } from '../../../shared/resume/score'
 import { ROLES, normalizeScore, scorePrompt, scoreSchema, type AiScore } from '../../../shared/resume/roles'
@@ -51,8 +52,7 @@ interface Props {
   onPutIn?(tip: Tip): void
   onSent?(): void
   onInterview?(): void
-  onThanks?(): void
-  onFollowUp?(): void
+  onWrite?(kind: NoteKind): void
   onUseAtsLayout?(): void
   atsLayout: boolean
   settings: Settings | null
@@ -102,7 +102,7 @@ export function ReviewPane(p: Props) {
           )}
           {visited.has('job') && (
             <div hidden={p.tab !== 'job'}>
-              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onThanks={p.onThanks} onFollowUp={p.onFollowUp} onTailor={aiReady(p.settings) ? () => (setAsk({ text: TAILOR, n: (ask?.n ?? 0) + 1 }), p.onTab('ask')) : undefined} ai={aiLabel(p.settings)} a4={p.resume?.page?.paper === 'a4'} />
+              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onWrite={p.onWrite} onTailor={aiReady(p.settings) ? () => (setAsk({ text: TAILOR, n: (ask?.n ?? 0) + 1 }), p.onTab('ask')) : undefined} ai={aiLabel(p.settings)} a4={p.resume?.page?.paper === 'a4'} />
             </div>
           )}
         </div>

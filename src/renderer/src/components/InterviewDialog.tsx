@@ -3,6 +3,7 @@ import { CalendarPlus, Check, Copy, Mail } from 'lucide-react'
 import { and } from '../../../shared/resume/draft'
 import { prepare, prepText } from '../../../shared/resume/interview'
 import { ahead, today, withStatus } from '../../../shared/resume/job'
+import { noteKinds, type NoteKind } from '../../../shared/resume/note'
 import type { JobInfo, ResumeDoc } from '../../../shared/resume/types'
 import { DayField, TimeField } from './DayField'
 import { addDay, Dialog } from './ui'
@@ -10,7 +11,7 @@ import { addDay, Dialog } from './ui'
 const upper = (t: string): string => t[0].toUpperCase() + t.slice(1)
 
 /** What to have ready for an interview: your own lines next to what the post asks for, and questions both ways. */
-export function InterviewDialog({ doc, onJob, onThanks, onError, onClose }: { doc: ResumeDoc; onJob(job: JobInfo): void; onThanks(job: JobInfo): void; onError(e: unknown): void; onClose(): void }) {
+export function InterviewDialog({ doc, onJob, onWrite, onError, onClose }: { doc: ResumeDoc; onJob(job: JobInfo): void; onWrite(kind: NoteKind, job: JobInfo): void; onError(e: unknown): void; onClose(): void }) {
   const [job, setJob] = useState(doc.job!)
   const a4 = doc.page?.paper === 'a4'
   const p = useMemo(() => prepare(doc), [doc])
@@ -53,8 +54,13 @@ export function InterviewDialog({ doc, onJob, onThanks, onError, onClose }: { do
       footer={
         <>
           {!(job.interview && job.interview > today()) && (
-            <button className="btn first:-ml-2.5" title="For the day after" onClick={() => (save(), onThanks(job))}>
+            <button className="btn first:-ml-2.5" title="For the day after" onClick={() => (save(), onWrite('thanks', job))}>
               <Mail size={13} /> Say thanks…
+            </button>
+          )}
+          {job.interview && noteKinds(job)[0] === 'confirm' && (
+            <button className="btn first:-ml-2.5" title="A short email that says you will be there" onClick={() => (save(), onWrite('confirm', job))}>
+              <Mail size={13} /> Confirm it…
             </button>
           )}
           {ahead(job.interview) && (

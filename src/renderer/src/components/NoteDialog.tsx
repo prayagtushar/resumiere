@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Mail } from 'lucide-react'
-import { firstGap, note, type NoteKind } from '../../../shared/resume/note'
+import { firstGap, note, noteKinds, NOTES, type Note, type NoteKind } from '../../../shared/resume/note'
 import type { ResumeDoc } from '../../../shared/resume/types'
-import { Dialog, PdfChip, Spinner } from './ui'
+import { Dialog, PdfChip, Segmented, Spinner } from './ui'
 
 /** The PDF that goes with a message. */
 export interface Attachment {
@@ -16,11 +16,39 @@ export interface Attachment {
   drag(): Promise<void>
 }
 
-const TITLES: Record<NoteKind, string> = { apply: 'Apply by email', 'follow-up': 'Follow up', thanks: 'Thank-you note' }
+const TITLES: Record<NoteKind, string> = {
+  apply: 'Apply by email',
+  'follow-up': 'Follow up',
+  confirm: 'Confirm the interview',
+  thanks: 'Thank-you note',
+  accept: 'Accept the offer',
+  time: 'Ask for time to decide',
+  more: 'Ask for more',
+  decline: 'Decline the offer',
+  withdraw: 'Withdraw your application'
+}
 
-/** An application, a follow-up or a thank-you, written for you to look over and send from your own mail. */
-export function NoteDialog({ kind, doc, attach, onSent, onError, onClose }: { kind: NoteKind; doc: ResumeDoc; attach?: Attachment; onSent(): void; onError(e: unknown): void; onClose(): void }) {
-  const [v, setV] = useState(() => note(kind, doc))
+const helloOf = (body: string): string => body.split('\n')[0]
+
+/** An application, a follow-up, a thank-you or an answer, written for you to look over and send from your own mail.
+ *  `kind` is what it starts with; what else fits the moment is a click away. */
+export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose }: { kind: NoteKind; doc: ResumeDoc; attach?: Attachment; onSent(kind: NoteKind): void; onError(e: unknown): void; onClose(): void }) {
+  const [kind, setKind] = useState(first)
+  const all = doc.job ? noteKinds(doc.job) : []
+  const kinds = all.includes(first) ? all : [first]
+  // Each keeps what was typed into it.
+  const [written, setWritten] = useState<Partial<Record<NoteKind, Note>>>(() => ({ [first]: note(first, doc) }))
+  const v = written[kind]!
+  const setV = (next: Note): void => setWritten({ ...written, [kind]: next })
+  const go = (to: NoteKind): void => {
+    if (!written[to]) {
+      const made = note(to, doc)
+      // The address and the name you filled in are the same people's.
+      const hello = firstGap(helloOf(made.body)) && !firstGap(helloOf(v.body)) ? helloOf(v.body) : helloOf(made.body)
+      setWritten({ ...written, [to]: { ...made, to: v.to || made.to, body: hello + made.body.slice(helloOf(made.body).length) } })
+    }
+    setKind(to)
+  }
   const [app, setApp] = useState({ name: '', attaches: true })
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -37,7 +65,7 @@ export function NoteDialog({ kind, doc, attach, onSent, onError, onClose }: { ki
   const company = doc.job?.company.trim()
   const send = (how: Promise<unknown>): void =>
     void how.then(() => {
-      onSent()
+      onSent(kind)
       onClose()
     }, onError)
   const open = (): void => {
@@ -79,6 +107,7 @@ export function NoteDialog({ kind, doc, attach, onSent, onError, onClose }: { ki
       }
     >
       <div className="space-y-4 px-6 pb-6 pt-1">
+        {kinds.length > 1 && <Segmented<NoteKind> label="What to write" value={kind} onChange={go} options={kinds.map((k) => ({ value: k, label: NOTES[k] }))} />}
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
             <span className="label">To</span>
@@ -100,6 +129,7 @@ export function NoteDialog({ kind, doc, attach, onSent, onError, onClose }: { ki
           </div>
         )}
         {kind === 'follow-up' && <p className="text-xs text-fg-muted">{company || 'It'} then goes back to “{doc.job?.status === 'interview' ? 'Interviewing' : 'Waiting to hear'}”, and you’re reminded again in a week.</p>}
+        {(kind === 'decline' || kind === 'withdraw') && <p className="text-xs text-fg-muted">{company || 'It'} then moves to “Closed”.</p>}
       </div>
     </Dialog>
   )

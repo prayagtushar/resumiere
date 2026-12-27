@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyJob, needsFollowUp } from '../src/shared/resume/job'
-import { firstGap, note } from '../src/shared/resume/note'
+import { afterNote, firstGap, note, noteKinds, type NoteKind } from '../src/shared/resume/note'
 import { parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { blankData } from '../src/shared/resume/blank'
 import type { JobInfo, ResumeDoc } from '../src/shared/resume/types'
@@ -42,6 +42,55 @@ describe('notes to an employer', () => {
     expect(body.slice(...firstGap(body)!)).toBe('[Name]')
     const letter = { to: 'Ms. Ana Ruiz\nNorthwind', greeting: 'Dear Hiring Manager,', body: '', closing: 'Sincerely,' }
     expect(note('thanks', doc({}, { letter })).body).toMatch(/^Dear Ms\. Ruiz,/)
+  })
+})
+
+describe('the rest of the way', () => {
+  const at = (job: Partial<JobInfo>, more: Partial<ResumeDoc> = {}): ResumeDoc => doc({ status: 'interview', interview: '2027-01-05', interviewAt: '14:30', ...job }, more)
+  it('confirms an interview with its day and time, or a gap for them', () => {
+    const { subject, body } = note('confirm', at({}))
+    expect(subject).toBe('Confirming our interview: Clinic Coordinator')
+    expect(body).toContain('Thank you for inviting me to interview for the Clinic Coordinator position at Northwind. I am happy to confirm Tuesday, January 5 at 2:30 PM.')
+    expect(note('confirm', at({}, { page: { paper: 'a4', fit: 0 } })).body).toMatch(/I am happy to confirm Tuesday,? 5 January at 14:30\./)
+    expect(note('confirm', at({ interviewAt: undefined })).body).toContain('confirm Tuesday, January 5.')
+    expect(note('confirm', at({ interview: undefined })).body).toContain('confirm [day and time].')
+  })
+  it('answers an offer in four ways, each with gaps for what only you know', () => {
+    const offer = (kind: NoteKind) => note(kind, doc({ status: 'offer', notes: 'ana.ruiz@example.com' }))
+    const accept = offer('accept')
+    expect([accept.to, accept.subject]).toEqual(['ana.ruiz@example.com', 'Accepting your offer: Clinic Coordinator'])
+    expect(accept.body).toBe('Dear [Name],\n\nThank you for offering me the Clinic Coordinator position at Northwind. I am delighted to accept.\n\nTo confirm what we discussed: I will start on [start date], with a salary of [salary]. Please let me know what you need from me before then.\n\nI look forward to working with you.\n\nKind regards,\nDana Whitfield\n(303) 555-0142')
+    expect(offer('time').body).toContain('Could I give you my decision by [day]?')
+    expect(offer('more').body).toContain('I was hoping for a salary of [amount].')
+    expect(offer('decline').body.match(/\[[^\]]+\]/g)).toEqual(['[Name]'])
+    for (const kind of ['accept', 'time', 'more', 'decline'] as const) expect(offer(kind).body).toMatch(/^Dear \[Name\],\n\nThank you for offering me the/)
+  })
+  it('steps back from an application', () => {
+    expect(note('withdraw', doc({})).body).toMatch(/^Dear Hiring Manager,\n\nI would like to withdraw my application for the Clinic Coordinator position at Northwind, as I have accepted another position\./)
+    // Somebody there has talked to you by then.
+    expect(note('withdraw', at({ interview: '2026-12-01' })).body).toMatch(/^Dear \[Name\],/)
+  })
+  it('offers what fits the moment, the likeliest first', () => {
+    const now = new Date(2026, 11, 27)
+    const kinds = (job: Partial<JobInfo>) => noteKinds(doc(job).job!, now)
+    expect(kinds({ status: 'preparing' })).toEqual([])
+    expect(kinds({ status: 'closed' })).toEqual([])
+    expect(kinds({ status: 'sent' })).toEqual(['follow-up', 'withdraw'])
+    expect(kinds({ status: 'interview' })[0]).toBe('confirm')
+    expect(kinds({ status: 'interview', interview: '2027-01-05' })).toEqual(['confirm', 'withdraw'])
+    expect(kinds({ status: 'interview', interview: '2026-12-27' })[0]).toBe('thanks')
+    expect(kinds({ status: 'interview', interview: '2026-12-22' })).toEqual(['thanks', 'follow-up', 'withdraw'])
+    expect(kinds({ status: 'interview', interview: '2026-12-22', followed: '2026-12-23' })).toEqual(['follow-up', 'withdraw'])
+    expect(kinds({ status: 'offer' })).toEqual(['accept', 'time', 'more', 'decline'])
+  })
+  it('says where the application stands afterwards', () => {
+    const now = new Date(2026, 11, 27)
+    const { job } = doc({ status: 'offer' })
+    expect(afterNote(job!, 'thanks', now).followed).toBe('2026-12-27')
+    expect(afterNote(job!, 'follow-up', now).followed).toBe('2026-12-27')
+    expect(afterNote(job!, 'decline', now).status).toBe('closed')
+    expect(afterNote(job!, 'withdraw', now).status).toBe('closed')
+    for (const kind of ['accept', 'time', 'more', 'confirm', 'apply'] as const) expect(afterNote(job!, kind, now)).toBe(job)
   })
 })
 

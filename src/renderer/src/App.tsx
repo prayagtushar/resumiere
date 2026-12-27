@@ -29,13 +29,13 @@ import { NoteDialog, type Attachment } from './components/NoteDialog'
 import { useResumes } from './hooks/useResumes'
 import { useDetails, type Asked } from './hooks/useDetails'
 import { calledDetails, outdated, withDetails, type Detail } from '../../shared/resume/details'
-import type { NoteKind } from '../../shared/resume/note'
+import { afterNote, type NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { POST_FILE } from './components/PostBox'
 import { isJobPost, justPost } from '../../shared/resume/readPost'
 import { CompareDialog, whenLabel, type CompareWith } from './components/CompareDialog'
 import type { Application } from '../../shared/resume/before'
-import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, today, withStatus } from '../../shared/resume/job'
+import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, withStatus } from '../../shared/resume/job'
 import { hasAccent } from '../../shared/resume/accent'
 import { toWebPage } from '../../shared/resume/webpage'
 import { redactContacts } from '../../shared/resume/redact'
@@ -245,7 +245,7 @@ export default function App(): React.JSX.Element {
   const [templates, setTemplates] = useState<TemplateInfo[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
   const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | 'application' | 'compare' | 'note' | 'interview' | null>(null)
-  const [note, setNote] = useState<{ kind: NoteKind; doc: ResumeDoc; sent(): void } | null>(null)
+  const [note, setNote] = useState<{ kind: NoteKind; doc: ResumeDoc; sent(kind: NoteKind): void } | null>(null)
   const [interview, setInterview] = useState<{ doc: ResumeDoc; keep(job: JobInfo): void } | null>(null)
   const [pane, setPane] = useState<Pane>('write')
   const [reviewTab, setReviewTab] = useState<ReviewTab>(() => stored('rb-review-tab', ['score', 'job', 'ats', 'ask'], 'score'))
@@ -340,7 +340,7 @@ export default function App(): React.JSX.Element {
     setJob(withStatus(job, 'sent'))
     notify('Marked as sent. After a quiet week it moves to “Time to follow up”.', false, { label: 'Undo', run: () => setJob({ ...(resumeRef.current?.job ?? job), status, sent }) })
   }
-  const writeNote = (kind: NoteKind, about: ResumeDoc, sent: () => void): void => {
+  const writeNote = (kind: NoteKind, about: ResumeDoc, sent: (kind: NoteKind) => void): void => {
     setNote({ kind, doc: about, sent })
     setDialog('note')
   }
@@ -446,6 +446,8 @@ export default function App(): React.JSX.Element {
       if (!e.metaKey || e.key.toLowerCase() !== 'z') return
       const t = e.target as HTMLElement | null
       if (!e.shiftKey && compareUndo.current) return (e.preventDefault(), compareUndo.current())
+      // A menu has nothing of its own to undo, but what it was just used for may have.
+      if (!e.shiftKey && t?.tagName === 'SELECT' && !dialogRef.current && takeBack()) return e.preventDefault()
       if (ownUndo(t) || t?.closest('.cm-editor') || dialogRef.current) return
       if (!e.shiftKey && takeBack()) return e.preventDefault()
       if (!resumeRef.current || !resumeInSight()) return
@@ -677,6 +679,7 @@ export default function App(): React.JSX.Element {
     const el = document.activeElement as HTMLElement | null
     if (dir === 'undo' && compareUndo.current) return compareUndo.current()
     if (el?.closest('.cm-editor')) editor.current?.step(dir)
+    else if (dir === 'undo' && el?.tagName === 'SELECT' && !dialogRef.current && takeBack()) return
     else if (ownUndo(el)) document.execCommand(dir)
     else if (dir === 'undo' && !dialogRef.current && takeBack()) return
     else if (resume && resumeInSight()) stepHistory(dir)
@@ -1985,6 +1988,13 @@ export default function App(): React.JSX.Element {
       throw e
     }
   }
+  /** A yes to one is a no to the others. */
+  const onAccepted = (mine: JobInfo | undefined): void => {
+    const open = applications.filter(({ job: j }) => /^(?:sent|interview|offer)$/.test(j.status) && !(j.company === mine?.company && j.role === mine?.role)).length
+    const said = `Congratulations on the new job!${open ? ` ${open === 1 ? 'One other application is' : `${open} other applications are`} still open. A short message withdraws ${open === 1 ? 'it' : 'them'}.` : ''}`
+    if (!open || view === 'applications') return notify(said)
+    ask(said, { label: 'Show applications', run: () => setView('applications') }, { label: 'Later', run: () => undefined })
+  }
   const newApplication = async (input: NewApplicationInput): Promise<void> => {
     try {
       const base = input.base ? parseResume(await window.api.peekFile(input.base), Object.keys(renderers)) : resume
@@ -2712,8 +2722,7 @@ export default function App(): React.JSX.Element {
                   }}
                   onSent={markSent}
                   onInterview={() => resume && getReady({ ...resume, job }, setJob)}
-                  onThanks={() => resume && writeNote('thanks', { ...resume, job }, () => setJob({ ...job, followed: today() }))}
-                  onFollowUp={() => resume && writeNote('follow-up', { ...resume, job }, () => setJob({ ...job, followed: today() }))}
+                  onWrite={(kind) => resume && writeNote(kind, { ...resume, job }, (sent) => setJob(afterNote(job, sent)))}
                   onUseAtsLayout={doc.mode === 'form' && resume ? () => editResume({ ...resume, template: ATS_TEMPLATE, font: null }, true) : undefined}
                   atsLayout={resume?.template === ATS_TEMPLATE && !resume.font}
                   settings={settings}
@@ -2801,10 +2810,10 @@ export default function App(): React.JSX.Element {
       {dialog === 'fonts' && (
         <FontPanel current={doc?.mode === 'form' ? (resume?.font ?? null) : null} sample={[person || 'Alex Morgan', (resume ?? formBackup?.resume)?.data.basics.headline || 'Office Manager', '2019 – 2026'].join('  ·  ')} onUse={useFontLatest} onClose={() => setDialog(null)} />
       )}
-      {dialog === 'note' && note && <NoteDialog kind={note.kind} doc={note.doc} attach={note.kind === 'apply' && doc ? attachment(doc.key) : undefined} onSent={note.sent} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />}
+      {dialog === 'note' && note && <NoteDialog kind={note.kind} doc={note.doc} attach={note.kind === 'apply' && doc ? attachment(doc.key) : undefined} onSent={(kind) => (note.sent(kind), kind === 'accept' && onAccepted(note.doc.job))} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />}
       {dialog === 'interview' && interview && (
         <Suspense fallback={null}>
-          <InterviewDialog doc={interview.doc} onJob={interview.keep} onThanks={(j) => writeNote('thanks', { ...interview.doc, job: j }, () => interview.keep({ ...j, followed: today() }))} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />
+          <InterviewDialog doc={interview.doc} onJob={interview.keep} onWrite={(kind, j) => writeNote(kind, { ...interview.doc, job: j }, (sent) => interview.keep(afterNote(j, sent)))} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />
         </Suspense>
       )}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}

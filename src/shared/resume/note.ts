@@ -1,12 +1,32 @@
 import { applyAddress, askedReference, askedSubject } from './byMail'
 import { draftMail } from './draft'
-import { daysSince, interviewed } from './job'
+import { daysSince, hasFollowed, interviewed, today, withStatus } from './job'
 import { greetingFor, letterGaps, letterText } from './letter'
 import { isFinished } from './letterReuse'
-import type { ResumeDoc } from './types'
+import type { JobInfo, ResumeDoc } from './types'
+import { clock } from './when'
 
-/** What to write to them: the application itself, after a week of silence, or the day after an interview. */
-export type NoteKind = 'apply' | 'follow-up' | 'thanks'
+/** What to write to them: the application itself, after a week of silence, before and after an interview, the four
+ *  answers to an offer, and to step back. */
+export type NoteKind = 'apply' | 'follow-up' | 'confirm' | 'thanks' | 'accept' | 'time' | 'more' | 'decline' | 'withdraw'
+/** On a button. */
+export const NOTES: Record<NoteKind, string> = { apply: 'Apply', 'follow-up': 'Ask for news', confirm: 'Confirm', thanks: 'Say thanks', accept: 'Accept', time: 'Ask for time', more: 'Ask for more', decline: 'Decline', withdraw: 'Withdraw' }
+
+/** What there is to write at this point, the likeliest first. */
+export function noteKinds(job: JobInfo, now = new Date()): NoteKind[] {
+  if (job.status === 'sent') return ['follow-up', 'withdraw']
+  if (job.status === 'offer') return ['accept', 'time', 'more', 'decline']
+  if (job.status !== 'interview') return []
+  if (interviewed(job, now)) return hasFollowed(job, now) ? ['follow-up', 'withdraw'] : ['thanks', 'follow-up', 'withdraw']
+  return !job.interview ? ['confirm', 'thanks', 'withdraw'] : job.interview === today(now) ? ['thanks', 'withdraw'] : ['confirm', 'withdraw']
+}
+
+/** Where the application stands once that is sent. */
+export function afterNote(job: JobInfo, kind: NoteKind, now = new Date()): JobInfo {
+  if (kind === 'follow-up' || kind === 'thanks') return { ...job, followed: today(now) }
+  return kind === 'decline' || kind === 'withdraw' ? withStatus(job, 'closed', now) : job
+}
+
 export interface Note {
   /** An address found in the application's notes or in the post, or empty. */
   to: string
@@ -44,6 +64,47 @@ export function note(kind: NoteKind, doc: ResumeDoc): Note {
       body: isFinished(letter) ? [letterText(doc).trim(), phone].filter(Boolean).join('\n') : [hello || 'Dear Hiring Manager,', draftMail(data, { company, role, post: job?.post ?? '' }), sign].join('\n\n')
     }
   }
+  /** "Tuesday, January 6 at 2:30 PM" */
+  const when = (): string => {
+    const [y, m, d] = (job?.interview ?? '').split('-').map(Number)
+    if (!y || !m || !d) return '[day and time]'
+    const a4 = doc.page?.paper === 'a4'
+    return `${new Date(y, m - 1, d).toLocaleDateString(a4 ? 'en-GB' : 'en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${job?.interviewAt ? ` at ${clock(job.interviewAt, a4)}` : ''}`
+  }
+  const offered = `Thank you for offering me ${post}.`
+  const OTHERS: Partial<Record<NoteKind, { subject: string; body: string[] }>> = {
+    confirm: {
+      subject: 'Confirming our interview',
+      body: [`Thank you for inviting me to interview for ${post}. I am happy to confirm ${when()}.`, 'Please let me know if there is anything I should bring or prepare. I look forward to meeting you.']
+    },
+    accept: {
+      subject: 'Accepting your offer',
+      body: [`${offered} I am delighted to accept.`, 'To confirm what we discussed: I will start on [start date], with a salary of [salary]. Please let me know what you need from me before then.', 'I look forward to working with you.']
+    },
+    time: {
+      subject: 'Your offer',
+      body: [`${offered} I am very happy about it, and would like to think it through properly before I answer.`, 'Could I give you my decision by [day]? If you need it sooner, please let me know.']
+    },
+    more: {
+      subject: 'Your offer',
+      body: [`${offered} I would like to say yes, and have one question before I do.`, 'With [what you bring, such as eight years of experience], I was hoping for a salary of [amount]. Is there any room to come closer to that?', 'I am happy to talk about it on the phone whenever it suits you.']
+    },
+    decline: {
+      subject: 'Your offer',
+      body: [`${offered} I enjoyed getting to know you and the team.`, 'After careful thought I have decided not to accept. It was not an easy decision, and I am grateful for the time you gave me.', 'I wish you all the best, and hope our paths cross again.']
+    },
+    withdraw: {
+      subject: 'Withdrawing my application',
+      body: [`I would like to withdraw my application for ${post}, as I have accepted another position.`, 'Thank you for considering me and for your time. I wish you every success in finding the right person.']
+    }
+  }
+  const other = OTHERS[kind]
+  if (other)
+    return {
+      to: to || (applyAddress(job?.post ?? '') ?? ''),
+      subject: `${other.subject}${role ? `: ${role}` : ''}`,
+      body: [hello || (kind === 'withdraw' && !job?.interview ? 'Dear Hiring Manager,' : 'Dear [Name],'), ...other.body, sign].join('\n\n')
+    }
   const body =
     kind === 'thanks'
       ? [

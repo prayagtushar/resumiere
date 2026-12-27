@@ -4,7 +4,7 @@ import type { FileNode } from '../../../shared/ipc'
 import { applicationTable, closesWhen, closingSoon, daysSince, hasFollowed, interviewed, interviewWhen, isApplication, needsFollowUp, sentLabel, STATUSES, today, webLink, withStatus } from '../../../shared/resume/job'
 import { matchJob, resumeText } from '../../../shared/resume/jd'
 import { shownResume } from '../../../shared/resume/shown'
-import type { NoteKind } from '../../../shared/resume/note'
+import { afterNote, noteKinds, type NoteKind } from '../../../shared/resume/note'
 import type { JobInfo, JobStatus, ResumeDoc } from '../../../shared/resume/types'
 import { OpenLink, quoted, Spinner } from './ui'
 
@@ -29,8 +29,8 @@ interface Props {
   onMoved(text: string, undo: () => void): void
   /** The list went to the clipboard, or not. */
   onCopied(text: string, failed?: boolean): void
-  /** Write to them; `sent` is for when that is done. */
-  onNote(kind: NoteKind, doc: ResumeDoc, sent: () => void): void
+  /** Write to them; `sent` is for when that is done, and says what it was in the end. */
+  onNote(kind: NoteKind, doc: ResumeDoc, sent: (kind: NoteKind) => void): void
   /** What to have ready for the interview; `keep` saves its day and notes. */
   onInterview(doc: ResumeDoc, keep: (job: JobInfo) => void): void
 }
@@ -45,8 +45,8 @@ interface Row {
 /** What can't wait comes first. */
 const GROUPS: { title: string; has(j: JobInfo): boolean }[] = [
   { title: 'Closing soon', has: (j) => closingSoon(j) },
-  { title: 'Interviewing', has: (j) => j.status === 'interview' && !needsFollowUp(j) },
   { title: 'Offers', has: (j) => j.status === 'offer' },
+  { title: 'Interviewing', has: (j) => j.status === 'interview' && !needsFollowUp(j) },
   { title: 'Time to follow up', has: (j) => needsFollowUp(j) },
   { title: 'Preparing', has: (j) => j.status === 'preparing' },
   { title: 'Waiting to hear', has: (j) => j.status === 'sent' },
@@ -135,11 +135,10 @@ export function Applications(p: Props) {
     if (document.activeElement === el) went.current = r.abs
     change(r, withStatus(r.job, status))
   }
-  /** Thanking them or asking for news, either starts the quiet week again. */
   const writeTo = (r: Row): void =>
-    p.onNote(needsFollowUp(r.job) ? 'follow-up' : 'thanks', { ...r.doc, job: r.job }, () => {
+    p.onNote(needsFollowUp(r.job) ? 'follow-up' : noteKinds(r.job)[0], { ...r.doc, job: r.job }, (kind) => {
       went.current = r.abs
-      change(r, { ...r.job, followed: today() })
+      change(r, afterNote(r.job, kind))
     })
   const change = (r: Row, job: JobInfo): void => {
     put(r, job)
@@ -211,9 +210,20 @@ export function Applications(p: Props) {
                             <Mail size={12} /> {needsFollowUp(r.job) ? 'Follow up' : 'Say thanks'}
                           </button>
                         )}
+                        {r.job.status === 'offer' && (
+                          <button className="btn btn-outline h-7 shrink-0 text-xs" title="Accept, ask for time or for more, or decline" onClick={() => writeTo(r)}>
+                            <Mail size={12} /> Answer
+                          </button>
+                        )}
                         {r.job.status === 'interview' && !interviewed(r.job) && (
                           <button className="btn btn-outline h-7 shrink-0 text-xs" onClick={() => p.onInterview({ ...r.doc, job: r.job }, (job) => put(r, job))}>
                             <MessagesSquare size={12} /> Get ready
+                          </button>
+                        )}
+                        {/* Nothing to do now, but there may be something to say. */}
+                        {(r.job.status === 'sent' || r.job.status === 'interview') && !needsFollowUp(r.job) && !(interviewed(r.job) && !hasFollowed(r.job)) && (
+                          <button className="btn btn-icon h-7 w-7 shrink-0 text-fg-muted" title="Write to them" aria-label={`Write to ${r.job.company || r.file}`} onClick={() => writeTo(r)}>
+                            <Mail size={13} />
                           </button>
                         )}
                         {matches.get(r.doc) != null && (

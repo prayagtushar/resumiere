@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronDown, ClipboardCopy, ClipboardList, ExternalLink, Mail, MessagesSquare, Pencil, Plus, Sparkles, Undo2, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronDown, ClipboardCopy, ClipboardList, Clock, ExternalLink, Mail, MessagesSquare, Pencil, Plus, Sparkles, TrendingUp, Undo2, X } from 'lucide-react'
 import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField } from './DayField'
@@ -9,6 +9,7 @@ import { applyAddress } from '../../../shared/resume/byMail'
 import { unmark } from '../../../shared/resume/exports'
 import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
 import { STATUSES, ahead, closesWhen, interviewWhen, isApplication, needsFollowUp, sentLabel, today, webLink, withStatus } from '../../../shared/resume/job'
+import { noteKinds, NOTES, type NoteKind } from '../../../shared/resume/note'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
 import type { JobInfo, JobStatus, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { matchJob, skillLabel, type KeywordKind, type KeywordMatch } from '../../../shared/resume/jd'
@@ -46,11 +47,10 @@ interface Props {
   others?: { name: string; doc: ResumeDoc }[]
   onPutIn?(tip: Tip): void
   onSent?(): void
-  /** What to have ready for the interview, and the note after it. */
+  /** What to have ready for the interview. */
   onInterview?(): void
-  onThanks?(): void
-  /** After a week without an answer. */
-  onFollowUp?(): void
+  /** An email to them: about the interview, for news, or in answer to an offer. */
+  onWrite?(kind: NoteKind): void
   /** Ask the AI app for edits that fit the post; there when one is set up, and `ai` is its name. */
   onTailor?(): void
   ai?: string
@@ -60,7 +60,7 @@ interface Props {
 /** Something to compare with. A link alone says where the post is, not what it asks for. */
 const isPost = (text: string): boolean => !!text.trim() && !onlyLink(text)
 
-export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, data, others, onPutIn, onSent, onInterview, onThanks, onFollowUp, onTailor, ai, a4 }: Props) {
+export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, data, others, onPutIn, onSent, onInterview, onWrite, onTailor, ai, a4 }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (isPost(deferredJd) ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
@@ -175,7 +175,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
               </>
             )
           }
-        : job.status === 'interview' && onInterview && onThanks
+        : job.status === 'interview' && onInterview && onWrite
           ? {
               id: 'interview',
               title: job.interview ? `Interview ${interviewWhen(job, a4)}` : 'Interview coming up?',
@@ -189,25 +189,51 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                       <CalendarPlus size={13} /> Add to Calendar
                     </button>
                   )}
+                  {noteKinds(job)[0] === 'confirm' && (
+                    <button className="btn h-7 px-2" onClick={() => onWrite('confirm')} title="A short email that says you will be there">
+                      <Mail size={13} /> Confirm
+                    </button>
+                  )}
                   {!(job.interview && job.interview > today()) && (
-                    <button className="btn h-7 px-2" onClick={onThanks} title="A thank-you note for the day after">
+                    <button className="btn h-7 px-2" onClick={() => onWrite('thanks')} title="A thank-you note for the day after">
                       <Mail size={13} /> Say thanks
                     </button>
                   )}
                 </>
               )
             }
-          : onFollowUp && needsFollowUp(job)
+          : job.status === 'offer' && onWrite
             ? {
-                id: 'follow',
-                title: 'No answer yet?',
+                id: 'offer',
+                title: 'You have an offer. What do you want to say?',
                 ways: (
-                  <button className="btn h-7 px-2" onClick={onFollowUp} title="A short email that asks how it stands, ready to send">
-                    <Mail size={13} /> Follow up
-                  </button>
+                  <>
+                    {(
+                      [
+                        ['accept', Check, 'Yes, with the start date and the salary you agreed on'],
+                        ['time', Clock, 'A few days to think it over'],
+                        ['more', TrendingUp, 'A higher salary, before you say yes'],
+                        ['decline', X, 'No, and on good terms']
+                      ] as const
+                    ).map(([kind, Icon, what]) => (
+                      <button key={kind} className="btn h-7 px-2" onClick={() => onWrite(kind)} title={what}>
+                        <Icon size={13} /> {NOTES[kind]}
+                      </button>
+                    ))}
+                  </>
                 )
               }
-            : null
+            : onWrite && needsFollowUp(job)
+              ? {
+                  id: 'follow',
+                  title: 'No answer yet?',
+                  ways: (
+                    <button className="btn h-7 px-2" onClick={() => onWrite('follow-up')} title="A short email that asks how it stands, ready to send">
+                      <Mail size={13} /> Follow up
+                    </button>
+                  )
+                }
+              : null
   const foot = (className: string): ReactNode =>
     step && (
       <div className={`flex flex-wrap items-center gap-x-1 bg-accent-soft px-1.5 pb-1.5 pt-2 [&_.btn:hover]:bg-accent/10 ${className}`} data-testid={step.id}>

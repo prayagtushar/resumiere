@@ -96,7 +96,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   your email is a web page.
   Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar counts
   both. For an interview, "Get ready" puts your own results next to what the post asks for, with questions to expect
-  and to ask, and there's a thank-you note for the day after. The interview, or the last day to apply, goes to your
+  and to ask. The emails around it are written for you to look over: confirming the day, the thank-you after it, and
+  your answer to an offer (yes, time to think, a higher salary, or a polite no), or withdrawing elsewhere. The interview, or the last day to apply, goes to your
   calendar with a reminder. Type a day the way you'd say it ("12/29", "Friday", "in two weeks") or pick it in the
   calendar. ⌘F filters a long list, and Copy list gives you a table for
   a spreadsheet or a work-search report. It's all in your `.resume` files.

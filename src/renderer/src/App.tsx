@@ -254,9 +254,15 @@ export default function App(): React.JSX.Element {
     setView('doc')
     setPane('letter')
   }
+  /** The resume Job match was chosen in. Any other one without a job post starts on the Overview, not on an empty box. */
+  const [matchIn, setMatchIn] = useState<string | null>(null)
+  const chooseReview = (tab: ReviewTab): void => {
+    setReviewTab(tab)
+    setMatchIn(doc?.key ?? null)
+  }
   const openReview = (tab: ReviewTab): void => {
     setView('doc')
-    setReviewTab(tab)
+    chooseReview(tab)
     setPane('review')
   }
   const [view, setView] = useState<'doc' | 'applications'>('doc')
@@ -321,6 +327,12 @@ export default function App(): React.JSX.Element {
   const jobDoc = resume ?? formBackup?.resume ?? null
   const job: JobInfo = jobDoc?.job ?? { ...emptyJob(), post: localJd }
   const jd = resume || !localJd ? job.post : localJd
+  const hasJob = !!(jd.trim() || job.company.trim() || job.role.trim())
+  const reviewShown: ReviewTab = (reviewTab === 'ask' && aiOff(settings)) || (reviewTab === 'job' && !hasJob && matchIn !== doc?.key) ? 'score' : reviewTab
+  // Emptying the box to paste another post must not take you away from it.
+  useEffect(() => {
+    if (pane === 'review' && reviewShown === 'job') setMatchIn(doc?.key ?? null)
+  }, [pane, reviewShown, doc?.key])
   /** Who rewrites a line in the form. */
   const pen = useMemo(() => (aiReady(settings) ? { jd, onMac: false } : settings?.aiProvider === 'apple' ? { jd: '', onMac: true } : null), [settings, jd])
   const setJob = (next: JobInfo): void => {
@@ -1032,7 +1044,7 @@ export default function App(): React.JSX.Element {
     'new-application': () => runSafe(startApplication),
     fonts: () => setDialog('fonts'),
     settings: () => setDialog('settings'),
-    'job-match': () => (view === 'doc' && pane === 'review' && reviewTab === 'job' ? setPane('write') : openReview('job')),
+    'job-match': () => (view === 'doc' && pane === 'review' && reviewShown === 'job' ? setPane('write') : openReview('job')),
     review: () => (setView('doc'), setPane(pane === 'review' && view === 'doc' ? 'write' : 'review')),
     write: () => (setView('doc'), setPane('write')),
     design: () => (setView('doc'), setPane('design')),
@@ -2701,8 +2713,9 @@ export default function App(): React.JSX.Element {
             {(pane === 'review' || reviewed) && (
               <div hidden={pane !== 'review'} className="min-h-0 flex-1">
                 <ReviewPane
-                  tab={reviewTab === 'ask' && aiOff(settings) ? 'score' : reviewTab}
-                  onTab={setReviewTab}
+                  tab={reviewShown}
+                  onTab={chooseReview}
+                  fixes={warnCount}
                   resume={doc.mode === 'form' ? printed : null}
                   plainResume={plainResume}
                   aiResume={aiResume}

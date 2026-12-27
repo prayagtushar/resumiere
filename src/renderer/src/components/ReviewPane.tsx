@@ -29,6 +29,8 @@ export type ReviewTab = 'score' | 'ats' | 'job' | 'ask'
 interface Props {
   tab: ReviewTab
   onTab(t: ReviewTab): void
+  /** How many things there are to fix: the number on the Review step. A dot leads to the tab that lists them. */
+  fixes: number
   resume: ResumeDoc | null
   /** For keyword matching. */
   plainResume: string
@@ -80,7 +82,16 @@ export function ReviewPane(p: Props) {
           value={p.tab}
           onChange={p.onTab}
           options={[
-            { value: 'score', label: 'Overview' },
+            {
+              value: 'score',
+              title: 'Your score and what to fix',
+              label: (
+                <span className="relative">
+                  Overview
+                  {p.fixes > 0 && p.tab !== 'score' && <span className="absolute -right-2 top-0.5 h-1.5 w-1.5 rounded-full bg-warning" role="img" aria-label={`${p.fixes} to fix`} data-testid="fix-dot" />}
+                </span>
+              )
+            },
             { value: 'job', label: 'Job match', title: 'Compare with a job post (⌘J)' },
             { value: 'ats', label: 'ATS view', title: 'What an applicant tracking system reads' },
             ...(aiOff(p.settings) ? [] : [{ value: 'ask' as const, label: 'Coach', title: 'Ask questions about this resume' }])

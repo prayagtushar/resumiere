@@ -24,7 +24,7 @@ const keep = (): void => {
 
 /** Has the model on this Mac read `lines` for mistakes, once the typing stops, and each one only once. `reading` until
  *  it has seen them all. */
-export function useProofs(lines: string[], on: boolean): { proofs: ReadonlyMap<string, string | null>; reading: boolean } {
+export function useProofs(lines: string[], on: boolean): { proofs: ReadonlyMap<string, string | null>; reading: boolean; know(line: string, now: string): void } {
   const [count, setCount] = useState(0)
   const [stuck, setStuck] = useState(false)
   useEffect(() => setStuck(false), [on, lines])
@@ -66,5 +66,12 @@ export function useProofs(lines: string[], on: boolean): { proofs: ReadonlyMap<s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines, on])
   const proofs = useMemo(() => new Map(read), [count, lines])
-  return { proofs, reading: left.length > 0 }
+  /** What a line should say, known without having it read. */
+  const know = (line: string, now: string): void => {
+    read.delete(line)
+    read.set(line, now === line ? null : now)
+    keep()
+    setCount((n) => n + 1)
+  }
+  return { proofs, reading: left.length > 0, know }
 }

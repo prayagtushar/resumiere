@@ -167,6 +167,9 @@ const SMALL = /^\W*\p{Ll}/u
 /** Whether these lines start with a capital, as most do. */
 const capitals = (lines: ProseLine[]): boolean => lines.filter((l) => SMALL.test(l.text)).length * 2 < lines.length
 
+/** What a proofreader is given for one of these lines, and what its answer goes by. */
+export const plainLine = (lines: ProseLine[], text: string): string => ruled(text, capitals(lines))
+
 /** What is wrong for certain, and what a proofreader found: `proofs` has its version of a line, or null for a line
  *  that is right. */
 export function slips(lines: ProseLine[], proofs?: ReadonlyMap<string, string | null>): LineFix[] {

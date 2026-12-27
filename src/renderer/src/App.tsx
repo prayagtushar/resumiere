@@ -2,8 +2,8 @@ import { Sidebar } from './components/Sidebar'
 import { pdfPageCount } from './lib/pdfText'
 import { findFit } from '../../shared/resume/fit'
 import { History } from './lib/history'
-import { proseLines, putLine, slips, stillGoing, toProofread, type LineFix } from '../../shared/resume/slips'
-import { marker, type Mark } from '../../shared/resume/marks'
+import { plainLine, proseLines, putLine, slips, stillGoing, toProofread, type LineFix } from '../../shared/resume/slips'
+import { changes, marker, withChanges, type Mark } from '../../shared/resume/marks'
 import { choices, ignoreList, meant, respell, spellTargets, texIgnoreList, texProse, typosIn, type Typo } from '../../shared/resume/spelling'
 import { MarksContext } from './components/form/Marks'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -1639,7 +1639,7 @@ export default function App(): React.JSX.Element {
     () => letterBody.split('\n').filter((t) => t.trim() && !letterGaps(t).length).map((text) => ({ at: 'letter', under: '', text, past: false })),
     [letterBody]
   )
-  const { proofs, reading } = useProofs(
+  const { proofs, reading, know } = useProofs(
     useMemo(() => [...toProofread(prose), ...toProofread(letterProse)], [prose, letterProse]),
     mac === 'ready' && !!settings && settings.aiProvider !== 'none'
   )
@@ -1716,16 +1716,32 @@ export default function App(): React.JSX.Element {
   }
   const sure = uniqTypos.filter((t) => t.fix)
   // The same where it is written: underlined, with the right word at a click.
+  /** What a line should say, and how to say that it should say something else. */
+  const lineFix = (line: string): { now: string; know(text: string, now: string): void } | undefined => {
+    const inLetter = letterProse.some((l) => l.text === line)
+    const f = (inLetter ? wrongInLetter : wrong).find((x) => x.was === line)
+    return f && { now: f.now, know: (text, now) => know(plainLine(inLetter ? letterProse : prose, text), now) }
+  }
+  /** One of several in a line was put right: the others are still what they were, without having it all read again. */
+  const markFixed = useRef((_line: string, _next: string): void => {})
+  markFixed.current = (line, next) => {
+    const f = lineFix(line)
+    if (f && changes({ was: next, now: f.now }).length < changes({ was: line, now: f.now }).length) f.know(next, f.now)
+  }
   const leaveMark = useRef((_m: Mark): void => {})
   leaveMark.current = (m) => {
-    if (m.kind === 'grammar') return keepLine(m.line)
+    if (m.kind === 'grammar') {
+      const f = lineFix(m.line)
+      const all = f ? changes({ was: m.line, now: f.now }) : []
+      return f && all.length > 1 ? f.know(m.line, withChanges(m.line, all.filter((c) => c.at !== m.within))) : keepLine(m.line)
+    }
     ignoreWord(m.text)
     setTypos((all) => all.filter((t) => t.word !== m.text))
     setLetterTypos((all) => all.filter((t) => t.word !== m.text))
   }
   const toMark = JSON.stringify([[...typos, ...letterTypos].map((t) => [t.word, t.guesses]), [...wrong, ...wrongInLetter].map(({ was, now }) => [was, now])])
   const marks = useMemo(
-    () => (underline ? { find: marker(new Map([...typos, ...letterTypos].map((t) => [t.word, t.guesses])), [...wrong, ...wrongInLetter]), leave: (m: Mark) => leaveMark.current(m) } : null),
+    () => (underline ? { find: marker(new Map([...typos, ...letterTypos].map((t) => [t.word, t.guesses])), [...wrong, ...wrongInLetter]), leave: (m: Mark) => leaveMark.current(m), fixed: (line: string, next: string) => markFixed.current(line, next) } : null),
     [underline, toMark]
   )
   const shown = letterOn ? letterPdf.diagnostics : diagnostics

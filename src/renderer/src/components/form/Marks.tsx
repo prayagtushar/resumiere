@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { createPortal, flushSync } from 'react-dom'
 import type { Mark } from '../../../../shared/resume/marks'
 
-/** What is wrong in a text, and how to say that it isn't. Null while nothing is to be underlined. */
-export const MarksContext = createContext<{ find(text: string): Mark[]; leave(mark: Mark): void } | null>(null)
+/** What is wrong in a text, how to say that it isn't, and that one of them was put right. Null while nothing is to be underlined. */
+export const MarksContext = createContext<{ find(text: string): Mark[]; leave(mark: Mark): void; fixed(line: string, next: string): void } | null>(null)
 
 type Box = HTMLInputElement | HTMLTextAreaElement
 
@@ -60,10 +60,11 @@ export function Marks({ box, value, onChange }: { box: RefObject<Box | null>; va
     }
   }, [])
 
-  const put = ({ at, text }: Mark, instead: string): void => {
+  const put = ({ at, text, line, within }: Mark, instead: string): void => {
     const el = box.current!
     setOpen(null)
     if (el.value.slice(at, at + text.length) !== text) return
+    context!.fixed(line, line.slice(0, within) + instead + line.slice(within + text.length))
     flushSync(() => onChange(el.value.slice(0, at) + instead + el.value.slice(at + text.length)))
     el.focus()
     el.setSelectionRange(at + instead.length, at + instead.length)

@@ -928,10 +928,11 @@ export default function App(): React.JSX.Element {
         lossy.current.delete(doc.path)
       }
       const content = doc.mode === 'form' ? fileText(resume!) : tex
-      const { key, path } = doc
+      const { key } = doc
       await inTurn(async () => {
-        // Another one was opened while this waited its turn.
-        if (docKeyRef.current !== key) return
+        // Another one was opened while this waited its turn, or it was given another name.
+        const { path } = diskState.current
+        if (docKeyRef.current !== key || !path) return
         if ((await outside(path, content)) === 'theirs') throw new Error('cancelled')
         if (docKeyRef.current !== key) return
         const was = diskRef.current
@@ -1321,12 +1322,8 @@ export default function App(): React.JSX.Element {
       if (!rel || typingName() || renamingPath) return
       window.clearInterval(t)
       unnamed.current.delete(path)
-      void window.api
-        .workspaceOp('rename', rel, called)
-        .then(async (to) => {
-          if (to) await followed({ name: basename(rel), path: rel, isDir: false, modified: 0, children: [] }, to)
-          await refreshWs()
-        })
+      void relocate('rename', { name: basename(rel), path: rel, isDir: false, modified: 0, children: [] }, called)
+        .then(refreshWs)
         .catch(() => {})
     }, 1000)
     return () => window.clearInterval(t)
@@ -2099,8 +2096,8 @@ export default function App(): React.JSX.Element {
     const moved = (p: string): string => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p)
     for (const p of [...savedPaths.current]) if (moved(p) !== p) (savedPaths.current.delete(p), savedPaths.current.add(moved(p)))
     for (const [p, v] of [...lossy.current]) if (moved(p) !== p) (lossy.current.delete(p), lossy.current.set(moved(p), v))
-    // Another file may have been opened meanwhile: only a document that sits there moves along.
-    setDoc((d) => (d?.path && moved(d.path) !== d.path ? { ...d, path: moved(d.path) } : d))
+    // Another file may have been opened meanwhile: only a document that sits there moves along. At once, for whoever writes to it next.
+    flushSync(() => setDoc((d) => (d?.path && moved(d.path) !== d.path ? { ...d, path: moved(d.path) } : d)))
     if (owedPdf.current) owedPdf.current.path = moved(owedPdf.current.path)
     if (n.isDir) return setOwnPdfs(ownPdfs().map(moved))
     if (!/\.(resume|tex)$/i.test(n.name)) return
@@ -2119,9 +2116,15 @@ export default function App(): React.JSX.Element {
     }
   }
   /** The file or folder as it is after the move; null if it could not be moved. */
+  /** Gives a file another place or name, and what belongs to it with it. Never while it is being written, or the old one would come back. */
+  const relocate = (op: 'move' | 'rename', n: FileNode, to: string): Promise<string | null> =>
+    inTurn(async () => {
+      const rel = await window.api.workspaceOp(op, n.path, to)
+      if (rel) await followed(n, rel)
+      return rel
+    })
   const moveNode = async (n: FileNode, dir: string): Promise<FileNode | null> => {
-    const rel = await window.api.workspaceOp('move', n.path, dir).catch((e) => (notify(String(e), true), null))
-    if (rel) await followed(n, rel)
+    const rel = await relocate('move', n, dir).catch((e) => (notify(String(e), true), null))
     return rel ? { ...n, path: rel } : null
   }
   const called = (files: string[]): string => (files.length > 1 ? `${files.length} items` : `“${basename(files[0]).replace(/\.resume$/, '')}”`)
@@ -2478,8 +2481,7 @@ export default function App(): React.JSX.Element {
             if (rel) setRenamingPath(rel)
           }}
           onRename={async (n, newName) => {
-            const rel = await window.api.workspaceOp('rename', n.path, newName).catch((e) => (notify(String(e), true), null))
-            if (rel) await followed(n, rel)
+            await relocate('rename', n, newName).catch((e) => notify(String(e), true))
             await refreshWs()
           }}
           onMove={async (nodes, dir) => {
@@ -2497,6 +2499,9 @@ export default function App(): React.JSX.Element {
             notify(`Moved ${called(nodes.map((n) => n.path))} to “${basename(dir) || ws!.name}”.`, false, { label: 'Undo', run: () => runSafe(back) })
           }}
           onDuplicate={async (nodes) => {
+            // The copy has the last words too.
+            const open = relOf(doc?.path)
+            if (open && dirty && nodes.some((n) => open === n.path || open.startsWith(`${n.path}/`))) await Promise.resolve(actions.current.save()).catch(() => {})
             let last: string | null = null
             for (const n of nodes) last = (await wsOp('duplicate', n.path)) ?? last
             if (nodes.length === 1 && last) setRenamingPath(last)

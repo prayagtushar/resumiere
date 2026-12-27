@@ -399,6 +399,13 @@ pub async fn write_pdf_beside(
     if target == src {
         return Err("The document is already a PDF.".into());
     }
+    // Deleted while its page was still being drawn: then the PDF is not to come back alone.
+    if !src.is_file() {
+        return Err(format!(
+            "{} isn’t there any more. Save it again first.",
+            called(src)
+        ));
+    }
     let bytes = last_pdf(&state, &doc_id).ok_or("Nothing compiled yet.")?;
     match tokio::fs::symlink_metadata(&target).await {
         Ok(m) if !m.is_file() => return Err(format!("{} is not a regular file.", called(&target))),

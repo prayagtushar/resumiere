@@ -1,3 +1,4 @@
+import { endsOf, goesOn, moment, span } from './dates'
 import { aiText, jobsIn, kindOf, unmark } from './exports'
 import { gapsIn } from './gaps'
 import { jobLike } from './ideas'
@@ -8,30 +9,6 @@ import { hasNumber, opensWithVerb, WEAK } from './score'
 import { clean, visible } from './templates/common'
 import { RARER_TITLE_WORDS, TITLE_WORDS } from './titles'
 import type { Entry, JobInfo, ResumeData, Section } from './types'
-
-const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
-export const NOW = /\b(?:present|now|current(?:ly)?|today|ongoing|to date)\b/i
-
-/** One end of a date range in months, or null when it can't be told. */
-function moment(text: string, now: Date): number | null {
-  if (NOW.test(text)) return now.getFullYear() * 12 + now.getMonth()
-  const short = text.match(/['’/](\d\d)$/)?.[1]
-  const year = text.match(/(?:19|20)\d\d/)?.[0] ?? (short && (Number(short) < 50 ? '20' : '19') + short)
-  if (!year) return null
-  const name = MONTHS.indexOf(text.match(/\p{L}{3}/u)?.[0].toLowerCase() ?? '')
-  const digits = Number(text.match(/\b(0?[1-9]|1[0-2])\/(?:\d\d)?\d\d$/)?.[1] ?? 1) - 1
-  return Number(year) * 12 + (name < 0 ? digits : name)
-}
-
-/** "Mar 2019 – Present" in months from start to end. */
-export function span(date: string, now: Date): [number, number] | null {
-  const [from, to, ...more] = date.trim().split(/\s*[–—]\s*|\s+(?:-|to|until|till)\s+|(?<=\d)-(?=\d{4}|present|now|current)/i)
-  if (!to || more.length) return null
-  const end = moment(to, now)
-  // "June – August 2019" says the year once.
-  const start = moment(/\d/.test(from) ? from : `${from} ${to.match(/(?:19|20)\d\d/)?.[0] ?? ''}`, now)
-  return start !== null && end !== null && end >= start ? [start, end] : null
-}
 
 /** Years spent in jobs like the first one. Two at once count once. */
 export function yearsLike(jobs: Entry[], now = new Date()): number {
@@ -97,8 +74,8 @@ interface Person {
 
 /** When a school ends, in months, and whether that is still to come. */
 function schoolEnd(e: Entry, now: Date): { end: number | null; still: boolean } {
-  const end = moment(e.date.split(/\s*[–—]\s*|\s+(?:-|to)\s+/).at(-1) ?? '', now)
-  return { end, still: /expected|anticipated/i.test(e.date) || (end !== null && (end >= now.getFullYear() * 12 + now.getMonth() || NOW.test(e.date))) }
+  const end = moment(endsOf(e.date)?.[1] ?? e.date, now)
+  return { end, still: /expected|anticipated/i.test(e.date) || (end !== null && (end >= now.getFullYear() * 12 + now.getMonth() || goesOn(e.date))) }
 }
 
 export function personIn(sections: Section[], now: Date): Person | null {
@@ -109,7 +86,7 @@ export function personIn(sections: Section[], now: Date): Person | null {
     const where = unmark(job.subtitle).trim().replace(/\.$/, '')
     const title = plainTitle(job.title)
     const spoken = spokenTitle(title)
-    const rest = `${years > 1 ? ` with ${years > 15 ? 'more than 15' : years} years of experience` : ''}${where ? `, ${NOW.test(job.date) ? 'now' : 'most recently'} at ${where}` : ''}`
+    const rest = `${years > 1 ? ` with ${years > 15 ? 'more than 15' : years} years of experience` : ''}${where ? `, ${goesOn(job.date) ? 'now' : 'most recently'} at ${where}` : ''}`
     return { short: title + rest, said: `I am ${takesAn(spoken) ? 'an' : 'a'} ${spoken}${rest}`, working: true }
   }
   const [school] = jobsIn(sections, 'education')

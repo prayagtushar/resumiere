@@ -1,4 +1,5 @@
-import { and, NOW, personIn, proof, span } from './draft'
+import { goesOn, inMonths, span } from './dates'
+import { and, personIn, proof } from './draft'
 import { jobsIn, kindOf, unmark } from './exports'
 import { gapsIn } from './gaps'
 import { matchJob, resumeText, shownBy } from './jd'
@@ -23,13 +24,12 @@ export interface Prep {
   yours: string[]
 }
 
-const MONTH = /\p{L}{3,}\.?\s+(?:(?:19|20)\d\d|['’]\d\d)|\b\d{1,2}\/(?:\d\d)?\d\d\b/gu
 const monthName = (m: number): string => new Date(Math.floor(m / 12), m % 12, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 
 /** The time without a job they will ask about: since the last one, or six months and more between two. */
 function pause(dates: string[], now: Date): string | null {
   // Dates in years alone can't tell a pause from the turn of a year.
-  if (dates.some((d) => (d.match(MONTH) ?? []).length + (NOW.test(d) ? 1 : 0) < 2)) return null
+  if (!dates.every(inMonths)) return null
   const spans = dates.flatMap((d) => [span(d, now) ?? []]).filter((s) => s.length) as [number, number][]
   if (!spans.length || spans.length < dates.length) return null
   spans.sort((a, b) => b[0] - a[0])
@@ -90,7 +90,7 @@ export function prepare(raw: ResumeDoc, now = new Date()): Prep {
     questions: [
       { ask: 'Tell me about yourself.', help: person ? `Start with “${person.said}.” Then your best result, and why this job.` : 'What you do, your best result, and why this job. One minute is enough.' },
       { ask: company ? `Why do you want to work at ${company}?` : 'Why do you want this job?', help: 'Name one thing about them that you looked up, and how it fits what you do.' },
-      ...(job && where && !brief.test(`${job.title} ${job.date}`) ? [{ ask: NOW.test(job.date) ? `Why are you leaving ${where}?` : `Why did you leave ${where}?`, help: 'Say what you want next. Don’t complain about where you were.' }] : []),
+      ...(job && where && !brief.test(`${job.title} ${job.date}`) ? [{ ask: goesOn(job.date) ? `Why are you leaving ${where}?` : `Why did you leave ${where}?`, help: 'Say what you want next. Don’t complain about where you were.' }] : []),
       ...(gone ? [{ ask: gone, help: 'One honest sentence, then what you did next.' }] : []),
       { ask: 'What is your biggest weakness?', help: 'Something true that you are working on, and what you do about it.' },
       { ask: 'What pay are you looking for?', help: 'Look up the usual pay for this job near you first, and give a range.' }

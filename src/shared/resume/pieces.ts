@@ -1,4 +1,5 @@
 import { STREET } from './address'
+import { endsOf } from './dates'
 import { kindOf, unmark } from './exports'
 import { plainName } from './name'
 import { clean, visible } from './templates/common'
@@ -56,13 +57,13 @@ const NAMES: Record<string, [string, string]> = { education: ['Degree', 'School'
 
 function entryPieces(e: Entry, title: string): PieceGroup['items'][number] {
   const [what, where] = NAMES[kindOf(title) ?? 'work']
-  const dates = e.date.split(/\s*[–—]\s*|\s+(?:-|to|until)\s+|(?<=\d)-(?=\d{4}|present|now|current)/i)
+  const dates = endsOf(e.date)
   return {
     small: [
       ...piece(what, unmark(e.title)),
       ...piece(where, unmark(e.subtitle)),
       ...piece('Location', e.location),
-      ...(dates.length === 2 ? [...piece('From', dates[0]), ...piece('To', dates[1])] : piece('Date', e.date)),
+      ...(dates ? [...piece('From', dates[0]), ...piece('To', dates[1])] : piece('Date', e.date)),
       ...piece('Link', linkTo(e.url) ?? e.url)
     ],
     long: piece('Description', e.bullets.map((b) => `- ${unmark(b)}`).join('\n'))

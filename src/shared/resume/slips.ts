@@ -1,3 +1,4 @@
+import { ended } from './dates'
 import { kindOf } from './exports'
 import { gapsIn } from './gaps'
 import { bulletPlace, place } from './places'
@@ -19,16 +20,6 @@ export interface LineFix {
   under: string
   was: string
   now: string
-}
-
-/** Whether these dates are over: "2016 – 2019", not "2021 – Present" or "Since 2022". */
-export function ended(date: string, now = new Date()): boolean {
-  if (/\b(?:present|now|current(?:ly)?|today|ongoing|date|since|from)\b|[–—-]\s*$/i.test(date)) return false
-  const years = (date.match(/(?:19|20)\d\d/g) ?? []).map(Number)
-  if (!years.length) return false
-  const last = years[years.length - 1]
-  // One year alone may still be going on; someone who writes an end has left.
-  return /\S\s*[–—-]\s*\S|\bto\b|\buntil\b/i.test(date) ? last <= now.getFullYear() : last < now.getFullYear()
 }
 
 /** The lines that are written in sentences: summaries, bullets and lists. Skills and dates are not. */

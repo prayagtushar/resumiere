@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { blankData } from '../src/shared/resume/blank'
 import { allJobs } from '../src/shared/resume/ideas'
 import { samples } from '../src/shared/resume/samples'
-import { ended, proseLines, putLine, ruled, slips, stillGoing, toPast, toProofread } from '../src/shared/resume/slips'
+import { ended } from '../src/shared/resume/dates'
+import { proseLines, putLine, ruled, slips, stillGoing, toPast, toProofread } from '../src/shared/resume/slips'
 import type { Entry, ResumeData } from '../src/shared/resume/types'
 
 const entry = (id: string, date: string, bullets: string[]): Entry => ({ id, title: 'Shift Lead', subtitle: 'Juniper Row', date, location: '', url: '', urlLabel: '', bullets })

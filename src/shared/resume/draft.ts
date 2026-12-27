@@ -5,6 +5,7 @@ import { jobLike } from './ideas'
 import { matchJob, shownBy, SKILLS, skillsLeftOut } from './jd'
 import { letterOutline } from './letter'
 import { takesAn } from './letterReuse'
+import { calmWords } from './name'
 import { hasNumber, opensWithVerb, WEAK } from './score'
 import { clean, visible } from './templates/common'
 import { RARER_TITLE_WORDS, TITLE_WORDS } from './titles'
@@ -83,16 +84,16 @@ export function personIn(sections: Section[], now: Date): Person | null {
   const [job] = jobs
   if (job) {
     const years = yearsLike(jobs, now)
-    const where = unmark(job.subtitle).trim().replace(/\.$/, '')
-    const title = plainTitle(job.title)
+    const where = calmWords(unmark(job.subtitle).trim().replace(/\.$/, ''))
+    const title = calmWords(plainTitle(job.title))
     const spoken = spokenTitle(title)
     const rest = `${years > 1 ? ` with ${years > 15 ? 'more than 15' : years} years of experience` : ''}${where ? `, ${goesOn(job.date) ? 'now' : 'most recently'} at ${where}` : ''}`
     return { short: title + rest, said: `I am ${takesAn(spoken) ? 'an' : 'a'} ${spoken}${rest}`, working: true }
   }
   const [school] = jobsIn(sections, 'education')
   if (!school) return null
-  const degree = unmark(school.title).trim()
-  const place = unmark(school.subtitle).trim()
+  const degree = calmWords(unmark(school.title).trim())
+  const place = calmWords(unmark(school.subtitle).trim())
   const { end, still } = schoolEnd(school, now)
   const who = still ? 'Student' : end !== null && now.getFullYear() * 12 + now.getMonth() - end < 30 ? 'Recent graduate' : 'Graduate'
   const short = `${who}${place ? ` ${still ? 'at' : 'of'} ${place}` : ''} (${degree})`

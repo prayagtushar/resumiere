@@ -18,7 +18,7 @@ import { layoutDocument } from 'docx/layout'
 import { MARKS, paragraphs } from '../../../shared/resume/exports'
 import { letterBlocks, letterHead } from '../../../shared/resume/letter'
 import type { Basics, Entry, PageSetup, ResumeData, ResumeDoc } from '../../../shared/resume/types'
-import { plainName } from '../../../shared/resume/name'
+import { plainName, signedName } from '../../../shared/resume/name'
 import { linkTo, prettyUrl } from '../../../shared/resume/tex'
 import { STEP } from '../../../shared/resume/templates'
 import { clean, linkOnly, tidyAll, visible } from '../../../shared/resume/templates/common'
@@ -223,7 +223,7 @@ export function letterDocument(raw: ResumeDoc): Document {
     ...para(h.to.map((x) => plain(x))),
     ...para(said(letter.greeting)),
     ...letterBlocks(letter.body).flatMap((b) => ('list' in b ? b.list.map((x, i) => bullet(x, i < b.list.length - 1 ? undefined : { after: 200 })) : para(b.lines.map((x) => runs(x))))),
-    ...para([...said(letter.closing), ...(letter.closing.trim() && h.name ? [[]] : []), ...(h.name ? [plain(h.name)] : [])])
+    ...para([...said(letter.closing), ...(letter.closing.trim() && h.name ? [[]] : []), ...(h.name ? [plain(signedName(h.name))] : [])])
   ])
 }
 

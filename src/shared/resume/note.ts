@@ -3,6 +3,7 @@ import { draftMail } from './draft'
 import { daysSince, hasFollowed, interviewed, today, withStatus } from './job'
 import { greetingFor, letterGaps, letterText } from './letter'
 import { isFinished } from './letterReuse'
+import { signedName } from './name'
 import type { JobInfo, ResumeDoc } from './types'
 import { clock } from './when'
 
@@ -50,7 +51,7 @@ export function note(kind: NoteKind, doc: ResumeDoc): Note {
   const post = role ? `the ${role} position${company ? ` at ${company}` : ''}` : company ? `a position at ${company}` : 'the position'
   const named = letter ? (greetingFor(letter) ?? letter.greeting.trim()) : ''
   const hello = named && !/hiring manager/i.test(named) ? named : ''
-  const name = data.basics.name.trim()
+  const name = signedName(data.basics.name)
   const phone = data.basics.phone.trim()
   const sign = ['Kind regards,', name, phone].filter(Boolean).join('\n')
   // What somebody wrote to a person there goes before an address for everybody.

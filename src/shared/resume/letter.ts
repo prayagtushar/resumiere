@@ -1,6 +1,7 @@
 import { aiNote, aiText, unmark } from './exports'
 import { redactContacts } from './redact'
 import { renderResume, TEXT_SIZES, withFallback } from './templates'
+import { signedName } from './name'
 import { bullets, esc, inline, tidyAll } from './templates/common'
 import { prettyUrl } from './tex'
 import type { JobInfo, Letter, ResumeDoc } from './types'
@@ -92,7 +93,7 @@ export function renderLetter(raw: ResumeDoc, now = new Date()): string {
     toLines(letter).map(esc).join('\\\\\n'),
     inline(letter.greeting.trim()),
     ...letterBlocks(letter.body).map((x) => ('list' in x ? bullets(x.list).trim() : x.lines.map(inline).join('\\\\\n'))),
-    `${letter.closing.trim() ? `${inline(letter.closing.trim())}\\\\[1.4em]\n` : ''}${esc(name)}`
+    `${letter.closing.trim() ? `${inline(letter.closing.trim())}\\\\[1.4em]\n` : ''}${esc(signedName(name))}`
   ].filter((p) => p.trim())
   return withFallback(`${head}\\par${beside ? '' : '\\vspace{20pt}'}
 \\fontsize{${size}}{${(size * 1.33).toFixed(1)}}\\selectfont\\raggedright\\setlength{\\parskip}{0.7em}
@@ -106,7 +107,7 @@ export function letterText(raw: ResumeDoc): string {
   const doc = tidyAll(raw)
   const l = doc.letter ?? newLetter()
   const body = letterBlocks(l.body).map((x) => ('list' in x ? x.list.map((t) => `- ${unmark(t)}`) : x.lines.map(unmark)).join('\n'))
-  return `${[l.greeting.trim(), ...body, [l.closing.trim(), doc.data.basics.name.trim()].filter(Boolean).join('\n')].filter(Boolean).join('\n\n')}\n`
+  return `${[l.greeting.trim(), ...body, [l.closing.trim(), signedName(doc.data.basics.name)].filter(Boolean).join('\n')].filter(Boolean).join('\n\n')}\n`
 }
 
 /** Everything at the top of the page, for other formats. */

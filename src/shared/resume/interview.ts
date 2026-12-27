@@ -4,6 +4,7 @@ import { jobsIn, kindOf, unmark } from './exports'
 import { gapsIn } from './gaps'
 import { matchJob, resumeText, shownBy } from './jd'
 import { interviewWhen } from './job'
+import { calmWords } from './name'
 import { shownResume } from './shown'
 import type { JobInfo, ResumeDoc } from './types'
 
@@ -50,7 +51,7 @@ export function prepare(raw: ResumeDoc, now = new Date()): Prep {
   const lines = data.sections
     .flatMap((s) => (s.kind === 'entries' ? s.items.map((e) => ({ e, late: kindOf(s.title) === 'education' ? 3 : 0 })) : []))
     .flatMap(({ e, late }, n) =>
-      e.bullets.map((b) => ({ line: unmark(b).trim().replace(/[.;]$/, ''), where: [e.title, e.subtitle].map((t) => unmark(t).trim()).filter(Boolean).join(', '), n: n + late }))
+      e.bullets.map((b) => ({ line: unmark(b).trim().replace(/[.;]$/, ''), where: [e.title, e.subtitle].map((t) => calmWords(unmark(t).trim())).filter(Boolean).join(', '), n: n + late }))
     )
     .filter((l) => l.line && !gapsIn(l.line).length)
   const shown = post ? shownBy(post, lines.map((l) => l.line)) : []
@@ -80,7 +81,7 @@ export function prepare(raw: ResumeDoc, now = new Date()): Prep {
   const jobs = jobsIn(data.sections, 'work')
   const [job] = jobs
   const person = personIn(data.sections, now)
-  const where = job ? unmark(job.subtitle).trim() : ''
+  const where = job ? calmWords(unmark(job.subtitle).trim()) : ''
   const brief = /\b(?:intern(?:ship)?|temp(?:orary)?|seasonal|volunteer|contract(?:or)?|freelance|self-employed|owner|founder)\b/i
   const gone = pause(jobs.map((e) => e.date), now)
   return {

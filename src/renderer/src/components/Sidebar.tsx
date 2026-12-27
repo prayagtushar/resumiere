@@ -5,6 +5,7 @@ import {
   ClipboardPaste,
   Copy,
   CopyPlus,
+  Columns2,
   Eye,
   Link2,
   FileCode2,
@@ -46,9 +47,11 @@ interface Props {
   onTrash(nodes: FileNode[]): void
   /** A quick look at a file; with `follow` only if one is being looked at already. */
   onLook(node: FileNode, follow?: boolean): void
+  /** A resume is open that another can be compared with. */
+  comparable: boolean
+  onCompare(node: FileNode): void
   onReveal(node: FileNode): void
-  /** Copy files from anywhere on disk (Finder drop, Paste) into `dir`. */
-  /** Copies files from elsewhere into a folder of the list. The answer is where they are now. */
+  /** Copies files from elsewhere (Finder, Paste) into a folder of the list. The answer is where they are now. */
   onBringIn(dir: string, paths: string[]): Promise<string[]>
   notify(text: string, how?: boolean | 'hint'): void
   onApplications(): void
@@ -412,6 +415,7 @@ const Files = memo(function Files(p: Props) {
               : []),
             ...(isImport ? [{ label: `Open in ${node.name.toLowerCase().endsWith('.pdf') ? 'Preview' : 'default app'}`, icon: <SquareArrowOutUpRight size={13} />, run: () => void window.api.workspaceOp('open-default', node.path) }] : []),
             { label: 'Quick Look', hint: 'Space', icon: <Eye size={13} />, run: () => p.onLook(node) },
+            ...(p.comparable && /\.resume$/i.test(node.name) && node.path !== p.activePath ? [{ label: 'Compare with the open one…', icon: <Columns2 size={13} />, run: () => p.onCompare(node) }] : []),
             { sep: true as const }
           ]
         : []),

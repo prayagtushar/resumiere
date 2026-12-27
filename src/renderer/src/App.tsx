@@ -260,7 +260,9 @@ export default function App(): React.JSX.Element {
     setPane('review')
   }
   const [view, setView] = useState<'doc' | 'applications'>('doc')
-  const [compareWith, setCompareWith] = useState<CompareWith>('versions')
+  const [compareWith, setCompareWith] = useState<{ how: CompareWith; first?: string }>({ how: 'versions' })
+  /** Takes back what was taken over in the comparison, while that is open. */
+  const compareUndo = useRef<(() => void) | null>(null)
   /** False until the last file has been looked for, so the start screen never flashes up before it opens. */
   const [ready, setReady] = useState(false)
   const [importing, setImporting] = useState<({ file: ImportFile } & Read) | null>(null)
@@ -404,7 +406,8 @@ export default function App(): React.JSX.Element {
     // An offer to undo is about the change just before it; the next edit ends it.
     setToast((t) => (t?.action?.label === 'Undo' ? null : t))
   }, [])
-  const stepHistory = useCallback((dir: 'undo' | 'redo') => {
+  /** `quiet` is for a step from a window in front: what changes behind it isn't gone to. */
+  const stepHistory = useCallback((dir: 'undo' | 'redo', quiet = false) => {
     const cur = resumeRef.current
     if (!cur) return false
     const r = dir === 'undo' ? history.current.undo(cur) : history.current.redo(cur)
@@ -413,6 +416,7 @@ export default function App(): React.JSX.Element {
     const { job: _then, ...rest } = r
     const back: ResumeDoc = cur.job ? { ...rest, job: cur.job } : rest
     setToast((t) => (t?.action?.label === 'Undo' ? null : t))
+    if (quiet) return (setResume(back), true)
     // The letter and the resume each have their own page: go to the one that changes.
     const page = ({ letter: _letter, job: _job, ...r }: ResumeDoc): string => JSON.stringify(r)
     flushSync(() => setPane((p) => (page(cur) === page(back) ? 'letter' : p === 'letter' ? 'write' : p)))
@@ -441,6 +445,7 @@ export default function App(): React.JSX.Element {
     const onKey = (e: KeyboardEvent): void => {
       if (!e.metaKey || e.key.toLowerCase() !== 'z') return
       const t = e.target as HTMLElement | null
+      if (!e.shiftKey && compareUndo.current) return (e.preventDefault(), compareUndo.current())
       if (ownUndo(t) || t?.closest('.cm-editor') || dialogRef.current) return
       if (!e.shiftKey && takeBack()) return e.preventDefault()
       if (!resumeRef.current || !resumeInSight()) return
@@ -670,14 +675,16 @@ export default function App(): React.JSX.Element {
   }, [])
   const undoFrom = (dir: 'undo' | 'redo'): void => {
     const el = document.activeElement as HTMLElement | null
+    if (dir === 'undo' && compareUndo.current) return compareUndo.current()
     if (el?.closest('.cm-editor')) editor.current?.step(dir)
     else if (ownUndo(el)) document.execCommand(dir)
     else if (dir === 'undo' && !dialogRef.current && takeBack()) return
     else if (resume && resumeInSight()) stepHistory(dir)
   }
-  const openCompare = (w: CompareWith): void => {
+  /** `first` is the file to begin with. */
+  const openCompare = (how: CompareWith, first?: string): void => {
     if (!doc) return notify('Open a resume first.', 'hint')
-    setCompareWith(w)
+    setCompareWith({ how, first })
     setDialog('compare')
   }
   /** Find works in what you are writing; with nothing open there is the list of commands and files. */
@@ -2514,6 +2521,8 @@ export default function App(): React.JSX.Element {
           notify={notify}
           onReveal={(n) => void wsOp('reveal', n.path)}
           onLook={(n, follow) => runSafe(() => lookAt(n, follow))}
+          comparable={!!resume}
+          onCompare={(n) => openCompare('files', absOf(n.path))}
           renaming={renamingPath}
           onRenamingDone={() => setRenamingPath(null)}
           onNamed={() => {
@@ -2789,8 +2798,12 @@ export default function App(): React.JSX.Element {
           resume={resume}
           tex={tex}
           files={resumeFiles}
-          start={compareWith}
+          start={compareWith.how}
+          first={compareWith.first}
           templateName={templateName}
+          onTake={(next) => editResume(next, true)}
+          onUndo={() => void stepHistory('undo', true)}
+          undo={compareUndo}
           onClose={() => setDialog(null)}
           onOpen={(abs) => {
             setDialog(null)

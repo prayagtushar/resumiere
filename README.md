@@ -99,7 +99,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   calendar with a reminder. Type a day the way you'd say it ("12/29", "Friday", "in two weeks") or pick it in the
   calendar. ⌘F filters a long list, and Copy list gives you a table for
   a spreadsheet or a work-search report. It's all in your `.resume` files.
-- **Version history and compare.** Go back to any earlier version, or see word by word how two resumes differ.
+- **Version history and compare.** See word by word what changed since an earlier version, or how two resumes differ. Bring
+  back a single line you deleted last week, take over just the new certificate from your main resume, or go back to the
+  whole version.
 - **LaTeX mode** (⌘L). Turns the resume into a plain LaTeX document you can edit freely; going back restores the
   form and drops LaTeX edits (you're warned first).
 - **Live preview.** The page follows while you type in the form, and is up to date less than a second after the last

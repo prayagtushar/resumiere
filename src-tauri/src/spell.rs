@@ -10,6 +10,8 @@ pub struct Misspelling {
     pub word: String,
     /// What it should be, where macOS has no doubt.
     pub fix: Option<String>,
+    /// What it could be, the likeliest first.
+    pub guesses: Vec<String>,
 }
 
 #[cfg(target_os = "macos")]
@@ -32,20 +34,18 @@ pub fn check(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
             std::ptr::null_mut(),
         )
     };
+    let guesses = |s: &NSString, at: NSRange| -> Vec<String> {
+        sc.guessesForWordRange_inString_language_inSpellDocumentWithTag(at, s, Some(english), tag)
+            .map(|all| all.iter().take(3).map(|g| g.to_string()).collect())
+            .unwrap_or_default()
+    };
     // Its correction and its best guess are found in different ways. When they differ, neither is to be trusted:
     // "keeped" would be "keeper" or "keeled".
-    let fix = |s: &NSString, at: NSRange| {
-        let best = sc
-            .guessesForWordRange_inString_language_inSpellDocumentWithTag(
-                at,
-                s,
-                Some(english),
-                tag,
-            )?
-            .firstObject()?;
+    let fix = |s: &NSString, at: NSRange, best: Option<&String>| {
         let sure = sc
-            .correctionForWordRange_inString_language_inSpellDocumentWithTag(at, s, english, tag)?;
-        (best == sure).then(|| sure.to_string())
+            .correctionForWordRange_inString_language_inSpellDocumentWithTag(at, s, english, tag)?
+            .to_string();
+        (best == Some(&sure)).then_some(sure)
     };
     // "Organised" is no typo, and neither is "organized", whichever English the Mac speaks.
     let englishes = [ns_string!("en_US"), ns_string!("en_GB")];
@@ -65,12 +65,14 @@ pub fn check(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
             if englishes.iter().any(|l| next(&alone, 0, l).length == 0) {
                 continue;
             }
+            let guesses = guesses(&s, r);
             out.push(Misspelling {
                 text: i,
                 start: r.location,
                 len: r.length,
                 word,
-                fix: fix(&s, r),
+                fix: fix(&s, r, guesses.first()),
+                guesses,
             });
         }
     }
@@ -143,6 +145,7 @@ mod tests {
         );
         let unsure = check(&["They keeped it".into()], &[]);
         assert_eq!((unsure.len(), &unsure[0].fix), (1, &None));
+        assert!(!unsure[0].guesses.is_empty() && unsure[0].guesses.len() <= 3);
     }
 
     #[test]

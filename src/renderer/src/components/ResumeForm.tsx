@@ -16,6 +16,7 @@ import { LibraryContext, LibraryDialog } from './form/Library'
 import { JumpPill, useJump } from './form/jump'
 import { Lines, moved } from './form/Lines'
 import { Grip, useReorder } from './form/reorder'
+import { Marks } from './form/Marks'
 import { PenContext, RichText, selectGap } from './form/RichText'
 
 interface Props {
@@ -297,7 +298,7 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, pen = NO_POST
                   {/* Too narrow for two long texts side by side: they get a row each. */}
                   <div className="grid grid-cols-2 gap-3 @max-md:grid-cols-[3fr_2fr]">
                     <Field className="@max-md:col-span-2" at="basics.name" label="Full name" value={b.name} onChange={(v) => edit((d) => void (d.data.basics.name = v))} />
-                    <Field className="@max-md:col-span-2" at="basics.headline" label="Headline" value={b.headline} placeholder={lastJob ? `Such as ${lastJob}` : 'Your job title'} onChange={(v) => edit((d) => void (d.data.basics.headline = v))} />
+                    <Field className="@max-md:col-span-2" at="basics.headline" words label="Headline" value={b.headline} placeholder={lastJob ? `Such as ${lastJob}` : 'Your job title'} onChange={(v) => edit((d) => void (d.data.basics.headline = v))} />
                     <Field className="@max-sm:col-span-2" at="basics.email" label="Email" value={b.email} onChange={(v) => edit((d) => void (d.data.basics.email = v))} />
                     <Field className="@max-sm:col-span-2" at="basics.phone" label="Phone" value={b.phone} onChange={(v) => edit((d) => void (d.data.basics.phone = v))} />
                     <div className="col-span-2">
@@ -447,6 +448,7 @@ interface SectionProps {
 const SectionBlock = memo(function SectionBlock({ section: s, side, index, last, draftable, editDoc, onRemoved }: SectionProps) {
   const edit = useCallback((fn: (s: Section) => void, step?: boolean): void => editDoc((d) => fn(d.data.sections[index]), step), [editDoc, index])
   const words = wordsFor(s.title)
+  const titleBox = useRef<HTMLInputElement>(null)
   const order = useReorder<HTMLDivElement>((from, to) => edit((x) => x.kind === 'entries' && void (x.items = moved(x.items, from, to)), true))
   const addEntry = (at: number): void => {
     const made = emptyEntry()
@@ -481,14 +483,18 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
       hidden={s.hidden}
       data-section={s.title}
       title={
-        <input
-          className="title-field min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-[14px] font-semibold outline-none transition-colors hover:bg-surface-3/70 focus:bg-surface-3/70"
-          value={s.title}
-          placeholder="Section title"
-          aria-label="Section title"
-          data-at={place(s.id, 'title')}
-          onChange={(e) => edit((x) => void (x.title = e.target.value))}
-        />
+        <span className="relative min-w-0 flex-1">
+          <input
+            ref={titleBox}
+            className="title-field w-full rounded-md bg-transparent px-1.5 py-0.5 text-[14px] font-semibold outline-none transition-colors hover:bg-surface-3/70 focus:bg-surface-3/70"
+            value={s.title}
+            placeholder="Section title"
+            aria-label="Section title"
+            data-at={place(s.id, 'title')}
+            onChange={(e) => edit((x) => void (x.title = e.target.value))}
+          />
+          <Marks box={titleBox} value={s.title} onChange={(v) => edit((x) => void (x.title = v))} />
+        </span>
       }
       tools={
         <>
@@ -749,7 +755,7 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
                     ...(hasLink ? [['urlLabel', 'Link text', 'Optional']] : [])
                   ] as ['title' | 'subtitle' | 'date' | 'location' | 'url' | 'urlLabel', string, string][]
                 ).map(([k, label, placeholder]) => (
-                  <Field key={k} at={place(e.id, k)} className={k === 'title' || k === 'subtitle' ? '@max-lg:col-span-2' : ''} label={label} placeholder={placeholder} value={e[k]} onChange={(v) => edit((x) => void (x[k] = v))} />
+                  <Field key={k} at={place(e.id, k)} words={k === 'title'} className={k === 'title' || k === 'subtitle' ? '@max-lg:col-span-2' : ''} label={label} placeholder={placeholder} value={e[k]} onChange={(v) => edit((x) => void (x[k] = v))} />
                 ))}
               </div>
               <div className="mt-3">
@@ -857,11 +863,16 @@ function Block({ id, title, tools, hidden, children, ...rest }: { id: string; ti
   )
 }
 
-function Field({ label, value, placeholder, at, className = '', onChange }: { label: string; value: string; placeholder?: string; at?: string; className?: string; onChange(v: string): void }) {
+/** `words`: something written, not a name or a number, so what is spelled wrong in it is underlined. */
+function Field({ label, value, placeholder, at, words, className = '', onChange }: { label: string; value: string; placeholder?: string; at?: string; words?: boolean; className?: string; onChange(v: string): void }) {
+  const box = useRef<HTMLInputElement>(null)
   return (
     <label className={`block ${className}`}>
       <span className="label">{label}</span>
-      <input className="field" data-at={at} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      <span className="relative block">
+        <input ref={box} className="field" data-at={at} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+        {words && <Marks box={box} value={value} onChange={onChange} />}
+      </span>
     </label>
   )
 }

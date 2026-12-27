@@ -129,8 +129,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   - Space shows a file without opening it, as in Finder: a resume as the page it prints as. The arrow keys go on to the next.
 - **Autosave and recovery.** Files save themselves as you type (Settings), and before the app quits. Unsaved work is
   restored after a crash. The app opens with the window and the resume as you left them.
-- **Mistakes, found and put right.** Typos, doubled words, "a apple", and lines about a past job that are still in the
-  present tense show up in Review with the correction next to them, one press each or all at once. The spell check knows
+- **Mistakes, found and put right.** Typos, doubled words and "a apple" are underlined where you wrote them; click one
+  for the right word. Together with lines about a past job that are still in the present tense, they also show up in
+  Review with the correction next to them, one press each or all at once. The spell check knows
   technical terms and takes both British and American spelling. Where the Mac has Apple Intelligence it also reads every
   sentence for the rest: "guests was", "checked there receipts".
 - **Font files of any common kind.** `.ttf`, `.otf`, collections (`.ttc`/`.otc`, split into styles) and

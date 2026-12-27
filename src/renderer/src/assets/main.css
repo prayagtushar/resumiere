@@ -287,6 +287,28 @@ body {
     min-height: 2.4em;
   }
 
+  /* The text of a box once more, right over it and not to be seen, for the underlines (see Marks.tsx). */
+  .marks {
+    position: absolute;
+    inset: 0;
+    border: 0 solid transparent;
+    overflow-wrap: break-word;
+    overflow: hidden;
+    color: transparent;
+    pointer-events: none;
+  }
+  .typo {
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
+    text-decoration-color: var(--danger);
+    text-decoration-thickness: 1px;
+    text-decoration-skip-ink: none;
+    text-underline-offset: 2px;
+  }
+  .slip {
+    text-decoration-color: var(--accent);
+  }
+
   .label {
     display: block;
     margin-bottom: 4px;

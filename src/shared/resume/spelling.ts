@@ -106,6 +106,8 @@ export function spellTargets(doc: ResumeDoc): SpellTarget[] {
 export interface Typo {
   word: string
   fix: string | null
+  /** To choose from: the fix, if there is one, then what else it could be. */
+  guesses: string[]
   target: SpellTarget
 }
 
@@ -125,12 +127,15 @@ export function meant(word: string, fix: string | null, title?: SpellTarget['tit
   return fix && (!ending || fix.toLowerCase().endsWith(ending)) ? fix : null
 }
 
+/** The fix comes first, and nothing twice. */
+export const choices = (m: Misspelling, fix: string | null): string[] => [...new Set([...(fix ? [fix] : []), ...(m.guesses ?? [])])].slice(0, 3)
+
 export const typosIn = (found: Misspelling[], targets: SpellTarget[]): Typo[] =>
   found.flatMap((m) => {
     const target = targets[m.text]
     const fix = meant(m.word, m.fix, target.title)
     // "Barista, Fernway": what isn't close to a word may well be a name.
-    return target.title && !fix && m.start && /^\p{Lu}/u.test(m.word) ? [] : [{ word: m.word, fix, target }]
+    return target.title && !fix && m.start && /^\p{Lu}/u.test(m.word) ? [] : [{ word: m.word, fix, guesses: choices(m, fix), target }]
   })
 
 /** A text with one word spelled another way, wherever it is in there. */

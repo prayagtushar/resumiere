@@ -3,7 +3,9 @@ import { pdfPageCount } from './lib/pdfText'
 import { findFit } from '../../shared/resume/fit'
 import { History } from './lib/history'
 import { proseLines, putLine, slips, stillGoing, toProofread, type LineFix } from '../../shared/resume/slips'
-import { ignoreList, meant, respell, spellTargets, texIgnoreList, texProse, typosIn, type Typo } from '../../shared/resume/spelling'
+import { marker, type Mark } from '../../shared/resume/marks'
+import { choices, ignoreList, meant, respell, spellTargets, texIgnoreList, texProse, typosIn, type Typo } from '../../shared/resume/spelling'
+import { MarksContext } from './components/form/Marks'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { EditorHandle, Typos } from './components/LatexEditor'
 import { PdfPreview, type PdfClick, type PreviewHandle } from './components/PdfPreview'
@@ -1572,7 +1574,7 @@ export default function App(): React.JSX.Element {
     }, 1200)
     return () => window.clearTimeout(t)
   }, [resume, doc?.mode, learned])
-  const [letterTypos, setLetterTypos] = useState<{ word: string; fix: string | null }[]>([])
+  const [letterTypos, setLetterTypos] = useState<{ word: string; fix: string | null; guesses: string[] }[]>([])
   const letterBody = pane === 'letter' ? (resume?.letter?.body ?? '') : ''
   useEffect(() => {
     if (!letterBody.trim() || !resumeRef.current) return setLetterTypos([])
@@ -1582,7 +1584,7 @@ export default function App(): React.JSX.Element {
       const text = letterBody.replace(/\[[^\][]+\](?!\()/g, ' ').replace(/\]\([^)]*\)|https?:\S+|[*[]/g, ' ')
       window.api
         .spellCheck([text], [...ignoreList(resumeRef.current!, learned), ...known])
-        .then((found) => setLetterTypos([...new Map(found.map((m) => [m.word, { word: m.word, fix: meant(m.word, m.fix) }])).values()]))
+        .then((found) => setLetterTypos([...new Map(found.map((m) => [m.word, { word: m.word, fix: meant(m.word, m.fix), guesses: choices(m, meant(m.word, m.fix)) }])).values()]))
         .catch(() => setLetterTypos([]))
     }, 1200)
     return () => window.clearTimeout(t)
@@ -1659,20 +1661,21 @@ export default function App(): React.JSX.Element {
     return () => window.clearTimeout(t)
   }, [tex, doc?.mode, learned])
 
-  const [liveSpell, setLiveSpell] = useState(() => {
+  const [underline, setUnderline] = useState(() => {
     try {
-      return localStorage.getItem('rb-native-spell') === '1'
+      return localStorage.getItem('rb-marks') !== '0'
     } catch {
-      return false
+      return true
     }
   })
   useEffect(() => {
-    document.body.spellcheck = liveSpell
+    // The Mac's own underlines would be under every name and most skills.
+    document.body.spellcheck = false
     try {
-      localStorage.setItem('rb-native-spell', liveSpell ? '1' : '0')
+      localStorage.setItem('rb-marks', underline ? '1' : '0')
     } catch {
     }
-  }, [liveSpell])
+  }, [underline])
   // Each word once, and none that is put right with its line.
   const uniqTypos = [...new Map(typos.filter((t) => !wrong.some((f) => f.was === t.target.raw && !f.now.includes(t.word))).map((t) => [t.word.toLowerCase(), t])).values()]
   /** Puts words right wherever they are, with a capital or without. */
@@ -1684,6 +1687,19 @@ export default function App(): React.JSX.Element {
     setTypos((all) => all.filter((t) => !about.includes(t)).map((t) => ({ ...t, target: { ...t.target, raw: right(t.target.raw) } })))
   }
   const sure = uniqTypos.filter((t) => t.fix)
+  // The same where it is written: underlined, with the right word at a click.
+  const leaveMark = useRef((_m: Mark): void => {})
+  leaveMark.current = (m) => {
+    if (m.kind === 'grammar') return keepLine(m.line)
+    ignoreWord(m.text)
+    setTypos((all) => all.filter((t) => t.word !== m.text))
+    setLetterTypos((all) => all.filter((t) => t.word !== m.text))
+  }
+  const toMark = JSON.stringify([[...typos, ...letterTypos].map((t) => [t.word, t.guesses]), [...wrong, ...wrongInLetter].map(({ was, now }) => [was, now])])
+  const marks = useMemo(
+    () => (underline ? { find: marker(new Map([...typos, ...letterTypos].map((t) => [t.word, t.guesses])), [...wrong, ...wrongInLetter]), leave: (m: Mark) => leaveMark.current(m) } : null),
+    [underline, toMark]
+  )
   const shown = letterOn ? letterPdf.diagnostics : diagnostics
   const errors = shown.filter((d) => d.severity === 'error')
   const notices = shown.filter((d) => d.severity === 'warning' && d.line === null)
@@ -2085,7 +2101,7 @@ export default function App(): React.JSX.Element {
     ...(aiOff(settings) ? [] : [{ id: 'ask', group: 'Go to', label: 'Ask the resume coach', icon: <MessageSquareText size={14} />, keywords: 'chat ai assistant question help coach', run: () => openReview('ask') }]),
     ...(resume ? [{ id: 'email', group: 'File', label: 'Apply by email…', icon: <Mail size={14} />, keywords: 'send mail message attach address recruiter hr', run: applyByMail }] : []),
     ...(resume && isApplication(job) ? [{ id: 'interview', group: 'Go to', label: 'Get ready for the interview', icon: <MessagesSquare size={14} />, keywords: 'prepare questions answers', run: () => getReady({ ...resume, job }, setJob) }] : []),
-    { id: 'live-spell', group: 'Edit', label: liveSpell ? 'Turn off spelling underlines while typing' : 'Underline spelling while typing (macOS)', icon: <ListChecks size={14} />, keywords: 'spell check typo dictionary', run: () => setLiveSpell((v) => !v) },
+    { id: 'underline', group: 'Edit', label: underline ? 'Don’t underline mistakes while writing' : 'Underline mistakes while writing', icon: <ListChecks size={14} />, keywords: 'spell check spelling typo dictionary grammar red', run: () => setUnderline((v) => !v) },
     { id: 'spell-reset', group: 'Edit', label: `Forget ignored spellings (${learned.length})`, icon: <ListChecks size={14} />, keywords: 'spell dictionary', run: () => { setLearned([]); try { localStorage.removeItem('rb-spell-ignore') } catch {} } },
     { id: 'check-updates', group: 'App', label: 'Check for updates…', icon: <Download size={14} />, keywords: 'update version upgrade', run: () => actions.current['check-updates']() },
     { id: 'undo-form', group: 'Edit', label: 'Undo form change', hint: '⌘Z', icon: <Undo2 size={14} />, keywords: 'back revert', run: () => void (stepHistory('undo') || notify('Nothing to undo.', 'hint')) },
@@ -2461,7 +2477,9 @@ export default function App(): React.JSX.Element {
             <div key={doc.mode} hidden={pane !== 'write'} className="min-h-0 flex-1">
               {doc.mode === 'form' && resume && (
                 <LibraryContext.Provider value={onlyResumes.some((f) => f.abs !== doc.path) ? loadLibrary : null}>
-                  <ResumeForm key={doc.key} doc={resume} pen={pen} onChange={editResume} onRemoved={offerUndo} onReplaced={onReplaced} tools={modeButton} />
+                  <MarksContext.Provider value={marks}>
+                    <ResumeForm key={doc.key} doc={resume} pen={pen} onChange={editResume} onRemoved={offerUndo} onReplaced={onReplaced} tools={modeButton} />
+                  </MarksContext.Provider>
                 </LibraryContext.Provider>
               )}
               {doc.mode === 'latex' && (
@@ -2508,6 +2526,7 @@ export default function App(): React.JSX.Element {
             )}
             {(pane === 'letter' || lettered) && resume && (
               <div hidden={pane !== 'letter'} className="min-h-0 flex-1">
+                <MarksContext.Provider value={marks}>
                 <LetterPane
                   key={doc.key}
                   doc={resume}
@@ -2536,6 +2555,7 @@ export default function App(): React.JSX.Element {
                     else notify('Your cover letter draft is ready.', false, { label: 'Show', run: openLetter })
                   }}
                 />
+                </MarksContext.Provider>
               </div>
             )}
             {(pane === 'review' || reviewed) && (

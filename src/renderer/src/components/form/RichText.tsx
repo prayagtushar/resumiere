@@ -8,6 +8,7 @@ import { gapsIn, type Gap } from '../../../../shared/resume/gaps'
 import { rewriteOnMac, type MacAction } from '../../../../shared/resume/onMac'
 import { redactContacts } from '../../../../shared/resume/redact'
 import { Spinner, useMenu } from '../ui'
+import { Marks } from './Marks'
 
 /** Who does the rewriting, and the job post to rewrite towards. Null while there is no AI. */
 export const PenContext = createContext<{ jd: string; onMac: boolean } | null>(null)
@@ -159,6 +160,7 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
 
   return (
     <div ref={box} className="group/ai relative">
+      <div className="relative">
       <textarea
         ref={area}
         aria-label={label}
@@ -206,6 +208,8 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
           onPaste?.(e)
         }}
       />
+      <Marks box={area} value={value} onChange={onChange} />
+      </div>
       {pen && <button
         ref={button}
         title="Rewrite with AI"

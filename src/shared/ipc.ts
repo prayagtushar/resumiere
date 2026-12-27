@@ -135,6 +135,8 @@ export interface Misspelling {
   word: string
   /** What it should be, where macOS has no doubt. */
   fix: string | null
+  /** What it could be, the likeliest first. */
+  guesses?: string[]
 }
 
 export type UpdateStatus =

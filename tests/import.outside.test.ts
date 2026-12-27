@@ -178,7 +178,7 @@ describe.each(['PDF', 'Word'])('resumes made outside the app: %s', (from) => {
       '# Education and Training',
       'MSc Civil Engineering @ Norwegian University of Science and Technology | 2010 – 2015 |  (0)',
       '# Digital Skills',
-      'AutoCAD, Civil 3D, Revit, Python',
+      ': AutoCAD, Civil 3D, Revit, Python',
       '# Language Skills',
       'Norwegian: mother tongue',
       'English: C1'

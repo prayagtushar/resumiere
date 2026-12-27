@@ -1,6 +1,7 @@
 import type { Entry, ResumeData, Section } from './types'
 import { STREET, streetOf } from './address'
 import { evenDash } from './alike'
+import { CITIES } from './cities'
 import { redactContacts } from './redact'
 import { opensWithAction } from './score'
 import { newId } from './types'
@@ -8,40 +9,82 @@ import { newId } from './types'
 type Kind = 'summary' | 'experience' | 'education' | 'projects' | 'skills' | 'list' | 'contact'
 
 const HEADINGS: [RegExp, Kind, string][] = [
-  [/^summary of qualifications$/i, 'summary', ''],
-  [/^(personal |professional |career |executive )?(summary|profile|objective|statement|overview|about( me)?)$/i, 'summary', 'Summary'],
+  [/^summary of qualifications$|^qualifications? summary$|^highlights? of qualifications$|^(?:professional |personal )?(?:bio|biography|introduction)$|^(?:career|professional) (?:goals?|focus)$/i, 'summary', ''],
+  [/^(?:(?:personal|professional|career|executive|employment|job|resume|profile|brief) )?(?:summary|profile|objective|statement|overview|about(?: me)?)$|^summary statement$/i, 'summary', 'Summary'],
   [/^summary of skills$|^skills summary$/i, 'list', ''],
   [/^(contact|contact (me|info|information|details)|personal (details|info|information)|get in touch)$/i, 'contact', 'Contact'],
   [/^research interests$/i, 'summary', 'Research Interests'],
-  [/^(academic |faculty |research )?appointments$|^teaching( experience)?$|^research experience$/i, 'experience', ''],
-  [/^(work |professional |relevant |industry |clinical |career |other |additional )?(experience|employment( history)?|work history|career history|internships?)$/i, 'experience', 'Experience'],
-  [/^education(\s*(and\b|&|\/).*)?$|^academics?$|^academic (background|history|qualifications)$/i, 'education', 'Education'],
-  [/^(relevant|technical|research|class|course|recent|notable|featured|student|independent|professional|other|additional|school|university) projects$/i, 'projects', ''],
+  [/^(academic |faculty |research )?appointments$|^(?:student )?teaching( experience)?$|^research experience$|^clinical (?:rotations|placements)$|^clinicals$|^practicums?$/i, 'experience', ''],
+  [/^(?:(?:work|professional|relevant|related|industry|clinical|career|other|additional|previous|prior|past|recent|current|selected|earlier|campus|seasonal|job) )*(?:experiences?|employment(?: history| experience| record)?|(?:work|career|job|professional) history|internships?|externships?)$/i, 'experience', 'Experience'],
+  [/^positions held$|^career progression$|^earl(?:y|ier) career$/i, 'experience', ''],
+  [/^education(\s*(and\b|&|\/).*)?$|^academics?$|^(?:academic|education(?:al)?|scholastic) (?:background|history|qualifications?|credentials|record)$|^(?:formal|higher|secondary|graduate|undergraduate|post-?graduate|additional|other|professional) education$|^schooling$/i, 'education', 'Education'],
+  [/^(relevant|technical|research|class|course|recent|current|notable|featured|student|independent|professional|other|additional|school|university|team|group|design|engineering|software|freelance|senior|capstone) projects$|^(?:senior|capstone) project$|^project work$/i, 'projects', ''],
   [/^(personal |selected |side |academic |key )?projects?$|^open[ -]source( contributions)?$/i, 'projects', 'Projects'],
   [/^(technical |core |key |professional |relevant |hard |soft |top |related |computer |software |it |other |additional |transferable |general )?skills(\s*(and\b|&|\/).*)?$|^technologies$|^tech(nical)? stack$|^tools$/i, 'skills', 'Skills'],
-  [/^(professional|work|career) background$/i, 'experience', 'Experience'],
-  [/^(core |key |technical )?(competenc(ies|e)|strengths|proficiencies)$|^areas? of expertise$|^expertise$/i, 'skills', ''],
+  [/^(?:language|digital|clinical|culinary|trade|personal|special|speciali[sz]ed|design|programming|lab|laboratory|nursing|medical|job|practical) skills$|^skill ?sets?$|^skills? (?:highlights|profile|overview)$/i, 'skills', ''],
+  [/^(professional|work|career|employment) background$/i, 'experience', 'Experience'],
+  [/^(?:(?:core|key|technical|professional|clinical|computer|software|language|functional) )?(?:competenc(?:ies|e|y)|strengths|proficienc(?:ies|y)|expertise)$|^areas? of (?:expertise|strengths?|knowledge|speciali[sz]ation|competence|proficiency|focus)$|^(?:technical|computer) (?:knowledge|summary)$|^special(?:ties|i[sz]ations)$|^(?:laboratory|lab|research) techniques$/i, 'skills', ''],
   [/^volunteer(ing)? experience$/i, 'list', ''],
   [/^honou?rs-awards$/i, 'list', 'Honors & Awards'],
   [/^(additional|other) (information|details)$/i, 'list', ''],
   [/^(?!.*\bwith\b)(?:[\p{L}'’]+(?:\s*[&/,-]\s*|\s+)){1,6}experience$/iu, 'experience', ''],
-  [/^(?:(?:relevant|related|selected|academic|student|campus|community|extra-?curricular|professional|leadership|athletic|volunteer|and|&) )*(?:coursework|course work|courses|involvement|organi[sz]ations|activities|memberships)$/i, 'list', ''],
-  [/^(certifications?|certificates?|licen[sc]es?|awards?( (and|&) honou?rs)?|honou?rs|achievements|publications|talks|languages|interests|activities|volunteer(ing)?( experience)?|leadership|extracurriculars?|(career |key |selected |professional )?(highlights|accomplishments|achievements)|volunteer work|hobbies|training|professional development|community( involvement| service)?|courses|coursework|(invited )?talks|speaking( (and|&) .*)?|presentations|grants( (and|&) awards)?|(selected )?publications|service|patents|memberships|affiliations|references)$/i, 'list', '']
+  [/^(?:(?:relevant|related|selected|academic|student|campus|community|civic|extra-?curricular|professional|leadership|athletic|volunteer|and|&) )*(?:coursework|course work|courses|involvement|organi[sz]ations|associations|activities|memberships|affiliations)$/i, 'list', ''],
+  [/^(certifications?|certificates?|licen[sc]es?|awards?( (and|&) honou?rs)?|honou?rs|achievements|publications|talks|languages|interests|activities|volunteer(ing)?( experience)?|leadership|extracurriculars?|(career |key |selected |professional )?(highlights|accomplishments|achievements)|volunteer work|hobbies|training|professional development|community( involvement| service)?|courses|coursework|(invited )?talks|speaking( (and|&) .*)?|presentations|grants( (and|&) awards)?|(selected )?publications|service|patents|memberships|affiliations|assessments|references)$/i, 'list', ''],
+  // Less common ones, still clear enough on a line of their own.
+  [/^licensure$|^credentials$|^(?:professional|board|technical|clinical|industry|other|additional|current|relevant) (?:certifications|certificates|licen[sc]es|licensure|credentials)$|^security clearances?$/i, 'list', ''],
+  [/^recognitions?$|^accolades$|^(?:notable|major|personal|academic|athletic|significant|professional|additional|other) (?:highlights|accomplishments|achievements|awards|honou?rs|recognition)$|^scholarships$|^fellowships$/i, 'list', ''],
+  [/^(?:community|civic|volunteer|public|university|charity|charitable|church|student|campus|school) (?:outreach|engagement|leadership|contributions|participation)$|^(?:volunteer|university|military|public|professional) service$|^(?:charity|community) work$|^volunteer history$|^volunteerism$/i, 'list', ''],
+  [/^(?:continuing|further|executive|medical|military) education$|^(?:professional|additional|speciali[sz]ed|military|other|relevant|vocational) training$|^conferences(?: attended)?$|^workshops$|^seminars$|^speaking (?:engagements?|events)$|^study abroad$/i, 'list', ''],
+  [/^military (?:background|history|career|record)$|^(?:board|committee) (?:memberships?|appointments|service|positions|roles)$|^committees$|^clinical hours$|^exhibitions$|^thesis$|^dissertation$/i, 'list', ''],
+  [/^languages? (?:spoken|abilities)$|^(?:foreign|additional|other) languages$|^(?:personal|other|outside) interests$|^personal (?:qualities|attributes)$|^(?:professional|character|personal) references$|^(?:key |core |professional |additional |other )?qualifications$/i, 'list', '']
+]
+/** Names that are as often an item of a list, or a word in one: a heading only in capitals. */
+const IN_CAPITALS: [RegExp, Kind][] = [
+  [/ SKILLS$|^(?:SOFTWARE|KNOWLEDGE|ABILITIES|TECHNICAL|COMPUTERS?)$| (?:PROFICIENC(?:Y|IES)|EXPERTISE|COMPETENC(?:Y|IES))$/, 'skills'],
+  [/ PROJECTS$|^CAPSTONE$/, 'projects'],
+  [/^DEGREES?$/, 'education'],
+  [/^GOALS?$/, 'summary']
 ]
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
-const PHONE = /\+\d{1,3}(?:[\s.\u2010-\u2012-]?\(?\d{2,4}\)?){3,5}|(?<!\d)(?:\+?\d{1,3}[\s.\u2010-\u2012-]?)?\(?\d{2,4}\)?(?:\s?[.\u2010-\u2013-]\s?|\s)?\d{3,4}(?:\s?[.\u2010-\u2013-]\s?|\s)?\d{3,4}/
+const PHONE = /\+1[\s.\u2010-\u2013-]?\(?\d{3}\)?[\s.\u2010-\u2013-]*\d{3}[\s.\u2010-\u2013-]*\d{4}(?!\d)|\+(?!1[\s.(-])\d{1,3}(?:[\s.\u2010-\u2013-]?\(?\d{1,5}\)?){2,6}(?!\d)|(?<!\d)(?:\+?\d{1,3}[\s.\u2010-\u2012-]?)?\(?\d{2,4}\)?(?:\s?[.\u2010-\u2013-]\s?|\s)?\d{3,4}(?:\s?[.\u2010-\u2013-]\s?|\s)?\d{3,4}/
+/** The same with the word that says what it is: "Cell: 404-555-0126". */
+const PHONE_AT = new RegExp(`(?:\\b(?:cell(?:phone)?|mobile|(?:tele)?phone|tel|home|work|[cmpth])\\b\\.?\\s*:?\\s*)?(?:${PHONE.source})`, 'i')
+const MAIL_AT = new RegExp(`(?:\\be-?mail\\b\\s*:?\\s*)?${EMAIL.source}`, 'i')
 // A written-out https address counts whatever it ends in.
 const URL = /\bhttps?:\/\/[^\s|,()]+|\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|io|dev|org|net|me|app|co|ai|in|xyz|tech|site)(?:\/[^\s|,]*)?/gi
 // Whole month names or their abbreviations: "mar[a-z]*" would read "Marketing 2013" as a date.
 const MONTH = '\\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|spring|summer|fall|autumn|winter|month)\\b\\.?'
-// "March 2021", "Summers 2022" or "03/2021"; "20XX" in a template still to be filled in.
-const WHEN = `(?:(?:${MONTH.replace('spring|summer|fall', 'springs?|summers?|falls?')},?\\s*|\\b(?:0?[1-9]|1[0-2])[/.])?(?:19\\d{2}|20[\\dX]{2})\\b)`
+const YEAR = '(?:19\\d{2}|20[\\dX]{2})'
+const DAY = '(?:0?[1-9]|[12]\\d|3[01])'
+const NTH = `${DAY}(?:st|nd|rd|th)?`
+const NUMBER = '(?:0?[1-9]|1[0-2])'
+const NAMED = `${MONTH.replace('spring|summer|fall', 'springs?|summers?|falls?')}(?:\\s+(?:semester|term|quarter|session|break)\\b)?`
+/** One day, month or year, the ways people write them. `from`: what it can't stand right behind, such as the rest of a phone number. */
+const when = (from: string): string => `(?:${[
+  // "March 2021", "Summers 2022", "June 15, 2019", "15 June 2019", "Jun-2019"; "20XX" in a template still to be filled in.
+  `(?:(?<![\\d.,/])${NTH}\\s+)?${NAMED},?(?:\\s+${NTH},?(?=\\s+${YEAR}))?\\s*-?\\s*${YEAR}\\b`,
+  // "Jun ’19", "Jun-19".
+  `${NAMED},?(?:\\s*[’']|-)\\d{2}(?!\\d)`,
+  // "03/2021", "06/15/2019", "15.06.2019".
+  `${from}(?:${DAY}/${DAY}/|${DAY}\\.${DAY}\\.|${DAY}-${DAY}-|${NUMBER}[/.-])${YEAR}\\b`,
+  // "2019-06", "2019-06-15".
+  `${from}${YEAR}[/.-](?:0[1-9]|1[0-2])(?:[/.-]${DAY})?(?![\\d/])`,
+  `\\b(?:Q[1-4]\\s*|(?:early|mid|late)[\\s-]+)?${YEAR}\\b`
+].join('|')})`
+const WHEN = when('(?<![\\d/.-])')
+const TO = '(?:[-\\u2010-\\u2014–]|to|through|thru|until|till)'
+const NOW = '(?:(?:the\\s+)?present(?:\\s+day)?|current(?:ly)?|now|today|ongoing|(?:(?:till?|to)\\s+)?date)\\b'
+/** "06/19 – 08/21", "’19 – ’21": short dates are only plain as a pair. */
+const SHORT = `(?<![\\d/.A-Za-z])(?:${NUMBER}/\\d{2}(?![\\d/])|[’']\\d{2}(?![\\ds]))`
 // "Expected Graduation: May 2027" is a date, not a title and a date.
-const LEAD = '(?:\\b(?:(?:expected|anticipated|projected|estimated)(?:\\s+(?:graduation|completion))?(?:\\s+date)?|graduat(?:ion|ed|ing)(?:\\s+date)?|awarded|class of)(?:\\s*[:,]|\\s+in)?\\s+)?'
+const LEAD = '(?:\\b(?:(?:expected|anticipated|projected|estimated)(?:\\s+(?:graduation|completion))?(?:\\s+date)?|graduat(?:ion|ed|ing)(?:\\s+date)?|awarded|class of|since|from)(?:\\s*[:,]|\\s+in)?\\s+)?'
+/** "June 2019 – Present (2 yrs 3 mos)". */
+const LASTED = '(?:\\s*\\((?:\\d+\\+?\\s*(?:years?|yrs?|months?|mos?|weeks?)\\.?,?\\s*(?:and\\s+)?){1,2}\\))?'
+const END = `(?:\\s*${TO}\\s*(?:${when('')}|${NOW})|\\s*[-\\u2010-\\u2014–/]\\s*(?:${YEAR}|\\d{2}(?=\\s*(?:$|[\\t|,;)\\]•·])))\\b)`
 // "May - August, 2022": the months of a summer job.
-const DATE = new RegExp(`${LEAD}(?:${MONTH}\\s*[-\\u2010-\\u2014–]\\s*(?=${MONTH}))?${WHEN}(?:\\s*(?:[-\\u2010-\\u2014–]|to)\\s*(?:${WHEN}|present|current|now|today|ongoing))?`, 'i')
-const ENDS_IN_RANGE = new RegExp(`${WHEN}\\s*(?:[-\\u2010-\\u2014–]|to)\\s*(?:${WHEN}|present|current|now|today|ongoing)\\)?$`, 'i')
+const DATE = new RegExp(`(?:${LEAD}(?:${MONTH}(?:\\s+${NTH})?\\s*[-\\u2010-\\u2014–]\\s*(?=${MONTH}))?${WHEN}${END}?|${SHORT}\\s*${TO}\\s*(?:${SHORT}|${NOW})|\\bclass of [’']\\d{2}\\b)${LASTED}`, 'i')
+const ENDS_IN_RANGE = new RegExp(`(?:${WHEN}${END}|${SHORT}\\s*${TO}\\s*(?:${SHORT}|${NOW}))${LASTED}\\)?\\u2060?$`, 'i')
 /** What a list item starts with. Letters are the ones a symbol font draws as a circle, an arrow or a tick. */
 const MARK = '[•·∙⋅▪●◦○■□◆◇❖❑❒☐▶►▸➤➢➔→»›‣⁃✓✔✦§*\\u2013\\u2014\\u2212\\uE000-\\uF8FF-]\\s*|[oØüvq]\\s+(?=\\p{Lu})'
 const BULLET = new RegExp(`^(?:${MARK})+`, 'u')
@@ -71,14 +114,16 @@ function headingKind(line: string, allowGeneric = true): [Kind, string] | null {
   for (const [re, kind, title] of HEADINGS) if (re.test(known)) return [kind, (!/\s(&|and)\s|\//i.test(known) && title) || headingTitle(known)]
   if (known.length > 40) return null
   // "Licenses & Certifications", "Awards and Recognition": a pair counts when one half is known.
-  const halves = known.split(/\s+(?:&|and)\s+|\s*\/\s*/i)
-  if (halves.length === 2 && known.split(/\s+/).length <= 5 && /^\p{Lu}/u.test(known) && !jobScore(known)) {
-    const kinds = halves.map((h) => HEADINGS.find(([re]) => re.test(h))?.[1])
-    // In capitals that aren't the headings', both halves have to be.
-    if (l.endsWith(NOT_HEADING) ? kinds.every(Boolean) : kinds.includes('list') || kinds.every(Boolean)) return [kinds.find((k) => k === 'experience' || k === 'education') ?? 'list', headingTitle(known)]
+  const parts = known.split(/\s*,\s*(?:and|&)?\s*|\s+(?:&|and)\s+|\s*\/\s*/i)
+  if (parts.length > 1 && parts.length < 5 && known.split(/\s+/).length <= parts.length + 3 && /^\p{Lu}/u.test(known) && !jobScore(known)) {
+    const kinds = parts.map((h) => HEADINGS.find(([re]) => re.test(h))?.[1] ?? IN_CAPITALS.find(([re]) => re.test(h.toUpperCase()))?.[1])
+    const said = kinds.filter(Boolean).length
+    // In capitals that aren't the headings', and in a longer list, all of them have to be.
+    if (l.endsWith(NOT_HEADING) || known.includes(',') ? said === parts.length : kinds.includes('list') || said === parts.length)
+      return [kinds.find((k) => k === 'experience' || k === 'education') ?? (kinds[0] === 'skills' || (/^languages$/i.test(parts[0]) && kinds[1] === 'skills') ? 'skills' : 'list'), headingTitle(known)]
   }
   if (l.endsWith(NOT_HEADING)) return null
-  if (allowGeneric && /^[A-Z][A-Z &/+-]{2,}$/.test(l) && l.split(/\s+/).length <= 5 && !jobScore(l)) return ['list', titleCase(l)]
+  if (allowGeneric && /^[A-Z][A-Z &/+-]{2,}$/.test(l) && l.split(/\s+/).length <= 5 && !jobScore(l)) return [IN_CAPITALS.find(([re]) => re.test(l))?.[1] ?? 'list', titleCase(l)]
   return null
 }
 
@@ -102,6 +147,16 @@ const NOT_REGION = /^(?:HR|IT|QA|UX|UI|AI|ML|BI|VP|RN|TV|PC|CS|EE|BS|BA|GM|PM|II
 const NOT_CITY = /\b(inc|llc|ltd|co|corp|corporation|company|group|bank|hospital|center|centre|club|association)\b/i
 const CITY = /^\p{Lu}[\p{L}.'’-]*(?: (?:\p{Lu}[\p{L}.'’-]*|of|on|de|del|la|do|the)){0,4}$/u
 
+/** Words that begin a town's name: "Fort Walton Beach", "West Atlanta". */
+const TOWN_STARTS = /^(?:San|Santa|Los|Las|New|Salt|St\.?|Saint|El|Fort|Ft\.?|Port|Lake|North|South|East|West|Upper|Lower|Mount|Mt\.?|Palm|Rancho|King|Grand|Old|Glen|Point|Big|Downtown|Greater|Metro|City)\b/
+const TOWN_ENDS = /\b(?:City|Beach|Springs|Heights|Falls|Hills?|Park|Township|Village|Grove|Valley|Islands?|Harbor|Lakes?|Point|County|Metro|Area|Junction|Estates|Gardens|Mills|Center)$/
+/** "Head Start Shoes Philadelphia": where the town starts, if something else stands before it. 0 for a town by itself. */
+function townAt(s: string): number {
+  const words = s.split(' ')
+  if (words.length < 2 || CITIES.has(s) || TOWN_STARTS.test(s)) return 0
+  for (const n of [3, 2, 1]) if (words.length > n && CITIES.has(words.slice(-n).join(' '))) return s.length - words.slice(-n).join(' ').length
+  return words.length > 2 && !TOWN_ENDS.test(s) && !/ (?:of|on|de|del|la|do|the) /.test(s) ? s.lastIndexOf(' ') + 1 : 0
+}
 /** "Austin, TX", "Leeds, England, United Kingdom" or "Washington, D.C. 20001". */
 const isPlace = (s: string): boolean => {
   if (s.length > 80) return false
@@ -109,7 +164,7 @@ const isPlace = (s: string): boolean => {
   const end = parts[parts.length - 1]
   const region = COUNTRIES.has(end) || (parts.length === 2 && (STATES.has(end) || (/^[A-Z]{2}$/.test(end) && !NOT_REGION.test(end))))
   // Not of the last part: "CO" is Colorado there, not a company.
-  return parts.length > 1 && parts.length < 4 && region && parts.every((p, i) => CITY.test(p) && (i === parts.length - 1 || !NOT_CITY.test(p))) && !SCHOOL.test(parts[0]) && !ROLE.test(parts[0])
+  return parts.length > 1 && parts.length < 4 && region && parts.every((p, i) => CITY.test(p) && (i === parts.length - 1 || !NOT_CITY.test(p))) && !SCHOOL.test(parts[0]) && !ROLE.test(parts[0]) && !townAt(parts[0])
 }
 /** A place that isn't a town and its state: "Greater Seattle Area", "Ohio", "Remote". */
 const isArea = (s: string): boolean =>
@@ -124,6 +179,9 @@ function splitLocation(part: string): [string, string] {
     const end = part.slice(m.index + m[0].length)
     if (m.index && (isPlace(end) || REMOTE.test(end))) return [part.slice(0, m.index), end]
   }
+  const [, before = '', region = ''] = part.match(/^([^,]+)(,\s*[^,]+)$/) ?? []
+  const at = townAt(before)
+  if (at && isPlace(before.slice(at) + region)) return [before.slice(0, at).trim(), before.slice(at) + region]
   const prefixed = part.match(/^(.+)\s+((?:San|Santa|Los|Las|New|Salt|St\.|Saint|El|Fort|Palo|Mountain|Long|Grand|Kansas|Ann|Baton|Boca|Cedar|Coral|Corpus|Des|Green|Little|Myrtle|Oak|Overland|Port|Rancho|Rapid|Round|Sioux|Thousand|Virginia|Winston|Ann Arbor|Oklahoma|Jersey|Rio|San Luis|Sao|São|Hong|Kuala|Tel|Buenos|Mexico|Abu|Cape) [A-Z][a-z.]+,\s*[A-Z]{2})$/)
   const m = prefixed ?? part.match(/^(.+)\s+([A-Z][a-z.]+,\s*[A-Z]{2}|\(?(?:Remote|Hybrid)\)?)$/)
   return m && (isPlace(m[2]) || REMOTE.test(m[2])) ? [m[1], m[2].replace(/^\(|\)$/g, '')] : [part, '']
@@ -154,10 +212,10 @@ function placeAfterTab(line: string): string {
 }
 
 const ROLE =
-  /\b(engineer|developer|manager|director|analyst|designer|nurse|consultant|assistant|associate|coordinator|specialist|administrator|architect|scientist|researcher|teacher|tutor|instructor|lecturer|professor|accountant|officer|lead|head of|supervisor|technician|representative|intern|internship|editor|writer|producer|chef|cashier|clerk|driver|president|founder|owner|partner|advis[eo]r|trainer|therapist|pharmacist|physician|attorney|lawyer|paralegal|agent|strategist|marketer|recruiter|programmer|operator|mechanic|electrician|executive(?! (?:summary|profile|overview))|coach|counsell?or|lifeguard|receptionist|barista|bartender|wait(?:er|ress)|caregiver|nanny|babysitter|treasurer|secretary|chair(?:man|woman|person)|captain|ambassador|attendant|apprentice|trainee|mentor|planner|buyer|merchandiser|photographer|videographer|journalist|reporter|copywriter|translator|interpreter|librarian|paramedic|dentist|hygienist|veterinarian|auditor|bookkeeper|controller|broker|realtor|underwriter|teller|inspector|estimator|foreman|superintendent|machinist|installer|welder|plumber|carpenter|labou?rer|dispatcher|janitor|custodian|housekeeper|stylist|webmaster)\b/i
+  /\b(engineer|developer|manager|director|analyst|designer|nurse|consultant|assistant|associate|coordinator|specialist|administrator|architect|scientist|researcher|teacher|tutor|instructor|lecturer|professor|accountant|officer|lead|head of|supervisor|technician|representative|intern|internship|editor|writer|producer|chef|cashier|clerk|driver|president|founder|owner|partner|advis[eo]r|trainer|therapist|pharmacist|physician|attorney|lawyer|paralegal|agent|strategist|marketer|recruiter|programmer|operator|mechanic|electrician|executive(?! (?:summary|profile|overview))|coach|counsell?or|lifeguard|receptionist|barista|bartender|wait(?:er|ress)|caregiver|nanny|babysitter|treasurer|secretary|chair(?:man|woman|person)|captain|ambassador|attendant|apprentice|trainee|mentor|planner|buyer|merchandiser|photographer|videographer|journalist|reporter|copywriter|translator|interpreter|librarian|paramedic|dentist|hygienist|veterinarian|auditor|bookkeeper|controller|broker|realtor|underwriter|teller|inspector|estimator|foreman|superintendent|machinist|installer|welder|plumber|carpenter|labou?rer|dispatcher|janitor|custodian|housekeeper|stylist|webmaster|[a-z]*(?:olog|iatr|otom)ist|[a-z]{3,}ician|[a-z]+ographer|[a-z]*therapist|[a-z]{3,}keeper|(?:sales|repair|handy|door|line|journey|drafts|crafts|delivery |service )(?:man|woman|person)|generalist|surgeon|internist|hospitalist|chemist|physicist|economist|practitioner|clinician|midwife|doula|optometrist|orthodontist|chiropractor|banker|adjuster|appraiser|assessor|examiner|investigator|detective|registrar|scheduler|educator|paraprofessional|paraeducator|facilitator|fundraiser|organi[sz]er|canvasser|telemarketer|salesperson|proofreader|transcriptionist|scribe|coder|biller|drafter|animator|assembler|fabricator|millwright|pipefitter|steamfitter|glazier|mason|bricklayer|roofer|rigger|landscaper|gardener|arborist|florist|groomer|butcher|dishwasher|busser|sommelier|caterer|courier|chauffeur|flagger|surveyor|longshoreman|firefighter|deputy|sergeant|lieutenant|barber|hairdresser|hairstylist|seamstress|upholsterer|chaplain|pastor|missionary|solicitor|barrister|freelancer|contractor|entrepreneur|proctor|perfusionist|dietitian|endodontist|detailer|decorator|cleaner|linguist|negotiator|(?:patient|care|nurse|student|career|health) navigator|tour guide)\b/i
 /** Words that are a job only where a title has them, at its end: "Team Leader", not "Leader Bank". */
 const ROLE_END =
-  /(?:^|[\s/-])(?:server|cook|baker|host|hostess|guard|leader|member|volunteer|scout|runner|picker|packer|worker|player|athlete|artist|musician|actor|dancer|fellow|chair|aide|rep|stocker|greeter|usher|referee|umpire|carer|tech|[cv]p|[se]vp|c[efotm]o|rn|lpn|cna|emt)$/i
+  /(?:^|[\s/-])(?:server|cook|baker|host|hostess|guard|leader|member|volunteer|scout|runner|picker|packer|worker|player|athlete|artist|musician|actor|dancer|fellow|chair|aide|rep|stocker|greeter|usher|referee|umpire|carer|tech|[cv]p|[se]vp|c[efotm]o|rn|lpn|lvn|cna|crna|emt|slp|lcsw|lmft|csr|admin|advocate|liaison|counsel|principal|dean|chief|resident|pilot|steward|valet|porter|maid|sitter|companion|provider|promoter|demonstrator|faculty|mgr|bcba|expert|tester|handler|helper|maker|holder|builder|cutter|grinder|sander|finisher|painter|tailor|fitter|framer|loader|unloader|sorter|mover|trucker|dealer|seller|trader|processor|operative|person|hand|staff|substitute|crewmember|keyholder|scrum master|soldier|medic|corpsman)$/i
 
 /** How surely a phrase names a job: 2 when it starts or ends with one ("Shop Manager", "Director of Sales"),
  *  1 when there is one somewhere in it ("Marketing Internship Program"). */
@@ -166,16 +224,30 @@ function jobScore(s: string): 0 | 1 | 2 {
   const said = s.replace(/\([^()]*\)/g, ' ').split(',')[0].replace(/\s+(?:I{1,3}|IV|V|\d)\s*$/, '').trim()
   const first = said.split(/\s(?:of|for|to|at|in|on|with|&|and|-|–|—)\s|[/:]/)[0].trim()
   const ends = (t: string): boolean => ROLE_END.test(t) || ROLE.test(t.split(/[\s/-]/).pop() ?? '')
-  return ends(first) || ends(said) || /^head of /i.test(said) ? 2 : ROLE.test(s) ? 1 : 0
+  return ends(first) || ends(said) || /^(?:head of|(?:RN|LPN|LVN|CNA|CRNA|EMT)(?: |-|$))/i.test(said) ? 2 : ROLE.test(s) ? 1 : 0
 }
 const SCHOOL = /\b(university|college|institute|school|academy|polytechnic|universit\p{L}+)\b/iu
+/** Schools that go by a name without such a word. Only for the education, where "Berkeley" is no town and "MIT" no word. */
+const SHORT_SCHOOL = new RegExp(
+  `\\b(?:${[
+    '(?:Penn|Ohio|Michigan|Florida|Arizona|Iowa|Kansas|Oklahoma|Oregon|Washington|Colorado|Utah|Boise|Fresno|San Diego|San Jose|San Francisco|Sacramento|Long Beach|Sonoma|Chico|Georgia|Louisiana|Mississippi|Alabama|Arkansas|Kent|Ball|Wichita|Weber|Idaho|Montana|North Carolina|NC|South Dakota|North Dakota|Illinois|Indiana|Missouri|Texas|Tennessee|Murray|Morehead|Appalachian|Wayne|Wright|Cleveland|Youngstown|Portland|Norfolk|Morgan|Salem|Grand Valley|Ferris|Minnesota|St\\. Cloud|Winona|Valdosta|Kennesaw|Angelo|Sam Houston|New Mexico|Cal|California) State',
+    '(?:Virginia|Georgia|Texas|Louisiana|Michigan|Tennessee|Montana|Arkansas|Florida|Cal) Tech',
+    'UC (?:Berkeley|Davis|Irvine|Los Angeles|Merced|Riverside|San Diego|Santa Barbara|Santa Cruz)|UT (?:Austin|Dallas|Arlington)|Cal Poly|Texas A&M|William (?:&|and) Mary',
+    'Johns Hopkins|Carnegie Mellon|Notre Dame|Wake Forest|Caltech|Purdue|Rutgers|Drexel|Gonzaga|Vanderbilt|Baylor|Clemson|Dartmouth|Yale|Harvard|Princeton|Stanford|Cornell|Columbia|Berkeley|Duke|Tufts|Emory|Temple|Villanova|Oxford|Cambridge',
+    'MIT|UCLA|USC|NYU|UNC|UVA|LSU|BYU|SMU|TCU|UCSD|UCSB|UCF|USF|FSU|FIU|FAU|ASU|OSU|PSU|MSU|UMass|UConn|SUNY(?: \\w+)?|CUNY(?: \\w+)?|UNLV|UTSA|UTEP|VCU|WVU|RIT|RPI|WPI|NJIT|LSE|UCL|RMIT|UNSW|UBC|TAFE(?: \\w+)?'
+  ].join('|')})\\b`,
+  'i'
+)
+const isSchool = (s: string): boolean => SCHOOL.test(s) || SHORT_SCHOOL.test(s)
 
 /** What a degree came with: a line under it, not another degree or school. */
 const DETAIL =
   /^\(?(?:[a-z]+ ){0,2}G\.?P\.?A\b|^[\d./]+ G\.?P\.?A\b|^(?:dean|president|provost|chancellor)[’']?s?[’']? list|^(?:summa|magna|cum) |^(?:minors?|majors?|concentrations?|emphasis|speciali[sz]ation)(?: in |, )|^(?:honou?rs|awards?|scholarships?|minors?|majors?|(?:double )?concentrations?|speciali[sz]ation|emphasis|thesis|dissertation|activities|(?:relevant |related |selected )?(?:coursework|courses))\b[^:]{0,20}:|^(?:relevant|related|selected) [a-z/ ]{0,30}(?:coursework|courses):?$|^(?:[\w’'.-]+ ){1,4}(?:scholarship|scholar)\b/i
 const COURSES = /(?:coursework|courses):?$/i
 const GRADUATION = /^(?:expected|anticipated)?\s*(?:graduation)?\s*(?:date)?:?$/i
-const DEGREE = /\b(?:bachelor|master|associate|doctor|ph\.?d|[bm]\.?[as]c?\.?|mba|bba|bfa|mfa|b\.?eng|m\.?eng|ll[bm]|minor|diploma|certificate|ged)\b/i
+const DEGREE = /\b(?:bachelor|master|associate|doctor|ph\.?d|[bm]\.?[as]c?\.?|mba|bba|bfa|mfa|b\.?eng|m\.?eng|ll[bm]|[bm]\.?ed|[bm]sn|[bm]sw|bsba|[bm]\.?tech|[bm]\.?com|mph|mpa|a[ds]n|aas|dnp|dpt|ed\.?d|minor|diploma|certificate|ged|hnd|btec|nvq|pgce|a[- ]levels?|gcses?)\b/i
+/** Not the MA of "Medford, MA" or the MS of "Jackson, MS 39201". */
+const hasDegree = (s: string): boolean => DEGREE.test(s.replace(/,\s*M[AS](?=\s*(?:$|[\t|,;)\d\u2060\u2063]))/g, ''))
 /** A line that starts with one: "Bachelor of Arts, Spanish". */
 const DEGREE_FIRST = /^(?:(?:executive |dual |double |joint )?(?:bachelor|master|associate|doctor|diploma)[’']?s?\b|(?:ph\.?d|[bm]\.?[as]c?|mba|bba|bfa|mfa|b\.?eng|m\.?eng|ll[bm]|ged)\b\.?|certificate in\b)/i
 /** Said of a job, not the name of an employer. */
@@ -194,6 +266,12 @@ interface Guess {
 /** "Harbour Signs, Inc., Shop Manager": the part that names a job is the title, the rest the employer. */
 function splitJob(s: string): { title: string; rest: string; turned: boolean } | null {
   const parts = s.replace(/,\s+(?=(?:inc|llc|ltd|co|corp|plc|llp|pty)\b)/gi, '\u0001').split(s.includes(', ') ? /,\s+/ : /\s+-\s+|:\s+/).map((p) => p.replaceAll('\u0001', ', '))
+  // "Peach State Foods, Vidalia - Cashier": the job stands behind the town.
+  if (s.includes(', '))
+    parts.splice(0, parts.length, ...parts.flatMap((p) => {
+      const [before, ...after] = p.split(/\s+-\s+/)
+      return after.length === 1 && jobScore(after[0]) === 2 && !jobScore(before) && !EMPLOYER.test(after[0]) ? [before, after[0]] : [p]
+    }))
   if (parts.length < 2 || parts.length > 6) return null
   const jobs = parts.map((p) => p.split(/\s+/).length <= 8 && jobScore(p) === 2)
   const from = jobs.indexOf(true)
@@ -210,8 +288,12 @@ const EMPLOYER = /\b(?:university|college|school|institute|hospital|clinic|cent(
 function dateOf(joined: string): string {
   const dates = new RegExp(DATE, 'gi')
   const longest = [...joined.matchAll(dates)].reduce((best, m) => (m[0].length > best.length ? m[0] : best), '')
-  return longest && (joined.split(/[\t|]/).map((c) => c.trim()).find((c) => c.length > longest.length && c.length < 80 && !/[^\s,;&/–—-]/.test(c.replace(dates, '').replace(/\band\b/gi, ''))) ?? longest)
+  const cells = [...joined.split(/[\t|]/), ...[...joined.matchAll(/\(([^()]{4,60})\)/g)].map((m) => m[1])].map((c) => c.trim())
+  return longest && (cells.find((c) => c.length > longest.length && c.length < 80 && !/[^\s,;&/–—-]/.test(c.replace(dates, '').replace(/\band\b/gi, ''))) ?? longest)
 }
+
+/** Between a degree and its school on one line. */
+const JOINED = /,\s+|\s+(?:[-–—]|at)\s+/g
 
 function entryFrom(rows: string[], body: string[], kind: Kind, guesses: Guess[]): Entry {
   const education = kind === 'education'
@@ -225,7 +307,7 @@ function entryFrom(rows: string[], body: string[], kind: Kind, guesses: Guess[])
   const urls = joined.match(URL) ?? []
   const rest = joined.replace(`(${date})`, '|').replace(date, '|').replace(URL, '|')
   // A tab separates what a line sets left and right (company | place, title | link).
-  const lines = rest.split(/\s*\|\s*|\t/).map(clean).filter((p) => /[\p{L}\p{N}]/u.test(p) && !LINK_WORD.test(p))
+  const lines = rest.split(/\s*\|\s*|\t/).map((p) => clean(p).replace(/^[•·∙▪●◆■]\s+|\s+[•·∙▪●◆■]$|^[)\]]\s*|\s*[([]$/g, '')).filter((p) => /[\p{L}\p{N}]/u.test(p) && !LINK_WORD.test(p))
   // The first line is the title and its date; a place sits right of a later line.
   const beside = header.slice(1).map(placeAfterTab).filter(Boolean)
   let location = beside.find(isArea) ?? beside[0] ?? ''
@@ -237,15 +319,17 @@ function entryFrom(rows: string[], body: string[], kind: Kind, guesses: Guess[])
   }
   for (const line of lines) {
     if (location && line === location) continue
-    if (!location && (isPlace(line) || (parts.length ? isArea(line) : REMOTE.test(line)))) {
+    if (!location && (isPlace(line) || (parts.length ? isArea(line) || CITIES.has(line) : REMOTE.test(line)))) {
       location = line
       continue
     }
-    const [head, loc] = splitLocation(line)
+    let [head, loc] = splitLocation(line)
+    const [, named = '', town = ''] = (!loc && !location && line.match(/^(.+?),\s+([^,]+?)(\s+[-–—]\s+.+)?$/)) || []
+    if (CITIES.has(town)) [head, loc] = [named + line.slice(named.length).replace(/^,\s+/, '').slice(town.length), town]
     if (loc && !location) location = loc
     // "Bachelor of Science – Marketing" is one name; "Bachelor of Science – Leeds College" is two.
     const after = head.split(/\s*[–—]\s*/).slice(1)
-    const whole = education && DEGREE.test(head) && !after.some((p) => SCHOOL.test(p) || DETAIL.test(p))
+    const whole = (education && hasDegree(head) && !after.some((p) => isSchool(p) || DETAIL.test(p))) || (!education && second && after.length === 1 && head === lines[0] && jobScore(head.split(/\s*[–—]\s*/)[0]) === 2 && !jobScore(after[0]) && !EMPLOYER.test(after[0]) && lines.slice(1).some((l) => /\p{L}/u.test(splitLocation(l)[0])))
     head.split(whole ? /\s*[•·∙▪●◆■]\s*|\s{2,}|\t/ : /\s*[•·∙▪●◆■–—]\s*|\s{2,}|\t/).filter(Boolean).forEach(add)
   }
   let named = parts.filter((p) => p && p !== location && !/^(remote|hybrid)$/i.test(p))
@@ -271,7 +355,7 @@ function entryFrom(rows: string[], body: string[], kind: Kind, guesses: Guess[])
   }
   // "Product Designer at Freightline".
   const at = named.length === 1 ? named[0].match(/^(.{3,60}?)\s+(?:at|@)\s+(\p{Lu}.{1,60})$/u) : null
-  if (at && (!named[0].includes(', ') || jobScore(at[1]) === 2)) named = [at[1], at[2]]
+  if (at && !education && (jobScore(at[1]) === 2 || !(named[0].includes(', ') || SCHOOL.test(at[1])))) named = [at[1], at[2]]
   const job = !education && (named.length === 1 || named.every((p) => jobScore(p) < 2)) ? named.map(splitJob).find(Boolean) : null
   if (job) {
     const i = named.findIndex((p) => splitJob(p))
@@ -284,14 +368,21 @@ function entryFrom(rows: string[], body: string[], kind: Kind, guesses: Guess[])
     named = pair
     shape = 'line'
   }
-  // "Associate of Science, Culinary Arts, Oregon Institute, Honors College": from the first school on.
-  const said = named.length === 1 ? named[0].split(', ') : []
-  const school = said.findIndex((p, i) => i > 0 && SCHOOL.test(p))
-  if (school > 0 && (!SCHOOL.test(said[0]) || DEGREE.test(said[0]))) named = [said.slice(0, school).join(', '), said.slice(school).join(', ')]
+  // "Associate of Science, Culinary Arts, Oregon Institute, Honors College", "Penn State – B.S. Biology", "BA, History at Emory University": where the school starts, or ends.
+  if (education && named.length && !named.slice(1).some(isSchool)) {
+    const all = named[0]
+    const cut = [...all.matchAll(JOINED)].find((m) => {
+      const left = all.slice(0, m.index)
+      const right = all.slice(m.index + m[0].length).split(JOINED)[0]
+      return hasDegree(left) ? isSchool(right) : isSchool(left) ? hasDegree(right) : SCHOOL.test(right)
+    })
+    if (cut) named.splice(0, 1, all.slice(0, cut.index), all.slice(cut.index + cut[0].length))
+  }
   // The form wants what you did first, then where: put them that way round when it's plain which is which.
-  if (named.length >= 2 && !sure) {
-    const [a, b] = education ? named.map((p) => (DEGREE.test(p) ? 2 : 0)) : named.map(jobScore)
-    const swap = b > a || (a < 2 && SCHOOL.test(named[0]) && !SCHOOL.test(named[1]))
+  if (named.length >= 2 && !sure && kind !== 'projects') {
+    const [a, b] = education ? named.map((p) => (hasDegree(p) ? 2 : 0)) : named.map(jobScore)
+    const school = education ? isSchool : (p: string): boolean => SCHOOL.test(p)
+    const swap = b > a || (a < 2 && school(named[0]) && !school(named[1]))
     if (swap) named = [named[1], named[0], ...named.slice(2)]
     sure = a !== b || swap
     turned = swap
@@ -303,7 +394,7 @@ function entryFrom(rows: string[], body: string[], kind: Kind, guesses: Guess[])
     id: newId(),
     title: `${named[0] ?? ''}${aside}`,
     subtitle: named.slice(1, fits ? undefined : 3).join(', '),
-    date: evenDash(clean(date)),
+    date: evenDash(clean(date).replace(/^from\s+(?=\S)/i, '')),
     location,
     url: urls[0] ? (urls[0].startsWith('http') ? urls[0] : `https://${urls[0]}`) : '',
     urlLabel: urls[0] ? urls[0].replace(/^https?:\/\/(www\.)?/, '') : '',
@@ -323,10 +414,12 @@ function settle(guesses: Guess[]): void {
   }
 }
 
+/** "Led a team of 6", and "Kept 96% of the units leased". */
+const saysDone = (t: string): boolean => opensWithAction(t) || /^(?:Bought|Brought|Dealt|Drew|Fed|Found|Gave|Kept|Made|Met|Oversaw|Paid|Put|Sent|Shot|Sold|Spoke|Took) (?:\p{Ll}|[$\d])/u.test(t)
 const SELF = /\b(?:freelance|self[- ]employed|independent)\b/i
 /** A sentence about the work, though nothing marks it as a bullet: "Opened the store five mornings a week". */
 const isProse = (l: string): boolean =>
-  !/\t|\s[|•·]\s/.test(l) && !ENDS_IN_RANGE.test(l) && !DEGREE_FIRST.test(l) && l.split(' ').length > 3 && (l.length > 90 || /[a-z0-9%)][.;!]$/.test(l) || /^(?:responsible for|in charge of|duties included|made|took|gave|kept|sold|met|dealt|found|brought|put|oversaw) /i.test(l) || (opensWithAction(l) && !/^(?:registered|advanced|associated|combined|united|applied|related|selected|accredited|chartered) /i.test(l) && /^\S+(?: \S+){0,3} (?:an?|the|and|of|for|with|to|in|on|at|by|from|our|all|up|as|over|\d\S*) /i.test(l)))
+  !/\t|\s[|•·]\s/.test(l) && !ENDS_IN_RANGE.test(l) && !DEGREE_FIRST.test(l) && l.split(' ').length > 3 && (l.length > 90 || /[a-z0-9%)][.;!]$/.test(l) || /^(?:responsible for|in charge of|duties included|made|took|gave|kept|sold|met|dealt|found|brought|put|oversaw) /i.test(l) || (saysDone(l) && !/^(?:registered|advanced|associated|combined|united|applied|related|selected|accredited|chartered) /i.test(l) && /^\S+(?: \S+){0,3} (?:an?|the|and|of|for|with|to|in|on|at|by|from|our|all|up|as|over|\d\S*) /i.test(l)))
 
 function entries(lines: string[], wrapped: boolean, kind: Kind = 'experience', guesses: Guess[] = []): Entry[] {
   const education = kind === 'education'
@@ -345,7 +438,7 @@ function entries(lines: string[], wrapped: boolean, kind: Kind = 'experience', g
     if (header.length || body.length) {
       const e = entryFrom(header, body, kind, guesses)
       // What the header names, without its dates and places.
-      const names = header.map((h) => clean(h.replace(DATE, '').replace(/\t.*$/, ''))).filter((h) => /\p{L}/u.test(h) && h !== e.location)
+      const names = header.map((h) => clean(h.replace(DATE, '').replace(/^\s*\t/, '').replace(/\t.*$/, ''))).filter((h) => /\p{L}/u.test(h) && h !== e.location)
       const line = names.length === 1 ? names[0] : ''
       if (names.length >= 2 && jobScore(names[0]) < 2 && jobScore(names[1]) && e.subtitle) employer = { name: e.subtitle, place: e.location }
       // "Staff Nurse, Medical ICU" is a second job there; "Cashier, Harbour Hotel" is not.
@@ -354,9 +447,9 @@ function entries(lines: string[], wrapped: boolean, kind: Kind = 'experience', g
         Object.assign(e, { title: line + (line.includes(aside) ? '' : aside), subtitle: employer.name, location: e.location || employer.place })
       } else employer = null
       if (education) {
-        if (header.length > 1 && SCHOOL.test(names[0] ?? '') && e.subtitle) school = { name: e.subtitle, place: e.location }
-        else if (school && e.title && !e.subtitle && !SCHOOL.test(e.title) && DEGREE.test(e.title)) Object.assign(e, { subtitle: school.name, location: e.location || school.place })
-        else if (header.length > 1 || !DEGREE.test(e.title)) school = null
+        if (header.length > 1 && isSchool(names[0] ?? '') && e.subtitle) school = { name: e.subtitle, place: e.location }
+        else if (school && e.title && !e.subtitle && !isSchool(e.title) && hasDegree(e.title)) Object.assign(e, { subtitle: school.name, location: e.location || school.place })
+        else if (header.length > 1 || !hasDegree(e.title)) school = null
       }
       out.push(e)
     }
@@ -367,7 +460,7 @@ function entries(lines: string[], wrapped: boolean, kind: Kind = 'experience', g
   }
   for (const [i, raw] of lines.entries()) {
     // The rows of a course list go on one line with its label.
-    if (listing >= 0 && raw.length < 80 && !DATE.test(raw) && !SCHOOL.test(raw) && !DETAIL.test(raw) && !COURSES.test(raw) && !DEGREE_FIRST.test(raw)) {
+    if (listing >= 0 && raw.length < 80 && !DATE.test(raw) && !isSchool(raw) && !DETAIL.test(raw) && !COURSES.test(raw) && !DEGREE_FIRST.test(raw)) {
       const courses = raw.split('\t').map((c) => clean(c.replace(BULLET, ''))).filter(Boolean)
       body[listing] += (body[listing].includes(': ') ? ', ' : ': ') + courses.join(', ')
       continue
@@ -382,20 +475,21 @@ function entries(lines: string[], wrapped: boolean, kind: Kind = 'experience', g
     }
     if (education && header.length) {
       const dated = DATE.test(header.join(' '))
-      if (DETAIL.test(raw) && (dated || !DATE.test(raw)) && !SCHOOL.test(raw)) {
+      const label = raw.match(/^\p{Lu}[\p{L}/&’' -]{2,28}(?=:\s)/u)?.[0]
+      if ((DETAIL.test(raw) && (dated || !DATE.test(raw)) && !isSchool(raw)) || (label && dated && !hasDegree(label) && !isSchool(label) && !GRADUATION.test(label))) {
         body.push(...raw.split(/\t|\s\|\s/))
         if (COURSES.test(raw)) listing = body.push(body.pop()!.replace(/:\s*$/, '')) - 1
         continue
       }
       // A second degree, though its dates are missing.
-      if (DEGREE_FIRST.test(raw) && header.some((h) => DEGREE.test(h))) flush()
+      if (DEGREE_FIRST.test(raw) && header.some((h) => hasDegree(h))) flush()
       // The date under "Minor: Spanish" is still the degree's.
       if (!dated && DATE.test(raw) && !clean(raw.replace(DATE, ''))) {
         header.push(raw)
         continue
       }
       // The school may come after "Minor: Spanish".
-      if (body.length && !SCHOOL.test(header.join(' ')) && SCHOOL.test(raw) && !DATE.test(raw)) {
+      if (body.length && !isSchool(header.join(' ')) && isSchool(raw) && !DATE.test(raw)) {
         header.push(raw)
         continue
       }
@@ -412,6 +506,11 @@ function entries(lines: string[], wrapped: boolean, kind: Kind = 'experience', g
     const heads = /^\p{Lu}/u.test(raw) && raw.length < 90 && DATE.test(next) && !BULLET.test(next) && (!!splitLocation(raw)[1] || (jobScore(raw) && raw.split(/\s+/).length <= 6 && next.includes('\t'))) && !/[,;]$/.test(body[body.length - 1]?.trim() ?? '')
     if (wrapped && body.length && !newEntry && !heads && !raw.includes('\t') && !body[body.length - 1].endsWith(NOT_HEADING) && (!/[.!?)]$/.test(body[body.length - 1].trim()) || (/^[a-z(]/.test(raw) && !looksLikeHeader))) {
       body[body.length - 1] += ` ${raw}`
+      continue
+    }
+    // "Grants." under "… for customized training and literacy": the end of that sentence.
+    if (body.length && /^\p{L}[^\t|•]{0,38}\p{Ll}\.$/u.test(unmarked(raw)) && raw.split(' ').length < 4 && !DATE.test(raw) && !/\b(?:inc|co|corp|ltd|bros|assoc|dept|univ|intl|mfg|jr|sr)\.$/i.test(raw) && !/[.!?]$/.test(unmarked(body[body.length - 1]).trim())) {
+      body[body.length - 1] = `${unmarked(body[body.length - 1])} ${raw}`
       continue
     }
     // What was done there is often set as plain sentences under the entry's header.
@@ -438,8 +537,17 @@ function entries(lines: string[], wrapped: boolean, kind: Kind = 'experience', g
     header.push(raw)
   }
   flush()
+  // "Peabody Center, 2019 – 2022" over "Teacher (2021 – 2022)" and "Aide (2019 – 2021)".
+  for (const [i, e] of kind === 'experience' ? out.entries() : []) {
+    if (e.bullets.length || e.subtitle || !e.date || !e.title || jobScore(e.title)) continue
+    let n = i + 1
+    for (; out[n] && jobScore(out[n].title) && !out[n].subtitle && out[n].date; n++) Object.assign(out[n], { subtitle: e.title, location: out[n].location || e.location })
+    if (n > i + 1) Object.assign(e, { title: '', date: '' })
+  }
   return out.filter((e) => e.title || e.bullets.length)
 }
+
+const inCapitals = (l: string): boolean => l === l.toUpperCase() && /[A-Z]/.test(l)
 
 /** Layouts with headings in a left column (Minimal) put "SKILLS Languages Python"
  *  on one line. Split a known heading in capitals off the start of such a line. */
@@ -448,10 +556,18 @@ function splitHeading(line: string): string[] {
   // "SUMMARY OF SKILLS", "LEADERSHIP DEVELOPMENT": one heading, not a heading and its first words.
   if (/^[A-Z][A-Z &/+-]+$/.test(line) && /^[A-Z]+\s*(?:&|\/|AND |OF )|\s(?:EXPERIENCE|SKILLS|PROJECTS|ACTIVITIES|INVOLVEMENT|DEVELOPMENT|ORGANIZATIONS|QUALIFICATIONS|HISTORY|TRAINING|AWARDS|COURSEWORK)$/.test(line)) return [line]
   const words = line.split(' ')
+  const cell = unmarked(line.split('\t')[0].replace(DATE, '')).trim()
+  // The words in capitals it starts with.
+  const first = (cell.match(/^(?:[^\s\p{Ll}]+(?:\s+|$))+/u)?.[0] ?? '').split(/\s*[,|·•–—]|\s-\s/)[0].trim()
+  // "PROJECT MANAGER, Acme<tab>2018", "CERTIFICATE IN LOGISTICS", "COMMUNITY HOSPITAL": one name in capitals, though its first word is also a heading.
+  const oneName = (head: string, rest: string): boolean =>
+    /^(?:IN|OF|FOR|AND|TO|WITH|ON|AT|BY)\b/.test(rest) ||
+    (inCapitals(first) && jobScore(first) === 2 && (line.endsWith(NOT_HEADING) || !/(?:EXPERIENCE|EMPLOYMENT|HISTORY|BACKGROUND)$/.test(head))) ||
+    (inCapitals(cell) && !cell.includes(',') && !/(?:EXPERIENCE|EMPLOYMENT|HISTORY|BACKGROUND|EDUCATION|SUMMARY|PROFILE|OBJECTIVE)$/.test(head))
   for (let n = Math.min(4, words.length - 1); n >= 1; n--) {
     const head = words.slice(0, n).join(' ')
     const rest = words.slice(n).join(' ')
-    if (/^[A-Z][A-Z &/+-]+$/.test(head) && headingKind(head, false) && (words.length > 5 || rest !== rest.toUpperCase() || /\d/.test(rest))) return [head, rest]
+    if (/^[A-Z][A-Z &/+-]+$/.test(head) && headingKind(head, false) && (words.length > 5 || rest !== rest.toUpperCase() || /\d/.test(rest)) && !oneName(head, rest)) return [head, rest]
   }
   return [line]
 }
@@ -465,29 +581,36 @@ export interface PdfItem {
   height?: number
 }
 
+/** Where a date filled its column and the name beside it starts: "2024CERTIFIED", "– PresentDollar General". */
+const DATE_THEN = /(?<=(?<!\d)(?:19|20)\d{2}|(?:[-–—]|\bto)\s{0,3}(?:Present|Current|Now|PRESENT|CURRENT|NOW))(?=\p{Lu}\p{L})/gu
+const STARTS_DATED = new RegExp(`^${DATE.source}`, 'i')
+
 /** A PDF page's text as lines, with a tab where a line jumps across the page (a
  *  right-aligned date or place), as Word text has. */
 export function pdfItemsText(items: readonly unknown[]): string {
   let out = ''
   let end: number | null = null
   let y: number | null = null
+  let font: string | undefined
   for (const t of items as PdfItem[]) {
     const s = t.str ?? ''
     if (s.trim() && t.transform && end !== null && y !== null && Math.abs(t.transform[5] - y) < 2) {
       const size = t.height || Math.abs(t.transform[0]) || 10
       if (t.transform[4] - end > size * 1.5) out = out.replace(/[ \t]+$/, '') + '\t'
+      else if (t.fontName !== font && /[\p{L}\d]$/u.test(out) && (STARTS_DATED.test(s) || (t.transform[4] - end > 0.3 && /^\p{Lu}{2}/u.test(s)))) out += ' '
     }
     out += s
     if (s.trim() && t.transform) {
       end = t.transform[4] + (t.width ?? 0)
       y = t.transform[5]
+      font = t.fontName
     }
     if (t.hasEOL) {
       out += '\n'
       end = y = null
     }
   }
-  return out
+  return out.replace(DATE_THEN, ' ')
 }
 
 /** A run of text on one line, up to the next wide gap. */
@@ -575,7 +698,7 @@ function showLinks(text: string, items: PdfItem[], links: readonly PdfLink[], ro
   return edits.sort((a, b) => b.at - a.at).reduce((t, e) => t.slice(0, e.at) + e.url + t.slice(e.end), text)
 }
 
-const HEADING_WORDS = 'about academic activities additional affiliations and areas awards background career certifications clinical community competencies contact core development education employment executive experience expertise history honors industry information interests involvement key languages leadership licenses me memberships objective of organizations other patents personal presentations professional proficiencies profile projects publications qualifications recognition references relevant research selected service skills statement strengths summary teaching technical technologies tools training volunteer volunteering work'
+const HEADING_WORDS = 'about academic accomplishments achievements activities additional affiliations and appointments areas associations awards background board career certificates certifications clinical community competencies computer contact continuing core courses coursework credentials development education employment engagements executive experience expertise extracurricular fellowships grants highlights history hobbies honors industry information interests internships involvement key languages leadership licenses me memberships military objective of organizations other outreach patents personal presentations professional proficiencies profile projects publications qualifications recognition references related relevant research scholarships selected service skills software speaking statement strengths summary teaching technical technologies tools training volunteer volunteering work workshops'
   .split(' ')
   .sort((a, b) => b.length - a.length)
 
@@ -598,14 +721,27 @@ const sizeOf = (t: PdfItem): number => t.height || Math.abs(t.transform?.[0] ?? 
 const seenIn = (line: readonly PdfItem[]): PdfItem[] => line.filter((t) => t.str?.trim() && t.transform)
 const most = <T>(list: readonly T[], of: (t: T) => number): number => list.reduce((m, t) => Math.max(m, of(t)), -Infinity)
 
+/** Dates on the right can be drawn before the name on their left: the pieces of a line by where they stand. */
+function inOrder(line: PdfItem[]): PdfItem[] {
+  const jumps = (all: PdfItem[]): boolean => all.some((t, i) => i > 0 && startOf(t) < endOf(all[i - 1]) - sizeOf(t))
+  const placed = line.filter((t) => t.transform)
+  if (!jumps(seenIn(placed))) return line
+  const sorted = [...placed].sort((a, b) => startOf(a) - startOf(b))
+  return jumps(seenIn(sorted)) ? line : sorted
+}
 /** Letters set apart ("P R O F I L E") as words again. */
 function closeLetters(line: PdfItem[]): { line: PdfItem[]; run: boolean } {
   const seen = seenIn(line)
   let run = false
-  if (seen.some((t) => /^(?:\S ){3,}\S$/u.test(t.str!.trim()))) {
+  // "Q UA L I F I C AT I O N S": the letters of some pairs sit closer.
+  const apart = (s: string): boolean => {
+    const bits = s.split(' ').map((w) => [...w].length)
+    return bits.length > 3 && bits.every((n) => n < 4) && bits.filter((n) => n === 1).length >= bits.length * 0.6
+  }
+  if (seen.some((t) => apart(t.str!.trim()))) {
     const closed = line.map((t) => {
       const s = t.str?.trim() ?? ''
-      if (!/^(?:\S )+\S$/u.test(s)) return t
+      if (!/^(?:\S )+\S$/u.test(s) && !apart(s)) return t
       const joined = s.replace(/ /g, '')
       const words = headingWords(joined)
       if (!words && /[\p{L}]{8}/u.test(joined)) run = true
@@ -677,7 +813,7 @@ function guideOf(page: readonly Row[]): Guide {
   const at = firsts.reduce((best, s) => (near(s.x).filter((o) => o.first).length > near(best).filter((o) => o.first).length ? s.x : best), firsts[0]?.x ?? 0)
   // Beside the text, not above it: a heading there ends before the text starts.
   const beside = page.flatMap((r) => (r.pieces[0].end < at - 1 && r.pieces[0].text.length <= 40 && !DATE.test(r.pieces[0].text) && (!r.pieces[1] || Math.abs(r.pieces[1].x - at) < 1.5) ? [r.pieces[0]] : []))
-  const known = beside.filter((c) => headingKind(c.text, false))
+  const known = beside.filter((c) => !/^\p{Ll}/u.test(c.text) && headingKind(c.text, false))
   const alike = (c: Cell): number => known.filter((k) => lookOf(k) === lookOf(c)).length
   const look = known.reduce((best, k) => (alike(k) > alike(best) ? k : best), known[0])
   if (!look || alike(look) < 2 || near(at).length < 5) return { stops, labels: null }
@@ -685,7 +821,7 @@ function guideOf(page: readonly Row[]): Guide {
   const all = page.filter((r) => headingKind(r.pieces[0].text, false)).length
   // And little else is: a side column has text of its own under its headings.
   const [labels, others] = [beside.filter((c) => c.font === look.font), beside.filter((c) => c.font !== look.font)]
-  return { stops, labels: alike(look) * 2 > all && others.length * 2 <= labels.length ? { at, font: look.font, size: look.size } : null }
+  return { stops, labels: alike(look) * 2 > all && others.length * 2 <= labels.length && alike(look) * 3 >= labels.length && (labels.every((c) => isTitled(c.text)) || !isTitled(look.text)) ? { at, font: look.font, size: look.size } : null }
 }
 const ONLY_MARK = /^(?:[^\p{L}\p{N}]*|[oØüvq])$/u
 
@@ -709,11 +845,26 @@ function joinLabels(page: Row[], guide: Guide): Row[] {
 }
 
 /** The same lines as pdfItemsText, with where each one sits. `split` keeps two columns on one line apart. */
+/** "EDUCATION AND" over "TRAINING", "CORE" over "COMPETENCIES": one heading that didn't fit into a narrow column. */
+function joinHeads(all: Row[]): Row[] {
+  return all.reduce<Row[]>((out, r) => {
+    const p = out[out.length - 1]
+    const gap = p ? (p.y - r.y) / r.size : 0
+    const alone = (x: Row): boolean => x.cells.length === 1 && x.text.length < 30 && !BULLET.test(x.text) && !DATE.test(x.text)
+    const both = p && alone(p) && alone(r) && lookOf(p) === lookOf(r) && gap > 0.5 && gap < 1.8 && (Math.abs(p.x - r.x) < 2 || Math.abs(p.x + p.end - r.x - r.end) < 4) ? `${p.text} ${r.text}` : ''
+    const half = both && /\s(?:and|&|of)$/i.test(p.text) ? headingKind(p.text.replace(/\s(?:and|&|of)$/i, ''), false) : null
+    const more = both && inCapitals(p.text) === inCapitals(r.text) && !hasDegree(r.text) && !isSchool(r.text) && !jobScore(r.text)
+    if (more && (half || (/^(?:and|&|of)$/i.test(r.text) && headingKind(p.text, false)) || headingKind(both, false) || (headingKind(p.text, false) && !headingKind(r.text, false) && HEADING_ENDS.test(r.text)))) Object.assign(p, { text: both, end: Math.max(p.end, r.end), y: r.y, cells: [{ ...p.cells[0], text: both }], pieces: [{ ...p.pieces[0], text: both }] })
+    else out.push(r)
+    return out
+  }, [])
+}
+
 function rows(items: readonly unknown[], page: number, links: readonly PdfLink[], room: Room, split: Split | null, guide = NO_GUIDE): Row[] {
   const out: Row[] = []
   let line: PdfItem[] = []
   const close = (): void => {
-    const { line: whole, run } = closeLetters(line)
+    const { line: whole, run } = closeLetters(inOrder(line))
     const closed = markSeam(whole)
     line = []
     const seen = seenIn(closed)
@@ -739,7 +890,14 @@ function rows(items: readonly unknown[], page: number, links: readonly PdfLink[]
     // Nothing but a bullet stands before the words of a list.
     const from = ONLY_MARK.test(pieces[0].text) ? pieces[1]?.x ?? Infinity : -Infinity
     const cells = cut((t, gap) => gap > sizeOf(t) * 1.5 || (gap > sizeOf(t) * 0.7 && startOf(t) > from + 1 && guide.stops.some((x) => Math.abs(x - startOf(t)) < 1.5)))
-    let text = showLinks(cells.map((c) => c.text).join('\t'), closed, links, room)
+    // "PROFESSIONAL   EXPERIENCE", with its letters set apart, has room for a tab between its words.
+    const apart = cells.length > 1 && cells.length < 6 && cells.every((c, i) => c.text === c.text.toUpperCase() && (!i || c.x - cells[i - 1].end < c.size * 3)) ? cells.map((c) => c.text).join(' ') : ''
+    // Words spread over a narrow column so that both its edges are straight: equal gaps, and none of them says anything.
+    const gaps = cells.slice(1).map((c, i) => c.x - cells[i].end)
+    const spread = (gaps.length > 1 && cells.every((c) => !/\S\s\S/.test(c.text)) && Math.max(...gaps) - Math.min(...gaps) < sizeOf(seen[0]) * 0.2) || (cells.length === 2 && /\p{L},$/u.test(cells[0].text) && !DATE.test(cells[1].text))
+    const heading = !!apart && (!!headingKind(apart, false) || HEADING_ENDS.test(apart))
+    if (spread || heading) cells.splice(0, cells.length, { ...cells[0], text: cells.map((c) => c.text).join(' '), end: most(cells, (c) => c.end) })
+    let text = heading ? apart : showLinks(cells.map((c) => c.text).join('\t'), closed, links, room)
     // Where the words start: past a bullet or an icon.
     const lead = text.match(BEFORE_WORDS)?.[0] ?? ''
     let skip = [...lead.replace(/\s/g, '')].length
@@ -787,7 +945,7 @@ function rows(items: readonly unknown[], page: number, links: readonly PdfLink[]
     if (t.hasEOL) close()
   }
   close()
-  return out
+  return joinHeads(out)
 }
 
 /** The size most of the text is set in. */
@@ -816,39 +974,73 @@ function findSplit(page: readonly Row[]): Split | null {
         const top = -most(across.filter((y) => y > h.y), (y) => -y)
         const bottom = most(across.filter((y) => y < h.y), (y) => y)
         const held = cells.filter((c) => c.y < top && c.y > bottom)
-        const [left, right] = [held.filter((c) => c.x < at), held.filter((c) => c.x >= at)]
+        const [left, right] = [held.filter((c) => c.x < at - 2), held.filter((c) => c.x >= at - 2)]
         const [lefts, rights] = [heads.filter((c) => left.includes(c)), heads.filter((c) => right.includes(c))]
         // Labels in a table ("Languages" beside "Spanish") have nothing of their own under them.
         const lead = (own: Cell[], h: Cell): boolean => own.some((c) => !heads.includes(c) && c.y < h.y && h.y - c.y < h.size * 3.5 && c.x < h.end + 20)
-        if (held.length > (best?.rows ?? 0) && lefts.some((l) => lead(left, l) && rights.some((r) => alike(l, r) && lead(right, r)))) best = { at, top, bottom, rows: held.length }
+        if (held.length > (best?.rows ?? 0) && lefts.some((l) => lead(left, l) && rights.some((r) => alike(l, r) && lead(right, r)))) best = { at: -most(right, (c) => -c.x) - 1, top, bottom, rows: held.length }
       }
     reach = Math.max(reach, h.end)
   }
   return best
 }
 
+const isTitled = (t: string): boolean => inCapitals(unmarked(t)) || unmarked(t).split(/[\s/]/).every((w) => w.length < 4 || /^[\p{Lu}\d(]/u.test(w))
+/** The rows that have the name of a section. "training" below "Safety" is none where the others start with a capital. */
+function namedOnes(all: readonly Row[]): Set<Row> {
+  const known = all.filter((r) => !BULLET.test(r.text) && r.cells.length === 1 && headingKind(r.text, false))
+  const capital = (r: Row): boolean => !/^\p{Ll}/u.test(r.text)
+  return new Set(known.some(capital) ? known.filter(capital) : known)
+}
 /** Headings share one look. Where some are known by name, the rest set the same way are headings
  *  too ("Professional Background"); capitals tell the parser so. */
 function styleHeadings(all: Row[]): Row[] {
   const size = bodySize(all)
   const headings = new Set<string>()
   const sets = new Map<string, Row[]>()
+  // "Tools: Excel, Word": a label, and what it is about in another type.
+  const mixed = (r: Row): boolean => r.last !== r.font && /:\s|,/.test(r.text)
   for (const r of all) {
     if (BULLET.test(r.text)) continue
     const set = sets.get(lookOf(r))
     if (set) set.push(r)
     else sets.set(lookOf(r), [r])
   }
+  const named = namedOnes(all)
   for (const [style, set] of sets) {
-    const known = set.filter((r) => headingKind(r.text, false)).length
-    const plain = set.every((r) => r.text.length <= 40 && !/[\t@.]/.test(r.text) && !DATE.test(r.text))
-    if (known && plain && (set[0].size > size + 0.4 || known / set.length > 0.5)) headings.add(style)
+    const known = set.filter((r) => named.has(r))
+    const plain = set.every((r) => mixed(r) || (r.text.length <= 40 && !/[\t@.]/.test(r.text) && !DATE.test(r.text)))
+    // In the size of the text, "Organized a yearly drive for the" is no heading beside "Community Service".
+    const alike = set.every((r) => mixed(r) || isTitled(r.text)) || !known.every((r) => isTitled(r.text))
+    if (known.length && plain && (set[0].size > size + 0.4 || (alike && known.length / set.length > 0.5))) headings.add(style)
   }
+  if (!headings.size) return likeHeadings(all)
   return all.map((r) => {
     if (r.heading) return r
-    if (!BULLET.test(r.text) && headings.has(lookOf(r))) return { ...r, text: r.text.toUpperCase(), heading: true }
-    return headings.size && r.text === r.text.toUpperCase() && /\p{L}/u.test(r.text) ? { ...r, text: r.text + NOT_HEADING, heading: false } : r
+    if (!BULLET.test(r.text) && !mixed(r) && headings.has(lookOf(r))) return { ...r, text: r.text.toUpperCase(), heading: true }
+    return r.text === r.text.toUpperCase() && /\p{L}/u.test(r.text) ? { ...r, text: r.text + NOT_HEADING, heading: false } : { ...r, heading: false }
   })
+}
+
+/** Where headings look just like the text: "Community Outreach" is one if it starts where the known ones do and has their room above it. */
+function likeHeadings(all: Row[]): Row[] {
+  const room = (i: number): number => (i > 0 && all[i]?.page === all[i - 1].page && all[i - 1].y > all[i].y ? (all[i - 1].y - all[i].y) / all[i].size : 0)
+  const named = namedOnes(all)
+  const known = all.flatMap((r, i) => (named.has(r) ? [{ r, room: room(i) }] : []))
+  const rooms = known.map((k) => k.room).filter((n) => n > 0).sort((a, b) => a - b)
+  if (known.length < 2 || !rooms.length) return all
+  const usual = rooms[Math.floor(rooms.length / 2)]
+  // "… Microsoft" over "Project": the name of a section, but as close to the line above as any other text.
+  const tight = new Set(usual > 1.6 ? known.filter((k) => k.room > 0 && k.room < Math.min(usual * 0.72, 1.7)).map((k) => k.r) : [])
+  const found = new Set(
+    all.filter((r, i) => {
+      const said = unmarked(r.text)
+      if (r.cells.length > 1 || said.length > 40 || /[\t@.,:;|•\d]/.test(said) || !HEADING_ENDS.test(said) || headingKind(said, false) || room(i) < usual * 0.85 || room(i + 1) * 1.1 > room(i)) return false
+      return known.some((k) => !tight.has(k.r) && lookOf(k.r) === lookOf(r) && (Math.abs(k.r.x - r.x) < 2 || Math.abs(k.r.x + k.r.end - r.x - r.end) < 4) && (inCapitals(k.r.text) ? inCapitals(said) : isTitled(said)))
+    })
+  )
+  if (!found.size && !tight.size) return all
+  return all.map((r) => (tight.has(r) ? { ...r, heading: false } : found.has(r) || (found.size && known.some((k) => k.r === r)) ? { ...r, text: r.text.toUpperCase(), heading: true } : r))
 }
 
 const ONLY_DATE = new RegExp(`^${DATE.source}$`, 'i')
@@ -883,7 +1075,12 @@ function sideCells(page: Row[]): Row[] {
       end = Math.max(end, next.end)
     }
     const dated = ONLY_DATE.test(said)
-    if ((dated || (table && said.length < 60)) && beside()) {
+    // A list set in two columns: short lines of one type, side by side.
+    const listed = !dated && [0, 1].every((k) => {
+      const [a, b] = [page[i + k], page[i + n + k]]
+      return k < n && !!b && a.font === b.font && Math.abs(a.y - b.y) < 3 && b.x > a.end && b.text.length < 40 && !/[,:]/.test(b.text)
+    })
+    if (!listed && (dated || (table && said.length < 60)) && beside()) {
       const t = page[i + n]
       out.push({ ...t, text: `${said}\t${t.text}`, x: r.x, words: r.x, cells: [first, ...t.cells] })
       i += n
@@ -1013,6 +1210,8 @@ const startsNew = (r: Row): boolean => BULLET.test(r.text) || DETAIL.test(r.text
 const firstWord = (r: Row): number => ((r.end - r.words) / r.text.length) * (r.text.split(' ')[0].length + 1)
 const startsLow = (r: Row): boolean => /^\p{Ll}+[,;:.)]*(?: |$)/u.test(r.text)
 
+/** Jobs that are seldom called just that: the end of "Customer Service" above. */
+const NEEDS_MORE = /^(?:representative|manager|assistant|specialist|coordinator|associate|technician|engineer|director|analyst|officer|supervisor|administrator|lead|leader|agent|consultant|operator|clerk|worker|member|intern|developer|designer|executive|aide|attendant|rep|handler|planner|advis[eo]r|counsell?or|instructor|educator|partner|architect|scientist|technologist|practitioner|provider|generalist|chief|expert|staff|person)$/i
 /** What the shape of a column tells: how far its lines reach, and whether one only starts where it does because the
  *  line above was full. */
 function shapeOf(column: readonly Row[]): { wraps(p: Row, r: Row): boolean; reach(r: Row): number } {
@@ -1024,9 +1223,15 @@ function shapeOf(column: readonly Row[]): { wraps(p: Row, r: Row): boolean; reac
     const gap = gapOf(column[i], r)
     return column[i].page === r.page && gap > 0.9 && gap < 2.5 && Math.abs(column[i].size - r.size) < 0.6 && !isHeading(column[i]) && !isHeading(r) ? [{ size: Math.round(r.size), gap }] : []
   })
-  for (const { size, gap } of pairs) tight.set(size, Math.min(gap, tight.get(size) ?? 9))
+  for (const size of new Set(pairs.map((p) => p.size))) {
+    const gaps = pairs.flatMap((p) => (p.size === size ? [p.gap] : [])).sort((a, b) => a - b)
+    // One pair of lines may sit closer than all others: what a few of them share.
+    const shared = (g: number): boolean => gaps.filter((o) => o >= g && o < g * 1.06).length >= Math.max(2, gaps.length / 10)
+    tight.set(size, gaps.find(shared) ?? gaps[0])
+  }
   for (const { size, gap } of pairs) if (gap > tight.get(size)! * 1.2) apart.set(size, (apart.get(size) ?? 0) + 1)
-  const wide = most(column, (r) => r.end) + most(column, (r) => -r.x)
+  const right = most(column, (r) => r.end)
+  const wide = right + most(column, (r) => -r.x)
   /** How far the text that starts at this point reaches, if enough lines get there to tell. */
   const edges = new Map<number, { end: number; full: boolean }>()
   const edge = (r: Row): { end: number; full: boolean } => {
@@ -1034,8 +1239,12 @@ function shapeOf(column: readonly Row[]): { wraps(p: Row, r: Row): boolean; reac
     let e = edges.get(key)
     if (!e) {
       const near = column.filter((o) => Math.abs(o.x - r.x) < 50)
-      const end = most(near, (o) => o.end)
-      edges.set(key, (e = { end, full: near.filter((o) => o.end > end - r.size * 4).length > 2 }))
+      // The line with the email and the phone number may stick out.
+      const text = near.filter((o) => !(EMAIL.test(o.text) || PHONE.test(o.text)))
+      const end = most(text.length > 2 ? text : near, (o) => o.end)
+      const there = near.filter((o) => o.end > end - r.size * 4)
+      // Three short lines of one length are no edge, unless one of them plainly goes on below or the page ends there.
+      edges.set(key, (e = { end, full: there.length > 2 && (end > right - r.size * 4 || there.some((o) => startsLow(column[column.indexOf(o) + 1] ?? o))) }))
     }
     return e
   }
@@ -1043,10 +1252,26 @@ function shapeOf(column: readonly Row[]): { wraps(p: Row, r: Row): boolean; reac
     if (cutAddress(p, r)) return true
     const { end, full } = edge(p)
     if (startsLow(r) && p.end - p.x > (end - p.x) / 2 && !/\S[@/]\S+$/.test(p.text)) return true
+    // "… | Mar 2017 – Feb 2019" is whole, and so is a header or a sentence over a line that says what was done.
+    if (ENDS_IN_RANGE.test(p.text) || (DATE.test(p.text) && /[|•·]/.test(p.text) && !!splitLocation(unmarked(p.text))[1]) || (saysDone(r.text) && (/[.!]$/.test(p.text) || DATE.test(p.text) || !!splitLocation(unmarked(p.text))[1]))) return false
+    const [over, under] = [unmarked(p.text), unmarked(r.text)]
+    // "North Carolina A&T" over "State University": no school is called just that.
+    if (/^(?:state |high |community |technical )*(?:university|college|school|institute|academy)$/i.test(under) && !isSchool(over) && !hasDegree(over) && !DATE.test(over) && over.length < 40) return true
     const size = Math.round(r.size)
     if (/(?:,|&|\b(?:and|of|for|the|with|in|to|or|at|by|from))$/i.test(p.text) && !isDetail(r.text)) return true
     if (isDetail(p.text) || isDetail(r.text) || (p.page === r.page && gapOf(p, r) > (tight.get(size) ?? 9) * 1.15)) return false
+    // "Lockheed Martin, Raleigh, NC", a degree over its school, an employer over "Bookkeeper": the first is whole.
+    if (over.length < 60 && !isProse(over) && (splitLocation(over)[1] || (hasDegree(over) && !isSchool(over) && isSchool(under) && under.includes(' ')) || (!jobScore(over) && jobScore(under) === 2 && !under.includes(' ') && !NEEDS_MORE.test(under)))) return false
     if (Math.abs(r.x + r.end - p.x - p.end) < 4 && Math.abs(r.x - p.x) > 0.1) return p.end - p.x > wide * 0.85
+    // What the next line completes, where its first word had no room: a list, a degree, "Austin Community" over "College".
+    if (/\s[•·|]$/.test(p.text)) return true
+    if (p.end + firstWord(r) > end - 1 && !DATE.test(p.text) && !DATE.test(r.text) && !/:/.test(r.text)) {
+      const items = (t: string): number => (t.match(/,\s|\s[•·|]\s/g) ?? []).length
+      if ((items(p.text) > 1 || (items(p.text) === 1 && items(r.text) > 0)) && !splitLocation(unmarked(p.text))[1] && !isSchool(p.text) && !saysDone(r.text)) return true
+      if (isSchool(p.text) && /^\p{Lu}\p{L}+$/u.test(unmarked(r.text)) && !hasDegree(r.text)) return true
+      if (/^(?:university|college|school|institute|academy)\b/i.test(r.text) && !isSchool(p.text) && !hasDegree(p.text)) return true
+      if (DEGREE_FIRST.test(p.text) && r.text.split(' ').length < 4 && !isSchool(p.text) && !isSchool(r.text) && !hasDegree(r.text) && !isPlace(r.text)) return true
+    }
     // In a narrow column every line is short: there only lines closer than the rest belong together.
     if (end - p.x < p.size * 20 && (apart.get(size) ?? 0) < 2) return false
     return full && p.end + firstWord(r) > end - 1
@@ -1058,19 +1283,112 @@ function shapeOf(column: readonly Row[]): { wraps(p: Row, r: Row): boolean; reac
 function markBullets(all: Row[]): Row[] {
   if (all.length > 1500 || all.some((r) => BULLET.test(r.text))) return all
   const near = (a: number, b: number): boolean => Math.abs(a - b) < 1.5
-  const margin = (x: number): boolean => all.filter((r) => near(r.x, x)).length >= 3
+  const margin = (x: number): boolean => all.filter((r) => near(r.x, x) || r.cells.some((c) => near(c.x, x))).length >= 3
   const { wraps } = shapeOf(all)
   /** It opens like a bullet, or would have fitted on the line before: started on purpose. */
-  const fresh = (prev: Row, r: Row): boolean => prev.text.includes('\t') || opensWithAction(r.text) || !wraps(prev, r)
+  const fresh = (prev: Row, r: Row): boolean => prev.text.includes('\t') || saysDone(r.text) || !wraps(prev, r)
+  /** "Excel", "Microsoft Project", "Budgeting" under one another: an item each, though the next might not have fitted beside it. */
+  const items = new Set<Row>()
+  for (let i = 0; i < all.length; ) {
+    let to = i + 1
+    while (to < all.length && near(all[to].x, all[i].x) && all[to].font === all[i].font && all[to].page === all[i].page) to++
+    const block = all.slice(i, to)
+    if (block.length > 1 && block.every((r) => r.cells.length === 1 && /^[\p{Lu}\d]/u.test(r.text) && r.text.split(' ').length < 5 && !/(?:,|&|\b(?:and|of|for|the|with|in|to|or))$/i.test(r.text))) block.forEach((r) => items.add(r))
+    i = to
+  }
+  const left = -most(all, (r) => -r.x)
+  const middle = (left + most(all, (r) => r.end)) / 2
+  const centred = (r: Row): boolean => r.x > left + 45 && Math.abs((r.x + r.end) / 2 - middle) < 3
+  /** Set in the middle: a line next to it has the same middle and starts somewhere else, or it has the middle of the column and nothing else starts there. */
+  const amid = (i: number): boolean => {
+    const r = all[i]
+    if ([all[i - 1], all[i + 1]].some((o) => o?.page === r.page && Math.abs(o.x + o.end - r.x - r.end) < 2 && Math.abs(o.x - r.x) > 3)) return true
+    return r.x > left + 3 && Math.abs((r.x + r.end) / 2 - middle) < 3 && !all.some((o) => o !== r && near(o.x, r.x))
+  }
   let indent: number | null = null
   return all.map((r, i) => {
     const prev = all[i - 1]
-    if (!prev) return r
-    if (indent !== null && near(r.x, indent)) return fresh(prev, r) ? { ...r, text: `• ${r.text}` } : { ...r, goesOn: true }
-    const step = r.x - prev.x
-    indent = step > 6 && step < 45 && margin(prev.x) && fresh(prev, r) ? r.x : null
+    // A heading set in the middle of its column stands further in than the text above it.
+    const whole = isHeading(r) || (!(indent !== null && near(r.x, indent)) && (ONLY_DATE.test(unmarked(r.cells[0]?.text ?? r.text)) || isPlace(unmarked(r.text))))
+    if (whole) indent = null
+    if (!prev || whole) return r
+    if (indent !== null && near(r.x, indent)) return items.has(r) || fresh(prev, r) ? { ...r, text: `• ${r.text}` } : { ...r, goesOn: true }
+    // Under a header set in the middle, a list is indented from the edge of the column.
+    const step = r.x - (centred(prev) && !centred(r) ? left : prev.x)
+    const does = saysDone(r.text)
+    if (amid(i) && !does) return r
+    const listed = centred(prev) ? margin(r.x) || does : margin(prev.x) || (margin(r.x) && does)
+    indent = step > 6 && (step < 45 || (centred(prev) && does)) && listed && fresh(prev, r) ? r.x : null
     return indent === null ? r : { ...r, text: `• ${r.text}` }
   })
+}
+
+/** The first word of a town that has two. */
+const HALF_TOWN = /\b(?:New|Los|Las|San|Santa|Salt|Salt Lake|St\.|Saint|Fort|El|Des|Baton|Kansas|Oklahoma|Long|Palm|Virginia|Colorado|Cedar|Grand|Little|North|South|West|East|Palo|Ann|Corpus|Boca|Jersey|Myrtle|Oak|Overland|Round|Sioux)$/
+/** Two pieces of a line put together: the mark that it is no heading goes at its end. */
+const sewn = (a: string, by: string, b: string): string => (a.includes(NOT_HEADING) ? (a + by + b).replaceAll(NOT_HEADING, '') + NOT_HEADING : a + by + b)
+/** One text that went on over a few lines. "2019-" and "2023" take no space between them. */
+const inOne = (lines: readonly Row[]): string => lines.reduce((a, l) => (a ? a + (/\S[-–—]$/.test(a) ? '' : ' ') : '') + l.text, '')
+
+/** A title and its dates side by side, one or both gone on below: "HIGH SCHOOL" over "DIPLOMA" beside "August 2016 –" over "May 2020". */
+function pairBlocks(part: Row[]): Row[] {
+  /** The lines from here on that stand right under one another. */
+  const under = (from: number): Row[] => {
+    const lines = [part[from]]
+    for (let i = from + 1; i < part.length && lines.length < 3; i++) {
+      const [p, r] = [part[i - 1], part[i]]
+      const gap = (p.y - r.y) / r.size
+      if (r.cells.length > 1 || isHeading(r) || (BULLET.test(r.text) && !DASHED_REST.test(r.text)) || r.page !== p.page || gap < 0.5 || gap > 1.9 || Math.abs(r.size - p.size) > 0.3 || (Math.abs(r.x - p.x) > 2 && Math.abs(r.end - p.end) > 2)) break
+      lines.push(r)
+    }
+    return lines
+  }
+  const out: Row[] = []
+  for (let i = 0; i < part.length; i++) {
+    const r = part[i]
+    const left = r.cells.length === 1 && !isHeading(r) && !BULLET.test(r.text) ? under(i) : []
+    let taken = 0
+    for (let n = 1; n <= left.length && !taken; n++) {
+      const t = part[i + n]
+      const title = left.slice(0, n)
+      const end = most(title, (l) => l.end)
+      if (!t || t.page !== r.page || t.cells.length > 1 || Math.abs(t.y - r.y) > 3 || t.x < end) continue
+      // Each line of the title only ended because the dates stand there.
+      if (title.some((l, k) => k > 0 && title[k - 1].end + firstWord(l) < t.x - r.size * 0.5)) continue
+      const right = under(i + n)
+      for (let m = right.length; m > 0 && !taken; m--) {
+        const said = inOne(right.slice(0, m))
+        if (n + m < 3 || !(ONLY_DATE.test(unmarked(said)) || isArea(unmarked(said)))) continue
+        const text = inOne(title)
+        out.push({ ...r, text: `${text}\t${said}`, end: most(right.slice(0, m), (l) => l.end), last: right[m - 1].last, cells: [{ ...r.cells[0], text, end }, { ...t.cells[0], text: said }] })
+        taken = n + m
+      }
+    }
+    if (taken) i += taken - 1
+    else out.push(r)
+  }
+  return out
+}
+
+/** "Aug 2018 to May" over "2022", "Chicago," over "IL": a date or a town that didn't fit, also where it stands on the right of a line. */
+function joinCut(all: Row[]): Row[] {
+  const completes = (p: Row, r: Row): boolean => {
+    const over = p.cells[p.cells.length - 1]
+    const gap = (over.y - r.y) / r.size
+    if (r.cells.length > 1 || p.page !== r.page || isHeading(p) || isHeading(r) || gap < 0.5 || gap > 1.9 || Math.abs(over.size - r.size) > 0.3) return false
+    if (!(Math.abs(over.x - r.x) < 2 || Math.abs(over.end - r.end) < 2 || Math.abs(over.x + over.end - r.x - r.end) < 4)) return false
+    const [top, under] = [unmarked(over.text), unmarked(r.text)]
+    if (HALF_TOWN.test(top) && isPlace(`${top.match(HALF_TOWN)![0]} ${under}`)) return true
+    return (OPEN_DATE.test(top) && (DATE.test(top) || top.length < 20 || /[|•·(]\s*\p{L}+\.?$/u.test(top)) && REST_OF_DATE.test(under)) || (ENDS_IN_DATE.test(top) && DASHED_REST.test(under)) || (/,$/.test(top) && under.length < 25 && isPlace(`${top} ${under}`.replace(/^.*[|•·]\s+/, '')))
+  }
+  return all.reduce<Row[]>((out, r) => {
+    const p = out[out.length - 1]
+    if (!p || !completes(p, r)) return [...out, r]
+    const last = p.cells[p.cells.length - 1]
+    const by = /\S[-–—]$/.test(unmarked(p.text)) ? '' : ' '
+    out[out.length - 1] = { ...p, text: sewn(p.text, by, r.text), end: Math.max(p.end, r.end), cells: [...p.cells.slice(0, -1), { ...last, text: `${last.text}${by}${r.text}`, end: Math.max(last.end, r.end) }] }
+    return out
+  }, [])
 }
 
 /** Lines that only broke because the column ended, back in one piece. `column`: more of the lines it is made of. */
@@ -1085,11 +1403,17 @@ function joinWraps(all: Row[], column: Row[] = all): Row[] {
   /** A title that went on under itself, with its date or town on the right of the first line. */
   const onward = (p: Row, r: Row): boolean => {
     const [title, right] = p.cells
-    return !!right && p.cells.length === 2 && r.cells.length === 1 && !p.heading && !isHeading(r) && !startsNew(r) && Math.abs(r.x - title.x) < 1.5 && r.font === title.font && Math.abs(r.size - title.size) < 0.3 && p.page === r.page && p.y - r.y > 0 && p.y - r.y < r.size * 1.5 && title.end + firstWord(r) > right.x - r.size * 1.6 && right.end > margin - r.size * 2
+    // "Customer Service Representative" over "Comcast", "GED" over "Penn State": the first is whole.
+    const said = title && unmarked(title.text)
+    if (said && ((!jobScore(said) && jobScore(r.text) === 2 && !NEEDS_MORE.test(r.text) && !/\s(?:and|&|of|for)$|[/,-]$/i.test(said)) || (jobScore(said) === 2 && !jobScore(r.text) && !/\s(?:at|[-–—|•·])\s|,/.test(said)) || (r.text.includes(' ') && ((hasDegree(said) && !isSchool(said) && isSchool(r.text)) || (isSchool(said) && !hasDegree(said) && hasDegree(r.text)))))) return false
+    return !!right && p.cells.length === 2 && r.cells.length === 1 && r.text.length < 45 && !saysDone(r.text) && !p.heading && !isHeading(r) && !startsNew(r) && Math.abs(r.x - title.x) < 1.5 && r.font === title.font && Math.abs(r.size - title.size) < 0.3 && p.page === r.page && p.y - r.y > 0 && p.y - r.y < r.size * 1.5 && title.end + firstWord(r) > right.x - r.size * 1.6 && right.end > margin - r.size * 2
   }
   const joins = (p: Row, r: Row): boolean => {
     // The last word of a line, though it is the name of a section too: "… relating to academic" / "courses".
     const tail = !r.heading && startsLow(r) && p.last === r.font && p.end - p.x > 100
+    // "BACHELOR OF ARTS IN" over "EDUCATION", "BACHELOR OF SCIENCE" over "IN NURSING".
+    const open = !isHeading(p) && lookOf(p) === lookOf(r) && r.cells.length === 1 && p.page === r.page && (p.y - r.y) / r.size > 0.5 && (p.y - r.y) / r.size < 1.7 && !DATE.test(p.text) && (/\s(?:in|of|and|&|for|at)$/i.test(unmarked(p.text)) || /^(?:IN|OF|AND|FOR|AT|&)\s/.test(r.text))
+    if (open && !BULLET.test(r.text) && !p.text.includes('\t')) return true
     if (isHeading(p) || (isHeading(r) && !tail) || r.text.includes('\t') || BULLET.test(r.text)) return false
     if (r.goesOn) return true
     const gap = p.page === r.page ? (p.y - r.y) / r.size : 1
@@ -1100,7 +1424,7 @@ function joinWraps(all: Row[], column: Row[] = all): Row[] {
     if (p.words > p.x + 3 && Math.abs(r.x - p.words) < 2) return alike || p.end - p.words > (reach(p) - p.words) * 0.6
     // A line with a date on its right went as far as it was meant to.
     if (p.text.includes('\t') || !(alike || cutAddress(p, r))) return false
-    const flushRight = Math.abs(r.end - p.end) < 1 && Math.abs(r.x - p.x) > 1
+    const flushRight = Math.abs(r.end - p.end) < 1 && Math.abs(r.x - p.x) > 1 && !BULLET.test(p.text)
     const centred = Math.abs(r.x + r.end - p.x - p.end) < 4
     // At the margin, or a little in from it.
     const below = r.x - p.x > -r.size * 0.4 && r.x - p.x < 45
@@ -1110,7 +1434,7 @@ function joinWraps(all: Row[], column: Row[] = all): Row[] {
   for (const r of all) {
     const p = out[out.length - 1]
     if (p && onward(p, r)) Object.assign(p, { text: p.text.replace('\t', () => ` ${r.text}\t`), y: r.y, cells: [{ ...p.cells[0], end: r.end }, p.cells[1]] })
-    else if (p && joins(p, r)) Object.assign(p, { text: p.text + (cutAddress(p, r) || /\p{L}-$/u.test(p.text) ? '' : ' ') + r.text, end: r.end, y: r.y, page: r.page, last: r.last })
+    else if (p && joins(p, r)) Object.assign(p, { text: sewn(p.text, cutAddress(p, r) || /\p{L}-$/u.test(unmarked(p.text)) ? '' : ' ', r.text), end: r.end, y: r.y, page: r.page, last: r.last })
     else out.push({ ...r })
   }
   return out
@@ -1276,7 +1600,7 @@ export function pdfResumeText(pages: readonly (readonly unknown[])[], links: rea
   // The column with the jobs in it is the one to read first; failing that, the one with more to say.
   const weight = (side: 'left' | 'right'): number => flat.reduce((n, r) => (column(r) === side ? n + (isHeading(r) && headingKind(r.text)?.[0] === 'experience' ? 1e6 : r.text.length) : n), 0)
   const wide = weight('left') > weight('right') ? 'left' : 'right'
-  const lay = (part: Row[]): Row[] => markBullets(readingOrder(placeDates(sideCells(part))))
+  const lay = (part: Row[]): Row[] => markBullets(readingOrder(placeDates(sideCells(joinCut(pairBlocks(part))))))
   const main: Row[] = []
   const side: Row[] = []
   const head: Row[] = []
@@ -1335,25 +1659,30 @@ function looksLikeEntries(ls: string[], title = ''): boolean {
   if (plain.length && !bullet[0] && bullet[ls.length - 1] && plain.length <= bullet.length - plain.length && plain.every((l) => l.length < 90 && /^\p{Lu}/u.test(l) && !/[.:;,]$/.test(l))) return true
   // Clubs and volunteering, a line each with the dates on the right.
   const onRight = ls.filter((l, i) => dated[i] && l.includes('\t') && !/\p{L}{3}/u.test(l.slice(l.lastIndexOf('\t')).replace(DATE, '')))
-  return ROLES_IN.test(title) && !bullet.includes(true) && ls.length <= 2 * onRight.length && ls.every((l) => l.length < 200)
+  const about = ls.filter((l) => !onRight.includes(l))
+  return ROLES_IN.test(title) && !bullet.includes(true) && ((about.length <= onRight.length && ls.every((l) => l.length < 200)) || (onRight.includes(ls[0]) && about.length <= 4 * onRight.length && about.every((l) => isProse(l) || l.length > 60)))
 }
 const ROLES_IN = /volunteer|leadership|involvement|activit|organi[sz]ation|membership|affiliation|community|service|athletic|experience|clubs?\b|societ|military/i
 
+/** A date that stops half way, and the rest of it. */
+const OPEN_DATE = new RegExp(`(?:[-–—]|\\b(?:to|through|until)|\\b${MONTH})\\s*$`, 'i')
+const REST_OF_DATE = new RegExp(`^(?:${WHEN}|${SHORT}|(?:present|current|now|today)\\b)`, 'i')
+const ENDS_IN_DATE = new RegExp(`${WHEN}$`, 'i')
+const DASHED_REST = new RegExp(`^[-–—]\\s*${REST_OF_DATE.source.slice(1)}`, 'i')
 /** A date range wrapped in a narrow column ("Jan 2021 – Feb" / "2023") back on one line. */
 function joinWrappedDates(lines: string[]): string[] {
   const out: string[] = []
-  const open = new RegExp(`(?:[-–—]|\\bto|[-–—]\\s*${MONTH})\\s*$`, 'i')
-  const close = new RegExp(`^(?:(?:${MONTH}\\s*)?(?:19|20)\\d{2}|present|current|now|today)\\b`, 'i')
   for (const l of lines) {
     const prev = out[out.length - 1]
-    if (prev !== undefined && open.test(prev) && DATE.test(prev) && close.test(l) && prev.length < 40) out[out.length - 1] = `${prev} ${l}`
+    if (prev !== undefined && OPEN_DATE.test(prev) && DATE.test(prev) && REST_OF_DATE.test(l) && prev.length < 40) out[out.length - 1] = `${prev} ${l}`
     else out.push(l)
   }
   return out
 }
 
 /** Rows of tabs or spaces that push a date to the right are one gap. */
-const tidy = (l: string): string => l.replace(/\f/g, '').trim().replace(/\s+/g, (gap) => (gap.includes('\t') || gap.length > 3 ? '\t' : gap))
+/** "404 · 555 · 0126" and "404/555-0126": dots that would cut a phone number in three. */
+const tidy = (l: string): string => l.replace(/(?<!\d)\(?(\d{3})\)?\s?([·•∙])\s?(\d{3})\s?\2\s?(\d{4})(?!\d)/g, '$1-$3-$4').replace(/(?<![\d/])(\d{3})\/(\d{3}-\d{4})(?!\d)/g, '$1-$2').replace(/\f/g, '').trim().replace(/\s+/g, (gap) => (gap.includes('\t') || gap.length > 3 ? '\t' : gap))
 
 const BETWEEN = /\s*[|│•·∙●▪◆⋅\t]\s*/
 
@@ -1369,7 +1698,8 @@ const joinRows = (ls: string[]): string[] =>
 const LEVEL = /^\(?(?:basic|beginner|elementary|intermediate|advanced|expert|proficient|fluent|native|conversational|working|professional|bilingual|mother tongue|limited|\d+\+? ?(?:years|yrs)|[abc][12]\b)/i
 
 function skillRows(ls: string[], wrapped: boolean): { label: string; value: string }[] {
-  const lines = (wrapped ? joinRows(ls) : ls).map((l) => l.replace(BULLET, ''))
+  // "Python • SQL • AWS •": the marks between them are commas here.
+  const lines = (wrapped ? joinRows(ls) : ls).map((l) => l.replace(BULLET, '').replace(/\s+[•·●▪|](?=\s|$)\s*/g, ', ').replace(/,\s*(?:,\s*)*(?=[\u2060]*$)/, ''))
   const cells = lines.map((l) => l.split('\t').map(clean).filter(Boolean)).filter((c) => c.length)
   // One skill to a line or a cell, as web builders set them: a single row, comma separated.
   const all = cells.flat()
@@ -1413,6 +1743,8 @@ function listItems(ls: string[], wrapped: boolean): string[] {
     const prev = whole[whole.length - 1] ?? ''
     const goesOn = (BULLET.test(prev) && !/[.!?\u2060]$/.test(prev)) || (BESIDE.test(prev) && /^\p{Ll}/u.test(l))
     if (wrapped && goesOn && !BULLET.test(l)) whole[whole.length - 1] = `${prev} ${l}`
+    // "ServSafe" over "June 2022 to June 2027".
+    else if (prev && !DATE.test(prev) && ONLY_DATE.test(unmarked(l).trim())) whole[whole.length - 1] = `${prev.replace(/[\u2060\s,]+$/, '')}, ${l}`
     else whole.push(l)
   }
   // A section set in rows holds an item between every two marks. Two in a row may be a thing and
@@ -1492,15 +1824,83 @@ function sideHeadings(lines: string[]): string[] {
   return out
 }
 
+/** What a heading that isn't known by name still ends with: "COMMUNITY OUTREACH", "SELECTED ACCOMPLISHMENTS". */
+const HEADING_ENDS =
+  /\b(?:abilities|accomplishments|achievements|activities|affiliations|appearances|appointments|associations|awards|background|certificates|certifications?|competencies|contributions|courses|coursework|conferences|credentials|details|development|engagements?|exhibitions|experience|expertise|fellowships|grants|highlights|history|hobbies|hono[u]?rs|information|interests|involvement|knowledge|languages|leadership|licen[cs]es|memberships|objective|organi[sz]ations|outreach|patents|performances|presentations|proficiencies|profile|projects|publications|qualifications|recognition|references|scholarships|skills|strengths|summary|training|travel|volunteering)$/i
+
+/** In capitals and not a heading by name: the employer, the degree or the school of an entry, rather than a section of its own?
+ *  `above` is what its section holds so far, and `next` the line below. */
+function partOfEntry(line: string, above: readonly string[], next: string, kind: Kind, title: string): boolean {
+  const l = line.replace(/[:|]+$/, '').trim()
+  if (kind === 'contact' || headingWords(l.replace(/[^A-Z]/g, ''))) return false
+  const prev = above[above.length - 1]
+  // Right under a heading stands what the section holds, for a section isn't empty.
+  if (prev === undefined) return true
+  const shape = (t: string): string => (BULLET.test(t) ? 'list' : DATE.test(t) || jobScore(t) || isSchool(t) || hasDegree(t) ? 'header' : 'text')
+  // Set the way the section began: capitals, over the same kind of line.
+  if (above.length > 1 && inCapitals(above[0].split('\t')[0]) && !jobScore(above[0]) && shape(above[1]) === shape(next) && (shape(next) === 'header' || !HEADING_ENDS.test(l))) return true
+  if (HEADING_ENDS.test(l)) return false
+  if (kind === 'education') return isSchool(l) || hasDegree(l) || (!BULLET.test(prev) && isSchool(prev) !== hasDegree(prev))
+  // "SQL", "HVAC", "UPS" and "SAP ERP" are always in capitals.
+  const short = /^[A-Z&/+-]{1,6}(?: [A-Z&/+-]{1,6})?$/.test(l)
+  if (kind !== 'experience' && kind !== 'projects' && !ROLES_IN.test(title)) return short || above.every(inCapitals)
+  if (EMPLOYER.test(l) || (short && shape(next) === 'header')) return true
+  // Under a title and its dates that don't say where yet.
+  const header = !BULLET.test(prev) && prev.length < 90 && !isProse(prev) && (DATE.test(prev) || !!jobScore(prev))
+  const before = above[above.length - 2]
+  return header && (before === undefined || BULLET.test(before) || isProse(before)) && (above.some((x) => BULLET.test(x)) || !splitJob(prev))
+}
+
+const LONE_BULLET = new RegExp(`^\\s*(?:${MARK.split('|')[0]}|[oØüvq])\\s*$`, 'u')
+/** Copied out of some PDFs, a bullet stands on a line of its own, above its words. */
+function joinLoneBullets(lines: string[]): string[] {
+  const out: string[] = []
+  let mark = ''
+  for (const l of lines) {
+    if (LONE_BULLET.test(l)) {
+      if (mark) out.push(mark)
+      mark = l.trim()
+    } else if (mark && l.trim()) {
+      out.push(BULLET.test(l.trim()) ? l : `${mark} ${l.trim()}`)
+      mark = ''
+    } else if (!mark) out.push(l)
+  }
+  return mark ? [...out, mark] : out
+}
+
+const TITLE_WORDS = /^(?:(?:a|my|the|sample|example|general|purpose|professional|personal|industry|employer|job|career|specific|chronological|functional|combination|hybrid|targeted|federal|academic|updated|current|master|entry|level|student|graduate|college|draft|final|copy|of|for)\b[\s-]*)+$/i
+/** The lines above the first heading, made ready to read: "RESUME", "Curriculum Vitae" or "General Purpose Resume" is what the page is,
+ *  not a name, though "Jane Doe – Resume" has it in it; and "JANE" over "DOE" is one name. */
+function tidyTop(top: string[]): string[] {
+  const called = /(?<!\p{L})(?:resume|résumé|resumé|curriculum vitae|c\.?v\.?)(?!\p{L})/iu
+  const lines = top.flatMap((line, i) => {
+    const l = i > 5 ? line : line.replace(/^(?:full )?name\s*:\s*/i, '').replace(/^(?:\p{L} ){3,}\p{L}$/u, (w) => (called.test(w.replace(/ /g, '')) ? w.replace(/ /g, '') : w))
+    if (top.length < 2 || i > 5 || l.length > 60 || !called.test(l) || EMAIL.test(l) || URL.test(l)) return [l]
+    const rest = l.replace(called, ' ').replace(/^[\s:|–—-]*(?:of|for)\b|[’']s(?=\s*$)/gi, ' ').replace(/^[\s:|,–—(-]+|[\s:|,–—)-]+$/g, '').trim()
+    return !rest || TITLE_WORDS.test(rest) ? [] : /^(?:\p{Lu}[\p{L}.'’-]*(?: |$)){2,4}$/u.test(rest) ? [rest] : [l]
+  })
+  const [first = '', second = ''] = lines.map(unmarked)
+  const mail = lines.join(' ').match(EMAIL)?.[0].toLowerCase() ?? ''
+  const signs = (w: string): boolean => mail.includes(w.toLowerCase().replace(/[^\p{L}]/gu, ''))
+  const word = /^\p{Lu}[\p{L}'’-]+$/u
+  if (word.test(second) && !jobScore(second) && !headingKind(second, false) && inCapitals(first) === inCapitals(second) && (word.test(first) || (/^(?:\p{Lu}[\p{L}.'’-]*(?: |$)){2,3}$/u.test(first) && signs(second)))) return [`${first} ${second}`, ...lines.slice(2)]
+  // "Whitfield, Karen", but not "Whitfield, RN".
+  const [, last, given] = first.match(/^(\p{Lu}[\p{L}'’-]+), (\p{Lu}[\p{L}'’-]+(?: \p{Lu}\.?)?)$/u) ?? []
+  if (last && (/^\p{Lu}\p{Ll}{2,}/u.test(given) || (given.length > 3 && signs(given.split(' ')[0]))) && !/^(?:Esq|Jr|Sr|PhD)\b/i.test(given)) return [`${given} ${last}`, ...lines.slice(1)]
+  return lines
+}
+/** "Location: Austin, TX": the words before it are not part of the address. */
+const PLACE_LABEL = /(^|[|•·∙●▪◆⋅\t]\s*)(?:(?:current |home |mailing )?(?:location|address|residence)|based in|city|lives in)\s*:\s*/gi
+
 /** `wrapped`: long lines are broken to fit a page, as in a PDF. Word text has whole paragraphs. */
 export function parseResumeText(input: string, wrapped = true): ResumeData {
   // No resume runs this long, nor does a line in one; a file made to stall the import might.
-  const given = input.slice(0, 500_000).split(/\r?\n/).flatMap((l) => (l.length > LONGEST ? l.match(new RegExp(`.{1,${LONGEST}}`, 'gsu'))! : [l]))
+  const given = joinLoneBullets(input.slice(0, 500_000).split(/\r?\n/).flatMap((l) => (l.length > LONGEST ? l.match(new RegExp(`.{1,${LONGEST}}`, 'gsu'))! : [l])))
   const tidied = joinWrappedDates((wrapped ? given : unwrap(given)).map(tidy).filter((l) => l && !RULE.test(l)))
   const lines = wrapped ? tidied.flatMap((l, i) => (i ? splitHeading(l) : [l])) : sideHeadings(tidied)
   const found = lines.findIndex((l, i) => i > 0 && headingKind(l, false))
   const firstHeading = found < 0 ? Math.min(lines.length, 6) : found
-  const top = lines.slice(0, firstHeading)
+  const top = tidyTop(lines.slice(0, firstHeading)).map((l) => l.replace(PLACE_LABEL, '$1'))
   // Advice at the top of a Word template is not a name, nor are the contact details above one:
   // that is the first short line in capitals or Title Case.
   const opening = top[0]?.replace(EMAIL, '').replace(PHONE, '').split(BETWEEN).map(clean).find(Boolean) ?? ''
@@ -1511,7 +1911,7 @@ export function parseResumeText(input: string, wrapped = true): ResumeData {
   // Contact details with a heading of their own (a side column) belong with the ones at the top.
   const contactAt = lines.findIndex((l) => headingKind(l, false)?.[0] === 'contact')
   const contactEnd = contactAt < 0 ? -1 : lines.findIndex((l, i) => i > contactAt && headingKind(l))
-  const contactLines = contactAt < 0 ? [] : lines.slice(contactAt + 1, contactEnd < 0 ? undefined : contactEnd)
+  const contactLines = contactAt < 0 ? [] : lines.slice(contactAt + 1, contactEnd < 0 ? undefined : contactEnd).map((l) => l.replace(PLACE_LABEL, '$1'))
   const topText = unmarked([...top, ...contactLines].join(' | '))
 
   // An email's domain is not a website.
@@ -1525,18 +1925,21 @@ export function parseResumeText(input: string, wrapped = true): ResumeData {
   // LinkedIn headlines run long: "Operations Manager | Supply Chain | Lean Six Sigma", with the town below.
   const short = second.length < 80 || (second.length < 240 && second.includes(' | ') && isArea(clean(top[2] ?? '')))
   let headline = !details && short && !/[.!?]$/.test(second) ? second : ''
+  const [, only = '', does = ''] = name.match(/^(\p{Lu}[\p{L}.'’-]+(?: \p{Lu}[\p{L}.'’-]*){1,3}), (.{4,60})$/u) ?? []
+  const asTyped = name
+  if (!headline && jobScore(does) === 2 && /\p{Ll}{3}/u.test(does)) [name, headline] = [only, does]
   const words = name.split(' ')
   if (words.length > 4 && !headline && !/,/.test(name)) {
     headline = words.slice(2).join(' ')
     name = words.slice(0, 2).join(' ')
   }
-  const parts = topText.split(BETWEEN).map(clean)
+  const parts = topText.split(BETWEEN).map((p) => clean(p.replace(MAIL_AT, '').replace(PHONE_AT, '').replace(/(?:,\s*)+$|^(?:\s*,)+/g, '')))
   const street = parts.find((p) => STREET.test(p)) ?? ''
   const zip = parts.findIndex((p) => /^\d{5}(?:-\d{4})?$/.test(p))
   const town = zip > 0 && CITY.test(parts[zip - 1]) && parts[zip - 1] !== name ? `${parts[zip - 1]} ${parts[zip]}` : undefined
   const place = parts
     .map((p) => p.replace(STREET, '').replace(/^,\s*/, ''))
-    .find((p) => (/^\p{Lu}[\p{L} .'’-]+,\s*(?:\p{Lu}[\p{L} .]+(?:\s\d{5}(?:-\d{4})?)?|\d{5})$/u.test(p) || isArea(p)) && !EMAIL.test(p) && p !== headline && p !== name) ?? town
+    .find((p) => (/^\p{Lu}[\p{L} .'’-]+,\s*(?:\p{Lu}[\p{L} .]+(?:\s\d{5}(?:-\d{4})?)?|\d{5})$/u.test(p) || isArea(p)) && !EMAIL.test(p) && p !== headline && p !== name && p !== asTyped) ?? town
   const location = street && place && !street.endsWith(place) ? `${street}, ${place}` : street || place || ''
   // Sentences under the name with no heading: a summary. Better there than lost.
   const loose = top.slice(1).filter((l, i) => !STREET.test(l) && !(town && l.includes(parts[zip])) && !(i === 0 && headline) && !EMAIL.test(l) && !PHONE.test(l) && !(l.match(URL) && l.length < 90) && clean(l) !== place && clean(l) !== name)
@@ -1564,14 +1967,25 @@ export function parseResumeText(input: string, wrapped = true): ResumeData {
     current = looksLikeEntries(rest) ? { kind: 'experience', title: 'Experience', lines: [] } : { kind: 'list', title: 'Imported text', lines: [] }
   }
   let capsHeadings: boolean | null = null
-  const caps = (l: string): boolean => l === l.toUpperCase() && /[A-Z]/.test(l)
-  for (const line of lines.slice(top.length)) {
+  const called = lines.slice(top.length).filter((l) => headingKind(l, false))
+  // "leadership" is a word in a list where the headings start with a capital.
+  const small = (l: string): boolean => /^\p{Ll}/u.test(l)
+  const capital = called.some((l) => !small(l))
+  const named = called.filter((l) => !(capital && small(l)))
+  // Where none of the headings known by name is in capitals, or each has a colon or an empty line above it, neither has any other.
+  const spaced = new Set(given.flatMap((l, i) => (i && !given[i - 1].trim() ? [tidy(l)] : [])))
+  const alike = (l: string): boolean => (!named.length || named.some(inCapitals)) && (named.length < 2 || /:$/.test(l) || !named.every((n) => /:$/.test(n))) && (named.length < 3 || spaced.has(l) || !named.every((n) => spaced.has(n)))
+  // "Community Outreach" on a line of its own, set like the headings known by name: each with an empty line above it, or a colon, and none in capitals.
+  const alone = named.length > 2 && !named.some(inCapitals) ? (named.every((n) => spaced.has(n)) ? (l: string) => spaced.has(l) : named.every((n) => /:$/.test(n)) ? (l: string) => /:$/.test(l) : null) : null
+  const titled = (l: string): boolean => !!alone?.(l) && /^\p{Lu}[\p{L} &'’-]{4,39}:?$/u.test(l) && HEADING_ENDS.test(l.replace(/:$/, '')) && !jobScore(l) && current?.kind !== 'skills'
+  for (const [i, line] of lines.slice(top.length).entries()) {
     const again = line.length < 80 && CONTINUED.test(line) && headingKind(line.replace(CONTINUED, ''))
     if (again && again[0] === current?.kind) continue
     const l = again ? line.replace(CONTINUED, '') : line
-    const h = capsHeadings && !caps(l) ? null : headingKind(l)
-    if (h) {
-      capsHeadings ??= caps(l)
+    const h = (capsHeadings && !inCapitals(l)) || (capital && small(l)) ? null : (headingKind(l) ?? (titled(l) ? (['list', l.replace(/:$/, '')] as [Kind, string]) : null))
+    if (h && current && inCapitals(l) && !headingKind(l, false) && (!alike(l) || partOfEntry(l, current.lines, lines[top.length + i + 1] ?? '', current.kind, current.title))) current.lines.push(l)
+    else if (h) {
+      capsHeadings ??= inCapitals(l)
       push()
       current = { kind: h[0], title: h[1], lines: [], heading: headingTitle(clean(l.replace(/[:|]+$/, ''))) }
     } else current?.lines.push(l)

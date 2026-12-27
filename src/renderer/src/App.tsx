@@ -1715,7 +1715,6 @@ export default function App(): React.JSX.Element {
     setTypos((all) => all.filter((t) => !about.includes(t)).map((t) => ({ ...t, target: { ...t.target, raw: right(t.target.raw) } })))
   }
   const sure = uniqTypos.filter((t) => t.fix)
-  // The same where it is written: underlined, with the right word at a click.
   /** What a line should say, and how to say that it should say something else. */
   const lineFix = (line: string): { now: string; know(text: string, now: string): void } | undefined => {
     const inLetter = letterProse.some((l) => l.text === line)
@@ -1739,6 +1738,7 @@ export default function App(): React.JSX.Element {
     setTypos((all) => all.filter((t) => t.word !== m.text))
     setLetterTypos((all) => all.filter((t) => t.word !== m.text))
   }
+  // The same where it is written: underlined, with the right word at a click.
   const toMark = JSON.stringify([[...typos, ...letterTypos].map((t) => [t.word, t.guesses]), [...wrong, ...wrongInLetter].map(({ was, now }) => [was, now])])
   const marks = useMemo(
     () => (underline ? { find: marker(new Map([...typos, ...letterTypos].map((t) => [t.word, t.guesses])), [...wrong, ...wrongInLetter]), leave: (m: Mark) => leaveMark.current(m), fixed: (line: string, next: string) => markFixed.current(line, next) } : null),
@@ -2499,9 +2499,9 @@ export default function App(): React.JSX.Element {
             notify(`Moved ${called(nodes.map((n) => n.path))} to “${basename(dir) || ws!.name}”.`, false, { label: 'Undo', run: () => runSafe(back) })
           }}
           onDuplicate={async (nodes) => {
-            // The copy has the last words too.
+            // The copy has the last words too, unless saving is left to you.
             const open = relOf(doc?.path)
-            if (open && dirty && nodes.some((n) => open === n.path || open.startsWith(`${n.path}/`))) await Promise.resolve(actions.current.save()).catch(() => {})
+            if (open && dirty && autosave && !lossy.current.has(doc!.path!) && nodes.some((n) => open === n.path || open.startsWith(`${n.path}/`))) await Promise.resolve(actions.current.save()).catch(() => {})
             let last: string | null = null
             for (const n of nodes) last = (await wsOp('duplicate', n.path)) ?? last
             if (nodes.length === 1 && last) setRenamingPath(last)

@@ -40,7 +40,7 @@ const classic: ResumeData = {
     name: 'Jane Doe',
     headline: 'Backend Engineer',
     email: 'jane@example.com',
-    phone: '+1 555 0100',
+    phone: '+1 (555) 010-0100',
     location: 'Seattle, WA',
     links: [['GitHub', 'https://github.com/jane']]
   }),
@@ -366,7 +366,7 @@ const minimal: ResumeData = {
     name: 'Tomás Lindqvist',
     headline: 'Data Platform Engineer',
     email: 'tomas.lindqvist@example.net',
-    phone: '+1 555 0142',
+    phone: '+1 (555) 010-0142',
     location: 'Denver, CO',
     links: [['GitHub', 'https://github.com/tlindqvist-example'], ['Website', 'https://example.net']]
   }),

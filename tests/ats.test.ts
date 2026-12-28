@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { analyzeAtsText } from '../src/shared/resume/ats'
+import { analyzeAtsText, filledIn } from '../src/shared/resume/ats'
+import { parseResumeText } from '../src/shared/resume/importer'
 
 const ids = (t: string) => analyzeAtsText(t).checks.map((c) => c.id)
 const body = 'Built payment systems with Go and PostgreSQL for millions of users across many regions every single day. '.repeat(3)
@@ -53,5 +54,48 @@ describe('ATS junk detection', () => {
     expect(missing('Sales & Customer Service Experience', 'Training and Education', 'Skills/Awards')).toBeUndefined()
     expect(missing('MARKETING EXPERIENCE', 'EDUCATION', 'PROFESSIONAL SKILLS & QUALITIES')).toBeUndefined()
     expect(missing('ten years of sales experience', 'Education', 'Strong communication skills.')).toBe('No “Experience” or “Skills” heading')
+  })
+})
+
+describe('what a job site fills in', () => {
+  const own = parseResumeText('Ana Ruiz\nana@example.com | 404-555-0126 | Reno, NV\n\nEXPERIENCE\nCashier, Fresh Basket\t2019 – Present\n• Closed the till\nHost, Copper Kettle\t2016 – 2019\n• Seated guests\n\nEDUCATION\nHigh School Diploma, Reno High School\t2016\n\nSKILLS\nExcel, Spanish', false)
+  const row = (label: string, read: typeof own, of: typeof own | null = own) => filledIn(read, of).find((f) => f.label === label)
+
+  it('names every job and school with its dates', () => {
+    expect(filledIn(own, own).every((f) => f.ok)).toBe(true)
+    expect(filledIn(own, own).map((f) => f.label)).toEqual(['Name', 'Email', 'Phone', 'Location', 'Jobs', 'Education', 'Skills'])
+    expect(row('Jobs', own)!.lines).toEqual([
+      { main: 'Cashier', sub: 'Fresh Basket', date: '2019 – Present', miss: undefined },
+      { main: 'Host', sub: 'Copper Kettle', date: '2016 – 2019', miss: undefined }
+    ])
+    expect(row('Skills', own)!.lines[0].main).toBe('Excel, Spanish')
+  })
+  it('says what it leaves empty', () => {
+    const without = structuredClone(own)
+    without.basics.phone = ''
+    for (const s of without.sections) if (s.kind === 'entries') for (const e of s.items) Object.assign(e, { date: '' })
+    expect(row('Phone', without)).toMatchObject({ ok: false, lines: [{ main: 'Not found' }] })
+    expect(row('Jobs', without)).toMatchObject({ ok: false, lines: [{ main: 'Cashier', miss: 'No dates found' }, { miss: 'No dates found' }] })
+    // Where the resume has none either, it leads to the field to fill in.
+    expect(row('Phone', without)!.lines[0].at).toBeUndefined()
+    expect(row('Phone', without, without)!.lines[0].at).toBe('basics.phone')
+    expect(row('Jobs', without, without)!.lines[0].at).toMatch(/\.date$/)
+    // "Staff Nurse, Emergency Department" with no employer: the department is taken for one.
+    const bare = structuredClone(own)
+    for (const s of bare.sections) if (s.title === 'Experience' && s.kind === 'entries') s.items[0].subtitle = ''
+    expect(row('Jobs', own, bare)!.lines[0]).toMatchObject({ miss: 'No employer found', at: expect.stringMatching(/\.subtitle$/) })
+    // Leaving out when you graduated is fine.
+    expect(row('Education', without)!.ok).toBe(true)
+    const one = structuredClone(own)
+    for (const s of one.sections) if (s.kind === 'entries') s.items = s.items.slice(0, 1)
+    expect(row('Jobs', one)).toMatchObject({ ok: false, lines: [{ main: 'Cashier' }, { main: '1 more job on your resume not found' }] })
+    const none = { ...own, sections: own.sections.filter((s) => s.title !== 'Experience') }
+    expect(row('Jobs', none)).toMatchObject({ ok: false, lines: [{ main: 'Not found' }] })
+  })
+  it('asks for nothing the resume doesn’t have', () => {
+    const student = { ...own, basics: { ...own.basics, location: '' }, sections: own.sections.filter((s) => s.kind !== 'skills' && s.title !== 'Experience') }
+    expect(filledIn(student, student).map((f) => f.label)).toEqual(['Name', 'Email', 'Phone', 'Education'])
+    // From LaTeX there is no form to compare with.
+    expect(filledIn(student, null).map((f) => [f.label, f.ok])).toEqual([['Name', true], ['Email', true], ['Phone', true], ['Jobs', false], ['Education', true], ['Skills', false]])
   })
 })

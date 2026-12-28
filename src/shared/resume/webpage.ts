@@ -117,6 +117,7 @@ function without(number: RegExp, text: string): string {
     .join('\n')
 }
 
+const REACHES = /\b(?:supervisor|manager|contact|reference|referee|reach|(?:tele)?phone|mobile|cell|tel|call)\b/i
 /** The resume without a phone number: your own wherever it was typed, and any at all in the
  *  headline, the paragraphs and the lists, where one is always a way to reach someone. */
 function withoutPhone(data: ResumeData): ResumeData {
@@ -134,7 +135,11 @@ function withoutPhone(data: ResumeData): ResumeData {
     basics: { ...basics, phone: '', headline: without(PHONE, basics.headline), links: basics.links.filter((l) => !/^tel:/i.test(l.url.trim())) },
     sections: sections.map((s) => {
       if (s.kind === 'text') return { ...s, body: without(PHONE, s.body) }
-      return s.kind === 'list' ? { ...s, items: s.items.map((l) => ({ ...l, text: without(PHONE, l.text) })).filter((l) => l.text.trim()) } : s
+      if (s.kind === 'list') return { ...s, items: s.items.map((l) => ({ ...l, text: without(PHONE, l.text) })).filter((l) => l.text.trim()) }
+      if (s.kind === 'skills') return { ...s, items: s.items.map((r) => ({ ...r, value: without(PHONE, r.value) })).filter((r) => r.value.trim()) }
+      // "Supervisor: Dana Whitfield, 404-555-0126". A hotline someone ran is part of the story.
+      const told = (t: string): string => (REACHES.test(t) ? without(PHONE, t) : t)
+      return { ...s, items: s.items.map((e) => ({ ...e, title: told(e.title), subtitle: told(e.subtitle), location: told(e.location), bullets: e.bullets.map(told).filter((b) => b.trim()) })) }
     })
   }
 }

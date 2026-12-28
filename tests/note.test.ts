@@ -70,6 +70,15 @@ describe('the rest of the way', () => {
     // Somebody there has talked to you by then.
     expect(note('withdraw', at({ interview: '2026-12-01' })).body).toMatch(/^Dear \[Name\],/)
   })
+  it('names who can tell more, from a section the resume may leave out', () => {
+    const with_ = (section: object): string => note('references', { ...doc({}), data: { ...doc({}).data, sections: [{ id: 'r', title: 'References', hidden: true, ...section }] } } as ResumeDoc).body
+    const list = with_({ kind: 'list', items: [{ id: 'a', text: 'Meera Shah, Store Manager, Big Basket Mart, 404-555-0126' }, { id: 'b', text: '• Tom Beck, Head Chef, Copper Kettle, tom@kettle.example' }, { id: 'c', text: '' }] })
+    expect(list).toBe('Dear [Name],\n\nThank you for considering me for the Clinic Coordinator position at Northwind. Here are the people who can tell you more about my work:\n\n- Meera Shah, Store Manager, Big Basket Mart, 404-555-0126\n- Tom Beck, Head Chef, Copper Kettle, tom@kettle.example\n\nIf there is anything else you need from me, please let me know.\n\nKind regards,\nDana Whitfield\n(303) 555-0142')
+    expect(with_({ kind: 'entries', items: [{ id: 'a', title: 'Meera Shah', subtitle: 'Store Manager, Big Basket Mart', date: '', location: '', url: '', urlLabel: '', bullets: ['404-555-0126'] }] })).toContain('Here is somebody who can tell you more about my work:\n\n- Meera Shah, Store Manager, Big Basket Mart, 404-555-0126\n\n')
+    // None on the resume: gaps to fill in.
+    expect(note('references', doc({})).body.match(/\[name, job title, company, phone number, email\]/g)).toHaveLength(2)
+    expect(with_({ kind: 'text', body: 'Available on request.' })).toContain('[name, job title')
+  })
   it('offers what fits the moment, the likeliest first', () => {
     const now = new Date(2026, 11, 27)
     const kinds = (job: Partial<JobInfo>) => noteKinds(doc(job).job!, now)
@@ -77,10 +86,10 @@ describe('the rest of the way', () => {
     expect(kinds({ status: 'closed' })).toEqual([])
     expect(kinds({ status: 'sent' })).toEqual(['follow-up', 'withdraw'])
     expect(kinds({ status: 'interview' })[0]).toBe('confirm')
-    expect(kinds({ status: 'interview', interview: '2027-01-05' })).toEqual(['confirm', 'withdraw'])
+    expect(kinds({ status: 'interview', interview: '2027-01-05' })).toEqual(['confirm', 'references', 'withdraw'])
     expect(kinds({ status: 'interview', interview: '2026-12-27' })[0]).toBe('thanks')
-    expect(kinds({ status: 'interview', interview: '2026-12-22' })).toEqual(['thanks', 'follow-up', 'withdraw'])
-    expect(kinds({ status: 'interview', interview: '2026-12-22', followed: '2026-12-23' })).toEqual(['follow-up', 'withdraw'])
+    expect(kinds({ status: 'interview', interview: '2026-12-22' })).toEqual(['thanks', 'follow-up', 'references', 'withdraw'])
+    expect(kinds({ status: 'interview', interview: '2026-12-22', followed: '2026-12-23' })).toEqual(['follow-up', 'references', 'withdraw'])
     expect(kinds({ status: 'offer' })).toEqual(['accept', 'time', 'more', 'decline'])
   })
   it('says where the application stands afterwards', () => {
@@ -90,7 +99,7 @@ describe('the rest of the way', () => {
     expect(afterNote(job!, 'follow-up', now).followed).toBe('2026-12-27')
     expect(afterNote(job!, 'decline', now).status).toBe('closed')
     expect(afterNote(job!, 'withdraw', now).status).toBe('closed')
-    for (const kind of ['accept', 'time', 'more', 'confirm', 'apply'] as const) expect(afterNote(job!, kind, now)).toBe(job)
+    for (const kind of ['accept', 'time', 'more', 'confirm', 'references', 'apply'] as const) expect(afterNote(job!, kind, now)).toBe(job)
   })
 })
 

@@ -7,6 +7,7 @@ import { runTectonic } from './helpers/tectonic'
 import { renderers, renderResume } from '../src/shared/resume/templates'
 import { parseResumeText, pdfLinks, pdfResumeText, type PdfLink } from '../src/shared/resume/importer'
 import { samples } from '../src/shared/resume/samples'
+import { filledIn } from '../src/shared/resume/ats'
 import { cases } from './helpers/edgeCases'
 const root = resolve(__dirname, '..')
 const paths = { binary: join(root, 'src-tauri/binaries/tectonic-aarch64-apple-darwin'), cacheDir: join(root, 'resources/tex-cache') }
@@ -18,6 +19,8 @@ const paths = { binary: join(root, 'src-tauri/binaries/tectonic-aarch64-apple-da
 it('importing a PDF from every template keeps entry fields apart', async () => {
   process.env.HOME = mkdtempSync(join(tmpdir(), 'h-'))
   let ok = 0, total = 0
+  /** What ATS view would say a job site fails to fill in. */
+  const gaps: string[] = []
   const out: string[] = []
   for (const id of Object.keys(renderers)) for (const [name, data] of [['every', cases['every field filled']], ...Object.entries(samples)] as const) {
     const r = await runTectonic(paths, { source: renderResume({ format: 'resume-builder', version: 1, template: id, font: null, data }), workDir: mkdtempSync(join(tmpdir(), 'i-')) })
@@ -33,6 +36,7 @@ it('importing a PDF from every template keeps entry fields apart', async () => {
   }
     text = pdfResumeText(pages, links)
     const p = parseResumeText(text)
+    if (name !== 'every') gaps.push(...filledIn(p, data).filter((f) => !f.ok).map((f) => `${id} | ${name} | ${f.label}: ${f.lines.map((l) => [l.main, l.sub, l.miss].filter(Boolean).join(' / ')).join(' ## ')}`))
     const flat = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
     const got = p.sections.flatMap((s) => (s.kind === 'entries' ? s.items : []))
     for (const sec of data.sections) if (sec.kind === 'entries') for (const e of sec.items) {
@@ -48,4 +52,5 @@ it('importing a PDF from every template keeps entry fields apart', async () => {
     }
   }
   expect(ok / total, out.slice(0, 20).join('\n')).toBeGreaterThan(0.9)
+  expect(gaps).toEqual([])
 }, 300000)

@@ -1,5 +1,6 @@
 import { techNamed } from './jd'
 import { SMALL_OVERFLOW_LINES, UNDERFILL, type PdfLayout } from './checks'
+import { jobsIn } from './exports'
 import { bulletPlace, place } from './places'
 import { clean, visible } from './templates/common'
 import type { Entry, ResumeDoc } from './types'
@@ -12,6 +13,8 @@ export interface ScoreCategory {
   tips: string[]
   /** For a tip about particular fields: where they are (see places.ts), in reading order. */
   where: Record<string, string[]>
+  /** What putting one of its tips right adds, where they add up. Otherwise the first is worth what is missing. */
+  worth?: Record<string, number>
 }
 
 export interface OfflineScore {
@@ -285,17 +288,28 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   // Outside engineering, listing no skills costs most under Skill coverage, so it is said there.
   const noSkills = technical ? undefined : missingSections.find((m) => m.name === 'Skills')
   const contact = [b.name.trim(), b.email.trim(), b.phone.trim(), b.location.trim()].filter(Boolean).length
+  // When and for whom: what recruiters look for first, and what a job site fills its form in with. "Earlier
+  // Experience" is often a list without dates.
+  const jobs = jobsIn(filled.filter((s) => !/\b(?:earlier|previous|prior|other|additional)\b/i.test(s.title)), 'work')
+  const undated = jobs.filter((e) => !e.date.trim())
+  const nameless = jobs.filter((e) => !e.subtitle.trim() && !/\b(?:freelanc\w*|self[- ]employed|independent|owner|founder|private)\b|\s(?:at|@)\s|[|–—]/i.test(e.title))
+  const worth: Record<string, number> = {}
+  const by = (n: number, tip: string): string => ((worth[tip] = n), tip)
+  const named = (e: Entry): string => `“${e.title.trim().length > 48 ? `${e.title.trim().slice(0, 46)}…` : e.title.trim()}”`
   cats.push({
     key: 'structure',
     where,
+    worth,
     label: 'Structure & contact',
     max: 15,
-    score: clamp(15 - missingSections.length * 4 - (4 - contact) * 1.5, 15),
+    score: clamp(15 - missingSections.length * 4 - (4 - contact) * 1.5 - (undated.length ? 3 : 0) - (nameless.length ? 2 : 0), 15),
     tips: [
-      ...missingSections.filter((m) => m !== noSkills).map(fillIn),
-      ...(!b.email.trim() ? [at('Add your email.', ['basics.email'])] : []),
-      ...(!b.phone.trim() ? [at('Add a phone number.', ['basics.phone'])] : []),
-      ...(!b.location.trim() ? [at('Add a city (or “Remote”).', ['basics.location'])] : [])
+      ...missingSections.filter((m) => m !== noSkills).map((m) => by(4, fillIn(m))),
+      ...(undated.length ? [by(3, at(`Add dates to ${undated.length > 1 ? `${undated.length} jobs` : named(undated[0])}. Years are enough.`, undated.map((e) => place(e.id, 'date'))))] : []),
+      ...(nameless.length ? [by(2, at(`Say who ${nameless.length > 1 ? `${nameless.length} of your jobs were` : `${named(nameless[0])} was`} for.`, nameless.map((e) => place(e.id, 'subtitle'))))] : []),
+      ...(!b.email.trim() ? [by(1, at('Add your email.', ['basics.email']))] : []),
+      ...(!b.phone.trim() ? [by(1, at('Add a phone number.', ['basics.phone']))] : []),
+      ...(!b.location.trim() ? [by(1, at('Add a city (or “Remote”).', ['basics.location']))] : [])
     ]
   })
 

@@ -4,22 +4,23 @@ import { daysSince, hasFollowed, interviewed, today, withStatus } from './job'
 import { greetingFor, letterGaps, letterText } from './letter'
 import { isFinished } from './letterReuse'
 import { signedName } from './name'
+import { refereesOf } from './personal'
 import type { JobInfo, ResumeDoc } from './types'
 import { clock } from './when'
 
-/** What to write to them: the application itself, after a week of silence, before and after an interview, the four
- *  answers to an offer, and to step back. */
-export type NoteKind = 'apply' | 'follow-up' | 'confirm' | 'thanks' | 'accept' | 'time' | 'more' | 'decline' | 'withdraw'
+/** What to write to them: the application itself, after a week of silence, before and after an interview, who can tell
+ *  more, the four answers to an offer, and to step back. */
+export type NoteKind = 'apply' | 'follow-up' | 'confirm' | 'thanks' | 'references' | 'accept' | 'time' | 'more' | 'decline' | 'withdraw'
 /** On a button. */
-export const NOTES: Record<NoteKind, string> = { apply: 'Apply', 'follow-up': 'Ask for news', confirm: 'Confirm', thanks: 'Say thanks', accept: 'Accept', time: 'Ask for time', more: 'Ask for more', decline: 'Decline', withdraw: 'Withdraw' }
+export const NOTES: Record<NoteKind, string> = { apply: 'Apply', 'follow-up': 'Ask for news', confirm: 'Confirm', thanks: 'Say thanks', references: 'References', accept: 'Accept', time: 'Ask for time', more: 'Ask for more', decline: 'Decline', withdraw: 'Withdraw' }
 
 /** What there is to write at this point, the likeliest first. */
 export function noteKinds(job: JobInfo, now = new Date()): NoteKind[] {
   if (job.status === 'sent') return ['follow-up', 'withdraw']
   if (job.status === 'offer') return ['accept', 'time', 'more', 'decline']
   if (job.status !== 'interview') return []
-  if (interviewed(job, now)) return hasFollowed(job, now) ? ['follow-up', 'withdraw'] : ['thanks', 'follow-up', 'withdraw']
-  return !job.interview ? ['confirm', 'thanks', 'withdraw'] : job.interview === today(now) ? ['thanks', 'withdraw'] : ['confirm', 'withdraw']
+  if (interviewed(job, now)) return hasFollowed(job, now) ? ['follow-up', 'references', 'withdraw'] : ['thanks', 'follow-up', 'references', 'withdraw']
+  return !job.interview ? ['confirm', 'thanks', 'references', 'withdraw'] : job.interview === today(now) ? ['thanks', 'references', 'withdraw'] : ['confirm', 'references', 'withdraw']
 }
 
 /** Where the application stands once that is sent. */
@@ -73,10 +74,19 @@ export function note(kind: NoteKind, doc: ResumeDoc): Note {
     return `${new Date(y, m - 1, d).toLocaleDateString(a4 ? 'en-GB' : 'en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${job?.interviewAt ? ` at ${clock(job.interviewAt, a4)}` : ''}`
   }
   const offered = `Thank you for offering me ${post}.`
+  const people = refereesOf(data)
   const OTHERS: Partial<Record<NoteKind, { subject: string; body: string[] }>> = {
     confirm: {
       subject: 'Confirming our interview',
       body: [`Thank you for inviting me to interview for ${post}. I am happy to confirm ${when()}.`, 'Please let me know if there is anything I should bring or prepare. I look forward to meeting you.']
+    },
+    references: {
+      subject: 'My references',
+      body: [
+        `Thank you for considering me for ${post}. ${people.length === 1 ? 'Here is somebody who' : 'Here are the people who'} can tell you more about my work:`,
+        (people.length ? people : ['[name, job title, company, phone number, email]', '[name, job title, company, phone number, email]']).map((p) => `- ${p}`).join('\n'),
+        'If there is anything else you need from me, please let me know.'
+      ]
     },
     accept: {
       subject: 'Accepting your offer',

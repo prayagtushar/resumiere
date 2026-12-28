@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Mail } from 'lucide-react'
 import { firstGap, note, noteKinds, NOTES, type Note, type NoteKind } from '../../../shared/resume/note'
+import { refereesOf } from '../../../shared/resume/personal'
 import type { ResumeDoc } from '../../../shared/resume/types'
 import { Dialog, PdfChip, Segmented, Spinner } from './ui'
 
@@ -21,6 +22,7 @@ const TITLES: Record<NoteKind, string> = {
   'follow-up': 'Follow up',
   confirm: 'Confirm the interview',
   thanks: 'Thank-you note',
+  references: 'Send your references',
   accept: 'Accept the offer',
   time: 'Ask for time to decide',
   more: 'Ask for more',
@@ -129,6 +131,11 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
           </div>
         )}
         {kind === 'follow-up' && <p className="text-xs text-fg-muted">{company || 'It'} then goes back to “{doc.job?.status === 'interview' ? 'Interviewing' : 'Waiting to hear'}”, and you’re reminded again in a week.</p>}
+        {kind === 'references' && (
+          <p className="text-xs leading-relaxed text-fg-muted">
+            {refereesOf(doc.data).length ? 'From the “References” section of this resume.' : 'Tip: put them in a “References” section and hide it from the resume. The next time they are filled in for you.'} Let them know first that somebody may call.
+          </p>
+        )}
         {(kind === 'decline' || kind === 'withdraw') && <p className="text-xs text-fg-muted">{company || 'It'} then moves to “Closed”.</p>}
       </div>
     </Dialog>

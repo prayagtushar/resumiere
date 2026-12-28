@@ -96,8 +96,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   your email is a web page.
   Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar counts
   both. For an interview, "Get ready" puts your own results next to what the post asks for, with questions to expect
-  and to ask. The emails around it are written for you to look over: confirming the day, the thank-you after it, and
-  your answer to an offer (yes, time to think, a higher salary, or a polite no), or withdrawing elsewhere. The interview, or the last day to apply, goes to your
+  and to ask. The emails around it are written for you to look over: confirming the day, the thank-you after it, your
+  references when they ask for them, and your answer to an offer (yes, time to think, a higher salary, or a polite no),
+  or withdrawing elsewhere. The interview, or the last day to apply, goes to your
   calendar with a reminder. Type a day the way you'd say it ("12/29", "Friday", "in two weeks") or pick it in the
   calendar. ⌘F filters a long list, and Copy list gives you a table for
   a spreadsheet or a work-search report. It's all in your `.resume` files.
@@ -124,7 +125,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   you got. Its second page is for what every form asks and no resume says: notice period, desired salary, permission to
   work, references. You write those once. When you close it, the app asks whether the application went out.
 - **Export.** PDF (⌘E), Word, plain text, LaTeX, Markdown, [JSON Resume](https://jsonresume.org), and a web page in one
-  HTML file (without your phone number, street, ID numbers or date of birth). What goes to someone is called after you
+  HTML file (without your phone number, street, ID numbers, date of birth or references). What goes to someone is called after you
   and the company ("Jane Doe Resume – Cedar Clinic.docx"). ⌘P prints the page as it is.
 - **Files.** `.resume` (form data, JSON) and `.tex`. Double-click either in Finder to open it.
 - **Project folder.** Choose a folder (sidebar, ⌃⌘S) to manage every resume, version and cover letter in one place:
@@ -218,7 +219,8 @@ bun run test         # includes a check that every template compiles offline to 
   spelling and ATS problems. "Show" goes to the field; when several share a problem, press it again for the next.
   Typos and mistakes in a sentence are shown in their line with the correction, to fix or to leave. Dates written in
   different ways, bullets with and without a period, and "References available on request" are put right in one press
-  too; it also warns about ID numbers and personal details that don't belong on a resume.
+  too; it also asks for missing dates and employers, warns about ID numbers and personal details that don't belong on a
+  resume, and suggests keeping references (and other people's phone numbers) back until an employer asks.
   The **deep review** scores against a hiring rubric with evidence, using your coding agent (Settings → AI). The
   "Software intern" rubric is adapted from HackerRank's MIT-licensed [hiring-agent](https://github.com/interviewstreet/hiring-agent).
 - **Job match:** the application this version is for, and what its job post asks for that your resume does or doesn't
@@ -229,7 +231,9 @@ bun run test         # includes a check that every template compiles offline to 
   It reads verbs too: "Scheduled 40 nurses" shows scheduling, and is listed under "In other words" with the line that says so.
   In a copy made for one job it also points to your own lines: those you wrote before (set aside, or in another resume)
   that show something missing, and those worth moving to the top of their job.
-- **ATS view:** the PDF's text exactly as a parser reads it, and one-click ATS-safe layout.
+- **ATS view:** what a job site fills in from your PDF: your name and contact details, each job with its employer and
+  dates, schools and skills, read back out of the finished page. What it leaves empty is pointed out, with a link to the
+  field. Below are the text exactly as a parser gets it and a one-click ATS-safe layout.
 - **Coach:** ask about your resume and apply the edits it suggests.
 
 The rules live in `src/shared/resume/score.ts`, `checks.ts`, `slips.ts`, `alike.ts`, `ats.ts` and `jd.ts` (its words in
@@ -240,7 +244,7 @@ compiled PDF in `PdfPreview.tsx`.
 
 ## Import (⇧⌘I)
 
-Open a PDF, Word (.docx or the older .doc), RTF, OpenDocument, plain text or JSON Resume file as editable form data, or a scan or photo of a resume: macOS reads the words off the picture (`src-tauri/src/ocr.rs`), and a page that lies crooked is straightened first. LinkedIn's own "Save to PDF" works too. On the start screen you can also drop the file anywhere, or paste (⌘V) the text of a resume copied from Google Docs, Word or a web page. Parsing is offline and rule-based (`src/shared/resume/importer.ts`): it finds headings, contact details, entries split at date lines, wrapped bullets, and skill rows. It also uses the layout: headings by their style, bullets drawn as shapes by their indent, and side columns. It's tested by round-tripping the templates through PDF and on resumes in other styles (`tests/fixtures/import`). If any words don't fit anywhere, the dialog lists them. An optional AI pass sorts what the rules miss without changing your wording.
+Open a PDF, Word (.docx or the older .doc), RTF, OpenDocument, plain text or JSON Resume file as editable form data, or a scan or photo of a resume: macOS reads the words off the picture (`src-tauri/src/ocr.rs`), and a page that lies crooked is straightened first. LinkedIn's own "Save to PDF" works too. On the start screen you can also drop the file anywhere, or paste (⌘V) the text of a resume copied from Google Docs, Word or a web page. Parsing is offline and rule-based (`src/shared/resume/importer.ts`): it finds headings, contact details, entries split at date lines, wrapped bullets, and skill rows. It also uses the layout: headings by their style, bullets drawn as shapes by their indent, side columns, and tables of schools or jobs by the names of their columns. Resumes written the way they are in India are read too: marks and CGPA, "Till date", PIN codes, two phone numbers, personal details and a declaration. It's tested by round-tripping the templates through PDF and on resumes in other styles (`tests/fixtures/import`). If any words don't fit anywhere, the dialog lists them. An optional AI pass sorts what the rules miss without changing your wording.
 
 ## Keyboard
 

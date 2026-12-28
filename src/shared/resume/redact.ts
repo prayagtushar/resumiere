@@ -25,6 +25,8 @@ export const ID_NUMBERS = [
     `(\\b(?:social security|ssn|national insurance|passport|aadhaa?r|uan|voter[’']?s? id|driving licen[cs]e|driver[’']?s licen[cs]e|emirates id|iqama|civil id|cnic|nric|national id(?:entity)?)${between('(?:cards?|numbers?|nos?|ids?|uid(?:ai)?|is)\\b')})(${NUMBER})`,
     'gi'
   ),
+  // "Passport (Indian), valid until 2031: Z1234567": a number with the shape of one, a few words on.
+  new RegExp(`(\\b(?:social security|ssn|passport|aadhaa?r|voter[’']?s? id|driving licen[cs]e|driver[’']?s licen[cs]e|pan)\\b[^\\n]{1,40}?)(\\b(?:[a-z]{5}\\d{4}[a-z]|[a-z]{1,3}\\d{6,8}|\\d{4}[ -]\\d{4}[ -]\\d{4}|\\d{3}-\\d{2}-\\d{4})\\b)`, 'gi'),
   // "PAN: ABCDE1234F", which people in India pay their taxes with.
   new RegExp(`(\\bpan${between('(?:cards?|numbers?|nos?|is)\\b')})([a-z]{5}\\d{4}[a-z])\\b`, 'gi')
 ]

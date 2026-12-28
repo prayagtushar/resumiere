@@ -17,8 +17,8 @@ const letters = (items: readonly unknown[]): { n: number; share: number } => {
   return { n, share: n / Math.max(1, all.length) }
 }
 
-/** `onLook` runs before the first page that has to be read off its picture, which takes longer. */
-export async function pdfText(bytes: Uint8Array, onLook: () => void): Promise<FileText> {
+/** `onLook` runs before the first page that has to be read off its picture, which takes longer. Without it, none is. */
+export async function pdfText(bytes: Uint8Array, onLook?: () => void): Promise<FileText> {
   const pdfjs = await import('./pdfjs')
   const task = pdfjs.getDocument({ data: bytes.slice() })
   const doc = await task.promise.catch((e: { name?: string }) => {
@@ -35,7 +35,7 @@ export async function pdfText(bytes: Uint8Array, onLook: () => void): Promise<Fi
     const page = await doc.getPage(i)
     let { items } = (await page.getTextContent()) as { items: unknown[] }
     const own = letters(items)
-    if (i <= 5 && (own.n < 60 || own.share < 0.5)) {
+    if (onLook && i <= 5 && (own.n < 60 || own.share < 0.5)) {
       onLook()
       const view = page.getViewport({ scale: 1 })
       const words = await window.api.readPicture(bytes, i - 1).catch((e) => {

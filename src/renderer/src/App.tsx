@@ -2720,6 +2720,7 @@ export default function App(): React.JSX.Element {
                   plainResume={plainResume}
                   aiResume={aiResume}
                   layout={layout}
+                  pdf={pdf}
                   checks={checks}
                   reading={reading}
                   job={doc.mode === 'form' && resume ? job : undefined}

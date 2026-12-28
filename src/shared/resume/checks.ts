@@ -1,7 +1,7 @@
 import { hasStreet } from './address'
 import { mixedDates, mixedStops, withDates, withStops, writeMonth, type MonthStyle } from './alike'
 import { gapsIn } from './gaps'
-import { isSecret, privateLines } from './personal'
+import { isReferees, isSecret, privateLines } from './personal'
 import { bulletPlace, place } from './places'
 import type { LineFix } from './slips'
 import type { ResumeData, ResumeDoc, Section } from './types'
@@ -225,6 +225,16 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
       detail: 'Employers take it for granted. The line is better spent on something you did.',
       at: [request.at],
       fixes: [{ label: 'Take it out', done: 'Took the line out.', apply: request.without }]
+    })
+  const referees = doc.data.sections.filter((s) => !s.hidden && isReferees(s))
+  if (referees.length)
+    out.push({
+      id: 'referees',
+      level: 'info',
+      title: 'References can wait until you’re asked',
+      detail: 'Employers call them late, if at all, and the people you name may not want their number passed around. Hidden, the section stays in your file. After an interview, the email “References” takes them from there.',
+      at: [place(referees[0].id, 'title')],
+      fixes: [{ label: 'Hide the section', done: 'The references are hidden. You can show them again with the eye beside the heading.', apply: (d) => ({ ...d, sections: d.sections.map((s) => (referees.some((r) => r.id === s.id) ? { ...s, hidden: true } : s)) }) }]
     })
   const dates = mixedDates(doc.data)
   if (dates) {

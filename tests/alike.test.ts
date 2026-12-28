@@ -141,6 +141,15 @@ describe('lines employers don’t need', () => {
     const job = data(entry({ bullets: ['Age: 34', 'Led a team', 'Gender: female', 'Closed the books'] }))
     expect(bulletsOf(check(job, 'personal')!.fixes![0].apply(job))).toEqual(['Led a team', 'Closed the books'])
   })
+  it('people named as references, whose text is kept', () => {
+    const d = plus({ id: 'r', kind: 'list', title: 'References', items: [{ id: 'l', text: 'Dana Whitfield, Head of Operations, 404-555-0126' }] })
+    expect(check(d, 'referees')).toMatchObject({ level: 'info', at: ['r.title'] })
+    const after = check(d, 'referees')!.fixes![0].apply(d)
+    expect(after.sections.at(-1)).toMatchObject({ id: 'r', hidden: true, items: [{ text: 'Dana Whitfield, Head of Operations, 404-555-0126' }] })
+    expect(check(after, 'referees')).toBeUndefined()
+    // "Available on request" has a hint of its own.
+    expect(check(plus({ id: 'r', kind: 'text', title: 'References', body: 'Available on request.' }), 'referees')).toBeUndefined()
+  })
   it('the declaration at the end', () => {
     const oath = 'I hereby declare that the information given above is true to the best of my knowledge.'
     const own = plus({ id: 'r', kind: 'text', title: 'Declaration', body: `${oath}\nPlace: Pune` })

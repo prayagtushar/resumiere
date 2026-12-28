@@ -67,8 +67,22 @@ const ADD: { label: string; hint: string; first?: boolean; make(): Section }[] =
   { label: 'Education', hint: 'Degrees and schools', make: () => ({ id: newId(), kind: 'entries', title: 'Education', items: [emptyEntry()] }) },
   { label: 'Skills', hint: 'Grouped, like “Software”', make: () => ({ id: newId(), kind: 'skills', title: 'Skills', items: [{ id: newId(), label: '', value: '' }] }) },
   { label: 'Summary', hint: 'A short paragraph on top', first: true, make: () => ({ id: newId(), kind: 'text', title: 'Summary', body: '' }) },
-  { label: 'List', hint: 'Certifications, awards', make: () => ({ id: newId(), kind: 'list', title: 'Certifications', items: [{ id: newId(), text: '' }] }) }
+  { label: 'Certifications', hint: 'Or awards, or any other list', make: () => ({ id: newId(), kind: 'list', title: 'Certifications', items: [{ id: newId(), text: '' }] }) },
+  { label: 'Languages', hint: 'And how well you speak them', make: () => ({ id: newId(), kind: 'list', title: 'Languages', items: [{ id: newId(), text: '' }] }) },
+  { label: 'References', hint: 'Hidden until you’re asked', make: () => ({ id: newId(), kind: 'list', title: 'References', hidden: true, items: [{ id: newId(), text: '' }] }) }
 ]
+
+/** What an empty line in a list could say. */
+const exampleFor = (title: string): string =>
+  /language/i.test(title)
+    ? 'Spanish (fluent)'
+    : /referenc|referee/i.test(title)
+      ? 'Name, job title, company, phone number'
+      : /award|honou?r/i.test(title)
+        ? 'Employee of the Month, March 2024'
+        : /hobb|interest/i.test(title)
+          ? 'Long-distance running'
+          : 'First Aid and CPR, Red Cross (2024)'
 
 /** What an entry's fields are called depends on the section it is in. */
 interface Words {
@@ -592,7 +606,7 @@ const SectionBlock = memo(function SectionBlock({ section: s, side, index, last,
             onChange={(items, step) => edit((x) => x.kind === 'list' && void (x.items = items), step)}
             what="item"
             rows={1}
-            placeholder="First Aid and CPR, Red Cross (2024)"
+            placeholder={exampleFor(s.title)}
             addLabel="Add item"
             at={(i) => bulletPlace(s.id, i)}
           >
@@ -894,7 +908,7 @@ function Block({ id, title, tools, hidden, children, ...rest }: { id: string; ti
       </div>
       {/* Wider than its content: the folding box would clip focus rings and shadows. */}
       <div className="collapsible -mx-1" data-open={open} inert={!open}>
-        <div className={hidden ? 'opacity-55' : ''}>
+        <div className={hidden ? 'opacity-55 transition-opacity focus-within:opacity-100' : ''}>
           <div className="px-1 pb-1 pt-0.5">{children}</div>
         </div>
       </div>

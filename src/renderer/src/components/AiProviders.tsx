@@ -343,7 +343,7 @@ function ModelField({
   return (
     <div className="flex gap-1.5">
       <select
-        className="field w-44"
+        className="select h-8 w-44"
         value={custom || other ? '__custom' : value}
         onChange={(e) => {
           const v = e.target.value

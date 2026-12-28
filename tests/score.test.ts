@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blankData } from '../src/shared/resume/blank'
 import { renderers } from '../src/shared/resume/templates'
-import { bulletHint, firstSteps, isBlank, isDraft, offlineScore } from '../src/shared/resume/score'
+import { bulletHint, firstSteps, isBlank, isDraft, offlineScore, type ScoreCategory } from '../src/shared/resume/score'
 import { ROLES, normalizeScore, scorePrompt, scoreSchema } from '../src/shared/resume/roles'
 import { sampleFor, samples } from '../src/shared/resume/samples'
 import type { ResumeDoc } from '../src/shared/resume/types'
@@ -246,4 +246,28 @@ describe('hints beside a bullet', () => {
   it('knows a Level I trauma centre is not first person', () => {
     expect(hint('Triaged 30 patients a shift at a Level I trauma center')).toBeNull()
   })
+})
+
+it('asks when a job was and who it was for', () => {
+  const d = structuredClone(samples.timeline)
+  const jobs = d.sections.flatMap((s) => (s.kind === 'entries' && /experience/i.test(s.title) ? s.items : []))
+  const structure = (x = d): ScoreCategory => offlineScore({ format: 'resume-builder', version: 1, template: 'classic', font: null, data: x }, null).categories.find((c) => c.key === 'structure')!
+  expect(structure()).toMatchObject({ score: 15, tips: [] })
+  jobs[1].date = ''
+  expect(structure()).toMatchObject({ score: 12, tips: ['Add dates to “Charge Nurse, Intensive Care Unit”. Years are enough.'] })
+  expect(Object.values(structure().where)).toContainEqual([`${jobs[1].id}.date`])
+  jobs[2].date = ''
+  jobs[2].subtitle = ''
+  expect(structure()).toMatchObject({ score: 10, tips: ['Add dates to 2 jobs. Years are enough.', 'Say who “Staff Nurse, Emergency Department” was for.'] })
+  // Each is worth its own share.
+  expect(structure().worth).toEqual({ 'Add dates to 2 jobs. Years are enough.': 3, 'Say who “Staff Nurse, Emergency Department” was for.': 2 })
+  // Nobody else to name, or named in the title.
+  for (const title of ['Freelance Photographer', 'Cashier at Target', 'Owner, Corner Bakery']) {
+    jobs[2].title = title
+    expect(structure().tips, title).toEqual(['Add dates to 2 jobs. Years are enough.'])
+  }
+  // A short list of what came long before.
+  const early = structuredClone(samples.timeline)
+  early.sections.push({ id: 'old', kind: 'entries', title: 'Earlier Experience', items: [{ id: 'o', title: 'Barista', subtitle: 'Copper Kettle', date: '', location: '', url: '', urlLabel: '', bullets: [] }] })
+  expect(structure(early).tips).toEqual([])
 })

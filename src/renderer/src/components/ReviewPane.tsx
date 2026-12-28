@@ -13,7 +13,9 @@ import {
 } from 'lucide-react'
 import type { GithubSignals, Settings } from '../../../shared/ipc'
 import type { Check as ResumeCheck, PdfLayout } from '../../../shared/resume/checks'
-import { analyzeAtsText } from '../../../shared/resume/ats'
+import { analyzeAtsText, filledIn, type Filled } from '../../../shared/resume/ats'
+import { parseResumeText } from '../../../shared/resume/importer'
+import { pdfText } from '../lib/pdfText'
 import type { KeywordMatch } from '../../../shared/resume/jd'
 import type { NoteKind } from '../../../shared/resume/note'
 import type { Tip } from '../../../shared/resume/ownLines'
@@ -37,6 +39,8 @@ interface Props {
   /** For the coach and the deep review: with dates and structure. */
   aiResume: string
   layout: PdfLayout | null
+  /** The finished page, to read back as a job site does. */
+  pdf: Uint8Array | null
   checks: ResumeCheck[]
   /** The model on this Mac still has sentences to look through. */
   reading?: boolean
@@ -105,7 +109,7 @@ export function ReviewPane(p: Props) {
               <Overview {...p} />
             </div>
           )}
-          {p.tab === 'ats' && <AtsTab text={p.layout?.text ?? null} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />}
+          {p.tab === 'ats' && <AtsTab text={p.layout?.text ?? null} pdf={p.pdf} data={p.resume?.data ?? null} onShow={p.onShow} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />}
           {visited.has('ask') && (
             <div hidden={p.tab !== 'ask'} className="h-full">
               <AskTab resume={p.askSource ?? p.aiResume} latex={p.askSource !== undefined} jd={p.jd} settings={p.settings} docKey={p.docKey} chatKey={p.chatKey} ask={ask} onOpenSettings={p.onOpenSettings} onApply={p.onApplyEdit} />
@@ -166,7 +170,7 @@ function Overview(p: Props) {
       // Page length is already covered, in more detail, by the layout checks.
       c.key === 'length' && p.checks.some((x) => x.id === 'overflow' || x.id === 'underfill')
         ? []
-        : c.tips.filter((t) => !(noContact && /^Add (your email|a phone number)/.test(t))).map((t, i): Fix => ({ key: t, level: 'tip', title: t, at: c.where[t], gain: i === 0 && c.max > c.score ? c.max - c.score : undefined }))
+        : c.tips.filter((t) => !(noContact && /^Add (your email|a phone number)/.test(t))).map((t, i): Fix => ({ key: t, level: 'tip', title: t, at: c.where[t], gain: c.worth ? c.worth[t] : i === 0 && c.max > c.score ? c.max - c.score : undefined }))
     )
     const checks = p.checks
       .filter((c) => !(c.id === 'long-bullets' && tips.some((t) => t.title.includes('240 characters'))))
@@ -564,32 +568,51 @@ function AiReview(p: Props) {
   )
 }
 
-function AtsTab({ text, onUseAtsLayout, atsLayout }: { text: string | null; onUseAtsLayout?(): void; atsLayout: boolean }) {
+function AtsTab({ text, pdf, data, onShow, onUseAtsLayout, atsLayout }: { text: string | null; pdf: Uint8Array | null; data: ResumeData | null; onShow(at: string): void; onUseAtsLayout?(): void; atsLayout: boolean }) {
   const report = useMemo(() => (text ? analyzeAtsText(text) : null), [text])
   const [showText, setShowText] = useState(false)
+  const [read, setRead] = useState<ResumeData | null>(null)
+  useEffect(() => {
+    if (!pdf) return
+    let on = true
+    void pdfText(pdf).then(
+      (t) => on && setRead(parseResumeText(t.text)),
+      () => {}
+    )
+    return () => {
+      on = false
+    }
+  }, [pdf])
+  const filled = useMemo(() => (read ? filledIn(read, data) : null), [read, data])
   if (!text || !report) return <p className="p-4 text-xs text-fg-muted">This appears once the preview is ready.</p>
   const warnings = report.checks.filter((c) => c.level === 'warning').length
+  const short = report.checks.some((c) => c.id === 'ats-no-text')
+  const gaps = !short && !!filled?.some((f) => !f.ok)
   return (
     <div className="pb-10 pt-2" data-testid="ats-checks">
       <div className="flex items-center gap-3 px-4 py-4">
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${warnings ? 'bg-warning-soft text-warning' : 'bg-success/15 text-success'}`}>
-          {warnings ? <TriangleAlert size={18} /> : <ShieldCheck size={18} />}
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${warnings || gaps ? 'bg-warning-soft text-warning' : 'bg-success/15 text-success'}`}>
+          {warnings || gaps ? <TriangleAlert size={18} /> : <ShieldCheck size={18} />}
         </span>
         <div>
-          <div className="text-[13px] font-semibold">{warnings ? `${warnings} thing${warnings === 1 ? '' : 's'} an ATS may get wrong` : 'Job sites can read this resume'}</div>
+          <div className="text-[13px] font-semibold">{warnings ? `${warnings} thing${warnings === 1 ? '' : 's'} an ATS may get wrong` : gaps ? 'Job sites can read most of this resume' : 'Job sites can read this resume'}</div>
           <div className="text-xs leading-relaxed text-fg-muted">What an applicant tracking system (ATS) gets when it reads your PDF.</div>
         </div>
       </div>
 
-      <Section title="What it finds">
-        <ul className="space-y-0.5">
-          <Found ok={!!report.email} label="Email" value={report.email ?? 'not found'} />
-          <Found ok={!!report.phone} label="Phone" value={report.phone ?? 'not recognized'} />
-          {['Experience', 'Education', 'Skills'].map((h) => (
-            <Found key={h} ok={report.headings.includes(h)} label={`${h} heading`} value={report.headings.includes(h) ? 'found' : 'missing'} />
-          ))}
-        </ul>
-      </Section>
+      {!short && (
+        <Section title="What it fills in for you">
+          {filled ? (
+            <ul className="divide-y divide-line rounded-xl border border-line bg-surface" data-testid="ats-filled">
+              {filled.map((f) => (
+                <Found key={f.label} {...f} onShow={onShow} />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-fg-muted">Reading your PDF…</p>
+          )}
+        </Section>
+      )}
 
       {report.checks.length > 0 && (
         <Section title="Problems">
@@ -642,14 +665,39 @@ function AtsTab({ text, onUseAtsLayout, atsLayout }: { text: string | null; onUs
   )
 }
 
-function Found({ ok, label, value }: { ok: boolean; label: string; value: string }) {
+function Found({ ok, label, lines, onShow }: Filled & { onShow(at: string): void }) {
+  const add = (l: Filled['lines'][number]): ReactNode =>
+    l.at && (
+      <button className="ml-2 text-xs font-medium text-accent hover:underline" aria-label={`Add it: ${label}${l.miss ? `, ${l.main}` : ''}`} onClick={() => onShow(l.at!)}>
+        Add it
+      </button>
+    )
   return (
-    <li className="flex items-center gap-2.5 py-1 text-[13px]">
-      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${ok ? 'bg-success text-success-fg' : 'bg-warning-soft text-warning'}`}>
+    <li className="flex gap-2.5 px-3.5 py-2.5 text-[13px]">
+      <span role="img" aria-label={ok ? 'Found' : 'Something is missing'} className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${ok ? 'bg-success text-success-fg' : 'bg-warning-soft text-warning'}`}>
         {ok ? <Check size={10} strokeWidth={3} /> : <span className="text-[10px] font-bold">!</span>}
       </span>
-      <span className="w-32 shrink-0 text-fg-muted">{label}</span>
-      <span className="min-w-0 font-mono text-[11.5px] [overflow-wrap:anywhere]">{value}</span>
+      <span className="w-20 shrink-0 text-fg-muted">{label}</span>
+      <ul className="min-w-0 flex-1 space-y-2 [overflow-wrap:anywhere]">
+        {lines.map((l, i) => (
+          <li key={i} className="flex gap-3">
+            <div className="min-w-0 flex-1">
+              <div>
+                {l.main}
+                {!l.miss && add(l)}
+              </div>
+              {l.sub && <div className="text-xs text-fg-muted">{l.sub}</div>}
+              {l.miss && (
+                <div className="text-xs font-medium text-warning">
+                  {l.miss}
+                  {add(l)}
+                </div>
+              )}
+            </div>
+            {l.date && <span className="shrink-0 pt-px text-xs text-fg-muted tabular">{l.date}</span>}
+          </li>
+        ))}
+      </ul>
     </li>
   )
 }

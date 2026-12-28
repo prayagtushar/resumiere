@@ -1,4 +1,7 @@
 import type { Check } from './checks'
+import { jobsIn, kindOf } from './exports'
+import { place } from './places'
+import type { ResumeData } from './types'
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
 const PHONE = /(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)?\d{3,4}[\s.-]?\d{3,4}/
@@ -104,4 +107,50 @@ export function analyzeAtsText(text: string): AtsReport {
     })
 
   return { checks, headings, email, phone }
+}
+
+/** A field a job site fills in from the PDF, or fails to. */
+export interface Filled {
+  label: string
+  ok: boolean
+  /** `miss`: what it leaves empty there. `at`: the field to fill in (see places.ts), where the resume doesn't have it either. */
+  lines: { main: string; sub?: string; date?: string; miss?: string; at?: string }[]
+}
+
+/** What a job site fills in, from a resume read back out of its own PDF. `own`: the resume it was made from, where there is a form. */
+export function filledIn(read: ResumeData, own: ResumeData | null): Filled[] {
+  const b = read.basics
+  const one = (label: string, value: string, field?: 'name' | 'email' | 'phone'): Filled => ({
+    label,
+    ok: !!value.trim(),
+    lines: [{ main: value.trim() || 'Not found', at: field && own && !value.trim() && !own.basics[field].trim() ? place('basics', field) : undefined }]
+  })
+  const out = [one('Name', b.name, 'name'), one('Email', b.email, 'email'), one('Phone', b.phone, 'phone')]
+  if (b.location.trim() || own?.basics.location.trim()) out.push(one('Location', b.location))
+  for (const [label, kind, what] of [
+    ['Jobs', 'work', 'job'],
+    ['Education', 'education', 'school']
+  ] as const) {
+    const got = read.sections.flatMap((s) => (s.kind === 'entries' && kindOf(s.title) === kind ? s.items : [])).filter((e) => e.title.trim() || e.subtitle.trim())
+    const mine = own ? jobsIn(own.sections, kind) : []
+    const had = own ? mine.length : 1
+    if (!got.length && !had) continue
+    const lines = got.map((e, i): Filled['lines'][number] => {
+      const [main, sub] = e.title.trim() ? [e.title.trim(), e.subtitle.trim()] : [e.subtitle.trim(), '']
+      // Many leave out when they graduated, and may.
+      // Where no employer is given, a department in the title is easily taken for one.
+      const given = had === got.length ? mine[i] : undefined
+      const miss = kind === 'work' ? [!e.title.trim() && 'job title', !(given ?? e).subtitle.trim() && 'employer', !e.date.trim() && 'dates'].filter(Boolean).join(' or ') : ''
+      const empty = given && miss ? (['subtitle', 'date'] as const).find((k) => !given[k].trim()) : undefined
+      return { main, sub: sub || undefined, date: e.date.trim() || undefined, miss: miss ? `No ${miss} found` : undefined, at: given && empty ? place(given.id, empty) : undefined }
+    })
+    const less = had - got.length
+    if (own && less > 0) lines.push({ main: got.length ? `${less} more ${what}${less > 1 ? 's' : ''} on your resume not found` : 'Not found' })
+    out.push({ label, ok: !!got.length && !(own && less > 0) && !lines.some((l) => l.miss), lines: lines.length ? lines : [{ main: 'Not found' }] })
+  }
+  const skillsIn = (d: ResumeData): string[] =>
+    d.sections.flatMap((s) => (s.hidden || !HEADINGS.Skills.test(s.title.trim()) ? [] : s.kind === 'skills' ? s.items.map((r) => r.value) : s.kind === 'list' ? s.items.map((l) => l.text) : s.kind === 'text' ? [s.body] : s.items.map((e) => e.title))).filter((t) => t.trim())
+  // An academic CV lists publications in their place.
+  if (skillsIn(own ?? read).length || (!own && !read.sections.some((s) => /publications/i.test(s.title)))) out.push(one('Skills', skillsIn(read).join(', ')))
+  return out
 }

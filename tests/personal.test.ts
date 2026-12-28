@@ -89,6 +89,7 @@ describe('what is private about someone', () => {
       'CNIC: 35202-1234567-1'
     ]
     for (const t of numbers) expect([t, isSecret(t), redactContacts(t).text.match(/\d{4}|657054/)?.[0]]).toEqual([t, true, undefined])
+    for (const [t, number] of [['Passport (Indian), valid until 2031: ', 'Z1234567'], ['PAN (India), linked: ', 'ABCDE1234F'], ['My Aadhaar, as asked: ', '1234 5678 9012']]) expect([t, isSecret(t + number), redactContacts(t + number).text]).toEqual([t, true, `${t}<id>`])
     const none = ['Passport 2015 – 2025', 'Passport office clerk, 2019', 'SSN College of Engineering, 2015-2019', 'B.E. Civil, 2015 - 2019', 'Flew with Emirates 2016-2019', 'Processed 12,000 passports', 'Pan-India team of 1200', 'National ID cards for 40000 people', 'Passport to 12000 readers']
     for (const t of none) expect([t, isSecret(t), redactContacts(t).text]).toEqual([t, false, t])
     for (const t of ['Date of Birth (DD/MM/YYYY): 14/08/1996', 'Indian, born 14 August 1996', 'D.O.B. : 14.08.1996']) expect([t, isPersonal(t), redactContacts(t).text.includes('1996')]).toEqual([t, true, false])
@@ -130,6 +131,14 @@ describe('what is private about someone', () => {
     expect(leftOut(refs)).toBe('your phone number and your references')
     expect(leftOut({ ...refs, sections: [...refs.sections, ...data.sections] })).toBe('your phone number, your personal details and your references')
     expect(toWebPage(with_('Available on request'))).toContain('Available on request')
+    // However the numbers and the heading are written.
+    for (const title of ['References:', 'Professional References', 'References and Contacts', 'Two Academic Referees']) expect([title, toWebPage({ ...data, sections: [{ id: 'r', kind: 'list', title, items: [{ id: 'a', text: 'Meera Shah 9123456780' }] }] }).includes('Meera')]).toEqual([title, false])
+    // In a row of details, and with a supervisor under a job. A hotline someone ran stays.
+    const rows: ResumeData = { ...data, sections: [{ id: 'k', kind: 'skills', title: 'More', items: [{ id: 'a', label: 'Phone', value: '91234 56781' }, { id: 'b', label: 'Travel', value: 'Open to it' }] }] }
+    expect(toWebPage(rows)).not.toMatch(/91234|Phone/)
+    const job: ResumeData = { ...data, sections: [{ id: 'e', kind: 'entries', title: 'Experience', items: [{ id: 'x', title: 'Clerk', subtitle: 'City Hall', date: '', location: '', url: '', urlLabel: '', bullets: ['Supervisor: Meera Shah, 404-555-0126, may be contacted', 'Answered 800-555-0123, the city’s hotline', 'Correspondence address: 4 Mill Road, Reno'] }] }] }
+    expect(toWebPage(job)).not.toMatch(/404-555|Mill Road/)
+    expect(toWebPage(job)).toContain('800-555-0123')
     // A second number of your own, in a list.
     expect(toWebPage({ ...data, sections: [{ id: 'c', kind: 'list', title: 'More', items: [{ id: 'a', text: 'Phone: 91234 56781' }, { id: 'b', text: 'Open to travel' }] }] })).not.toMatch(/91234|<li><\/li>/)
   })

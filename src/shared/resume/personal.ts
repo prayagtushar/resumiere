@@ -1,5 +1,5 @@
 import { STREET } from './address'
-import { BIRTHDAY, EMAIL, HOME, homes, ID_NUMBERS, PHONE } from './redact'
+import { BIRTHDAY, HOME, homes, ID_NUMBERS } from './redact'
 import type { ResumeData, Section } from './types'
 
 const PERSONAL =
@@ -10,12 +10,12 @@ export const isSecret = (line: string): boolean => ID_NUMBERS.some((id) => line.
 /** "Date of Birth: 14/08/1996", "Marital status: single": nothing about the work. */
 export const isPersonal = (line: string): boolean => PERSONAL.test(line) || line.search(BIRTHDAY) >= 0
 
-const HOMELY = /\b(?:permanent|present|home|residential|residence|native|local) address/i
+const HOMELY = /\b(?:permanent|present|current|home|residential|residence|native|local|postal|mailing|correspondence|communication|contact) address|\baddress for\b/i
 /** Which of the lines of a section say something private. Under a job, "Address:" is where the work was. */
 export function privateLines(lines: readonly string[], title = '', job = false): Set<number> {
-  const at = homes(lines).flatMap(({ from, to }) => (job && !HOMELY.test(lines[from]) ? [] : Array.from({ length: to - from + 1 }, (_, i) => from + i)))
   // "Personal Details" may have an address without a word to say so.
   const own = /\b(?:personal|contact|bio[ -]?data)\b/i.test(title)
+  const at = homes(lines).flatMap(({ from, to }) => (job && !own && !HOMELY.test(lines[from]) ? [] : Array.from({ length: to - from + 1 }, (_, i) => from + i)))
   return new Set([...at, ...lines.flatMap((t, i) => (isSecret(t) || isPersonal(t) || (own && STREET.test(t.trim())) ? [i] : []))])
 }
 
@@ -25,8 +25,16 @@ const linesOf = (s: Section): string[] =>
 
 /** "Permanent Address" as a heading, and the address below it. */
 const isHome = (title: string): boolean => !!title.trim() && title.trim().match(HOME)?.[0].length === title.trim().length
-/** Other people, and how to reach them: they never said that anyone may. */
-export const isReferees = (s: Section): boolean => /^(?:\p{L}+ )?(?:references?|referees?)$/iu.test(s.title.trim()) && linesOf(s).some((l) => l.search(PHONE) >= 0 || l.search(EMAIL) >= 0)
+/** Other people, and mostly how to reach them: they never said that anyone may. */
+export const isReferees = (s: Section): boolean => /^\W*(?:[\p{L}&]+ ){0,3}(?:references?|referees?)\b/iu.test(s.title) && linesOf(s).some((l) => l.trim() && !/\b(?:up)?on request\b/i.test(l))
+
+/** Who can tell more about the work, a line for each, also from a section that is left out of the resume. */
+export const refereesOf = (data: ResumeData): string[] =>
+  data.sections
+    .filter(isReferees)
+    .flatMap((s) => (s.kind === 'entries' ? s.items.map((e) => [e.title, e.subtitle, e.location, ...e.bullets].map((t) => t.trim()).filter(Boolean).join(', ')) : linesOf(s)))
+    .map((l) => l.replace(/^\W*?(?=[\p{L}\d(+])/u, '').replace(/^: /, '').trim())
+    .filter((l) => l && !/\b(?:up)?on request\b/i.test(l))
 
 /** The resume without what is only between you and an employer who asks for it. A section with nothing else in it goes too. */
 export function withoutPersonal(data: ResumeData): ResumeData {

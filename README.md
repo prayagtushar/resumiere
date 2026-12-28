@@ -86,14 +86,16 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
 - **Applications.** Paste a job post, or just its link, and get a copy of your resume for that job: the company, the role
   and the skills it asks for are read from it. (LinkedIn, Indeed and a few others only answer a browser. There, copy the
-  whole page with ⌘A and paste that; everything around the post is left out.) You can also drag the
-  link from the browser onto the window, or the PDF or Word file a recruiter sent you, straight out of the email. The
-  copies have a folder of their own, so your main resume stays on top. Then track each one from preparing to offer.
+  whole page with ⌘A and paste that; everything around the post is left out.) A page from Naukri, a recruiter's mail and
+  a message from a WhatsApp group are read as well. You can also drag the link from the browser onto the window, or the
+  PDF or Word file a recruiter sent you, straight out of the email. The copies have a folder of their own, so your main
+  resume stays on top. Then track each one from preparing to offer.
   The last day to apply is read from the post too, and what closes within three days is listed under "Closing soon".
   Applied there before? You're told when, and as what, before you do it twice.
   A post that asks for the resume by email gets one: the address and the subject line they want come from the post, the
   message is your letter or a few lines from your resume, and the PDF is attached in Mail, or shown ready to drag in if
-  your email is a web page.
+  your email is a web page. Where they also want to know your current pay, the pay you expect or your notice period, the
+  message has a line for each, filled in from your resume and from what you answered last time.
   Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar counts
   both. For an interview, "Get ready" puts your own results next to what the post asks for, with questions to expect
   and to ask. The emails around it are written for you to look over: confirming the day, the thank-you after it, your
@@ -226,9 +228,12 @@ bun run test         # includes a check that every template compiles offline to 
   "Software intern" rubric is adapted from HackerRank's MIT-licensed [hiring-agent](https://github.com/interviewstreet/hiring-agent).
 - **Job match:** the application this version is for, and what its job post asks for that your resume does or doesn't
   show yet, the must-haves apart from the nice-to-haves. It knows about 1,000 skills, licenses and programs from every
-  kind of work, whichever way they're written, and was measured against 5,000 real job ads (from the public collections
+  kind of work, whichever way they're written, and was measured against 5,000 real job ads from the US and 4,400 from
+  India (from the public collections
   [LinkedIn job listings](https://huggingface.co/datasets/datastax/linkedin_job_listings) and
-  [LinkedIn jobs & skills 2024](https://huggingface.co/datasets/pwrpff/linkedin-jobs-skills-2024), ODC-BY; none of them is in the app).
+  [LinkedIn jobs & skills 2024](https://huggingface.co/datasets/pwrpff/linkedin-jobs-skills-2024), ODC-BY, and samples of
+  [two](https://huggingface.co/datasets/jason1966/PromptCloudHQ_jobs-on-naukricom)
+  [Naukri collections](https://huggingface.co/datasets/muhammetakkurt/naukri-jobs-dataset); none of them is in the app).
   It reads verbs too: "Scheduled 40 nurses" shows scheduling, and is listed under "In other words" with the line that says so.
   In a copy made for one job it also points to your own lines: those you wrote before (set aside, or in another resume)
   that show something missing, and those worth moving to the top of their job.
@@ -238,7 +243,7 @@ bun run test         # includes a check that every template compiles offline to 
 - **Coach:** ask about your resume and apply the edits it suggests.
 
 The rules live in `src/shared/resume/score.ts`, `checks.ts`, `slips.ts`, `alike.ts`, `ats.ts` and `jd.ts` (its words in
-`skillNames.ts`, the verbs that show them in `doing.ts`); `ownLines.ts` picks the lines worth using for a job and `readPost.ts` finds the title and the employer in a post. What the Mac's
+`skillNames.ts`, the verbs that show them in `doing.ts`); `ownLines.ts` picks the lines worth using for a job and `readPost.ts` finds the title and the employer in a post, `askedFor.ts` what a recruiter wants to know in the email. What the Mac's
 own model is asked is in `onMac.ts`, and what is taken from its proofreading in `grammar.ts`: only changes that put
 something right get through, never another way to say it. Page layout is measured from the
 compiled PDF in `PdfPreview.tsx`.

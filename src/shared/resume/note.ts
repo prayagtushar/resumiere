@@ -1,4 +1,6 @@
-import { applyAddress, askedReference, askedSubject } from './byMail'
+import type { FormAnswer } from '../ipc'
+import { detailLines, detailsFor } from './askedFor'
+import { applyAddress, askedReference, askedSubject, signedBy } from './byMail'
 import { draftMail } from './draft'
 import { daysSince, hasFollowed, interviewed, today, withStatus } from './job'
 import { greetingFor, letterGaps, letterText } from './letter'
@@ -38,8 +40,8 @@ export interface Note {
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
 
-/** A short email about an application, ready to send but for its [gaps]. */
-export function note(kind: NoteKind, doc: ResumeDoc): Note {
+/** A short email about an application, ready to send but for its [gaps]. `answers` are your own to what forms ask. */
+export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = []): Note {
   const { job, letter, data } = doc
   const role = job?.role.trim() ?? ''
   const company = job?.company.trim() ?? ''
@@ -59,11 +61,16 @@ export function note(kind: NoteKind, doc: ResumeDoc): Note {
   const to = `${job?.notes ?? ''} ${letter?.to ?? ''}`.match(EMAIL)?.[0].replace(/\.$/, '') ?? ''
   if (kind === 'apply') {
     const ref = askedReference(job?.post ?? '')
+    const from = signedBy(job?.post ?? '')
+    const asked = detailsFor(job?.post ?? '', data, answers)
+    const details = asked.length ? `The details you asked for:\n${detailLines(asked)}` : ''
     return {
       to: applyAddress(job?.post ?? '') ?? to,
       subject: askedSubject(job?.post ?? '') || `${role ? `Application for ${role}` : 'Job application'}${ref ? ` (${ref})` : ''}${name ? `: ${name}` : ''}`,
       // A finished letter is the message. It has no phone number on it, for the page around it does.
-      body: isFinished(letter) ? [letterText(doc).trim(), phone].filter(Boolean).join('\n') : [hello || 'Dear Hiring Manager,', draftMail(data, { company, role, post: job?.post ?? '' }), sign].join('\n\n')
+      body: isFinished(letter)
+        ? [[letterText(doc).trim(), phone].filter(Boolean).join('\n'), details].filter(Boolean).join('\n\n')
+        : [hello || (from ? `Dear ${from},` : 'Dear Hiring Manager,'), draftMail(data, { company, role, post: job?.post ?? '' }, undefined, details), sign].join('\n\n')
     }
   }
   /** "Tuesday, January 6 at 2:30 PM" */

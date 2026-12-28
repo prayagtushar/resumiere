@@ -180,8 +180,9 @@ function askedOf(raw: ResumeData, post: string, now: Date): { papers: string[]; 
   return { papers: names(true).filter((n) => held?.has(n)), skills: names(false) }
 }
 
-/** A short email to apply with, the resume attached. All of it comes from the resume, so nothing is left to fill in. */
-export function draftMail(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role' | 'post'>, now = new Date()): string {
+/** A short email to apply with, the resume attached. All of it comes from the resume, so nothing is left to fill in but
+ *  what the post asks for and the resume doesn't say (`details`). */
+export function draftMail(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role' | 'post'>, now = new Date(), details = ''): string {
   const sections = visible(clean(raw).sections)
   const person = personIn(sections, now)
   const post = job.post.trim()
@@ -192,6 +193,7 @@ export function draftMail(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role'
     `I would like to apply for ${role ? `the ${role} position` : 'the position you posted'}${company ? ` at ${company}` : ''}. My resume is attached.${person ? ` ${person.said}.` : ''}`,
     ...(results.length ? [`${post ? 'What I bring to this job' : 'What I bring'}:\n${results.map((r) => `- ${r.t}`).join('\n')}`] : []),
     ...(papers ? [papers] : []),
+    ...(details ? [details] : []),
     'I would be glad to tell you more. Thank you for your time.'
   ].join('\n\n')
 }

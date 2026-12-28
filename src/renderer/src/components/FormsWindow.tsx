@@ -13,7 +13,13 @@ export function FormsWindow() {
   const [said, setSaid] = useState<Said | null>(null)
   const [view, setView] = useState<'resume' | 'answers'>('resume')
   const [answers, setAnswers] = useState<FormAnswer[]>([])
-  useEffect(() => void window.api.answers().then(setAnswers).catch(() => {}), [])
+  useEffect(() => {
+    // An email may have added some while this window was behind it.
+    const load = (): void => void window.api.answers().then(setAnswers).catch(() => {})
+    load()
+    window.addEventListener('focus', load)
+    return () => window.removeEventListener('focus', load)
+  }, [])
   const keep = (next: FormAnswer[], done: Said): void => {
     setAnswers(next)
     setSaid(done)

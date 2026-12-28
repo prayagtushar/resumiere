@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, Mail } from 'lucide-react'
+import { Check, CircleAlert, Copy, Mail } from 'lucide-react'
+import { answersKept, asksAgain } from '../../../shared/resume/askedFor'
+import { letterGaps } from '../../../shared/resume/letter'
 import { firstGap, note, noteKinds, NOTES, type Note, type NoteKind } from '../../../shared/resume/note'
 import { refereesOf } from '../../../shared/resume/personal'
-import type { ResumeDoc } from '../../../shared/resume/types'
-import { Dialog, PdfChip, Segmented, Spinner } from './ui'
+import { newId, type ResumeDoc } from '../../../shared/resume/types'
+import { Dialog, PdfChip, Segmented, Spinner, Switch } from './ui'
 
 /** The PDF that goes with a message. */
 export interface Attachment {
@@ -56,13 +58,42 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   const [copied, setCopied] = useState(false)
   const to = useRef<HTMLInputElement>(null)
   const text = useRef<HTMLTextAreaElement>(null)
+  // "Send your resume with your current CTC and notice period": what you answered before is filled in.
+  const post = (first === 'apply' && doc.job?.post) || ''
+  const again = asksAgain(post)
+  const [keep, setKeep] = useState(true)
+  const [mine, setMine] = useState(false)
   useEffect(() => {
-    const gap = firstGap(v.body)
+    if (!again) return
+    const plain = v.body
+    void window.api.answers().then((answers) => {
+      if (!answers.length) return
+      setWritten((w) => (w.apply?.body === plain ? { ...w, apply: { ...w.apply, body: note('apply', doc, answers).body } } : w))
+      setMine(true)
+    }, () => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    const gap = firstGap(text.current!.value)
     if (!gap && !v.to) return to.current!.focus()
     text.current!.focus({ preventScroll: true })
     text.current!.setSelectionRange(...(gap ?? [0, 0]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [mine])
+  const gaps = letterGaps(v.body)
+  const nextGap = (): void => {
+    const el = text.current!
+    const gap = gaps.find((g) => g.at >= el.selectionEnd) ?? gaps[0]
+    el.focus()
+    el.setSelectionRange(gap.at, gap.at + gap.text.length)
+  }
+  const keepAnswers = (): void => {
+    if (!again || !keep || kind !== 'apply') return
+    void window.api.answers().then((answers) => {
+      const next = answersKept(answers, post, v.body, newId)
+      return next === answers ? undefined : window.api.keepAnswers(next)
+    }).catch(onError)
+  }
   useEffect(() => void window.api.mailApp().then(setApp, () => {}), [])
   const company = doc.job?.company.trim()
   const send = (how: Promise<unknown>): void =>
@@ -71,6 +102,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
       onClose()
     }, onError)
   const open = (): void => {
+    keepAnswers()
     if (!attach) return send(window.api.writeMail(v.to, v.subject, v.body))
     setBusy(true)
     void attach
@@ -79,6 +111,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
       .finally(() => setBusy(false))
   }
   const copy = (): void => {
+    keepAnswers()
     const done = navigator.clipboard.writeText(v.body)
     if (!attach) return send(done)
     void done.then(() => {
@@ -124,6 +157,22 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
           <span className="label">Message</span>
           <textarea ref={text} className="field block max-h-[max(9rem,calc(100vh-22.5rem))]" rows={12} value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} />
         </label>
+        {(gaps.length > 0 || (again && kind === 'apply')) && (
+          <div className="-mt-1 flex min-h-6 items-center gap-3">
+            {gaps.length > 0 && (
+              <button className="flex min-w-0 items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-[12px] text-warning hover:underline" title="Go to the next [gap] in the message" onClick={nextGap}>
+                <CircleAlert size={12} className="shrink-0" />
+                <span className="truncate">{gaps.length === 1 ? '1 gap to fill in' : `${gaps.length} gaps to fill in`}</span>
+              </button>
+            )}
+            {again && kind === 'apply' && (
+              <label className="ml-auto flex shrink-0 items-center gap-2 text-[12.5px] text-fg-muted" title="Pay, notice period and place. They stay on this Mac, under “Your answers” in the window for online forms.">
+                Keep my answers for next time
+                <Switch on={keep} onChange={setKeep} label="Keep my answers for next time" />
+              </label>
+            )}
+          </div>
+        )}
         {attach && (
           <div className="flex items-center gap-3">
             <PdfChip name={attach.name} className="max-w-[60%] shrink-0" onDrag={attach.drag} onShow={attach.show} onError={onError} />

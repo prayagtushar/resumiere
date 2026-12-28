@@ -34,6 +34,13 @@ export function askedSubject(post: string): string {
   return m?.[1].replace(/[.,;]$/, '').trim() ?? ''
 }
 
+/** Who wrote the post, where a recruiter's mail is signed: "Regards,\nPriya N". A team, a company and an address are nobody. */
+export function signedBy(post: string): string {
+  const [, name = ''] = post.match(/(?:^|\n)[ \t]*(?:(?:thanks|thank you|many thanks|best|kind|warm)[^\n]{0,20}|regards|sincerely|cheers)[,.!]*[ \t]*\n\s*([^\n]{2,40})/i) ?? []
+  const said = name.replace(/^(?:mr|ms|mrs|dr)\.? /i, '').replace(/\s*[|,(–-].*$/, '').trim()
+  return /^[A-Z][\p{L}'’.]*(?: [A-Z][\p{L}'’.]*){0,2}$/u.test(said) && !/\b(?:hr|human|team|recruit\w*|talent|manager|executive|hiring|department|consult\w*|staffing|services|solutions|technolog\w*|pvt|ltd|inc|llc|group|company|careers|admin|office|mob(?:ile)?|phone|contact|email)\b/i.test(said) ? said : ''
+}
+
 /** The number an employer asks to be quoted: "Please quote reference HR/204". */
 export const askedReference = (post: string): string =>
   post.match(/\bquot(?:e|ing)\b[^.\n]{0,20}\b(?:ref(?:erence)?|job|vacancy|requisition)\b\.?(?:\s+(?:number|no\.?|code|id))?\s*:?\s*["“#]?((?=[\w/-]*\d)[A-Z0-9][A-Za-z0-9/-]{2,20})/i)?.[1] ?? ''

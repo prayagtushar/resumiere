@@ -112,6 +112,7 @@ export function NewApplication({ files, current, post = '', link = '', sent, rea
             value={v.post}
             link={v.link}
             readNow={readLink}
+            hint={sent?.doubt && v.post === sent.post ? 'Is this the job? If not, open it on a page of its own, or select its text there, and click the button again.' : undefined}
             onChange={(next) => {
               const now = readPost(next)
               const fill = (k: 'company' | 'role'): string => (typed.current[k] ? v[k] : now[k] || (next.includes(v[k]) ? v[k] : ''))

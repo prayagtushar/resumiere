@@ -17,6 +17,8 @@ interface Props {
   onLink(link: string): void
   placeholder: string
   className?: string
+  /** Said below the box while there is nothing else to say about the post. */
+  hint?: string
   box?: RefObject<HTMLTextAreaElement | null>
   autoFocus?: boolean
 }
@@ -30,7 +32,7 @@ const BY_HAND = /in the browser/
 const shut = (site: string): string => `${site} shows its posts only in the browser.`
 
 /** Where a job post goes: pasted as text, as a whole page, or as the link to it. */
-export function PostBox({ value, link = '', readNow, onChange, onRead, onLink, placeholder, className = '', box, autoFocus }: Props) {
+export function PostBox({ value, link = '', readNow, onChange, onRead, onLink, placeholder, className = '', hint, box, autoFocus }: Props) {
   const [last, setState] = useState<State | null>(null)
   // Cleared since.
   const state = last?.now === 'read' && !value.trim() ? null : last
@@ -120,6 +122,7 @@ export function PostBox({ value, link = '', readNow, onChange, onRead, onLink, p
         }}
       />
       <div role="status" className="text-[12.5px] leading-relaxed text-fg-muted">
+        {hint && !offer && !shown && <span className="mt-2 block">{hint}</span>}
         {offer && (
           <span className="mt-2 flex items-center gap-3">
             <span className="min-w-0 flex-1">The post is on {hostOf(offer)}.</span>

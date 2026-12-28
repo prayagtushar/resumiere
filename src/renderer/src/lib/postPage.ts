@@ -1,5 +1,5 @@
 import { daysSince, webLink } from '../../../shared/resume/job'
-import { isTitle, justPost, readPage, readPost } from '../../../shared/resume/readPost'
+import { isJobPost, isTitle, justPost, readPage, readPost } from '../../../shared/resume/readPost'
 import { textOf } from './pasted'
 
 export interface PagePost {
@@ -9,6 +9,8 @@ export interface PagePost {
   post: string
   /** The last day to apply, YYYY-MM-DD, if the page says. */
   closes?: string
+  /** It may be something else: a list of jobs, a company, a page to sign in. */
+  doubt?: boolean
 }
 
 /** Job sites that answer nobody but a person in a browser: no use asking them. */
@@ -261,7 +263,10 @@ export function sentPost(html: string): PagePost {
   part.forEach(withoutFrame)
   const text = textOf(part.map((e) => e.outerHTML).join('')).replace(/ {2,}/g, ' ')
   const who = readPage({ title: doc.title.slice(0, 300).replace(/\s+/g, ' ').trim(), lines: text.split('\n'), titles: titlesIn(part), links: part.flatMap((e) => Array.from(e.querySelectorAll('a')).slice(0, 80).map(lineOf)) })
-  return { ...who, post: justPost(text, who) }
+  const post = justPost(text, who)
+  // A post has sentences, and somebody who wants somebody.
+  const prose = post.split('\n').filter((l) => l.length > 60).join('').length
+  return isJobPost(post) || (prose >= 250 && who.role && who.company) ? { ...who, post } : { role: '', company: '', post, doubt: true }
 }
 
 /** The address of the job itself where a list has it open beside others, without what only counts clicks. */

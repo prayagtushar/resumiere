@@ -104,9 +104,18 @@ describe('a page the button in the browser sent', () => {
   })
   test('is what they picked, and never nothing', () => {
     expect(sentPost('<main data-picked>Shift Supervisor<br>Mapleway Coffee<br>Austin, TX<br><br>Open and close the shop.</main>')).toEqual({ role: 'Shift Supervisor', company: 'Mapleway Coffee', post: 'Shift Supervisor\nMapleway Coffee\nAustin, TX\nOpen and close the shop.' })
-    expect(sentPost('<form><table><tr><td><h1>Shift Supervisor</h1><p>Open and close the shop.</p></td></tr></table></form>')).toMatchObject({ role: 'Shift Supervisor', post: expect.stringContaining('Open and close the shop.') })
-    expect(sentPost('<p>Just a moment…</p>')).toEqual({ role: '', company: '', post: 'Just a moment…' })
-    expect(sentPost('')).toEqual({ role: '', company: '', post: '' })
+    expect(sentPost(`<form><table><tr><td><h1>Shift Supervisor</h1>${says}</td></tr></table></form>`)).toMatchObject({ role: 'Shift Supervisor', post: expect.stringContaining('Open and close') })
+    expect(sentPost('<p>Just a moment…</p>')).toEqual({ role: '', company: '', post: 'Just a moment…', doubt: true })
+    expect(sentPost('')).toEqual({ role: '', company: '', post: '', doubt: true })
+  })
+  test('is doubted when it is a list, a company or a page to sign in', () => {
+    const doubt = (html: string): boolean => !!sentPost(html).doubt
+    for (const no of [`<title>cook Jobs | LinkedIn</title><main><h1>214 cook jobs in Austin</h1>${list}</main>`, '<main><h1>Mapleway Coffee</h1><p>Food and drink · Austin, TX · 12K followers</p><h2>Overview</h2><p>Mapleway Coffee runs nine shops. We believe in kind service and good bread.</p></main>', '<h1>Sign in</h1><p>Stay updated on your professional world</p>'])
+      expect(doubt(no), no.slice(0, 60)).toBe(true)
+    // Nobody means the first job of a list, and "Sign in" is no job.
+    expect(sentPost(`<main><h1>214 cook jobs in Austin</h1>${list.replace(/<a>([^<]+)<\/a>/g, '<h3><a>$1</a></h3>')}</main>`)).toMatchObject({ role: '', company: '' })
+    expect(sentPost('<title>Sign in</title><main><h1>Sign in</h1><p>Email</p><p>Password</p></main>')).toMatchObject({ role: '', company: '' })
+    expect(doubt(`<main>${top}${says}</main>`)).toBe(false)
   })
   test('comes with the link to the job, not to the search it was found with', () => {
     expect(jobLink('https://www.linkedin.com/jobs/search/?currentJobId=4099887766&keywords=cook&origin=X')).toBe('https://www.linkedin.com/jobs/view/4099887766/')

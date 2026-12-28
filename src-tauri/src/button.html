@@ -206,7 +206,7 @@
         <span class="n">3</span>
         <div>
           <h2>Click it up there, on the page of a job</h2>
-          <p>Résumière comes up with the title, the employer and the post filled in. The first time, your browser asks whether it may open Résumière. Allow it.</p>
+          <p>Résumière comes up with the title, the employer and the post filled in. Your browser asks first whether it may open Résumière. Allow it.<span id="always" hidden> Tick “Always allow” there, and it won’t ask again on that site.</span></p>
           <article>
             <h3>Try it right here, with this example</h3>
             <p>Office Manager, Harbor House, Boston, MA</p>
@@ -232,6 +232,7 @@
       // What the button does. It runs on the page somebody looks at, once they click it, and sends what is to be seen
       // there as simple HTML. What of it is the job is decided in the app: a button in a browser never gets an update.
       function send() {
+        document.getElementById('resumiere-note')?.remove()
         const NOT = /^(?:script|style|svg|noscript|template|img|picture|video|audio|canvas|select|input|textarea|object|embed|link)$/
         const AS_IS = /^(?:h[1-6]|p|li|ul|ol|br|table|tr|td|th|main|article|aside|nav|header|footer|form|button|dl|dt|dd)$/
         const safe = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt()};`)
@@ -280,7 +281,21 @@
           sent = encodeURIComponent(some.replace(/[\ud800-\udbff]$/, ''))
           some = some.slice(0, some.length * 0.7)
         } while (sent.length > 9e5)
-        location.href = `resumiere://job?v=1&link=${encodeURIComponent(location.href)}&page=${sent}`
+        const link = `resumiere://job?v=1&link=${encodeURIComponent(location.href)}&page=${sent}`
+        location.href = link
+        // Chrome opens an app once and then, without a word, no more until somebody clicks inside a page. Here they can.
+        const note = document.createElement('a')
+        note.id = 'resumiere-note'
+        note.href = link
+        note.textContent = 'Nothing opened? Click here to send this job to Résumière.'
+        note.style.cssText =
+          'all:initial;position:fixed;z-index:2147483647;top:16px;right:16px;max-width:300px;padding:12px 16px;border-radius:12px;background:#2459dc;color:#fff;font:600 14px/1.4 -apple-system,sans-serif;cursor:pointer;box-shadow:0 6px 30px rgb(0 0 0/.35)'
+        const away = () => note.remove()
+        // Another window in front: that is the app.
+        const wait = setTimeout(() => (document.querySelector('dialog[open]') || document.body).append(note), 1200)
+        addEventListener('blur', () => (clearTimeout(wait), away()), { once: true })
+        note.addEventListener('click', () => setTimeout(away, 300))
+        setTimeout(away, 20000)
       }
 
       const code = `javascript:void ${encodeURIComponent(`(${String(send).replace(/^\s*\/\/.*$/gm, '').replace(/\n\s*/g, '\n')})()`)}`
@@ -289,6 +304,7 @@
       const agent = navigator.userAgent
       const bar = /Edg\//.test(agent) ? 'Favorites bar' : /Firefox\//.test(agent) ? 'bookmarks toolbar' : /Chrome\//.test(agent) ? 'bookmarks bar' : /Safari\//.test(agent) ? 'Favorites bar' : 'bookmarks bar'
       for (const e of document.querySelectorAll('.bar')) e.textContent = bar
+      document.getElementById('always').hidden = !/Chrome\//.test(agent)
       button.addEventListener('click', (e) => {
         e.preventDefault()
         document.getElementById('hint').textContent = `Down here it does nothing. Hold it and drag it up onto the ${bar}.`

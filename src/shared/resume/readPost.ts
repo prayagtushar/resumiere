@@ -1,11 +1,13 @@
+import { CITIES } from './cities'
+import { STATES } from './regions'
 import { MONTH, MONTHS } from './when'
 
 /** Words that make a line a job title. */
 export const JOB_WORD =
-  /\b(?:engineer|developer|manager|director|analyst|designer|nurse|consultant|assistant|associate|coordinator|specialist|generalist|administrator|architect|scientist|researcher|teacher|instructor|tutor|lecturer|professor|accountant|bookkeeper|auditor|controller|officer|lead|leader|head|supervisor|foreman|superintendent|technician|mechanic|electrician|plumber|welder|carpenter|machinist|installer|inspector|surveyor|estimator|representative|intern|trainee|apprentice|editor|writer|producer|photographer|chef|cook|baker|barista|bartender|server|waiter|waitress|host|hostess|housekeeper|cleaner|janitor|custodian|executive|strategist|marketer|merchandiser|recruiter|programmer|operator|therapist|hygienist|pharmacist|paramedic|midwife|physician|counsell?or|social worker|caregiver|carer|aide|nanny|attorney|solicitor|paralegal|agent|adviser|advisor|broker|underwriter|teller|clerk|cashier|receptionist|secretary|president|partner|planner|scheduler|dispatcher|buyer|driver|handler|picker|packer|stocker|loader|worker|labou?rer|guard|stylist|librarian|trainer|coach|attendant|ambassador|operative|practitioner|warden|porter|courier|joiner|bricklayer|roofer|painter|fitter|surgeon|doctor|dentist|economist|chemist|biologist|gardener|groundskeeper|landscaper|groomer|handyman|maintainer|assembler|fabricator|millwright|pipefitter|roustabout|deckhand|detailer|lifeguard|firefighter|investigator|examiner|adjuster|appraiser|assessor|processor|tester|modeler|trader|banker|actuary|facilitator|liaison|translator|interpreter|transcriptionist|phlebotomist|nutritionist|dietitian|florist|optometrist|educator|chaplain|pastor|steward|concierge|valet|butler|\w+(?:ologist|ician|grapher))s?\b/i
+  /\b(?:engineer|developer|manager|director|analyst|designer|nurse|consultant|assistant|associate|coordinator|specialist|generalist|administrator|architect|scientist|researcher|teacher|instructor|tutor|lecturer|professor|accountant|bookkeeper|auditor|controller|officer|lead|leader|head|supervisor|foreman|superintendent|technician|mechanic|electrician|plumber|welder|carpenter|machinist|installer|inspector|surveyor|estimator|representative|intern|trainee|apprentice|editor|(?:copy|script|screen)?writer|producer|photographer|chef|cook|baker|barista|bartender|server|waiter|waitress|host|hostess|housekeeper|cleaner|janitor|custodian|executive|strategist|marketer|merchandiser|recruiter|programmer|operator|therapist|hygienist|pharmacist|paramedic|midwife|physician|counsell?or|social worker|caregiver|carer|aide|nanny|attorney|solicitor|paralegal|agent|adviser|advisor|broker|underwriter|teller|clerk|cashier|receptionist|secretary|president|partner|planner|scheduler|dispatcher|buyer|driver|handler|picker|packer|stocker|loader|worker|labou?rer|guard|stylist|librarian|registrar|trainer|coach|attendant|ambassador|(?<!co-)operative|practitioner|warden|porter|courier|joiner|bricklayer|roofer|painter|fitter|surgeon|doctor|dentist|economist|chemist|biologist|gardener|groundskeeper|landscaper|groomer|handyman|maintainer|assembler|fabricator|millwright|pipefitter|roustabout|deckhand|detailer|lifeguard|firefighter|investigator|examiner|adjuster|appraiser|assessor|processor|tester|modeler|trader|banker|actuary|facilitator|liaison|translator|interpreter|transcriptionist|phlebotomist|nutritionist|dietitian|florist|optometrist|educator|chaplain|pastor|steward|concierge|valet|butler|\w+(?:ologist|ician|grapher))s?\b/i
 /** More of them, sure only at the top of a post. */
 const TITLE_WORD =
-  /\b(?:reps?|tech|crew|(?:team|crew|staff) member|modell?er|intern(?:ship)?|externship|co-?op|apprenticeship|fellow|fellowship|resident|residency|lpn|rn|lvn|cna|pta|cota|crna|np|app|eit|professionals?|providers?|owner|master|sme|sdr|bdr|vp|svp|avp|mgr|supvr|hand|helper|help|expert|evangelist|advocate|principal|dean|provost|minister|coder|scribe|biller|collector|grader|sorter|grinder|captain|pilot|mate|sales|leasing|counsel|judge|deputy|sergeant|marshal|monitor|faculty|substitute|adjunct|volunteer|maintenance|consulting|person|pro|closer|contributor|artist|dba|ba|pm|qa|chief|detective|negotiator|transcriber|toolmaker|salesperson|entrepreneur|extender|counterperson|delivery|recycler|lookout|runner|rider|dasher|player|performer|dancer|model|musician|champion|opening|openings)s?\b/i
+  /\b(?:reps?|tech|crew|(?:team|crew|staff) member|modell?er|intern(?:ship)?|externship|co-?op|apprenticeship|fellow|fellowship|resident|residency|lpn|rn|lvn|cna|pta|cota|crna|np|app|eit|professionals?|providers?|owner|master|sme|sdr|bdr|vp|svp|avp|mgr|supvr|hand|helper|help|expert|evangelist|advocate|principal|dean|provost|minister|coder|scribe|biller|collector|grader|sorter|grinder|captain|pilot|mate|sales|leasing|counsel|judge|deputy|sergeant|marshal|monitor|faculty|substitute|adjunct|volunteer|maintenance|consulting|person|pro|closer|contributor|artist|dba|ba|pm|qa|chief|detective|negotiator|transcriber|pgt|tgt|prt|hod|agm|dgm|jrf|toolmaker|salesperson|entrepreneur|extender|counterperson|delivery|recycler|lookout|runner|rider|dasher|player|performer|dancer|model|musician|champion|opening|openings)s?\b/i
 
 const words = (s: string): Set<string> => new Set(s.split(' '))
 /** Said at the top of a post without naming anybody: kinds of work, departments, headings. */
@@ -22,6 +24,7 @@ const PLAIN = words(
     'key main primary essential basic minimum preferred required additional opportunity opportunities scope introduction intro background profile mission vision values culture who what why how where when apply today join is are will be this that it start date posted closing deadline ' +
     'my me network messaging notifications premium careers career explore learn task tasks headquarters hq center centre provider providers eligible previous transparency solution solutions foundation system systems monday mon tuesday tue wednesday wed thursday thu friday fri saturday sat sunday sun am pm get know making innovating client clients ' +
     'brief consider scheduled external internal target text principal machine learning travel paid training availability goal goals address questionnaire staff union nonunion bonus sign-on commission weekly overtime plus tips daily great open house walk-in interviews interview ' +
+    'recruitment notification advertisement advt requires require walkin drive venue ' +
     'yes no none tbd n/a na equal eeo eoe inclusion diversity statement disclaimer notice note important please read'
 )
 const REGIONS = words(
@@ -39,23 +42,28 @@ const TOWNS = words(
     'bengaluru bangalore mumbai delhi hyderabad chennai pune kolkata gurgaon gurugram noida ahmedabad berlin munich hamburg amsterdam paris madrid barcelona lisbon zurich dubai manila lagos nairobi ' +
     'new york san francisco los angeles diego jose antonio las vegas st saint louis paul fort worth el paso kansas city salt lake long beach santa ana clara monica cruz north south east west central northern southern eastern western greater metro metropolitan area bay county region downtown'
 )
+/** Whole names of towns and states, such as "Navi Mumbai" and "Uttar Pradesh". */
+const NAMED_PLACES = new Set([...CITIES, ...STATES, 'Delhi NCR', 'NCR', 'Pan India', 'PAN India', 'Bombay', 'Madras', 'Calcutta', 'Baroda', 'Vizag', 'Nasik', 'Zirakpur', 'Panchkula', 'Bhiwandi', 'Manesar', 'Vapi', 'Anand', 'Salem', 'Hosur', 'Tiruppur', 'Siliguri', 'Kota', 'Ajmer', 'Bikaner', 'Bareilly', 'Moradabad', 'Aligarh', 'Gorakhpur', 'Panipat', 'Sonipat', 'Kolhapur', 'Solapur', 'Bhavnagar', 'Jamnagar', 'Bhilai', 'Bilaspur', 'Jabalpur', 'Ujjain', 'Dhanbad', 'Bokaro', 'Durgapur', 'Rourkela', 'Cuttack', 'Nellore', 'Kakinada', 'Kurnool', 'Shimla', 'Jammu', 'Srinagar', 'Ooty', 'Palakkad', 'Alappuzha'].map((x) => x.toLowerCase()))
 const parts = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}&][\p{L}\p{N}&'’-]*/gu) ?? []
-/** "Austin, TX 78701", "Greater Seattle Area", "Remote (UK)". */
+/** "Austin, TX 78701", "Greater Seattle Area", "Remote (UK)", "Delhi / NCR", "Bengaluru/Bangalore". */
 const isPlace = (l: string): boolean => {
   const bare = l.replace(/\([^)]*\)/g, ' ').replace(/\b(?:\d{5}(?:-\d{4})?|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2})\b/g, ' ').trim()
-  const pieces = bare.split(/,\s*|\s+[-–/]\s+/).filter((x) => x.trim())
+  const pieces = bare.split(/,\s*|\s+[-–]\s+|\s*\/\s*/).filter((x) => x.trim())
   // "ME" is Maine, "me" isn't.
-  const known = (x: string): boolean => parts(x).length > 0 && parts(x).every((w) => TOWNS.has(w) || (REGIONS.has(w) && (w.length > 3 || x.includes(w.toUpperCase()))))
-  return pieces.length > 0 && (pieces.every(known) || (pieces.length > 1 && known(pieces[pieces.length - 1]) && parts(pieces[0]).length < 5 && !JOB_WORD.test(bare) && !/\b(?:inc|llc|co|corp)\b/i.test(bare)))
+  const known = (x: string): boolean => NAMED_PLACES.has(x.trim().toLowerCase()) || (parts(x).length > 0 && parts(x).every((w) => TOWNS.has(w) || (REGIONS.has(w) && (w.length > 3 || x.includes(w.toUpperCase())))))
+  return pieces.length > 0 && (pieces.every(known) || (pieces.length > 1 && known(pieces[pieces.length - 1]) && !/\b(?:university|college|school|hospital|academy|institute|clinic)\b/i.test(pieces[0]) && parts(pieces[0]).length < 5 && !JOB_WORD.test(bare) && !/\b(?:inc|llc|co|corp|ltd|limited)\b/i.test(bare)))
 }
 /** Buttons, ratings, pay and dates: what a job site puts around a title and an employer. */
 const AROUND = new RegExp(
   `^(?:${[
     '[-–] ?job post|share|saved?|follow(?:ing)?|message|print|report(?: this)? ?(?:job)?|copy link|sign in|log in|next|previous|dismiss|hide|close|back|menu|search|skip to .*|back to .*|(?:view|see|show) (?:all|more|less|similar|match|your)\\b.*|share (?:this )?(?:job|role|position)|refer a friend|logo',
-    '(?:easy |quick |1-click )?(?:apply|applied)\\b.{0,40}',
-    '.*\\b(?:applicants?|clicked apply|reviews?|ratings?|out of 5(?: stars)?|followers|connections?|alumni|employees)\\b.{0,30}|\\d(?:\\.\\d+)?\\s*[★⭐]?|[★⭐].*',
+    '(?:easy |quick |1-click )?apply\\b.{0,40}|applied(?: (?:on|\\d).{0,30})?',
+    '.*\\d.*\\b(?:applicants?|clicked apply|reviews?|ratings?|out of 5(?: stars)?|followers|connections?|alumni|employees)\\b.{0,30}|(?:applicants?|followers|connections|alumni|employees|(?:(?:all|company|employee|read|see|write an?|no) )*(?:reviews?|ratings?)(?: yet)?)|\\d(?:\\.\\d+)?\\s*[★⭐]?|[★⭐].*',
     '(?:promoted|sponsored|responses managed|actively|no longer accepting|urgently hiring|hiring (?:now|multiple|immediately)|multiple hires|featured|verified|viewed|be (?:an early|among)|via)\\b.{0,60}',
     '(?:re)?posted\\b.*|.*\\bago|(?:just )?(?:today|yesterday)|(?:closes?|closing|starts?|starting|apply by|deadline)\\b.{0,40}|\\d{1,2} \\w+ \\d{4}|\\w+ \\d{1,2},? \\d{4}|\\d+[/.-]\\d+[/.-]\\d+',
+    '(?:exp(?:erience)?[ .:–-]*)?\\d{1,2}\\+?(?: ?(?:[-–]|to) ?\\d{1,2}\\+?)? ?(?:years?|yrs?)\\.?(?: (?:of )?exp(?:erience)?)?|freshers?(?: only)?',
+    '(?:salary )?not (?:disclosed|mentioned|specified)(?: by recruiter)?|unpaid|as per (?:industry|market|company)\\b.*|best in (?:the )?industry|(?:(?:inr|rs|₹|ctc|salary|stipend)[ .:]*)?\\d[\\d,.]* ?(?:k|l|lacs?|lakhs?|cr)?(?: ?(?:[-–]|to) ?(?:rs\\.? ?|₹ ?)?\\d[\\d,.]*)? ?(?:lacs?|lakhs?|lpa|l\\.p\\.a|crores?|cr|k|p\\.? ?a|p\\.? ?m)\\b.*',
+    'openings?(?: ?: ?\\d+)?|(?:register|login) to apply|send me jobs like this|i(?: a|[\'’])m interested|job match score|early applicant|key ?skills|job highlights|work experience|walk-?in(?: drive| interview)?s?|hiring office located in .*|(?:temp\\. )?wfh\\b.*|immediate joiners?(?: only| preferred)?',
     '(?:(?:up to|from|starting(?: at| from)?|pay|salary|rate|hourly|make|earn|est\\.?)[: ]+)?[$£€₹] ?\\d.*|\\d.*\\b(?:per|an?) (?:hour|annum|year|week|month)\\b.*|.*\\((?:employer|glassdoor) est\\.?\\).*|#?[A-Z]{0,4}[-_ ]?\\d[\\d-]{3,}'
   ].join('|')})$`,
   'i'
@@ -64,19 +72,33 @@ const AROUND = new RegExp(
 const TEXT_STARTS = /^(?:about the job|full job description|job details|job description)$/i
 /** Where the page goes on without the post: other jobs, the employer's page, the site's own links. */
 const TEXT_ENDS =
-  /^(?:set alert for similar jobs|(?:similar|related|recommended|more|other) jobs|more jobs .{0,40}|jobs you may .*|people also viewed|about the company|see more jobs like this|looking for talent\??|report (?:this )?job|hiring lab|job search faster .*|if you require alternative methods of application.*|create a job alert|apply for this job|share this job.{0,20}|interested in building your career .*)$/i
+  /^(?:set alert for similar jobs|(?:similar|related|recommended|more|other) jobs|more jobs .{0,40}|jobs you may .*|people also viewed|about the company|see more jobs like this|looking for talent\??|report (?:this )?job|about company|(?:roles|services) you might be interested in|beware of imposters!?|hiring lab|job search faster .*|if you require alternative methods of application.*|create a job alert|apply for this job|share this job.{0,20}|interested in building your career .*)$/i
 /** What a site or a sender puts around a title: "Now hiring:", "(Remote)", "- job post". */
-const TITLE_LEAD = /^(?:(?:job|position|posting|role) title|title|role|position|now hiring|we(?:'re|’re| are) hiring|hiring|job opening|open position|vacancy|urgent)\s*[:!–-]\s*/i
+const TITLE_LEAD = /^(?:(?:job|position|posting|role) title|title|role|position|job|now hiring|we(?:'re|’re| are) hiring|hiring|job opening|open position|vacancy|urgent(?:ly)?(?: (?:hiring|required|opening|requirement))?|walk-? ?in)\s*(?:[:!–-]+|\|+)\s*/i
+/** "Required: Excel, scheduling" asks for skills, "Required: Store Manager" for somebody. */
+const WANTED_LEAD = /^(?:urgently )?(?:required?|wanted|needed)(?:\s*(?:[:!–-]+|\|+)\s*|\s+(?:an?\s+)?)(?=\S)/i
+/** "Urgent opening for", "Walk-in interview for the post of", "We are hiring for", "Cedar Foods is looking for a". */
+const HEADING = /^(?:(?:relevant|required|work|minimum|years of|professional|preferred|desired) (?:\w+ )?(?:experience|skills?|qualifications?|education)\b.*|certifications?\b.*|licen[sc]es?\b.*|requirements?|experience|qualifications?|skills?|education|responsibilit(?:y|ies)|duties|job (?:description|details|summary)|location|salary|overview|about\b.*|search (?:jobs?|by|for)\b.*|how to apply.*|what .*|who .*|you\b.*|we\b.*)$/i
+const HIRING_LEAD =
+  /^(?:.{2,40}? is (?:now |currently |urgently )?(?:hiring(?: for)?|looking for|recruiting(?: for)?)(?: an?)?|(?:(?:very|most|urgent(?:ly)?|immediate(?:ly)?|excellent|great|exciting|mega|direct|new|current|multiple|bulk|jobs?|career|walk-? ?in|we(?:'re|’re| are)|we have|now|an?|the) )*(?:hiring|openings?|vacanc(?:y|ies)|requirements?|required?|looking|needed?|wanted|opportunit(?:y|ies)|drives?|interviews?|walk-? ?ins?|recruitment|positions?|posts?|jobs?) (?:of|for|as)(?: (?:the )?(?:post|position|role|profile)s? (?:of|for))?(?: an?| the)?) (?=\S)/i
+/** "for our client", "in a leading hospital", "with an MNC": who it is for, without a name. */
+const FOR_SOMEONE = /\s+(?:for|with|in)\s+(?:(?:an?|our|one of (?:our|the)|the)\s+)?(?:(?:leading|reputed|renowned|well[- ]known|top)\s\S.*|(?:(?:us|uk|our|top|big|various|multiple|direct|esteemed|prestigious)\s+){0,2}(?:clients?|mncs?)\b.*)$/i
+/** "(3-5 yrs)", "- 2 to 4 years", "| Immediate joiners". */
+/** "- $2,150/wk", "$21.00 per hour" up to the end or up to "at Harbor House". */
+const PAY_TAIL = /\s*[-–(*,]*\s*(?:(?:[Uu]p to|UP TO|[Ss]tarting|[Mm]ake|[Ee]arn) )?[$£€₹] ?\d(?:(?! (?:at|@) [A-Z]).)*(?=$| (?:at|@) [A-Z])/
+const CALL_TAIL = /[\s–,|@-]*(?:\b(?:call|contact|whats ?app)\b\D{0,25})?(?:\+?91[ -]?)?[6-9]\d{4}[ -]?\d{5}\W*$/i
+const WHEN_TAIL = /\s*(?:[-–,|(]\s*)*(?:(?:with\s+)?\d{1,2}\+?\s*(?:yrs?\s*)?(?:(?:[-–]|to)\s*\d{1,2}\+?\s*)?(?:years?|yrs?)\b(?:\s+(?:of\s+)?exp(?:erience)?)?|(?<=[-–,|(]\s*)(?:immediate(?:ly)? join\w*.*|freshers?\b.*|urgent\w*|wfh|work from home|walk-?in\b.*))[\s).]*$/i
 const TITLE_TAIL =
   /(?:\s*\([^)]*\b(?:remote|hybrid|on-?site|in-?office|m\/f\/d|m\/w\/d|f\/m\/x|full[- ]time|part[- ]time|contract|temporary|permanent|shift|nights?|days?|evenings?|weekends?)\b[^)]*\)|\s*[-–] ?job post(?:ing)?)\s*$/i
-const LEGAL = /,?\s+(?:incorporated|inc|l\.?l\.?c|ltd|limited|l\.?l\.?p|plc|corp|co|p\.?c|n\.a)\.?$/i
+/** "Acme, Inc.", "Acme (India) Pvt. Ltd.", "Acme Private Limited". */
+const LEGAL = /(?<!&),?\s+(?:\((?:india|i|p|pvt|opc)\.?\)\s*|(?:pvt|private|opc|p)(?:\.\s*|\s+))*(?:incorporated|inc|l\.?l\.?c|ltd|limited|l\.?l\.?p|plc|corp|co|p\.?c|n\.a|pvt)\.?$|\s+\((?:india|pvt)\.?\)$/i
 /** Words that name an employer even with a town after them: "Rosemount Lodge Care Home, Harrogate". */
 const ORG =
   /\b(?:home|school|schools|academy|college|university|hospital|clinic|cent(?:re|er)|group|services|trust|council|hotel|restaurant|surgery|practice|house|store|stores|solutions|systems?|company|agency|bank|foundation|library|museum|studios?|partners|associates|consultants|architects|engineers|designers|advisors|advisers|planners|producers|solicitors|warehouse|health|healthcare|medical|staffing|technologies|industries|international|logistics|district|county|inc|llc|llp|ltd|co|corp)\.?$/i
 
 const NAME = "(?:[A-Z0-9]|[a-z]{1,2}(?=[A-Z]))[\\w&.'’-]*(?: (?:(?:&|of|the|and|for) )*[A-Z0-9][\\w&.'’-]*){0,5}"
 const NOT_COMPANY =
-  /^(?:the(?:$| (?:team|company|role|job|position|post|ideal|successful|candidate|university|hospital|school|clinic|client|firm|store|person|department|work|right|opportunity|salary|business|organi[sz]ation|office|shift|schedule|benefits|day|next|following|first|new)\b)|this|our(?! lady)|we|you|your|it|us|he|she|they|a|an|about|role|job|position|company|team|remote|hybrid|on-?site|full|part|what|who|why|how|there|here|benefits|salary|location|share|save|apply|easy|show|new|now|posted|reposted|promoted|urgent|permanent|contract|requirements|responsibilities|qualifications|overview|description|department(?! of)|please|as|if|in|at|join|eeo|eoe|equal|linkedin|indeed|glassdoor|monster|ziprecruiter|reed|totaljobs|naukri|seek|handshake)\b/i
+  /^(?:the(?:$| (?:team|company|role|job|position|post|ideal|successful|candidate|university|hospital|school|clinic|client|firm|store|person|department|work|right|opportunity|salary|business|organi[sz]ation|office|shift|schedule|benefits|day|next|following|first|new)\b)|this|our(?! lady)|we|you|your|it|us|he|she|they|a|an|about|role|job|position|company|team|remote|hybrid|on-?site|full|part|what|who|why|how|there|here|benefits|salary|location|share|save|apply|easy|show|new|now|posted|reposted|promoted|urgent|permanent|contract|requirements|responsibilities|qualifications|overview|description|department(?! of)|please|as|if|in|at|join|eeo|eoe|equal|applications?|applicants?|candidates?|interested|eligible|freshers?|walk-?in|venue|date|time|greetings|dear|hi|hello|regards|thanks|qualification|experience|linkedin|indeed|glassdoor|monster|ziprecruiter|reed|totaljobs|naukri|foundit|shine|internshala|seek|handshake)\b/i
 
 /** "Marlow Partners" and "Hart Associates" are firms, though a partner and an associate are people. */
 const isFirm = (c: string): boolean => new RegExp(`^${NAME}$`).test(c) && !NOT_COMPANY.test(c) && (!JOB_WORD.test(c.replace(/ \w+$/, (w) => (ORG.test(w) ? '' : w))) || (ORG.test(c) && /['’]/.test(c)))
@@ -87,25 +109,62 @@ const firmLike = (l: string): boolean => LEGAL.test(l) || peopleOf(l) || (ORG.te
 /** "JOURNEYMAN ELECTRICIAN" said quietly; short words such as RN and HR stay as they are. */
 const calm = (t: string): string => (/[a-z]/.test(t) ? t : t.replace(/[A-Z]{4,}/g, (w) => w[0] + w.slice(1).toLowerCase()))
 const escaped = (c: string): string => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const bars = (l: string): string[] => l.split(/\s+(?:\||·|•)\s+/)
+const bars = (l: string): string[] => l.split(/\s+(?:\|+|·|•)\s+/)
 const dashes = (l: string): string[] => l.split(/\s+[-–—]\s+/)
 /** Says when, where, how much or what kind, and neither who nor what for. */
-const silent = (l: string): boolean => bars(l).flatMap(dashes).every((x) => AROUND.test(x) || isPlace(x) || parts(x).every((w) => PLAIN.has(w) || /^\d+$/.test(w)))
+const silent = (l: string): boolean => AROUND.test(l) || bars(l).flatMap(dashes).every((x) => AROUND.test(x) || isPlace(x) || parts(x).every((w) => PLAIN.has(w) || /^\d+$/.test(w)))
+
+/** "Urgently looking for || Store Manager || Pune": what is said before the title. */
+function plainLead(t: string): string {
+  let said = t.replace(TITLE_LEAD, '')
+  const wanted = said.replace(WANTED_LEAD, '')
+  if (JOB_WORD.test(wanted.split(/[,;]/)[0])) said = wanted
+  const lead = said.match(HIRING_LEAD)?.[0] ?? ''
+  const rest = said.slice(lead.length)
+  // "Harbor House is hiring an outgoing person to…" is a sentence, not a title.
+  return lead && rest.length > 2 && rest.length < 90 && /^[A-Z\d.]/.test(rest) && !/[a-z]{3}[.!?]$|\b(?:to|who|that|their|they|has|have|will)\b/.test(rest) ? rest : said
+}
+/** "Store Manager, Seabrook, NH", "Store Manager - Pune", "Store Manager (Pune)" without the place. */
+function plainPlace(t: string): string {
+  const m = t.match(/^(.*[^\s,@/|(–-])(?:\s*[-–,@/|(]+\s*|\s+(?:in|at)\s+)([^-–,@/|()]+)\)?$/)
+  if (!m || m[1].length < 3 || !isPlace(m[2])) return t
+  // A state or a country says little by itself: "Seabrook, NH" goes as one.
+  const town = m[1].match(/^(.*[^\s,@/|(–-])\s*[-–,@/|(]+\s*([A-Z][^-–,@/|()]+)$/)
+  if (town && !JOB_WORD.test(town[2]) && !TITLE_WORD.test(town[2]) && parts(m[2]).every((w) => REGIONS.has(w)) && parts(town[2]).length < 4) return town[1]
+  return (m[1].match(/\(/g)?.length ?? 0) > (m[1].match(/\)/g)?.length ?? 0) ? t : m[1]
+}
+/** A title without what was put around it: "Urgent opening for Store Manager - Pune (3-5 yrs)" is a Store Manager. */
+function plainTitle(t: string): string {
+  for (let was = ''; was !== t; ) {
+    was = t
+    t = plainLead(t).replace(TITLE_TAIL, '').replace(PAY_TAIL, '')
+    const less = t.length < 110 ? t.replace(CALL_TAIL, '').replace(FOR_SOMEONE, '').replace(WHEN_TAIL, '') : t
+    t = plainPlace(less.length > 2 ? less : t)
+  }
+  return t
+}
+/** "Orbit Staffing hiring for Cedar Foods" is about Cedar Foods. "Hiring for a leading client" says nobody, so it's about Orbit Staffing. */
+function forWhom(l: string): string {
+  const [, by, who] = l.match(/^(.+?)\s+hiring for\s+(.+)$/i) ?? []
+  if (!by) return l
+  return /\b(?:clients?|leading|reputed|renowned|mncs?|top|based|compan(?:y|ies)|best|various|multiple|well|major|group of|one|us|our|we|an?|firm|industry|position|post|level|banks?|bpos?|kpos?|co|jobs?|role|for|in|with)\b|\d/i.test(who) || JOB_WORD.test(who) || !isFirm(who.replace(LEGAL, '')) ? by : who
+}
 
 /** A name as it stands beside a title or a place: short, begins like one, and asks and says nothing. */
 function nameIn(line: string): string {
-  let [c] = bars(line.replace(/ logo$/i, '').trim())
+  let [c] = bars(forWhom(line.replace(/ logo$/i, '').trim()))
   const [first, ...rest] = dashes(c)
   c = (rest.length && rest.every(silent) ? first : c).replace(/\s*\([^)]*\)$/, '')
   // "Rosemount Lodge Care Home, Harrogate"
   const cut = c.search(/,\s*[^,]+(?:,\s*[^,]+)?$/)
-  if (cut > 0 && (ORG.test(c.slice(0, cut)) || isPlace(c.slice(cut + 1)))) {
+  if (cut > 0 && !/^University of [A-Z]\w+$/.test(c.slice(0, cut)) && (ORG.test(c.slice(0, cut)) || isPlace(c.slice(cut + 1)))) {
     // "Panorama City, CA" is a town.
     if (parts(c.slice(cut + 1)).every((w) => REGIONS.has(w)) && !ORG.test(c.slice(0, cut))) return ''
     c = c.slice(0, cut)
   }
+  const firm = LEGAL.test(c) || ORG.test(c)
   c = c.replace(LEGAL, '').replace(LEGAL, '').trim()
-  if (!c || c.length > 60 || parts(c).length > 9 || /[!?:;]$|[a-z]{3}\.$|^[\w /#]{3,25}:\s|\b20\d\d\b|['’]s .*\b(?:department|division|team|unit)$/i.test(c) || !/^(?:[A-Z0-9]|[a-z]{1,2}[A-Z]|[a-z][\w-]{2,}$)/.test(c)) return ''
+  if (!c || c.length > 60 || parts(c).length > 9 || /[!?:;]$|[a-z]{3}\.$|^[\w /#]{3,25}:\s|\b20\d\d\b|['’]s .*\b(?:department|division|team|unit)$/i.test(c) || !(firm ? /^[A-Za-z0-9]/ : /^(?:[A-Z0-9]|[a-z]{1,2}[A-Z]|[a-z][\w-]{2,}$)/).test(c)) return ''
   if (silent(c) || NOT_COMPANY.test(c) || (JOB_WORD.test(c) && !ORG.test(c) && !peopleOf(c))) return ''
   return /\b(?:you|your|we|is|are|will|this|please|must|can|has|have|looking|seeking|hiring|who|what|why|how)\b/i.test(c) ? '' : c
 }
@@ -114,38 +173,92 @@ const DOES = 'is|are|has|believes|develops|provides|offers|makes|builds|helps|su
 /** The employer as the text speaks of it: "Acme, Inc. (ACM) is a leading…", "At Acme, we…". Named most often wins, first among equals. */
 function namedInText(text: string): string {
   const votes = new Map<string, number>()
-  const tail = '(?:,? (?:Inc|LLC|L\\.L\\.C|Ltd|LLP|Corp|Co|PLC)\\b\\.?)?(?: \\([^)\\n]{2,40}\\))?'
+  const tail = '(?:,? (?:(?:\\([IP]\\) |\\(India\\) )?(?:Pvt\\.? ?|Private )?(?:Inc|LLC|L\\.L\\.C|Ltd|Limited|LLP|Corp|Co|PLC))\\b\\.?)?(?: \\([^)\\n]{2,40}\\))?'
   for (const [re, worth] of [
     [`(?:^|[.!?:]\\s+)(?:The )?(${NAME})${tail} is (?:currently |now |actively )?(?:hiring|looking|seeking|searching|recruiting)\\b`, 3],
     [`(?:^|[.!?:]\\s+)(?:The )?(${NAME})${tail} (?:is|are) (?:proud to be )?an? (?:[Ee]qual|EEO|EOE)\\b`, 3],
     [`^(?:About|Join|Why) (${NAME})${tail}[!:?]?$`, 3],
     [`\\b(?:[Jj]oin|[Aa]t|[Ww]ith) (${NAME})${tail},? (?:we|as|you|our)\\b`, 3],
     [`(?:^|[.!?:]\\s+)(?:The )?(${NAME})${tail}(?:, [^.\\n]{4,80},)? (?:${DOES})\\b(?! (?:required|preferred|desirable|essential|needed|not|also|an? (?:plus|must|bonus|advantage|asset)))`, 2],
+    [`\\b(?:[Oo]ur|[Tt]he) (?:esteemed |prestigious |direct |end )?[Cc]lient,? (${NAME})`, 3],
+    [`\\b[Gg]reetings (?:of the day )?from (${NAME})`, 2],
     [`\\b(?:[Jj]oin|[Ww]ork(?:ing)? (?:at|for|with)|[Cc]areers? (?:at|with)|[Pp]osition (?:at|with)|team at|benefits at) (${NAME})`, 1],
     [`(?:^|[^\\w-])(${NAME})['’]s (?:mission|team|commitment|culture|values|customers|clients|success|growth|vision)\\b`, 1]
   ] as [string, number][])
-    for (const m of text.matchAll(new RegExp(re, 'gm'))) if (isFirm(m[1]) && nameIn(m[1])) votes.set(m[1], (votes.get(m[1]) ?? 0) + worth)
-  for (const c of votes.keys()) if (new RegExp(`\\b[Oo]ur ${escaped(c)}\\b|${escaped(c)}, [A-Z]{2}\\b`).test(text)) votes.delete(c)
+    for (const m of text.matchAll(new RegExp(re, 'gm'))) {
+      const name = m[1].replace(/(?<=[a-z]{3})\.$/, '').replace(LEGAL, '')
+      if (isFirm(name) && nameIn(name)) votes.set(name, (votes.get(name) ?? 0) + worth)
+    }
+  for (const [c, n] of votes) if (n < 6 && new RegExp(`\\b[Oo]ur ${escaped(c)}\\b|${escaped(c)}, [A-Z]{2}\\b`).test(text)) votes.delete(c)
   const [best] = [...votes].sort((a, b) => b[1] - a[1])
   return best && best[1] > (/^[A-Z]{2,4}$/.test(best[0]) ? 3 : 1) ? best[0] : ''
 }
 
+/** "2 - 5 years": Indian job sites put it right under the employer and the stars, over the pay and the town. */
+const SPAN = /^(?:exp(?:erience)?\s*[:-]?\s*)?\d{1,2}\s*(?:[-–]|to)\s*\d{1,2}\s*(?:years?|yrs?)\.?(?: (?:of )?exp(?:erience)?)?$/i
+/** Title and employer as those sites show them, whatever the title says, and where they stand. */
+function onCard(lines: string[]): { title: string; by: string; from: number; to: number } | null {
+  // Further down, past its first sentences, a post says how many years it asks for.
+  const text = lines.findIndex((l) => l.length > 160 || /^(?:requirements?|qualifications?|skills|responsibilit(?:y|ies)|duties|overview|(?:full )?job (?:description|summary)|about (?:the|this|you)\b.*|what (?:you|we)\b.*)$/i.test(l) || /[a-z]{3}[.;]$/.test(l.replace(LEGAL, '')))
+  for (let i = 2; i < Math.min(text < 0 ? lines.length : text, 45); i++) {
+    // On a line of its own, or first among others: "2 - 5 years · 3-4.5 Lacs P.A. · Pune".
+    const [span, ...more] = bars(lines[i])
+    if (!SPAN.test(span) || !(more.length ? more.every(silent) : silent(lines[i + 1] ?? ''))) continue
+    let j = i - 1
+    while (j > 1 && AROUND.test(lines[j]) && !LEGAL.test(lines[j])) j--
+    const [title, by] = [lines[j - 1], lines[j]]
+    if ((AROUND.test(title) && !JOB_WORD.test(title)) || /[:!]$/.test(by) || (by.length > 70 && /[a-z]{3}\.$/.test(by.replace(LEGAL, ''))) || by.length > 140 || title.length > 160 || /^[\w /]{3,25}:\s/.test(by) || isPlace(by) || HEADING.test(by) || HEADING.test(title)) continue
+    let to = i + 1
+    while (to + 1 < lines.length && silent(lines[to + 1])) to++
+    return { title, by, from: j - 1, to }
+  }
+  return null
+}
+
+const OPENING =
+  /\b(?:(?:hiring|recruiting|looking|searching|openings?|requirements?|vacanc(?:y|ies)|positions?|posts?|profile|role|opportunit(?:y|ies)|interviews?|walk-? ?ins?|drive|invited|required)\s+(?:for|of|as)|hiring|recruiting|appointing|requires?|needs?|seeking)\s+(?:(?:the\s+)?(?:following\s+)?(?:post|position|role|profile|job)s?\s+(?:of|for|as)\s*:?\s+)?(?:(?:an?|the|our(?:\s+(?:next|first))?|multiple|\d+)\s+)*["“'‘]?([A-Z][^\n.;!?:]{2,90})/g
+/** The job in "We have an urgent requirement for Java Developers with our client" and "Applications are invited for the post of Clerk". */
+function openingIn(post: string): string {
+  for (const m of post.matchAll(OPENING)) {
+    const [said] = m[1].split(/\s+(?:with|at|in|for|to|who|having|from|based|on|which|that|is|are|by|as|role|position|post|profile|job|openings?|vacancy|candidates?|professionals?|we|will)\b|[,("”’|–]|\s-\s/i)
+    const role = said.trim()
+    // It ends in what somebody is, or begins with it: "Accounts Executive", "Head of Sales".
+    const is = [role.split(/[\s/-]+/).at(-1)!, ...(/ of /.test(role) ? [role.split(' of ')[0]] : [])]
+    if (role.length > 2 && role.split(/\s+/).length < 8 && is.some((w) => JOB_WORD.test(w)) && !firmLike(role) && !silent(role)) return calm(role)
+  }
+  return ''
+}
+
+/** A post without the stars a chat puts around bold words. */
+export const unstarred = (post: string): string => post.replace(/(?<![\w*])\*{1,3}(?=\S)([^*\n]*[^*\s])\*{1,3}(?!\w)/g, '$1').replace(/(?<![\w_])_(?=\S)([^_\n]*[^_\s])_(?!\w)/g, '$1')
+
 /** The company and job title a post names, each empty unless it is plain. */
 export function readPost(post: string): { company: string; role: string } {
-  const lines = post.split(/\r?\n/).map((l) => l.replace(/^[^\p{L}\p{N}($£€]+|[*\s]+$/gu, '')).filter(Boolean)
+  post = unstarred(post)
+  const whole = post
+    .split(/\r?\n/)
+    .map((l) => l.replace(/#(?=[A-Za-z])/g, '').replace(/^[^\p{L}\p{N}($£€₹]+|[*\s\p{Extended_Pictographic}\uFE0F\u200D]+$/gu, ''))
+    // "(Affiliated to CBSE)" stands between a school and what it is looking for.
+    .filter((l) => l && !/^\([^()]*\)$/.test(l))
+  // A post that came as one paragraph says who and what at its start or in its sentences.
+  const lines = whole.map((l) => l.slice(0, 300))
   const said = (re: RegExp, n: number): string => lines.slice(0, n).map((l) => l.match(re)?.[1].trim() ?? '').find((x) => x && x.length < 80) ?? ''
   // Job sites say who and what outright: in a label, on a button, over a logo, before the stars.
   const saved = lines.map((l) => l.match(/^Save (.{3,90}?)\s+at (.{2,60})$/)).find(Boolean)
   const rated = lines.findIndex((l) => /^\d(?:\.\d)?\s*[★⭐]?$|^\d(?:\.\d)? out of 5/.test(l))
+  const card = saved ? null : onCard(lines)
   let company =
-    said(/^(?:company|employer|organi[sz]ation)(?: name)?\s*:\s*(.+)$/i, 15) ||
+    forWhom(said(/^(?:(?:company|employer|organi[sz]ation)(?:[’']s)?(?: name)?|name of (?:the )?(?:company|organi[sz]ation|employer))\s*:\s*(.+)$/i, 15)) ||
+    (card && forWhom(card.by)) ||
     saved?.[2] ||
     said(/^See who (.+) has hired for this role/i, 60) ||
     said(/^(.+) logo$/i, 40) ||
     (rated > 0 && rated < 40 && nameIn(lines[rated - 1])) ||
     said(/^posted\b.{0,40}? by (.+?)(?:\s{2,}.*)?$/i, 15)
   company = company.replace(LEGAL, '')
-  let role = saved?.[1] ?? ''
+  // Indeed marks the title itself.
+  let role = saved?.[1] ?? calm(plainTitle(said(/^(.{3,100}?)\s*[-–] ?job post$/i, 20)))
+  if (card) role = calm(plainTitle(card.title))
 
   /** Talked about as a company somewhere in the post, so not a town, a skill or a button. */
   const spokenOf = (c: string): boolean => {
@@ -167,18 +280,34 @@ export function readPost(post: string): { company: string; role: string } {
   // The top of the post, before its text.
   const start = lines.findIndex((l) => TEXT_STARTS.test(l))
   const top = start > 0 ? lines.slice(Math.max(0, start - 16), start) : lines.slice(0, 8)
-  const clean = (l: string): string => l.replace(TITLE_LEAD, '').replace(TITLE_TAIL, '')
+  const clean = (l: string): string => {
+    const [t, ...more] = bars(plainLead(l))
+    return [plainTitle(t), ...more].join(' | ')
+  }
   const theirs = (l: string): boolean => !!company && l.replace(/ logo$/i, '').replace(LEGAL, '') === company
+  /** "Hands-on experience with…", "Bachelor's degree in…": what is asked for, not who. */
+  const asks = /\bexperience(?:d)? (?:in|with|of|as|on|working|required|is)\b|\b(?:years?|yrs?) (?:of )?exp|\bdegree\b|\b(?:should|must|knowledge of|ability to|able to|responsible for|proficien\w*|understanding of|familiar\w*|bachelor\w*|graduates? (?:in|with)|b\.? ?tech|expert in)\b|\bmaster['’]?s\b/i
   const could = (l: string): boolean => {
     const [t] = bars(clean(l))
-    return dashes(t)[0].length < 90 && t.length < 160 && !(l === lines[0] ? /[!?:]$/ : /[.!?:]$/).test(t) && !/^(?:about|share|save|apply)\b|\b(?:is|are|we|you|your|our|hiring|looking)\b|^[\w /#]{3,25}:\s/i.test(t) && !silent(t) && !theirs(l)
+    return dashes(t)[0].length < 90 && t.length < 160 && !(l === lines[0] ? /[!?:]$/ : /[.!?:]$/).test(t) && !(t.length > 60 && (l === lines[0] ? /[!?:]$/ : /[a-z]{3}[.!?:]$/).test(l)) && !/^(?:about|share|save|apply)\b|\b(?:is|are|we|you|your|our|hiring|looking)\b|^[\w /#]{3,25}:\s/i.test(t) && !(l !== lines[0] && asks.test(t.replace(/\([^)]*\)/g, ''))) && !silent(t) && !theirs(l)
   }
   const find = (re: RegExp): number => top.findIndex((l) => could(l) && re.test(bars(clean(l))[0]) && !firmLike(l))
   // "Team Member" over "Circle K", whatever further down sounds more like a title.
   const second = nameIn(top[1] ?? '')
   const paired = !!second && could(top[0]) && !firmLike(top[0]) && (TITLE_WORD.test(top[0]) || ORG.test(top[1]) || LEGAL.test(top[1]) || spokenOf(second))
-  let at = role ? top.findIndex((l) => clean(l) === role) : paired ? 0 : find(JOB_WORD)
+  let at = card ? -1 : role ? top.findIndex((l) => clean(l) === role) : paired ? 0 : find(JOB_WORD)
   if (at < 0 && !role) at = find(TITLE_WORD)
+  // "Dear candidate, we are hiring for…" says it in a sentence, over whatever line further down sounds like a title.
+  if (at > 1 && !role) {
+    role = openingIn(whole.slice(0, lines.indexOf(top[at])).join('\n'))
+    if (role) at = -1
+  }
+  // "Cedar Co-operative Bank Ltd., Satara" over a notice: nobody is hired as a bank.
+  const first = top.findIndex((l) => !silent(l) && !theirs(l))
+  if (!company && first >= 0 && first !== at && !/\s(?:at|@)\s/.test(top[first])) {
+    const name = top[first].replace(/,\s*[A-Z][\w ]+$/, '')
+    if (/\b(?:school|college|university|hospital|academy|institute|bank|hotel)$/i.test(name.replace(LEGAL, ''))) company = nameIn(name)
+  }
   if (at < 0 && !role) {
     // No such word in it: the first line that says something, with a place, a button or an employer beside it.
     at = top.findIndex((l) => !silent(l) && !theirs(l))
@@ -194,7 +323,7 @@ export function readPost(post: string): { company: string; role: string } {
       const i = pieces.findIndex((x) => JOB_WORD.test(x) || TITLE_WORD.test(x))
       // "RN" alone says too little: "RN - Surgical Acute II".
       const short = i >= 0 && pieces[i].length < 5 && i + 1 < pieces.length && !silent(pieces[i + 1])
-      role = calm(clean(short ? `${pieces[i]} - ${pieces[i + 1]}` : (pieces[i] ?? (silent(pieces[0]) ? what : pieces[0]))).replace(/\s*[-–(*,]*\s*(?:up to |starting |make |earn )?[$£€₹] ?\d.*$/i, '').replace(/\s+(?:job|opportunity|position|opening|needed|wanted)(?: in .*)?$/i, '').replace(/([a-z]{3})\.$/, '$1').trim())
+      role = calm(clean(short ? `${pieces[i]} - ${pieces[i + 1]}` : (pieces[i] ?? (silent(pieces[0]) ? what : pieces[0]))).replace(/\s+(?:job|opportunity|position|opening|needed|wanted)(?: in .*)?$/i, '').replace(/([a-z]{3})\.$/, '$1').trim())
     }
     const [next = '', then = ''] = more
     const below = top.slice(at + 1).find((l) => !AROUND.test(bars(l)[0]) && !l.startsWith(what)) ?? ''
@@ -202,48 +331,54 @@ export function readPost(post: string): { company: string; role: string } {
     const known = (ls: string[]): string => ls.map((x) => firm(nameIn(x))).find(Boolean) ?? ''
     company ||= known([who]) || (isPlace(then) && nameIn(next)) || known(more) || nameIn(below.replace(/^at (?=[A-Z])/, '')) || nameIn(who) || nameIn(above) || known([...dashes(what).slice(1), ...top.slice(at + 1, at + 4)])
   }
-  const label = said(/^(?:(?:job|position|posting|role) title|title|role|position)\s*:\s*(.+)$/i, 15)
-  if (label && !silent(label)) role ||= label
+  const label = said(/^(?:(?:job|position|posting|role) (?:title|name)|title|(?:job )?role|(?:job )?position|(?:job )?profile|designation|post(?: name)?|name of (?:the )?post|(?:we(?:'re|’re| are) )?hiring(?: for)?|(?:job )?openings?(?: for)?|vacanc(?:y|ies)|requirement)\s*:\s*(.+)$/i, 15)
+  if (label && !silent(label)) role ||= calm(plainTitle(label))
   // No title of its own: "We're looking for a Junior Data Engineer to join…".
-  role ||= post.match(/\b(?:looking for|seeking|hiring|recruiting|appoint) (?:an? |our (?:next |first )?)((?:[A-Z][\w/&-]* ?){1,6})/g)?.map((m) => m.replace(/^.*?(?=[A-Z])/, '').trim()).find((x) => JOB_WORD.test(x)) ?? ''
-  company ||= namedInText(lines.join('\n'))
+  role ||= openingIn(whole.join('\n'))
+  company ||= nameIn(said(/^(?:school|hospital|hotel|client)(?: name)?\s*:\s*(.+)$/i, 15)) || namedInText(whole.join('\n'))
   return { company: company === role ? '' : company, role }
 }
 
 /** The post alone, out of a whole page that was copied with everything around it. Anything else stays as it is. */
 export function justPost(text: string): string {
   const lines = text.split(/\r?\n/).map((l) => l.trim())
-  const start = lines.findIndex((l) => /^(?:about the job|full job description)$/i.test(l))
+  let start = lines.findIndex((l) => /^(?:about the job|full job description)$/i.test(l))
+  // Elsewhere "Job description" is part of the post, but not under a card with the employer, the years and the pay.
+  const card = start < 0 ? onCard(lines.filter(Boolean).map((l) => l.slice(0, 300))) : null
+  if (card) {
+    const at = lines.indexOf(card.title)
+    start = lines.findIndex((l, i) => i > at + 3 && i < at + 40 && /^job description:?$/i.test(l))
+  }
   const after = lines.findIndex((l, i) => i > start + 3 && TEXT_ENDS.test(l))
   // Without a beginning, only what comes after most of the text is sure to be the page's.
   const end = after > (start < 0 ? lines.length * 0.6 : 0) ? after : lines.length
   const { company, role } = readPost(text)
   // The few lines of a post copied from its title on are its own.
-  const whole = start > 6 && !!company && !!role
+  const whole = (start > 6 || (!!card && start > 0)) && !!company && !!role
   if (!whole && end === lines.length) return text
   if (!whole) return lines.slice(0, end).join('\n').trim()
   const facts = lines
     .slice(Math.max(0, start - 16), start)
     .flatMap(bars)
-    .filter((x) => isPlace(x) || /^[$£€₹] ?\d/.test(x) || /^(?:remote|hybrid|on-?site|(?:full|part)[- ]time|contract|temporary|internship)$/i.test(x))
-  return [role, company, [...new Set(facts)].join(' · '), '', ...lines.slice(start + 1, end)].filter((l, i) => l || i > 2).join('\n').trim()
+    .filter((x) => isPlace(x) || SPAN.test(x) || /^[$£€₹] ?\d|^\d.*\b(?:lacs?|lakhs?|lpa|p\.a)\b/i.test(x) || /^(?:remote|hybrid|on-?site|(?:full|part)[- ]time|contract|temporary|internship)$/i.test(x))
+  return [role, company, [...new Set(facts)].join(' · '), '', ...lines.slice(start + 1, end).filter((l) => !/^skills highlighted with\b/i.test(l))].filter((l, i) => l || i > 2).join('\n').trim()
 }
 
 const DATES = [
   /\b(?<y>20\d\d)-(?<m>\d\d)-(?<d>\d\d)/,
   new RegExp(`\\b(?<d>\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MONTH.replace('(', '(?<n>')}(?:,? (?<y>20\\d\\d))?`, 'i'),
   new RegExp(`\\b${MONTH.replace('(', '(?<n>')} (?<d>\\d{1,2})(?:st|nd|rd|th)?\\b(?:,? (?<y>20\\d\\d))?`, 'i'),
-  /\b(?<a>\d{1,2})[/.](?<b>\d{1,2})[/.](?<y>20\d\d|\d\d)\b/
+  /\b(?<a>\d{1,2})[/.-](?<b>\d{1,2})[/.-](?<y>20\d\d|\d\d)\b/
 ]
 /** What a post says right before the last day to apply. */
 const LAST_DAY =
-  /\b(?:clos(?:ing|e) dates?|applications? (?:will |window [^.\n]{0,40}?)?(?:close|closes|closing|due|deadline)|application window[^.\n]{0,30}?close|deadline (?:to apply|for (?:applications|applying|submission|[^.\n]{0,20}?consideration))|deadline(?=\s*[:–-])|(?:posting|vacancy|advert|job|position|post|recruitment) (?:will )?clos(?:es|ing|e)|closes(?=\s*(?:on|at|:))|apply (?:by|before|no later than)|applications? (?:must|should|will) be (?:received|submitted|accepted)[^.\n]{0,30}?(?:by|before|until|through|no later than)|accepting applications (?:until|through)|(?:last|final) (?:date|day) (?:to apply|for applications)|open until(?! filled)|(?:job )?(?:posting|post) (?:end|expiration|expiry) date)(?=([^\n]{0,60}(?:\n[^\n]{0,40})?))/gi
+  /\b(?:clos(?:ing|e) dates?|applications? (?:will |window [^.\n]{0,40}?)?(?:close|closes|closing|due|deadline)|application window[^.\n]{0,30}?close|deadline (?:to apply|for (?:applications|applying|submission|[^.\n]{0,20}?consideration))|deadline(?=\s*[:–-])|(?:posting|vacancy|advert|job|position|post|recruitment) (?:will )?clos(?:es|ing|e)|closes(?=\s*(?:on|at|:))|apply (?:by|before|on or before|no later than)|applications? (?:must|should|will) be (?:received|submitted|accepted)[^.\n]{0,30}?(?:by|before|until|through|no later than)|accepting applications (?:until|through)|(?:last|final) (?:date|day)(?: (?:to apply|for applications|(?:for|of|to)\b)|(?=\s*(?:[:–-]|is\b)))|open until(?! filled)|(?:job )?(?:posting|post) (?:end|expiration|expiry) date)(?=([^\n]{0,60}(?:\n[^\n]{0,40})?))/gi
 /** The same as a sentence: "Send your resume to Ana by 5 pm on January 9". First the word before the day, then what comes before that. */
 const BY = /\b(?:by|before|no later than|until|through)\b(?=([^\n]{0,60}))/gi
 const SENDING =
   /\b(?:apply|(?:submit|send|e-?mail|forward|upload|complete|accept)(?:s|ing)?\b.{0,160}?\b(?:r[eé]sum[eé]s?|cvs?|applications?|candidates|cover letters?|letters? of (?:interest|intent)|materials)|applications? (?:\w+ ){0,3}?(?:received|submitted|sent))\b.{0,160}$/i
 /** All that may stand between that and the day: "is 5 pm on Monday,". */
-const BEFORE_DAY = words('is are will be on by at the of no later than before until through end close business day date dates noon midnight am pm a.m p.m est edt et cst cdt ct pst pdt pt mst gmt bst time pacific eastern central local monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun this for position job role posting post advert vacancy anticipated window close closes assuring full consideration and open opening from to midday')
+const BEFORE_DAY = words('is are will be on by at the of no later than before until through end close business day date dates noon midnight am pm a.m p.m est edt et cst cdt ct pst pdt pt mst gmt bst time pacific eastern central local monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun this for position job role posting post advert vacancy anticipated window close closes assuring full consideration and open opening from to midday or online application applications submission submitting receipt receiving registration register form forms resume resumes cv cvs')
 
 /** The last day to apply, as YYYY-MM-DD, where the post names one. `dayFirst` settles 03/04/2027. */
 export function closingDay(post: string, dayFirst = false, now = new Date()): string {
@@ -281,6 +416,9 @@ const EMPLOYER = [
   /\b(?:apply (?:now|today|online|by|at|here|via|through)|(?:to|how to) apply|(?:send|submit|email|upload) (?:us )?(?:your|a) (?:\w+ )?(?:resume|cv|application))\b/i,
   /\b(?:join (?:us|our|the team)|about (?:us|the (?:role|job|company|position|team|opportunity))|our (?:team|company|mission|clients?|patients|guests|customers))\b/i,
   /\b(?:job (?:description|summary|title|type|details|id|purpose)|position (?:summary|overview|title|description)|employment type|reports? to|(?:salary|pay|hiring) range|essential (?:functions|duties))\b/i,
+  /\binterested candidates?\b|\bcandidates? (?:who|with|having|can|may|should|must|will)\b|\b(?:share|forward|drop|mail|whats ?app) (?:us )?(?:your|their|his|her|the)? ?(?:updated |latest |detailed )?(?:resumes?|cvs?|profiles?|bio-?data)\b|\bapplications are invited\b|\blast date\b/i,
+  /\b(?:urgent(?:ly)?|immediate(?:ly)?) (?:hiring|opening|requirement|required|vacanc)|\b(?:hiring|openings?|requirements?|vacanc(?:y|ies)) (?:for|of)\b|\b(?:no\.?|number) of (?:openings|positions|posts|vacancies)\b|\bwalk-?in (?:interview|drive|date|venue)|\bimmediate joiners?\b|\bfreshers? (?:can|may|are|welcome)\b/i,
+  /\b(?:industry type|role category|functional area|key ?skills|openings|applicants|eligibility|stipend|who can apply|desired candidate profile|(?:job )?location|qualifications?|ctc|salary|experience(?: required)?) ?:/i,
   /\b(?:must (?:have|be|possess)|(?:is|are) (?:required|preferred|a plus)|(?:minimum|at least) (?:of )?\w+ years?|\d\+ years?)\b/i,
   /\b(?:what (?:we offer|you(?:'ll| will)|we(?:'re| are) looking)|who (?:you|we) are|nice to have|(?:preferred|minimum|basic|required) (?:qualifications|skills|education)|(?:benefits|perks)(?: include|:))/i
 ]

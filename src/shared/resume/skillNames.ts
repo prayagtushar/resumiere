@@ -11,6 +11,7 @@ export const CREDENTIALS = `
   nurse practitioner: APRN, FNP, ARNP, advanced practice registered nurse, CRNP
   physician assistant: PA-C
   BSN: bachelor of science in nursing, bachelor's degree in nursing
+  B.Sc Nursing: BSc Nursing, B.Sc. Nursing, B.Sc (Nursing), BSc (Nursing), B.Sc. (Nursing)
   MSN: master of science in nursing, master's degree in nursing
   ADN: associate degree in nursing, associate's degree in nursing
   BLS: basic life support, BCLS, basic cardiac life support
@@ -28,6 +29,15 @@ export const CREDENTIALS = `
   EMT: emergency medical technician, paramedic
   medical assistant certification: certified medical assistant, CCMA, registered medical assistant
   CPhT: certified pharmacy technician, PTCB
+  B.Pharm: B.Pharma, BPharm, B. Pharm, B. Pharma, bachelor of pharmacy
+  D.Pharm: D.Pharma, DPharm, D. Pharm, diploma in pharmacy
+  M.Pharm: M.Pharma, MPharm, M. Pharm, master of pharmacy
+  GNM: general nursing and midwifery
+  ANM: auxiliary nurse midwife, auxiliary nursing and midwifery
+  MBBS: M.B.B.S, M.B.B.S.
+  BDS: B.D.S, B.D.S.
+  DMLT: diploma in medical laboratory technology
+  nursing council registration: registered with the nursing council, state nursing council
   DEA license: DEA registration, DEA certification, DEA
   board certification: board certified, board eligible, board-eligible
   LCSW: licensed clinical social worker, LICSW, LMSW, licensed master social worker
@@ -40,7 +50,14 @@ export const CREDENTIALS = `
   ServSafe: food handler card, food handler's card, food handlers card, food handler certification, food handler certificate, food handler permit, food handler's permit, food handlers permit, food manager certification, food protection manager
   QTS: qualified teacher status
   teaching certificate: teaching license, teacher certification, teaching certification, teaching credential, certified teacher, teacher license
+  B.Ed: B.Ed., B. Ed, BEd, bachelor of education
+  D.El.Ed: D.El.Ed., D.Ed, D.Ed.
+  CTET: central teacher eligibility test, TET, teacher eligibility test
+  UGC NET: NET/SET, NET/SLET, CSIR NET, UGC-NET
   CPA: certified public accountant
+  chartered accountant: chartered accountancy, qualified CA, CA Inter, CA Intermediate, CA Final, semi-qualified CA, CA
+  company secretary: qualified CS, CS Inter, CS Executive, CS
+  cost accountant: ICWA, ICWAI, cost and management accountant, cost & management accountant
   CFA: chartered financial analyst
   CFP: certified financial planner
   CIA: certified internal auditor
@@ -50,6 +67,8 @@ export const CREDENTIALS = `
   Series 7: Series 63, Series 65, Series 66, Series 6, FINRA
   NMLS: mortgage license
   insurance license: property and casualty license, P&C license, life and health license, life insurance license, health insurance license, licensed insurance agent
+  IRDA certification: IRDAI certification, IRDAI, IRDA
+  NISM certification: NISM, AMFI certification, AMFI
   real estate license: licensed real estate agent, licensed realtor, brokerage license
   notary: notary public
   bar admission: admitted to the bar, state bar, bar license, licensed attorney, licensed to practice law, member of the bar
@@ -147,6 +166,8 @@ export const PROGRAMS = `
   Toast POS: Toast
   Opera PMS
   QuickBooks
+  Tally: Tally ERP, Tally ERP 9, Tally.ERP 9, Tally.ERP9, TallyPrime, Tally Prime
+  Zoho: Zoho Books, Zoho CRM, Zoho One
   Xero
   Sage
   NetSuite
@@ -159,6 +180,7 @@ export const PROGRAMS = `
   Bloomberg
   Workday
   ADP
+  Naukri: Naukri.com
   Paychex
   Paycom
   Paylocity
@@ -320,8 +342,9 @@ export const EVERYDAY = `
   correspondence
   presentations: presentation decks
   data entry: data input, enter data, entering data
+  back office: back-office, back office operations, back end operations, non-voice process, non voice process
   10-key: ten-key
-  typing: WPM, typing speed, keyboarding
+  typing: WPM, typing speed, keyboarding, English typing, Hindi typing
   record keeping: recordkeeping, records management, accurate records, maintain records, maintaining records
   document management: document control, document preparation, file management, filing, document filing, scanning documents, scan documents
   administrative support: administrative assistance, administrative duties, administrative tasks, clerical, clerical support, clerical duties, clerical tasks, secretarial
@@ -338,7 +361,7 @@ export const EVERYDAY = `
   print production: press checks, prepress, pre-press
   packaging design: package design, packaging
   graphic design: flyers, brochures
-  web design: website design
+  web design: website design, web designing
   interior design
   illustration
   photography
@@ -349,7 +372,7 @@ export const EVERYDAY = `
   journalism: news writing, reporting news
   content strategy
   content marketing
-  content creation: create content, creating content, created content, content development, social media content, blog posts, blogging, blogs
+  content creation: create content, creating content, created content, content development, social media content, blog posts, blogging, blogs, content writing, article writing
   content management systems: CMS, content management system, Sitecore, Contentful
   digital marketing: online marketing, internet marketing, digital campaigns
   email marketing: email campaigns, email campaign, newsletters, newsletter
@@ -387,8 +410,8 @@ export const EVERYDAY = `
   business development: develop new business, new business development
   prospecting: prospect for, prospect new
   cold calling: cold calls, cold called
-  outside sales: field sales, territory sales, door-to-door
-  inside sales: phone sales, telephone sales, telesales, telemarketing
+  outside sales: field sales, territory sales, door-to-door, direct sales
+  inside sales: phone sales, telephone sales, telesales, telemarketing, telecalling, tele calling, tele-calling, telecaller, telecallers, tele caller
   consultative selling: consultative sales, solution selling, solution sales, value-based selling
   closing sales: close sales, closing deals, close deals, closed deals, closed sales
   sales presentations: sales presentation, sales pitches
@@ -397,6 +420,10 @@ export const EVERYDAY = `
   sales management: sales team management, manage * sales team, sales leadership
   territory management: sales territory
   sales pipeline: pipeline management
+  channel sales: channel partners, channel partner, channel management, dealer management, dealer network, dealer development, dealers, distributor management, distributors, distribution network, distribution channels
+  corporate sales: institutional sales
+  FMCG: fast moving consumer goods, fast-moving consumer goods, CPG, consumer packaged goods
+  insurance sales: bancassurance, sell insurance, selling insurance, life insurance sales
   B2B: business-to-business
   B2C: business-to-consumer
   CRM: CRM software, customer relationship management
@@ -407,10 +434,11 @@ export const EVERYDAY = `
   product demonstrations: product demos, demos, demonstrate products
   product knowledge: knowledge of products
   quoting: price quotes, sales quotes, prepare quotes, quotations
-  proposal writing: proposals, proposal development, RFPs, RFP, RFP responses, requests for proposal, request for proposal, bids
+  proposal writing: proposals, proposal development, RFPs, RFP, RFP responses, requests for proposal, request for proposal, bids, tendering, tender documents, tender preparation, e-tendering
   retail: retail management, retail sales, retail experience
   store management: store manager, manage a store, retail store management
-  merchandising: visual merchandising, merchandise displays, product displays, floor displays, floor sets, planograms, planogram
+  merchandising: visual merchandising, merchandise displays, product displays, floor displays, floor sets, planograms, planogram, merchandiser, merchandisers
+  apparel: garments, garment, textiles, textile
   stocking: restocking, restock, stock shelves, stocking shelves, stocked shelves, replenishment, replenish
   loss prevention: shrink, shrinkage, asset protection, theft prevention
   point of sale: POS, POS systems, POS system, cash register, cash registers, cashier, cashiering
@@ -421,8 +449,8 @@ export const EVERYDAY = `
   customer satisfaction: CSAT, satisfaction score, satisfaction scores, guest satisfaction, client satisfaction
   customer success
   conflict resolution: de-escalation, complaints, customer concerns, guest concerns, conflict management, dispute resolution, mediation
-  live chat: chat support, chats
-  call center: call centre, contact center, contact centre, inbound calls, outbound calls
+  live chat: chat support, chats, chat process
+  call center: call centre, contact center, contact centre, inbound calls, outbound calls, BPO, voice process, international voice, domestic voice, inbound process, outbound process, inbound and outbound, inbound/outbound
   SaaS
 
   restaurant management: restaurant operations, restaurant manager, restaurant general manager, front of house, FOH
@@ -457,10 +485,11 @@ export const EVERYDAY = `
   financial reporting: financial reports
   financial analysis
   financial management: fiscal management
-  financial statements: balance sheets, balance sheet, income statements
+  financial statements: balance sheets, balance sheet, income statements, finalization of accounts, finalisation of accounts, accounts finalization, accounts finalisation
   cash flow: cash flow management, cash flow analysis, cash flow forecasting
+  working capital: working capital management
   general ledger: GL
-  journal entries: journal entry
+  journal entries: journal entry, voucher entry, voucher entries, vouchers, vouching
   month-end close: month-end, monthly close, month-end closing, close * books, closing * books, closed * books, year-end close
   reconciliation: reconciliations, reconcile, reconciled, reconciles, reconciling
   accounts payable: AP, A/P
@@ -468,6 +497,7 @@ export const EVERYDAY = `
   invoicing: invoices, invoice processing, invoice
   billing
   payments: payment, payment processing
+  petty cash: petty cash management, petty cash handling
   collections: debt collection, past due accounts, past-due accounts, delinquent accounts, collection calls
   bookkeeping
   payroll
@@ -478,16 +508,19 @@ export const EVERYDAY = `
   cost accounting
   public accounting
   revenue recognition: ASC 606
-  tax preparation: tax returns, tax return, sales tax, use tax, tax compliance, tax planning, tax research, income tax, corporate tax
-  auditing: audit, audits, auditors
+  tax preparation: tax returns, tax return, sales tax, use tax, tax compliance, tax planning, tax research, income tax, corporate tax, taxation, direct tax, direct taxation, direct taxes, indirect tax, indirect taxation, indirect taxes, income tax returns, ITR filing, VAT returns
+  GST: GST returns, GST return, GST filing, GSTR, goods and services tax
+  TDS: TDS returns, TDS return, TDS filing, tax deducted at source
+  statutory compliance: statutory compliances, labour law compliance, PF and ESI, PF & ESI, PF/ESI, PF, ESI, ESIC, EPFO
+  auditing: audit, audits, auditors, statutory audit, tax audit, stock audit
   internal controls: internal control, financial controls
   SOX: Sarbanes-Oxley
   GAAP: U.S. GAAP
   IFRS
   credit analysis: credit risk, credit reports
   loan processing: loan origination, loan documentation, mortgage lending, lending, mortgages, loans, consumer loans, commercial loans
-  banking: retail banking, teller
-  investment management: portfolio management, wealth management, asset management
+  banking: retail banking, teller, CASA
+  investment management: portfolio management, wealth management, asset management, mutual funds, mutual fund
   investment banking
   mergers and acquisitions: M&A, mergers & acquisitions
   retirement planning
@@ -500,22 +533,23 @@ export const EVERYDAY = `
   pivot tables: pivot table, PivotTables
   VLOOKUP: XLOOKUP, vlookups
 
-  recruiting: recruitment, recruit, recruited, talent acquisition, hire * train, hire and onboard, hired * trained, screen applicants, screen candidates, screened applicants, screened candidates, hiring, sourcing candidates
+  recruiting: recruitment, recruit, recruited, talent acquisition, hire * train, hire and onboard, hired * trained, screen applicants, screen candidates, screened applicants, screened candidates, hiring, sourcing candidates, headhunting, head hunting, head-hunting, campus hiring, campus recruitment
+  job boards: job portals, job portal
   interviewing: conduct interviews, conducting interviews, conducted interviews, interview candidates, interviewed candidates
   applicant tracking systems: applicant tracking system, Greenhouse ATS, Taleo
-  onboarding: onboard, onboarded, offboarding, new hire orientation, new employee orientation
-  employee relations: labor relations, labour relations
+  onboarding: onboard, onboarded, offboarding, new hire orientation, new employee orientation, joining formalities, induction
+  employee relations: labor relations, labour relations, industrial relations, grievance handling, grievance redressal, employee grievances
   employment law: labor laws, labor law, employment laws, employment regulations
   leave administration: leave management, leaves of absence
   benefits administration: benefits enrollment, open enrollment, administer * benefits, administered * benefits
   performance management: performance reviews, performance review, performance evaluations, performance evaluation, performance appraisals
   talent management: talent development, succession planning, workforce planning
-  learning and development: L&D, training programs, training program, employee development, staff development
+  learning and development: L&D, training programs, training program, employee development, staff development, training needs, training need identification
   staff training: train new, trained new, training new, trained #, train * associates, train * staff, trained * staff, training * staff, trained * associates, train * team, trained * team, training and development
   coaching: coach, coached
   team leadership: team management, people management, staff management, lead * team, led * team, leading * team, lead * crew, lead #, led #, manage * team, managed * team, managing * team, supervise, supervised, supervising, supervision, staff supervision, supervisory
   scheduling: weekly schedules, weekly schedule, staff schedules, work schedules, employee schedules, staff rota, weekly rota, rotas, rostering, staff scheduling, employee scheduling, schedule * staff, schedule * employees, schedule * team
-  HRIS
+  HRIS: HRMS
 
   project management: manage projects, managing projects, managed projects
   program management
@@ -536,7 +570,7 @@ export const EVERYDAY = `
   regulatory affairs: regulatory submissions
   quality control: quality checks, quality inspection, quality inspections
   quality assurance
-  quality management systems: QMS, quality management system, ISO 9001, ISO 13485, AS9100, IATF 16949, ISO standards
+  quality management systems: QMS, quality management system, ISO 9001, ISO 13485, AS9100, IATF 16949, ISO standards, NABH, NABL, TS 16949
   quality improvement: performance improvement, quality initiatives
   root cause analysis: root cause, corrective actions, corrective action, CAPA
   product strategy
@@ -558,19 +592,20 @@ export const EVERYDAY = `
   quantitative analysis: quantitative research
   qualitative research: qualitative analysis
   dashboards: dashboard
+  MIS reporting: MIS reports, MIS report, MIS, management information system
   business intelligence: BI tools, BI
   fraud prevention: fraud detection
 
   procurement: purchasing, sourcing, strategic sourcing, purchase orders, purchase order
-  vendor management: manage vendors, managing vendors, vendor relationships, vendor relations, supplier relationships, supplier management
+  vendor management: manage vendors, managing vendors, vendor relationships, vendor relations, supplier relationships, supplier management, vendor development, vendor negotiation
   contract management: contract administration, contracts management, manage contracts, contract review
-  inventory management: inventory control, inventory, stock control, manage inventory
+  inventory management: inventory control, inventory, stock control, manage inventory, stock management, store keeping, storekeeping, stores management
   cycle counts: cycle count, cycle counting, inventory counts, physical inventory, stocktakes, stocktaking
   logistics
   supply chain: supply chain management
   demand planning: demand forecasting
   production planning: production scheduling, production schedules, production schedule, master scheduling
-  import and export: customs clearance, customs compliance, freight forwarding, international shipping
+  import and export: customs clearance, customs compliance, freight forwarding, international shipping, import export, import/export, export documentation, import documentation, shipping documentation, EXIM
   warehouse: warehousing
   order processing: order entry, process orders, processing orders, processed orders, order management
   forklift: forklifts, fork lift, forklift operation
@@ -610,6 +645,7 @@ export const EVERYDAY = `
   calibration: calibrate, calibrating
   GD&T: geometric dimensioning and tolerancing
   PLCs: PLC, PLC programming, programmable logic controllers, Allen-Bradley
+  instrumentation: instrumentation and control, I&C
   SCADA: HMI
   hydraulic systems: pneumatics, pneumatic systems, hydraulics and pneumatics, hydraulic and pneumatic
   robotics: robots
@@ -676,7 +712,7 @@ export const EVERYDAY = `
   surveying: topographic surveys, topographic survey, land surveying
   permitting: permits, permit applications
   building codes: building code, code compliance
-  cost estimating: cost estimates, cost estimate, cost estimation, estimating
+  cost estimating: cost estimates, cost estimate, cost estimation, estimating, estimation, bill of quantities, BOQ, rate analysis, quantity surveying, quantity surveyor
   quantity takeoffs: takeoffs, quantity take-offs
   RFIs: RFI
   submittals

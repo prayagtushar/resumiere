@@ -28,7 +28,7 @@ export const SKILLS: Skill[] = [
   ...S('language', [
     ['JavaScript', 'JS', 'ECMAScript', 'ES6'], ['TypeScript', 'TS'], 'Python', 'Java', ['Go', 'Golang'], 'Rust', ['C++', 'CPP'], ['C#', 'CSharp'], 'C',
     'Kotlin', 'Swift', 'Objective-C', 'Ruby', 'PHP', 'Scala', 'Elixir', 'Erlang', 'Haskell', 'Clojure', 'Dart', 'Lua', 'Perl', 'R',
-    'MATLAB', 'Julia', ['Bash', 'shell scripting', 'shell scripts', 'shell script'], 'PowerShell', 'SQL', 'HTML', 'CSS', ['Sass', 'SCSS'], 'Solidity', 'Zig', 'OCaml', 'F#',
+    'MATLAB', 'Julia', ['Bash', 'shell scripting', 'shell scripts', 'shell script'], 'PowerShell', 'SQL', ['HTML', 'HTML5'], ['CSS', 'CSS3'], ['Sass', 'SCSS'], 'Solidity', 'Zig', 'OCaml', 'F#',
     ['Visual Basic', 'VB.NET'], 'COBOL', 'Groovy', 'ABAP', 'PL/SQL', ['T-SQL', 'Transact-SQL'], 'XML', 'JSON'
   ]),
   ...S('framework', [
@@ -36,9 +36,11 @@ export const SKILLS: Skill[] = [
     'Remix', 'Astro', ['Solid', 'SolidJS', 'Solid.js'], ['Node.js', 'Node', 'NodeJS'], 'Deno', 'Bun', ['Express', 'Express.js'], 'NestJS', 'Fastify', 'Django', 'Flask', 'FastAPI',
     ['Ruby on Rails', 'Rails'], ['Spring', 'Spring Boot'], ['.NET', 'dotnet', 'ASP.NET'], 'Laravel', 'Phoenix', 'Gin', 'Actix', 'Axum', 'Tokio',
     'SwiftUI', 'UIKit', ['Jetpack Compose', 'Compose UI'], 'Flutter', 'Electron', 'Tauri', ['Tailwind', 'Tailwind CSS', 'TailwindCSS'], 'Redux', 'GraphQL',
-    ['gRPC'], ['REST', 'RESTful', 'REST APIs', 'REST API'], 'WebSockets', 'WebAssembly', ['Three.js'], 'D3', 'jQuery', 'Storybook', 'Webpack', 'Vite',
+    ['gRPC'], ['REST', 'RESTful', 'REST APIs', 'REST API', 'Web API', 'Web APIs'], 'WebSockets', 'WebAssembly', ['Three.js'], 'D3', 'jQuery', 'Storybook', 'Webpack', 'Vite',
     'Jest', 'Vitest', 'Cypress', 'Playwright', 'Selenium', 'pytest', 'JUnit', ['Unity'], ['Unreal Engine', 'Unreal'],
-    'Hibernate', 'Entity Framework', 'Blazor'
+    'Hibernate', 'Entity Framework', 'Blazor',
+    ['Java EE', 'J2EE', 'JEE', 'Jakarta EE'], ['Servlets', 'Servlet'], 'JSP', 'EJB', 'JPA', 'Struts', 'JSF', ['MVC', 'ASP.NET MVC'], ['ADO.NET'], 'LINQ', 'WCF', 'WPF', ['CodeIgniter', 'Code Igniter'], ['CakePHP', 'Cake PHP'], 'Yii', 'Joomla', 'Bootstrap', ['AJAX'],
+    ['Android', 'Android SDK', 'Android development'], ['iOS', 'iOS development', 'iOS SDK'], 'Core Data', 'TestNG', ['Appium'], ['Embedded C'], 'RTOS', 'VLSI', ['Apex'], ['Visualforce'], ['Lightning Web Components', 'LWC', 'Salesforce Lightning']
   ]),
   ...S('cloud', [
     ['AWS', 'Amazon Web Services'], ['GCP', 'Google Cloud', 'Google Cloud Platform'], ['Azure', 'Microsoft Azure'], 'Lambda', ['EC2'], ['S3'], ['ECS'], ['EKS'],
@@ -46,13 +48,14 @@ export const SKILLS: Skill[] = [
     'Heroku', 'Firebase', 'Supabase', 'Nginx', 'Linux', ['CI/CD', 'CI', 'continuous integration', 'continuous delivery'], ['GitHub Actions'], ['Azure DevOps'], 'Jenkins',
     'CircleCI', 'GitLab', 'ArgoCD', 'Prometheus', 'Grafana', 'Datadog', ['OpenTelemetry', 'OTel'], 'Sentry', 'New Relic', 'Splunk', ['ELK', 'Elastic Stack'],
     ['VMware', 'vSphere', 'ESXi'], 'Hyper-V', 'Citrix', 'OpenShift', 'Puppet', ['Unix'], ['Windows Server'], ['Active Directory'], ['cloud computing', 'cloud infrastructure', 'cloud architecture', 'cloud services'],
-    ['infrastructure as code', 'IaC']
+    ['infrastructure as code', 'IaC'], ['Tomcat', 'Apache Tomcat'], ['WebLogic', 'Oracle WebLogic'], ['WebSphere', 'IBM WebSphere'], ['JBoss', 'WildFly'], ['mainframe', 'mainframes', 'JCL', 'CICS']
   ]),
   ...S('data', [
     ['PostgreSQL', 'Postgres'], ['SQL Server', 'MSSQL', 'MS SQL'], 'MySQL', 'SQLite', ['MongoDB', 'Mongo'], 'Redis', 'Cassandra', 'DynamoDB', 'Elasticsearch', 'OpenSearch', 'Kafka',
     'RabbitMQ', ['SQS'], 'Snowflake', 'BigQuery', 'Redshift', 'Databricks', ['Spark', 'Apache Spark', 'PySpark'], 'Hadoop', 'Airflow', 'dbt', 'Flink',
     'pandas', 'NumPy', 'Polars', 'Tableau', ['Power BI', 'PowerBI'], 'Looker', ['ETL', 'ELT'], ['data pipelines', 'data pipeline'], ['data warehouse', 'data warehousing'],
     'ClickHouse', 'Neo4j', 'Prisma', ['ORM'], ['NoSQL'], 'Excel',
+    'DB2', 'Sybase', ['TIBCO'], 'Pega', 'DataStage', ['SAP BusinessObjects', 'Business Objects', 'BusinessObjects'],
     'Teradata', 'Informatica', 'SSIS', 'SSRS', 'Crystal Reports', 'Cognos', 'Hive', 'MariaDB'
   ]),
   ...S('ai', [
@@ -73,17 +76,17 @@ export const SKILLS: Skill[] = [
     ['unit testing', 'unit tests'], ['integration testing', 'integration tests'], ['code review', 'code reviews'], ['Agile'], ['Scrum'], ['Kanban'],
     ['DevOps'], ['SRE', 'site reliability'], ['observability'], ['monitoring'], ['incident response', 'on-call'], ['security'], ['OAuth', 'OAuth2'], ['SSO'],
     ['accessibility', 'a11y', 'WCAG'], ['performance optimization', 'performance tuning'], ['caching'], ['scalability', 'scalable'], ['high availability'],
-    ['A/B testing', 'A/B tests', 'A/B test', 'experimentation'], ['data modeling'], ['design systems', 'design system'], ['responsive design', 'responsive interfaces', 'responsive layouts'], ['SEO'], ['mobile development'],
-    ['object-oriented programming', 'OOP'], ['functional programming'], ['data structures'], ['algorithms'], ['concurrency', 'multithreading'],
+    ['A/B testing', 'A/B tests', 'A/B test', 'experimentation'], ['data modeling'], ['design systems', 'design system'], ['responsive design', 'responsive interfaces', 'responsive layouts'], ['SEO', 'search engine optimization', 'search engine optimisation', 'on-page SEO', 'off-page SEO', 'link building'], ['mobile development', 'mobile app development', 'mobile applications'], ['web services', 'web service', 'SOAP web services', 'RESTful web services'], ['SOAP'], ['SOA', 'service-oriented architecture', 'service oriented architecture'],
+    ['object-oriented programming', 'OOP', 'OOPS', 'OOPs', 'object-oriented design', 'OOAD'], ['functional programming'], ['data structures'], ['algorithms'], ['concurrency', 'multithreading'],
     ['mentoring', 'mentorship'], ['technical leadership'], ['stakeholder management'], ['cross-functional'], ['product management'], ['user research', 'usability testing', 'usability tests', 'user interviews'],
-    ['UX', 'user experience'], ['UI design'], ['prototyping'], ['documentation'], ['communication'], ['state management'], ['end-to-end testing', 'end-to-end tests', 'E2E tests', 'E2E testing'],
-    ['software development', 'software engineering', 'application development'], ['web development'], ['full-stack development', 'full-stack'], ['front-end development', 'frontend', 'front-end developer', 'front-end engineer'],
-    ['back-end development', 'backend', 'back-end developer', 'back-end engineer'], ['SDLC', 'software development life cycle', 'software development lifecycle'], ['computer science'], ['design patterns'], ['scripting'], ['version control', 'source control'],
-    ['software testing', 'test plans', 'test cases', 'manual testing', 'regression testing', 'functional testing', 'QA testing', 'UAT', 'user acceptance testing'], ['test automation', 'automated testing', 'automated tests'],
+    ['UX', 'user experience'], ['UI design', 'user interface design', 'UI/UX design', 'UI/UX'], ['prototyping'], ['documentation'], ['communication'], ['state management'], ['end-to-end testing', 'end-to-end tests', 'E2E tests', 'E2E testing'],
+    ['software development', 'software engineering', 'application development'], ['web development'], ['full-stack development', 'full-stack'], ['front-end development', 'frontend', 'front-end', 'front-end developer', 'front-end engineer', 'UI development', 'UI developer'],
+    ['back-end development', 'backend', 'back-end', 'back-end developer', 'back-end engineer'], ['SDLC', 'software development life cycle', 'software development lifecycle'], ['computer science'], ['design patterns'], ['scripting'], ['version control', 'source control'],
+    ['debugging'], ['configuration management'], ['software architecture', 'solution architecture', 'system architecture'], ['production support', 'application support'], ['performance testing', 'load testing', 'JMeter', 'LoadRunner'], ['big data'], ['stored procedures', 'stored procedure'], ['software testing', 'test plans', 'test cases', 'manual testing', 'regression testing', 'functional testing', 'QA testing', 'UAT', 'user acceptance testing'], ['test automation', 'automated testing', 'automated tests', 'automation testing', 'QA automation'],
     ['system administration', 'systems administration', 'system administrator', 'systems administrator', 'group policy', 'server administration'], ['network administration', 'TCP/IP', 'LAN/WAN', 'LAN', 'WAN', 'routing and switching', 'network infrastructure', 'network engineering', 'network administrator', 'computer networking', 'computer networks', 'network configuration'],
     ['network security'], ['firewalls', 'firewall'], ['VPN', 'VPNs'], ['DNS'], ['DHCP'], ['virtualization'], ['operating systems'], ['Windows', 'Microsoft Windows'], ['macOS', 'Mac OS'], ['hardware troubleshooting', 'computer hardware', 'PC repair', 'hardware support'],
     ['cybersecurity', 'cyber security', 'information security'], ['penetration testing', 'pen testing'], ['vulnerability management', 'vulnerability assessment', 'vulnerability assessments'], ['SIEM'], ['identity and access management', 'IAM', 'identity management'], ['encryption'],
-    ['disaster recovery', 'business continuity'], ['backups', 'backup and recovery'], ['database administration', 'database management', 'database administrator', 'relational databases', 'database design'],
+    ['disaster recovery', 'business continuity'], ['backups', 'backup and recovery'], ['database administration', 'database management', 'database administrator', 'relational databases', 'database design', 'RDBMS'],
     ['data science'], ['data engineering'], ['data governance', 'data quality'], ['data migration'], ['data integration'], ['data mining'], ['IoT', 'Internet of Things'], ['blockchain'], ['ITSM', 'IT service management', 'incident management', 'problem management']
   ]),
   ...named('credential', CREDENTIALS),
@@ -120,7 +123,7 @@ export interface JobMatch {
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** Who does the hiring, and how an application goes: not a skill the job asks for. */
-const RECRUITERS = '(?!\\s+(?:and\\s+staffing\\s+)?(?:process|team|partner|department|fraud|scam|firm|compan|agenc|solutions|services|incentive|bonus|fees|privacy|contact|office|assistant|relocation|at\\b|for\\s+(?:this|an?|team)\\b)|(?:,|\\s+and/or)\\s+(?:relocation|retention))'
+const RECRUITERS = '(?!\\s+(?:and\\s+staffing\\s+)?(?:process|notice|notification|drive|rally|advertisement|team|partner|department|fraud|scam|firm|compan|agenc|solutions|services|incentive|bonus|fees|privacy|contact|office|assistant|relocation|at\\b|for\\s+(?:this|an?|team)\\b)|(?:,|\\s+and/or)\\s+(?:relocation|retention))'
 /** Context that turns a name into an ordinary phrase: "Go-to-market", "Series C", "C-suite", "Phoenix, AZ", "maternity leave". */
 const NOT: Record<string, [before: string, after: string]> = {
   Go: ['', '(?![\\s-]+(?:to[\\s-]+market|the|above|beyond|live|getter|ahead|further|out|home|back)\\b)'],
@@ -144,7 +147,7 @@ const NOT: Record<string, [before: string, after: string]> = {
   'safety procedures': ['(?<!food\\s)', ''],
   'safety standards': ['(?<!food\\s)', ''],
   'safety regulations': ['(?<!food\\s)', ''],
-  hiring: ['(?<!\\b(?:now|are|is|currently|actively|immediately|be|urgently|the|our|this|when|at|by|unique|committed to)\\s)', '(?!\\s+(?:manager|process|team|range|event|bonus|requirement|for|an?|now|immediately|salary|pay|preference|decision|practice|polic|authority|contingent|incentive|guideline|flexibilit|compan|job|experienced|path))'],
+  hiring: ['(?<!\\b(?:now|are|is|currently|actively|immediately|be|urgently|urgent|mega|immediate|the|our|this|when|at|by|unique|committed to)\\s)', '(?!\\s+(?:manager|process|team|range|event|bonus|requirement|for|an?|now|immediately|salary|pay|preference|decision|practice|polic|authority|contingent|incentive|guideline|flexibilit|compan|job|experienced|path))'],
   recruiting: ['(?<!\\b(?:is|are|now|currently|actively|our)\\s)', RECRUITERS],
   recruitment: ['', RECRUITERS],
   'talent acquisition': ['', RECRUITERS],
@@ -154,6 +157,8 @@ const NOT: Record<string, [before: string, after: string]> = {
   concrete: ['', '(?!\\s+(?:examples?|plans?|results?|ideas?|steps?|goals?|evidence|actions?)\\b)'],
   'mental health': ['', '(?!\\s+(?:days?|benefits?|resources|support|coverage|and wellness))'],
   loans: ['(?<!\\bstudent\\s)', '(?!\\s+(?:forgiveness|repayment|assistance))'],
+  // Papers go into a cabinet, returns to the tax office and suits to a court.
+  filing: ['(?<!\\b(?:GST|TDS|ITR|tax|returns?|patent|court|legal|claims?|ROC|regulatory|SEC|e)[\\s-])', '(?!\\s+(?:of\\s+)?(?:[\\w&/]+\\s+){0,3}(?:returns?|tax(?:es)?|claims?|patents?|lawsuits?|motions?|suits?|appeals?|GST|TDS|ITR)\\b)'],
   retail: ['', '(?!\\s+(?:discount|partner|price|perk))'],
   catering: ['', '(?!\\s+to\\b)'],
   assembling: ['', '(?!\\s+(?:contract|document|information|data|report|material|packet|file|team|proposal|binder|the team))'],
@@ -204,7 +209,23 @@ const ONLY_BY: Record<string, RegExp> = {
   EMR: /patient|clinic|nurs|physician|hospital/i,
   CBT: /therap|counsel|psycholog/i,
   DBT: /therap|counsel|psycholog/i,
-  EMT: /ambulance|paramedic|patient|rescue|emergency medical/i
+  EMT: /ambulance|paramedic|patient|rescue|emergency medical/i,
+  'Tally|Tally': /account|\bGST\b|\bTDS\b|\bERP\b|voucher|ledger|book-?keep|\bMS\b|b\.? ?com\b/i,
+  'chartered accountant|CA': /chartered acc|\bICAI\b|\bGST\b|\bTDS\b|\bICWA\b|company secretar|statutory|\bCA[ /-]*(?:inter|final|ipcc|firm|fresher|qualified|articleship)/i,
+  'company secretary|CS': /company secretar|\bICSI\b|\bROC\b|\bCA\s*[\/,]\s*CS\b/i,
+  TDS: /\btax|\bGST\b|tally|account|\bPF\b/i,
+  'statutory compliance|PF': /\bESIC?\b|statutory|provident/i,
+  'statutory compliance|ESI': /\bPF\b|statutory|insurance corporation/i,
+  'MIS reporting|MIS': /report|excel|prepar|dashboard/i,
+  Struts: /\bjava\b|\bj2ee\b|spring|hibernate/i,
+  Apex: /salesforce|\bsfdc\b|visualforce|oracle/i,
+  JSF: /\bjava\b|\bj2ee\b/i,
+  MVC: /\.net|\bc#|\bphp\b|\bjava\b|spring|laravel|angular|ruby|framework/i,
+  'statutory compliance|EPFO': /./,
+  estimation: /\bBOQ\b|quantit|tender|construct|civil|\bcost|rate analysis|drawings/i,
+  induction: /\bHR\b|human resource|recruit|joining|onboard/i,
+  dealers: /\bsales\b|distribut|channel/i,
+  distributors: /\bsales\b|dealers?|channel|\bFMCG\b/i
 }
 /** A city or a person's name unless one of its companions is there too. */
 const WITH: Record<string, string[]> = { Phoenix: ['Elixir'], Julia: ['Python', 'R', 'MATLAB'] }
@@ -215,6 +236,7 @@ const EXACT = new Set(
     'Swift Spark Excel Node Solid Bun Express Spring Phoenix Gin Remix Astro Unity Unreal Segment Rust Dart Julia Flask Rails Flutter Electron Lambda Helm Airflow ' +
     'Sketch Notion Maven Yarn Sentry Storybook Playwright Illustrator Intercom Workday Epic Word Outlook Teams Zoom Slack Concur Sage Polish REST RAG SAP ELK POS ' +
     'Relativity Clio Jobber Seesaw Blackboard Gusto Trimble Braze Wix JMP Resy Basecamp Schoology Pyxis Kinaxis Coupa Tekla Enscape ' +
+    'Tally Bootstrap Tomcat Struts Apex Naukri JSP EJB JPA JSF MVC WCF WPF LINQ SOAP SOA AJAX LWC GST TDS PF ESI MIS BOQ CASA CS CA ANM GNM BDS NISM IRDA TET BPO ' +
     'Hive Puppet Swagger Windows Unix Blender Miro Asana Oracle Toast Stata Creo Taleo SAS SEM CMS PALS CEN CIA CST MIG TIG ABA DEA LAN WAN LMS ASE ' +
     'security monitoring communication documentation caching prototyping'
   ).split(' ')
@@ -403,6 +425,13 @@ const SHOWN_BY: Record<string, string[]> = {
   'electronic health records': ['Epic', 'Cerner', 'Meditech', 'Allscripts', 'athenahealth', 'eClinicalWorks', 'NextGen Healthcare', 'PointClickCare'],
   'workplace safety': ['OSHA'],
   ADN: ['BSN', 'MSN'],
+  BSN: ['B.Sc Nursing', 'MSN'],
+  GNM: ['B.Sc Nursing', 'BSN'],
+  ANM: ['GNM', 'B.Sc Nursing'],
+  'B.Pharm': ['M.Pharm'],
+  'D.Pharm': ['B.Pharm', 'M.Pharm'],
+  'web services': ['REST', 'SOAP'],
+  'big data': ['Hadoop', 'Spark'],
   LPN: ['RN'],
   CNA: ['RN', 'LPN'],
   EIT: ['PE license'],
@@ -430,18 +459,18 @@ const SKIP_HEAD = list(
   "(?:more )?about (?:us|our\\b.*|the (?:company|organi[sz]ation|school|hospital|firm|business|client|employer|practice|agency|trust|team))|about [\\w&.' -]+ (?:inc|llc|ltd|group|company)",
   'who we are|our (?:story|mission|values|vision|culture|company|purpose|clients?|school|hospital|commitment|people|promise|history)\\b.*',
   '(?:company|organi[sz]ation|business|employer|corporate|agency|firm|school|hospital|client) (?:overview|description|profile|background|information|info|summary|culture|values)|the company|life at .*|meet .*',
-  '(?:equal|eeo|eoe)\\b.*|diversity\\b.*|(?:our )?commitment to\\b.*|accommodations?|disclaimers?|legal notice|privacy\\b.*|e-verify\\b.*|notice\\b.*|right to work|background checks?',
+  '(?:equal|eeo|eoe)\\b.*|diversity\\b.*|(?:our )?commitment to\\b.*|accommodations?|disclaimers?|legal notice|privacy\\b.*|e-verify\\b.*|notice\\b(?! period).*|right to work|background checks?',
   '(?:how to |to )?apply(?: now| today| online)?|(?:the |our )?(?:hiring|interview|interviewing|application|selection|recruitment)(?: and \\w+)? (?:process|instructions|deadline|details)|next steps|contact(?: us| information| details)?|(?:additional|other|further|more|important) (?:information|info|details|notes?)|similar jobs|set alert\\b.*|people also\\b.*',
   'conditions of employment|(?:job|requisition|req) (?:id|number)|(?:the|our) team|pay transparency\\b.*|reasonable accommodations?\\b.*|shift and schedule|(?:work )?schedules?|(?:working )?hours|shifts?|job type|employment type|work setting|(?:job |work )?locations?|start date|closing date|deadline|physical\\b.*|work(?:ing)? (?:environment|conditions)|travel(?: requirements)?'
 )
-const NICE_HEAD = /^(?:(?:some |our |it's |these are )?(?:nice[ -]to[ -]haves?|good to have|great to have|preferred|desirable|desired|bonus|extra credit|extra points|even better|a plus|big plus|plus|pluses|optional|not required|ways to stand out)\b|.*\b(?:nice to have|a plus|bonus points|stand out|sets? you apart)$|how to stand out\b)/
+const NICE_HEAD = /^(?!desired (?:candidate )?profile)(?:(?:some |our |it's |these are )?(?:nice[ -]to[ -]haves?|good to have|great to have|preferred|desirable|desired|bonus|extra credit|extra points|even better|a plus|big plus|plus|pluses|optional|not required|ways to stand out)\b|.*\b(?:nice to have|a plus|bonus points|stand out|sets? you apart)$|how to stand out\b)/
 /** Without a colon it has to be nothing but a heading: "BSN preferred" is a requirement of its own. */
 const BARE_NICE = list(
   "(?:some |our |it's |these are )?(?:nice[ -]to[ -]haves?|good to have|great to have|extra credit|even better(?: if\\b.*)?|a? ?plus(?: if\\b.*)?|pluses|bonus(?: points| skills)?(?: (?:if|for)\\b.*)?|(?:preferred|desirable|desired|bonus|optional)(?: (?:but not required|qualifications?|skills?|experience|requirements?|criteria|education|knowledge|attributes|and|&|\\/))*)|what (?:will|would) (?:make you stand out|set you apart)|what sets you apart|(?:ways|how) to stand out\\b.*|desired characteristics"
 )
-const WORK = 'role|job|position|opportunity|responsibilit(?:y|ies)|duties|functions|tasks|accountabilities|requirements?|qualifications|skills|experience|education|competencies|criteria|knowledge|abilities|credentials|certifications?|licen[sc]es?|licensure|summary|description|overview|purpose|specification|objectives?|expectations|candidate|profile|must[- ]haves?|scope'
+const WORK = 'role|job|position|opportunity|responsibilit(?:y|ies)|duties|functions|tasks|accountabilities|requirements?|qualifications|skills|key ?skills|experience|education|competencies|criteria|eligibility|knowledge|abilities|credentials|certifications?|licen[sc]es?|licensure|summary|description|overview|purpose|specification|objectives?|expectations|candidate|profile|must[- ]haves?|scope'
 const WANT_HEAD = list(
-  `(?:(?:the|your|our|this|a|an|full|key|main|primary|core|essential|minimum|basic|required|general|specific|principal|major|daily|technical|professional|ideal|successful|person|about|and|&|\\/|of|for|${WORK}) )*(?:${WORK})(?: (?:and|&|\\/|or|the|required|needed|include|includes|${WORK}))*`,
+  `(?:(?:the|your|our|this|a|an|full|key|main|primary|core|essential|minimum|basic|required|general|specific|principal|major|daily|technical|professional|ideal|successful|desired candidate|desired|person|about|and|&|\\/|of|for|${WORK}) )*(?:${WORK})(?: (?:and|&|\\/|or|the|required|needed|include|includes|${WORK}))*`,
   "(?:what|who|how)\\b.*|about you|is this you|required|additional \\w+|job details|(?:general|basic|primary) function|your (?:impact|mission|background|profile)|(?:you|you'll|you're|we need|we're looking|we are looking|we require|we expect|in this role|as (?:a|an|our)|a (?:typical )?day in|a typical day|day[- ]to[- ]day|your day|responsible for)\\b.*|ideally.*"
 )
 const BULLET = /^\s*[-–•*·▪◦●○✓✔➢➤]\s*/
@@ -460,7 +489,7 @@ function heading(line: string): Part | null {
 /** A heading in the middle of a line: posts copied from some sites arrive as one long paragraph. */
 const INLINE_HEAD = /([.;!?])[ \t]+(?=(?:nice[\s-]to[\s-]haves?|good to have|preferred(?: qualifications| skills)?|bonus(?: points)?|(?:minimum |basic |required )?qualifications|requirements|must[\s-]haves?|(?:key )?responsibilities|duties|benefits|perks|compensation|schedule|pay|salary|location|about us)\s*:)/gi
 /** "Pay: $24 an hour", "Location: Reno": facts about the job, on a line of their own. */
-const FACT = /^(?:company|employer|organi[sz]ation|location|salary|pay|rate|wage|hours|schedule|shift|job (?:type|id|code|location|number|requisition\b.*)|req(?:uisition)?\b.*|reference|ref|contract(?: type)?|employment type|time type|category|department|division|posted\b.*|(?:start|closing|end|application|interview) dates?|closes|interviews?|deadline|remote|travel|reports to|benefits|perks|compensation|bonus|flsa\b.*|website|contact|email|phone|deadline|industry|seniority level)\b[^:]{0,20}:\s*\S/i
+const FACT = /^(?:company|employer|organi[sz]ation|location|salary|pay|ctc|stipend|rate|wage|hours|schedule|shift|timings?|working (?:days|hours)|week ?off|notice period|joining|openings?|(?:no\.?|number) of (?:openings|positions|posts|vacancies)|vacancies|applicants|duration|age(?: limit)?|gender|venue|date|time|role category|functional area|(?:ug|pg|doctorate)|job (?:type|id|code|location|number|requisition\b.*)|req(?:uisition)?\b.*|reference|ref|contract(?: type)?|employment type|time type|category|department|division|posted\b.*|(?:start|closing|end|application|interview) dates?|closes|interviews?|deadline|remote|travel|reports to|benefits|perks|compensation|bonus|flsa\b.*|website|contact|email|phone|deadline|industry|seniority level)\b[^:]{0,20}:\s*\S/i
 /** The small print, and what the job gives rather than asks for. */
 const SMALL_PRINT =
   /equal (?:employment )?opportunit|\bE\.?E\.?O\b|affirmative action|without regard to|regardless of (?:race|age|sex|gender)|\b(?:race|religion|veteran|marital|disability|vaccination) (?:status|,)|protected (?:class|characteristic|veteran)|reasonable (?:accommodation|adjustment)|e-verify|authori[sz]ed to work|(?:right|eligible|eligibility) to work|sponsor\w* (?:a )?visas?|visa sponsor|(?:background|security) (?:check|screen|investigation)|(?:terms|aspects|conditions|phases)(?: (?:and|or|&) (?:terms|conditions|privileges))? of (?:the )?employment|employment (?:decision|practice|polic)|hiring, (?:placement|promotion|upgrading)|during the (?:application|recruit|interview|hiring)|(?:our|the) (?:recruit\w+|candidate|applicant) privacy|drug[- ](?:screen|test|free)|celebrate divers|inclusive (?:environment|workplace|culture)|studies show|encourage(?:d)? (?:you )?to apply|every (?:single )?(?:requirement|qualification)|registered trademark|used under licen[sc]e|not affiliated with|(?:candidates?|applicants?) (?:will|must) (?:be subject|undergo|need to pass|complete an?\b.*check)|\bDBS\b|401\s?\(?k|403\s?\(?b|pension|paid (?:time off|vacation|leave|holidays|parental|training|lunch)|(?:medical|health|dental|vision)(?:,| and| &) (?:medical|health|dental|vision)|(?:health|dental|medical|life) (?:insurance|coverage|benefits)|\bPTO\b|tuition|stock options|sign[- ]on bonus|(?:quarterly|annual|discretionary|referral|performance) bonus|employee discount|(?:competitive|base|starting) (?:salary|pay|compensation)|salary range|(?:per|an) (?:hour|annum)|\/(?:hr|yr|hour|year)\b|a (?:year|hour) -|[$£€][\d,.]+k? ?(?:-|–|to) ?[$£€]|send (?:us )?(?:your|a) (?:resume|cv|cover)|(?:click|press|tap) (?:the )?.{0,12}apply|how to apply|no (?:agencies|recruiters|phone calls)|principals only|applicants?\b.*\bago|ago\b.*\bapplicants?|reviewing applicants|promoted by|clicked apply|out of 5 stars|^(?:share|save|apply(?: now)?|easy apply|show more.*|show less|report (?:this )?job|.* logo)$/i

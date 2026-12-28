@@ -2,7 +2,7 @@
 
 const ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi
 /** "jobs [at] harbor (dot) com" */
-const spelledOut = (post: string): string => post.replace(/\s*[[(]\s*at\s*[\])]\s*/gi, '@').replace(/\s*[[(]\s*dot\s*[\])]\s*/gi, '.')
+const spelledOut = (post: string): string => post.replace(/\s?[[(]\s?at\s?[\])]\s?/gi, '@').replace(/\s?[[(]\s?dot\s?[\])]\s?/gi, '.')
 
 /** Before the @, a box that is there for applications, and one that is not. */
 const FOR_IT = /^(?:jobs?|careers?|hr|hiring|recruit\w*|talent\w*|resumes?|cvs?|apply\w*|applications?|employment|staffing|vacanc\w+|joinus|join|work(?:withus|forus)?|personnel|humanresources)(?=[._+-]|\d*$|[A-Z])/i

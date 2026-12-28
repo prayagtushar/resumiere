@@ -1,5 +1,6 @@
 import { townOnly } from './address'
 import { clean, visible } from './templates/common'
+import { withoutPersonal } from './personal'
 import { eachPhone, PHONE } from './redact'
 import { linkTo, prettyUrl } from './tex'
 import type { ResumeData, Section } from './types'
@@ -135,11 +136,18 @@ function withoutPhone(data: ResumeData): ResumeData {
   }
 }
 
+/** What the web page has less than the resume, for the message after making one. */
+export function leftOut(raw: ResumeData): string {
+  const data = clean(raw)
+  const own = JSON.stringify(withoutPersonal(data).sections) !== JSON.stringify(data.sections)
+  return [data.basics.phone.trim() && 'your phone number', own && 'your personal details'].filter(Boolean).join(' and ')
+}
+
 /** The resume as one HTML file: no scripts, no fonts or files to load, ready to
- *  put on any host. The phone number and the street
- *  are left out, since pages get scraped. */
+ *  put on any host. The phone number, the street and personal details such as a date of
+ *  birth are left out, since pages get scraped. */
 export function toWebPage(raw: ResumeData, accent = '1E4E9C'): string {
-  const data = withoutPhone(clean(raw))
+  const data = withoutPhone(withoutPersonal(clean(raw)))
   const b = data.basics
   const name = b.name.trim() || 'Resume'
   const title = [name, b.headline.trim()].filter(Boolean).join(' – ')

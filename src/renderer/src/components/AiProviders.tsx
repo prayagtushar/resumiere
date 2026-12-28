@@ -137,7 +137,7 @@ export function AiProviders({ settings, save }: Props) {
         <div className="min-w-0 flex-1">
           <div className="text-[13px]">{mine ? 'Or an AI app, for more' : 'AI apps on this Mac'}</div>
           <div className="text-xs leading-relaxed text-fg-faint">
-            They also draft letters, score your resume and answer questions, with a plan or account you may already have. What you ask about is sent to them, without your email address and phone number.
+            They also draft letters, score your resume and answer questions, with a plan or account you may already have. What you ask about is sent to them, without your email address, phone number, street or ID numbers.
           </div>
         </div>
         <button

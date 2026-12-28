@@ -124,8 +124,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   you got. Its second page is for what every form asks and no resume says: notice period, desired salary, permission to
   work, references. You write those once. When you close it, the app asks whether the application went out.
 - **Export.** PDF (⌘E), Word, plain text, LaTeX, Markdown, [JSON Resume](https://jsonresume.org), and a web page in one
-  HTML file (without your phone number). What goes to someone is called after you and the company ("Jane Doe Resume –
-  Cedar Clinic.docx"). ⌘P prints the page as it is.
+  HTML file (without your phone number, street, ID numbers or date of birth). What goes to someone is called after you
+  and the company ("Jane Doe Resume – Cedar Clinic.docx"). ⌘P prints the page as it is.
 - **Files.** `.resume` (form data, JSON) and `.tex`. Double-click either in Finder to open it.
 - **Project folder.** Choose a folder (sidebar, ⌃⌘S) to manage every resume, version and cover letter in one place:
   - Create, rename, duplicate, drag to move, delete and filter; pick several with ⌘-click or ⇧-click. Deleting, moving and adding can be undone with ⌘Z.

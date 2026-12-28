@@ -37,7 +37,7 @@ import { CompareDialog, whenLabel, type CompareWith } from './components/Compare
 import type { Application } from '../../shared/resume/before'
 import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, withStatus } from '../../shared/resume/job'
 import { hasAccent } from '../../shared/resume/accent'
-import { toWebPage } from '../../shared/resume/webpage'
+import { leftOut, toWebPage } from '../../shared/resume/webpage'
 import { redactContacts } from '../../shared/resume/redact'
 import { aiText, toJsonResume, toMarkdown, toPlainText } from '../../shared/resume/exports'
 import { flushSync } from 'react-dom'
@@ -1033,7 +1033,7 @@ export default function App(): React.JSX.Element {
           if (!data) return notify(`${label} export needs a resume made with the form.`, 'hint')
           if (!(await resumeReady())) return
           const p = await window.api.exportFile(kind, { text: make(data) }, name, folder)
-          exported(p, `Exported ${basename(p ?? '')}${kind === 'html' && data.data.basics.phone.trim() ? ', without your phone number' : ''}.`)
+          exported(p, `Exported ${basename(p ?? '')}${kind === 'html' && leftOut(data.data) ? `, without ${leftOut(data.data)}` : ''}.`)
         }
       ])
     ),

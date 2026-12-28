@@ -158,8 +158,12 @@ it('knows the main sections where some headings are in capitals and some are not
 })
 
 it('says nothing went missing for the words of a table or a form', () => {
-  const text = `${top}EDUCATION\nQualification\tInstitution\tYear of Passing\tPercentage\nB.Com\tOsmania University\t2015\t65%\nWORK EXPERIENCE\nOrganization\t: Himalaya Foods\nDesignation\t: Cashier\nPeriod\t: 2016 – 2018\nRoles and Responsibilities:\n• Closed the till and counted the stock`
-  expect(importDrift(text, parseResumeText(text, false)).missing).toEqual([])
+  const text = `BIO-DATA\nName: Ananya Ramesh\nE-Mail ID: ananya@mail.test\nMob. No: 98765 43210\n\nACADEMIC QUALIFICATION\nQualification\tInstitution\tYear of Passing\tPercentage\nB.Com\tOsmania University\t2015\t65%\nWORK EXPERIENCE\nOrganization\t: Himalaya Foods\nDesignation\t: Cashier\nPeriod\t: 2016 – 2018\nRoles and Responsibilities:\n• Closed the till and counted the stock\nCurrently working as a Clerk in City Hall since 2019\nCOMPUTER KNOWLEDGE\nTally, Excel`
+  const read = parseResumeText(text, false)
+  expect(importDrift(text, read)).toMatchObject({ missing: [], added: [] })
+  // A dash written another way is no loss either, but a line that is gone is.
+  expect(importDrift('EXPERIENCE\nCashier, Big Basket Mart, 2016-present', parseResumeText('Rahul Verma\nEXPERIENCE\nCashier, Big Basket Mart, 2016 – present', false)).missing).toEqual([])
+  expect(importDrift(`${text}\nOpened two stores in Pune`, read).missing).toEqual(['opened', 'two', 'stores', 'pune'])
 })
 
 describe('tables in a PDF', () => {

@@ -1,4 +1,5 @@
 import { CITIES } from './cities'
+import { COUNTRIES, STATES } from './regions'
 
 /** "18 Alder Lane" or "1860 McCollum St. Apt 4", at the start of an address. */
 export const STREET = /^\d+[A-Za-z]?\s+\p{Lu}[\p{L}\d .'’-]*\b(?:street|st|avenue|ave|road|rd|lane|ln|drive|dr|boulevard|blvd|circle|cir|court|ct|way|place|pl|parkway|pkwy|terrace|highway|hwy)\b\.?(?:,? (?:no\.?|apt\.?|apartment|unit|suite|#)\s?\w+)?/iu
@@ -25,10 +26,14 @@ export const parts = (location: string): { text: string; home: boolean }[] => {
       const text = p.replace(POSTCODE, '').replace(/\s*[-–—]\s*$/, '').trim()
       return { text, home: numbered || /\d/.test(text) || UNIT.test(text) || PREMISES.test(text) || (ROAD.test(text) && !TOWN.test(text)) }
     })
-  // "B-204, Sai Residency, Sector 21, Gurugram": all that stands before the town leads to the door.
-  const last = Math.max(...all.map((p, i) => (p.home ? i : -1)))
-  const town = Math.max(...all.map((p, i) => (CITIES.has(p.text) ? i : -1)))
-  return [...(street ? [{ text: street, home: true }] : []), ...all.map((p, i) => ({ ...p, home: p.home || (last >= 0 && i < Math.max(last, town)) }))]
+  if (!street && !all.some((p) => p.home)) return all
+  // "B-204, Sai Residency, Sector 21, Gurugram": all that stands before the town leads to the door. With no town
+  // it knows, that is the part before the state, or the last one.
+  const region = (t: string): boolean => STATES.has(t) || COUNTRIES.has(t) || /^[A-Z]{2}$/.test(t)
+  const known = Math.max(...all.map((p, i) => (CITIES.has(p.text) ? i : -1)))
+  let from = known
+  if (known < 0) for (from = all.length - 1; from > 0 && region(all[from].text); ) from--
+  return [...(street ? [{ text: street, home: true }] : []), ...all.map((p, i) => ({ ...p, home: p.home || i < from }))]
 }
 
 /** The postcode of an address, and what a form there calls it. */

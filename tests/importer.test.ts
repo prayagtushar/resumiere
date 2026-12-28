@@ -73,7 +73,7 @@ describe('AI import drift check', () => {
     for (const s of dropped.sections) if (s.kind === 'entries') for (const e of s.items) e.bullets = e.bullets.slice(0, 1)
     const d = importDrift(source, dropped)
     expect(d.ok).toBe(false)
-    expect(d.missing).toEqual(expect.arrayContaining(['pressure-injury', 'critically']))
+    expect(d.missing).toEqual(expect.arrayContaining(['pressure', 'injury', 'critically']))
     const invented = structuredClone(faithful)
     for (const s of invented.sections) if (s.kind === 'entries') for (const e of s.items) e.bullets = e.bullets.map((b) => `${b} Spearheaded hospital-wide transformation delivering exceptional outcomes.`)
     expect(importDrift(source, invented).added).toEqual(expect.arrayContaining(['spearheaded', 'exceptional']))

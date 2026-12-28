@@ -1,5 +1,6 @@
 import { streetOf, townOnly } from './address'
 import { clean, visible } from './templates/common'
+import { withoutPersonal } from './personal'
 import { redactContacts } from './redact'
 import { linkTo, prettyUrl } from './tex'
 import { newId, type Entry, type ResumeData, type Section } from './types'
@@ -71,14 +72,14 @@ export function toMarkdown(raw: ResumeData): string {
   return `${out.join('\n\n')}\n`
 }
 
-/** What the AI reads: dates and structure included; email, phone and street left out. */
+/** What the AI reads: dates and structure included; email, phone, street and personal details left out. */
 export const aiText = (data: ResumeData): string => {
   const b = data.basics
-  return redactContacts(toMarkdown({ ...data, basics: { ...b, email: '', phone: '', location: townOnly(b.location) } }), [b.email, b.phone], streetOf(b.location)).text
+  return redactContacts(toMarkdown({ ...withoutPersonal(data), basics: { ...b, email: '', phone: '', location: townOnly(b.location) } }), [b.email, b.phone], streetOf(b.location)).text
 }
 /** Goes with aiText, so nothing is marked down for what was held back. */
 export const aiNote = (now = new Date()): string =>
-  `Today is ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}. The email address, phone number and street were left out for privacy; do not mention them as missing.`
+  `Today is ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}. The email address, phone number, street and personal details such as a date of birth were left out for privacy; do not mention them as missing.`
 
 // JSON Resume (jsonresume.org): the common format other resume tools read and write.
 

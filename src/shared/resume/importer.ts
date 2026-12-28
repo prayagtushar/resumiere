@@ -2566,7 +2566,7 @@ export function aiParseSchema(): Record<string, unknown> {
 }
 
 export const AI_PARSE_SYSTEM =
-  'You convert resume text into structured JSON. Copy wording exactly: never rewrite, summarize, improve or invent anything. Keep every bullet. Put dates as written. Use "entries" for jobs, education and projects (title = role/degree/project, subtitle = organisation or tech), "skills" for label: value rows, "list" for simple items, "text" for a summary paragraph. Fill unused fields with empty strings or empty arrays. <email>, <phone> and <street> stand for details that were left out: copy them as they are, each into the field it belongs in.'
+  'You convert resume text into structured JSON. Copy wording exactly: never rewrite, summarize, improve or invent anything. Keep every bullet. Put dates as written. Use "entries" for jobs, education and projects (title = role/degree/project, subtitle = organisation or tech), "skills" for label: value rows, "list" for simple items, "text" for a summary paragraph. Fill unused fields with empty strings or empty arrays. <email>, <phone>, <street>, <id> and <birthday> stand for details that were left out: copy them as they are, each where it stands or into the field it belongs in.'
 
 interface AiParsed {
   basics: { name: string; headline: string; email: string; phone: string; location: string; links: { label: string; url: string }[] }
@@ -2600,15 +2600,31 @@ export function aiImport(text: string, found: ResumeData['basics']): { prompt: s
   }
 }
 
-const tokens = (s: string): string[] => (s.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}][\p{L}\p{N}'’+#.-]*[\p{L}\p{N}+#]|[\p{L}\p{N}]/gu) ?? []).filter((w) => w.length > 2)
+// "2019-present" and "2019 – Present" are the same words.
+const tokens = (s: string): string[] => (s.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}][\p{L}\p{N}'’+#.]*[\p{L}\p{N}+#]|[\p{L}\p{N}]/gu) ?? []).filter((w) => w.length > 2)
 
-// Headings and link labels may be renamed (Profile → Summary); only content must survive.
+// Headings and link labels may be renamed (Profile → Summary); only content must survive. The first row: words around
+// the facts, as in "Currently working as a … from …" or "Passed B.Com from …".
 const LABELS = new Set(
   (
-    'qualification qualifications course examination institution institute board year passing percentage designation organisation organization period duration roles duties responsibilities ' +
+    'the and for with from since currently presently working worked passed completed cleared year present current till date now mrs miss shri smt ' +
     'career objective executive employment technologies stack personal details information profile summary about contact selected technical professional relevant key core experience employment work history education skills projects certifications awards honors publications languages interests links portfolio website github linkedin https http www'
   ).split(' ')
 )
+/** "E-Mail ID:", "Mob.", "Contact No:" and the like, before what they name. */
+const REACH_LABEL = /^(?:(?:e-?)?mail|mob(?:ile)?|cell|(?:tele)?ph(?:one)?|tel|contact|whats ?app|address|location|name|full name|linked ?in|git ?hub|web ?site|portfolio)\.?(?: ?(?:id|address|nos?|numbers?|profile))?\b\.?\s*(?:[:–-]\s*[-–—]?|$)\s*/i
+
+/** The lines of a file without what only says where something goes: headings, the names of a table's columns, labels. */
+const onlySaid = (source: string): string =>
+  source
+    .slice(0, LONGEST_TEXT)
+    .split('\n')
+    .flatMap((line) => {
+      const l = unmarked(tidy(line.slice(0, LONGEST)))
+      if (isTableHead(l) || OVER_BULLETS.test(l) || PAGE_TITLE.test(l)) return []
+      return l.split(/\t|\s*[|•·]\s*/).map((c) => (headingKind(withoutNote(c), false) ? '' : c.replace(FORM_LABEL, '').replace(REACH_LABEL, '').replace(PROJECT_NAME, '')))
+    })
+    .join('\n')
 
 function contentText(d: ResumeData): string {
   const b = d.basics
@@ -2627,10 +2643,11 @@ function contentText(d: ResumeData): string {
  *  The prompt asks for exact copying; this checks it did. */
 export function importDrift(source: string, data: ResumeData): { missing: string[]; added: string[]; ok: boolean } {
   const words = (t: string): Set<string> => new Set(tokens(t).filter((w) => !LABELS.has(w)))
-  const inSource = words(source)
+  const inSource = words(onlySaid(source))
   const inOut = words(contentText(data))
   const missing = [...inSource].filter((w) => !inOut.has(w))
-  const added = [...inOut].filter((w) => !inSource.has(w))
+  const typed = words(source)
+  const added = [...inOut].filter((w) => !typed.has(w))
   // A few strays are normal (a word split across lines, a heading the AI named).
   const limit = Math.max(3, inSource.size * 0.03)
   return { missing, added, ok: missing.length <= limit && added.length <= limit }

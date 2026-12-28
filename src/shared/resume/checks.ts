@@ -1,6 +1,7 @@
 import { hasStreet } from './address'
 import { mixedDates, mixedStops, withDates, withStops, writeMonth, type MonthStyle } from './alike'
 import { gapsIn } from './gaps'
+import { isPersonal, isSecret } from './personal'
 import { bulletPlace, place } from './places'
 import type { LineFix } from './slips'
 import type { ResumeData, ResumeDoc } from './types'
@@ -98,8 +99,8 @@ const SAMPLE_EMAIL = /@example\.(com|org|net)$/i
 const ON_REQUEST = /^\W*(?:(?:professional |personal )?references?(?: are| is| will be)?|excellent references)\b.{0,24}\b(?:available|provided|furnished|supplied|given|on|upon)\b.{0,24}\b(?:request|demand)\b\W*$/i
 /** Under the heading "References", the rest of the sentence is enough. */
 const REQUEST_ONLY = /^\W*(?:(?:will be |are |is |gladly )*(?:available|provided|furnished|supplied|given) )?(?:on|upon|by) request\W*$/i
-const SECRET = /\b(?:social security (?:number|no\b|#)|ssn\b|national insurance (?:number|no\b)|passport (?:number|no\b))/i
-const PERSONAL = /^\W*(?:date of birth\b|d\.?o\.?b\.?\s*[:–-]|birth ?date\b|born(?: on)?\s*[:–-]?\s*\d|marital status\b|(?:gender|sex|religion|age)\s*[:–-]\s*\S|aged? \d\d\b\W*$)/i
+/** "I hereby declare that the information given above is true", as many resumes in India end. */
+const OATH = /^\W*i,? (?:do )?(?:hereby |solemnly )*(?:declare|affirm|certify) that\b/i
 
 /** Every line of the resume with its place in the form. */
 function lines(data: ResumeData): { text: string; at: string; under: string; without(d: ResumeData): ResumeData }[] {
@@ -114,6 +115,12 @@ function lines(data: ResumeData): { text: string; at: string; under: string; wit
     return s.items.flatMap((e) => e.bullets.map((text, i) => ({ text, at: bulletPlace(e.id, i), under: s.title, without: change(s.id, (x) => (x.kind === 'entries' ? { ...x, items: x.items.map((y) => (y.id === e.id ? { ...y, bullets: y.bullets.filter((_b, n) => n !== i) } : y)) } : x)) })))
   })
 }
+
+/** A section that lost its last line goes with it. */
+const withoutEmpty = (was: ResumeData, now: ResumeData): ResumeData => ({
+  ...now,
+  sections: now.sections.filter((s) => s.kind !== 'text' || s.body.trim() || !was.sections.some((o) => o.id === s.id && o.kind === 'text' && o.body.trim()))
+})
 
 export function contentChecks(doc: ResumeDoc | null): Check[] {
   if (!doc) return []
@@ -164,23 +171,39 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
       at: emojiAt
     })
   const all = lines(doc.data)
-  const secret = all.filter((l) => SECRET.test(l.text) && /\d[\d -]{4,}/.test(l.text))
-  const personal = all.filter((l) => PERSONAL.test(l.text) && !secret.includes(l))
+  // From the end, so that taking one bullet out doesn't move the others.
+  const takeOut = (some: typeof all): Check['fixes'] => [
+    { label: some.length > 1 ? 'Take them out' : 'Take it out', done: some.length > 1 ? `Took ${some.length} lines out.` : 'Took the line out.', apply: (d) => withoutEmpty(d, some.reduceRight((x, l) => l.without(x), d)) }
+  ]
+  const secret = all.filter((l) => isSecret(l.text))
+  const personal = all.filter((l) => isPersonal(l.text) && !secret.includes(l))
   if (secret.length)
     out.push({
       id: 'personal',
       level: 'warning',
       title: 'Take the ID number out',
-      detail: 'A social security, insurance or passport number never belongs on a resume: whoever gets the file could use it.',
-      at: secret.map((l) => l.at)
+      detail: 'A passport, tax, insurance or other ID number never belongs on a resume: whoever gets the file could use it.',
+      at: secret.map((l) => l.at),
+      fixes: takeOut(secret)
     })
   else if (personal.length)
     out.push({
       id: 'personal',
       level: 'info',
       title: 'Leave out personal details',
-      detail: 'Employers in the US, UK, Canada and Australia don’t ask for age, gender or marital status, and many would rather not see them.',
-      at: personal.map((l) => l.at)
+      detail: 'Age, gender, marital status or your parents’ names say nothing about the work, and employers in the US, UK, Canada and Australia would rather not see them. Keep them only where an employer asks.',
+      at: personal.map((l) => l.at),
+      fixes: takeOut(personal)
+    })
+  const oath = all.find((l) => OATH.test(l.text))
+  if (oath)
+    out.push({
+      id: 'declaration',
+      level: 'info',
+      title: 'The declaration can go',
+      detail: 'Only some applications for government jobs ask for one. The space is better spent on something you did.',
+      at: [oath.at],
+      fixes: [{ label: 'Take it out', done: 'Took the declaration out.', apply: (d) => (/^declaration$/i.test(oath.under.trim()) ? { ...d, sections: d.sections.filter((s) => !/^declaration$/i.test(s.title.trim())) } : oath.without(d)) }]
     })
   const request = all.find((l) => ON_REQUEST.test(l.text) || (/^\W*references?\W*$/i.test(l.under) && REQUEST_ONLY.test(l.text)))
   if (request)

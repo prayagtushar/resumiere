@@ -125,8 +125,29 @@ describe('lines employers don’t need', () => {
   })
   it('personal details', () => {
     const line = (text: string): ResumeData => plus({ id: 'r', kind: 'list', title: 'Personal', items: [{ id: 'l', text }] })
-    for (const t of ['Date of birth: 4 May 1990', 'DOB: 04/05/90', 'Marital status: single', 'Gender: female', 'Age: 34']) expect(check(line(t), 'personal'), t).toMatchObject({ level: 'info', at: ['r.bullet.0'] })
-    for (const t of ['SSN: 123-45-6789', 'Social Security number 123-45-6789', 'National Insurance number: QQ 12 34 56 C']) expect(check(line(t), 'personal'), t).toMatchObject({ level: 'warning' })
-    for (const t of ['Gender studies', 'Social Security Administration, clerk', 'Age groups 4 to 9', 'Managed ages 12 and up', 'Birth certificates issued: 400']) expect(check(line(t), 'personal'), t).toBeUndefined()
+    for (const t of ['Date of birth: 4 May 1990', 'DOB: 04/05/90', 'Marital status: single', 'Gender: female', 'Age: 34', 'Father’s Name: Ramesh Kumar', 'Name of Father: Ramesh Kumar', 'Blood group: O+', 'Permanent Address: 12/4, Temple Road, Madurai']) expect(check(line(t), 'personal'), t).toMatchObject({ level: 'info', at: ['r.bullet.0'] })
+    for (const t of ['SSN: 123-45-6789', 'Social Security number 123-45-6789', 'National Insurance number: QQ 12 34 56 C', 'Passport No: Z1234567', 'Aadhaar No: 1234 5678 9012', 'PAN: ABCDE1234F']) expect(check(line(t), 'personal'), t).toMatchObject({ level: 'warning' })
+    for (const t of ['Gender studies', 'Social Security Administration, clerk', 'Age groups 4 to 9', 'Managed ages 12 and up', 'Birth certificates issued: 400', 'Pan-India sales team of 12,000', 'Father’s day campaign for 40 stores']) expect(check(line(t), 'personal'), t).toBeUndefined()
+  })
+  it('takes all of them out with one press, and leaves the rest', () => {
+    const items = ['Date of Birth: 14/08/1996', 'Languages Known: English, Hindi', 'Marital Status: Single', 'Hobbies: Chess'].map((text, i) => ({ id: `l${i}`, text }))
+    const d = plus({ id: 'r', kind: 'list', title: 'Personal Details', items })
+    const fix = check(d, 'personal')!.fixes![0]
+    expect(fix).toMatchObject({ label: 'Take them out', done: 'Took 2 lines out.' })
+    expect(fix.apply(d).sections.at(-1)).toMatchObject({ items: [{ text: 'Languages Known: English, Hindi' }, { text: 'Hobbies: Chess' }] })
+    // Nothing else in it: the section goes too, and bullets are counted from the end.
+    const text = plus({ id: 'r', kind: 'text', title: 'Personal', body: 'Age: 34\nGender: female' })
+    expect(check(text, 'personal')!.fixes![0].apply(text).sections.map((s) => s.id)).not.toContain('r')
+    const job = data(entry({ bullets: ['Age: 34', 'Led a team', 'Gender: female', 'Closed the books'] }))
+    expect(bulletsOf(check(job, 'personal')!.fixes![0].apply(job))).toEqual(['Led a team', 'Closed the books'])
+  })
+  it('the declaration at the end', () => {
+    const oath = 'I hereby declare that the information given above is true to the best of my knowledge.'
+    const own = plus({ id: 'r', kind: 'text', title: 'Declaration', body: `${oath}\nPlace: Pune` })
+    expect(check(own, 'declaration')).toMatchObject({ level: 'info', at: ['r.body'] })
+    expect(check(own, 'declaration')!.fixes![0].apply(own).sections.map((s) => s.id)).not.toContain('r')
+    const among = plus({ id: 'r', kind: 'list', title: 'Personal Details', items: [{ id: 'a', text: 'Hobbies: Chess' }, { id: 'b', text: `I do ${oath.slice(2)}` }] })
+    expect(check(among, 'declaration')!.fixes![0].apply(among).sections.at(-1)).toMatchObject({ items: [{ text: 'Hobbies: Chess' }] })
+    expect(check(plus({ id: 'r', kind: 'text', title: 'Summary', body: 'Declared 400 shipments at customs.' }), 'declaration')).toBeUndefined()
   })
 })

@@ -294,6 +294,11 @@ describe('words that mean something else', () => {
       ['counseling', ['Eight free counseling sessions a year', 'Meet the financial counselor about your bill'], ['Family counseling after a loss']],
       ['procurement', ['Sourcing and screening candidates on job portals', 'Event sourcing and CQRS'], ['Sourcing raw materials from new vendors', 'Procurement of spare parts']],
       ['manufacturing', ['Keep Linux servers up in a production environment'], ['Two years in a fast-paced production environment', 'Knowledge of manufacturing']],
+      ['landscaping', ['Suture removal, ear irrigation and dressing of wounds'], ['Repair irrigation lines and pumps']],
+      ['order picking', ['Picking up parts from the supplier'], ['Picking and packing orders']],
+      ['event planning', ['Tools for security information and event management (SIEM)'], ['Event management for up to 300 guests']],
+      ['resource planning', ['Any enterprise resource planning system'], ['Resource planning for four crews']],
+      ['Word', ['Email your resume in MS Word format'], ['Good with Excel and Word']],
       ['budgeting', ['Budget: 5-6 LPA'], ['Keep the event within budget']],
       ['recruiting', ['Hiring Java developers for our Pune office', 'Mode of hiring: permanent', 'Kaveri Recruitment Consultancy Pvt Ltd'], ['Hiring and training of new staff', 'Two years of bulk hiring and campus hiring']],
       ['social media', ['Follow us on Facebook and Instagram', 'Facebook | Twitter | LinkedIn'], ['Plan our Facebook and Instagram posts']]

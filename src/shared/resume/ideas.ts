@@ -15,7 +15,7 @@ export interface Ideas {
 const JOBS: [name: string, title: RegExp, skills: string, bullets: string][] = [
   [
     'Nursing assistant or carer',
-    /\b(?:(?:nursing|nurse|nurse's) (?:assistant|aide)|cna|care ?giver|care (?:assistant|worker|aide)|health ?care assistant|hca|home (?:health )?(?:aide|carer)|carer|support worker|personal support|psw|patient care|resident(?:ial)? (?:care|aide))\b/i,
+    /\b(?:(?:nursing|nurse|nurse's) (?:assistant|aide)|cna|care ?giver|care (?:assistant|worker|aide)|health ?care assistant|hca|home (?:health )?(?:aide|carer)|carer|support worker|personal support|psw|patient care|(?:psychiatric|critical|acute|direct) care tech\w*|care tech(?:nician)?$|ward (?:boy|attendant|assistant)|resident(?:ial)? (?:care|aide))\b/i,
     'Personal care, Vital signs, Patient transfers, Mobility support, CPR and first aid, Dementia care, Charting, Infection control, Meal preparation, Medication reminders, Hoyer lift, Companionship',
     `Helped [number] residents a shift with washing, dressing, meals and getting around
 Took vital signs for [number] patients a shift and told the nurse about changes early
@@ -27,7 +27,7 @@ Kept a perfect attendance record for [time]`
   ],
   [
     'Medical assistant',
-    /\b(?:medical (?:assistant|receptionist|secretary|office|biller|coder|records|scribe)|clinical assistant|phlebotom\w*|patient (?:access|services?|coordinator)|sonograph\w*|radiograph\w*|x-?ray tech\w*|surgical tech\w*)\b/i,
+    /\b(?:medical (?:assistant|receptionist|secretary|office|biller|coder|records|scribe)|(?:him|inpatient|outpatient|certified|hospital|clinical) coder|veterinary (?:tech\w*|assistant|nurse)|vet tech\w*|(?:ultrasound|radiolog\w+|imaging|ct|mri|dialysis) tech\w*|sterile processing|clinical assistant|phlebotom\w*|patient (?:access|services?|coordinator)|sonograph\w*|radiograph\w*|x-?ray tech\w*|surgical tech\w*)\b/i,
     'Vital signs, Patient intake, Electronic health records, Phlebotomy, Injections, EKG, Appointment scheduling, Medical billing, Insurance verification, HIPAA, Medical terminology, Sterilization',
     `Prepared [number] patients a day for [number] doctors, taking histories and vital signs
 Drew blood and ran [test] for [number] patients a day
@@ -39,7 +39,7 @@ Trained [number] new assistants on intake and records`
   ],
   [
     'Doctor or advanced practitioner',
-    /\b(?:physician|doctor|surgeon|nurse practitioner|physician(?:'s)? assistant|general practitioner|anesthetist|psychiatrist|(?:medical|surgical|chief) resident|veterinar\w+|optometrist)\b/i,
+    /\b(?:physician|doctor|surgeon|nurse practitioner|physician(?:'s)? assistant|general practitioner|anesthetist|psychiatrist|(?:medical|surgical|chief) resident|(?:medical|house) officer|(?:junior|senior) resident(?! \w)|(?:cardio|uro|neuro|dermato|radio|onco|gastroentero|nephro|pulmono|endocrino|rheumato|hemato|anesthesio|ophthalmo|gyna?eco|patho|immuno)logist|veterinarian|veterinary (?:surgeon|doctor|physician)|optometrist)\b/i,
     'Diagnosis, Treatment planning, Patient care, Electronic health records, Emergency medicine, Clinical research, Patient education, Prescribing, Teaching, Quality improvement',
     `Saw [number] patients a day in [unit]
 Diagnosed and treated [number] patients a week with [condition]
@@ -51,7 +51,7 @@ Led a team of [number] nurses, assistants and technicians`
   ],
   [
     'Nurse',
-    /\b(?:nurse|nursing|r\.?n\.?|l[pv]n|midwife|midwifery)\b/i,
+    /\b(?:nurse|nursing|r\.?n\.?|l[pv]n|gnm|anm|midwife|midwifery)\b/i,
     'Patient assessment, Medication administration, IV therapy, Care planning, Patient education, Charting, Epic, Cerner, BLS, ACLS, Wound care, Telemetry, Triage, Infection control',
     `Cared for [number] patients a shift on a [number]-bed [unit] unit
 Gave medication to [number] patients a shift, charting in [tool]
@@ -63,7 +63,7 @@ Planned discharges for [number] patients a week with doctors, pharmacists and so
   ],
   [
     'Pharmacist or pharmacy technician',
-    /\bpharmac(?:y|ist)\b/i,
+    /\bpharm(?:acy|acist| tech\w*)\b/i,
     'Prescription filling, Medication dispensing, Patient counseling, Insurance claims, Inventory management, Compounding, Controlled substances, Drug interactions, Immunizations, Pharmacy software, HIPAA',
     `Filled [number] prescriptions a day with an error rate below [percent]
 Counseled [number] patients a day on doses and side effects
@@ -74,7 +74,7 @@ Trained [number] technicians on [tool] and safety checks`
   ],
   [
     'Dental assistant or hygienist',
-    /\b(?:dental|dentist|hygienist|orthodont\w+)\b/i,
+    /\b(?:dental|dentist|(?<!industrial )hygienist|orthodont\w+)\b/i,
     'Chairside assistance, Dental cleanings, X-rays, Sterilization, Patient education, Impressions, Dentrix, Appointment scheduling, Infection control, Charting',
     `Set up and assisted [number] procedures a day, from fillings to extractions
 Cleaned teeth for [number] patients a day and explained home care
@@ -152,7 +152,7 @@ Met with the parents of [number] students every month about progress and next st
   ],
   [
     'Teacher',
-    /\b(?:teacher|teaching|educator|(?<!(?:fitness|yoga|swim|swimming|pilates|ski|gym|dance|zumba|spin) )instructor|lecturer|professor|faculty|head of (?:year|department)|principal(?: of)?(?=$|,)|headteacher)\b/i,
+    /\b(?:teacher|teaching|educator|(?<!(?:fitness|yoga|swim|swimming|pilates|ski|gym|dance|zumba|spin) )instructor|(?:process|soft[- ]?skills?|technical|product|sales|voice|accent|language|english|software|skills?|computer|safety) trainer|instructional (?:design\w*|coach\w*)|curriculum (?:design\w*|develop\w*|specialist)|lecturer|professor|faculty|head of (?:year|department)|principal(?: of)?(?=$|,)|headteacher)\b/i,
     'Lesson planning, Classroom management, Curriculum development, Differentiated instruction, Assessment, Google Classroom, Special education, IEPs, Parent communication, Data-driven instruction, Smartboards',
     `Taught [subject] to [number] students a year in grades [number] to [number]
 Raised the share of students passing [test] from [percent] to [percent]
@@ -164,7 +164,7 @@ Met with the parents of [number] students each term about progress and goals`
   ],
   [
     'Social worker or counselor',
-    /\b(?:social (?:work|worker|services)|case ?(?:manager|worker)|counsel+(?:or|ing)|psycholog\w+|psychotherap\w+|mental health|therapist|behaviou?r(?:al)? \w+|youth (?:worker|leader)|outreach worker|probation|parole)\b/i,
+    /\b(?:social (?:work|worker|services)|case ?(?:manager|worker)|counsel+(?:or|ing)|psycholog\w+|psychotherap\w+|mental health|therapist|behaviou?r(?:al)? \w+|youth (?:worker|leader)|outreach worker|probation|parole|(?:career|life|leadership|executive|family|parent|recovery) coach)\b/i,
     'Case management, Counseling, Crisis intervention, Needs assessment, Care planning, Group facilitation, Community resources, Motivational interviewing, Safeguarding, Advocacy, Report writing',
     `Managed a caseload of [number] clients with needs from housing to mental health
 Connected [number] families a month with housing, food and health services
@@ -176,7 +176,7 @@ Built a list of [number] local services that the whole team uses`
   ],
   [
     'UX or product designer',
-    /\b(?:ux|ui|user (?:experience|interface|research\w*)|(?:product|interaction|service|experience|digital) design\w*)\b/i,
+    /^(?!.*\b(?:developer|programmer)\b).*\b(?:ux|ui(?! engineer)|user (?:experience|interface|research\w*)|(?:product|interaction|service|experience|digital) design\w*)\b/i,
     'Figma, User research, Wireframing, Prototyping, Usability testing, Design systems, Interaction design, Information architecture, Accessibility, Journey mapping, HTML and CSS',
     `Redesigned [feature], raising completion from [percent] to [percent]
 Ran [number] interviews and usability tests, and shipped [number] changes from them
@@ -188,7 +188,7 @@ Fixed [number] problems so [product] works with screen readers and the keyboard`
   ],
   [
     'Research or lab assistant',
-    /\b(?:lab(?:oratory)? (?:tech\w*|assistant|scientist|analyst|manager|aide)|(?:medical|clinical) (?:technologist|laboratory)|research (?:assistant|associate|fellow|scientist|technician|intern|coordinator)|clinical research|(?!data )\b(?<!data )scientist|chemist|biologist|post-?doc\w*|ph\.?d\.? (?:student|candidate|researcher)|researcher)\b/i,
+    /\b(?:lab(?:oratory)? (?:tech\w*|assistant|scientist|analyst|manager|aide)|(?:medical|clinical) (?:technologist|laboratory)|research (?:assistant|associate|fellow|scientist|technician|intern|coordinator)|clinical research|(?!data )\b(?<!data )scientist|chemist|(?:micro)?biologist|histo\w*|cytotech\w*|specimen \w+|post-?doc\w*|ph\.?d\.? (?:student|candidate|researcher)|researcher)\b/i,
     'Data analysis, Sample preparation, Lab safety, Quality control, Microscopy, PCR, Cell culture, Statistics, Literature review, Record keeping, Calibration, Excel, SPSS, R',
     `Designed and ran [number] experiments on [topic] that showed [result]
 Ran [number] tests a day on [equipment], following [standard]
@@ -200,7 +200,7 @@ Wrote [number] papers with the team and presented at [event]`
   ],
   [
     'Security guard',
-    /\b(?:security (?:guard|officer|supervisor|personnel)|loss prevention|bouncer|door (?:supervisor|staff)|surveillance|park ranger)\b/i,
+    /\b(?:security (?:guard|officer|supervisor|personnel)|(?:loss prevention|asset protection)|bouncer|door (?:supervisor|staff)|surveillance|park ranger)\b/i,
     'Patrols, Access control, CCTV monitoring, Incident reports, De-escalation, First aid and CPR, Emergency response, Crowd control, Visitor screening, Loss prevention, Guard license, Radio communication',
     `Protected a site with [number] staff and visitors a day
 Patrolled [number] floors and watched [number] cameras every shift
@@ -246,7 +246,7 @@ Scored [percent] on [number] hygiene inspections in a row`
   ],
   [
     'Bartender',
-    /\b(?:bar ?tender|bar (?:staff|back|person)|barman|barmaid|mixologist|sommelier)\b/i,
+    /\b(?:bar ?tender|bar ?back|bar (?:staff|person)|barman|barmaid|mixologist|sommelier)\b/i,
     'Cocktail making, Beer and wine knowledge, POS systems, Cash handling, Responsible alcohol service, Stock control, Menu development, Upselling, Customer service, Opening and closing',
     `Served up to [number] guests a night at a [number]-seat bar
 Created [number] cocktails for the menu, which made up [percent] of drink sales
@@ -257,7 +257,7 @@ Trained [number] bar staff on recipes and service`
   ],
   [
     'Restaurant or hotel manager',
-    /\b(?:(?:restaurant|food (?:and|&) beverage|f&b|caf[eé]|hospitality|banquet|front[- ]of[- ]house|hotel|bar|kitchen|catering) (?:general )?(?:manager|supervisor|lead|director|operations)|ma[iî]tre d'?)/i,
+    /\b(?:(?:restaurant|food service|food (?:and|&) beverage|f&b|caf[eé]|hospitality|banquet|front[- ]of[- ]house|hotel|bar|kitchen|catering) (?:general |front office )?(?:manager|supervisor|lead|director|operations)|(?:director|manager|head) of (?:catering|food (?:service|and beverage|& beverage)|restaurants?|banquets?)|ma[iî]tre d'?)/i,
     'Restaurant operations, Staff scheduling, Hiring and training, Food cost control, P&L management, Inventory management, Health and safety, Supplier negotiation, Customer service, POS systems, Event planning',
     `Ran a [number]-seat restaurant with [amount] in yearly sales
 Led a team of [number] and cut turnover from [percent] to [percent]
@@ -269,7 +269,7 @@ Passed every health inspection in [time]`
   ],
   [
     'Cook or chef',
-    /\b(?:chef|cook|kitchen|baker|bakery|pastry|culinary|food prep\w*|dishwasher|butcher)\b/i,
+    /\b(?:chef|cook|kitchen|baker|bakery|pastry|culinary|commis?|cake decorat\w+|food prep\w*|dishwasher|butcher)\b/i,
     'Food preparation, Menu planning, Food safety, Food cost control, Recipe development, Kitchen management, Stock ordering, Knife skills, Allergen awareness, Baking, Grilling, Plating',
     `Cooked up to [number] meals a service in a kitchen of [number]
 Ran the [station] station and kept orders under [time]
@@ -281,7 +281,7 @@ Scored [percent] on health inspections`
   ],
   [
     'Fast food crew member',
-    /\b(?:crew (?:member|leader|trainer)|fast food|(?:food service|restaurant) (?:worker|team member|associate|attendant)|food service|drive[- ]th(?:ru|rough)|cafeteria|canteen)\b/i,
+    /\b(?:crew ?(?:member|leader|trainer)|fast food|(?:food service|restaurant) (?:worker|team member|associate|attendant)|food service|drive[- ]th(?:ru|rough)|cafeteria|canteen)\b/i,
     'Food preparation, Cash handling, POS systems, Drive-through service, Food safety, Cleaning and sanitation, Order accuracy, Stocking, Customer service, Opening and closing',
     `Served [number] customers an hour at the counter and drive-through
 Kept orders under [time] at the lunch rush
@@ -292,7 +292,7 @@ Became shift lead within [time]`
   ],
   [
     'Server or host',
-    /\b(?:waiter|waitress|wait ?staff|waiting staff|server(?! admin| engineer)|food runner|dining room \w+|host(?:ess)?|busser|catering|banquet)\b/i,
+    /\b(?:waiter|waitress|wait ?staff|waiting staff|(?<!(?:ad|game|media|web|sql) )server(?![ -](?:admin\w*|engineer\w*|hardware|side|software|dev\w*|support|tech\w*|operations))|food runner|dining room \w+|steward|(?<!(?:air|show|tv|radio|podcast) )host(?:ess)?|busser|catering(?! sales)|banquet(?! sales))\b/i,
     'Table service, POS systems, Menu knowledge, Wine and drinks knowledge, Upselling, Cash handling, Food safety, Reservations, Allergen awareness, Event service',
     `Served up to [number] tables a shift in a [number]-seat restaurant
 Sold [amount] a shift on average, [percent] above the team
@@ -304,7 +304,7 @@ Served at events for up to [number] guests`
   ],
   [
     'Housekeeper, cleaner or janitor',
-    /\b(?:house ?keep(?:er|ing)|clean(?:er|ing)|janitor\w*|custodian|(?<!dining )room attendant|maid|laundry)\b/i,
+    /\b(?:house ?keep(?:er|ing)|house ?(?:man|person)|environmental services|clean(?:er|ing)|janitor\w*|custodian|(?<!dining )room attendant|maid|laundry)\b/i,
     'Deep cleaning, Room turnover, Laundry, Floor care, Sanitation, Chemical safety, Waste disposal, Carpet cleaning, Supply ordering, Inspections, Minor repairs',
     `Cleaned [number] rooms a shift, with [percent] passing inspection the first time
 Cleaned and locked up a building of [number] square feet every night
@@ -315,7 +315,7 @@ Reported [number] repairs a week early, so fewer rooms were out of use`
   ],
   [
     'Hotel front desk agent',
-    /\b(?:hotel|guest (?:services?|relations?)|concierge|night audit\w*|reservations?|front desk (?:agent|associate|clerk))\b/i,
+    /\b(?:hotel(?! (?:maintenance|engineer\w*|airport|shuttle|security|sales|marketing|account\w*))|guest (?:services?|relations?)|concierge|night audit\w*|reservations?|front desk (?:agent|associate|clerk))\b/i,
     'Check-in and check-out, Reservations, Guest relations, Opera PMS, Upselling, Cash handling, Night audit, Complaint handling, Phone etiquette, Local knowledge',
     `Checked [number] guests in and out a day at a [number]-room hotel
 Sold room upgrades worth [amount] a month
@@ -350,7 +350,7 @@ Promoted [number] team members to lead roles`
   ],
   [
     'Retail sales associate',
-    /\b(?:retail|(?:sales|store|shop|customer|showroom) (?:associate|assistant|clerk|advis[eo]r|worker|team member)|(?:beauty|fashion|fragrance) (?:advis[eo]r|consultant|specialist)|merchandis(?:er|ing)|sales ?(?:person|floor))\b/i,
+    /\b(?:retail|(?:personal|in-store) shopper|(?:sales|store|shop|customer|showroom|grocery|produce|perishable|deli|selling) (?:associate|assistant|clerk|advis[eo]r|worker|team member)|(?:beauty|fashion|fragrance) (?:advis[eo]r|consultant|specialist)|merchandis(?:er|ing)|sales ?(?:person|floor))\b/i,
     'Customer service, POS systems, Product knowledge, Merchandising, Upselling, Stock replenishment, Inventory counts, Cash handling, Returns and refunds, Loss prevention',
     `Helped [number] customers a day find the right [product]
 Beat the monthly sales target of [amount] in [number] of [number] months
@@ -362,7 +362,7 @@ Cut stock losses by [percent] with weekly counts and better labels`
   ],
   [
     'IT support or system administrator',
-    /\b(?:i\.?t\.? (?!.*(?:project|recruit|sales))(?:\w+ )?(?:support|technician|specialist|manager|analyst|administrator|director|intern|officer)|help ?desk|service desk|desktop support|technical support|(?:system|systems|network|server|database|windows|linux|salesforce) (?:administrator|admin|engineer|technician|operator)|sys ?admin|computer (?:technician|repair)|telecom\w*)\b/i,
+    /\b(?:i\.?t\.? (?!.*(?:project|recruit|sales))(?:\w+ )?(?:support|technician|specialist|manager|analyst|administrator|director|intern|officer)|help ?desk|service desk|desktop support|technical support|(?:system|systems|network|server|database|windows|linux|unix|storage|backup|middleware|exchange|citrix|vmware|salesforce) (?:administrator|admin|engineer|technician|operator)|network operations engineer|noc engineer|desktop engineer|hardware (?:engineer|technician)|unified communications? \w+|sys ?admin|security admin\w*|dba|computer (?:technician|repair)|telecom\w*)\b/i,
     'Windows and macOS, Active Directory, Microsoft 365, Networking, Help desk ticketing, Remote support, Hardware repair, VPN, ServiceNow, Linux, Backups, User accounts, CompTIA A+',
     `Solved [number] tickets a week, [percent] on the first contact
 Supported [number] staff in [number] offices, in person and remotely
@@ -374,7 +374,7 @@ Rolled out updates to [number] devices`
   ],
   [
     'Account or customer success manager',
-    /\b(?:(?:key |national |strategic |client )?account (?:manager|director|coordinator|supervisor)|customer success|client (?:partner|manager|success|relations?)|relationship manager|customer (?:onboarding|experience) manager)\b/i,
+    /\b(?:(?:key |national |strategic |client )?account (?:manager|director|coordinator|supervisor)|key accounts? \w+|customer success|client (?:partner|manager|success|relations?)|relationship manager|customer (?:onboarding|experience) manager)\b/i,
     'Account management, Customer onboarding, Renewals, Upselling and cross-selling, Salesforce, HubSpot, Contract negotiation, Business reviews, Churn reduction, Forecasting, Product training',
     `Managed [number] accounts worth [amount] a year
 Renewed [percent] of contracts, worth [amount]
@@ -386,7 +386,7 @@ Passed on customer requests that led to [number] product changes`
   ],
   [
     'Customer service representative',
-    /\b(?:customer (?:service|support|care|experience|relations|advis[eo]r)|call cent(?:er|re)|contact cent(?:er|re)|client (?:services?|support)|help ?line|support (?:agent|representative|specialist|associate|advis[eo]r)|telephone|telemarket\w+)\b/i,
+    /\b(?:customer (?:service|support|care|experience|relations|advis[eo]r)|call cent(?:er|re)|contact cent(?:er|re)|client (?:services?|support)|help ?line|support (?:agent|representative|specialist|associate|advis[eo]r)|telephone|telemarket\w+|tele ?call\w*|voice process|process (?:associate|executive)|bpo|escalations? \w+)\b/i,
     'Phone support, Live chat, Email support, CRM software, Zendesk, Salesforce, Complaint handling, De-escalation, Order processing, Data entry, Upselling, Typing',
     `Answered [number] calls, chats and emails a day, with a satisfaction score of [percent]
 Solved [percent] of issues on the first contact
@@ -398,7 +398,7 @@ Trained [number] new hires on [tool] and call handling`
   ],
   [
     'Data entry clerk',
-    /\b(?:data entry|typist|transcription\w*|records? (?:clerk|specialist|coordinator))\b/i,
+    /\b(?:data entry|computer operator|back ?office|typist|transcription\w*|records? (?:clerk|specialist|coordinator))\b/i,
     'Data entry, Excel, Typing, Data cleaning, Databases, Google Sheets, Record keeping, Quality checks, Confidentiality, Microsoft Office',
     `Entered [number] records a day at [percent] accuracy
 Cleared a backlog of [number] forms in [time]
@@ -453,7 +453,7 @@ Trained [number] colleagues to use [tool]`
   ],
   [
     'QA tester',
-    /\b(?:qa|quality assurance (?:engineer|analyst|tester)|software test\w*|test (?:engineer|analyst|lead|automation)|tester|sdet)\b/i,
+    /\b(?:qa|quality assurance (?:engineer|analyst|tester)|quality analyst|(?:testing|automation test\w*) engineer|software test\w*|test (?:engineer|analyst|lead|automation)|tester|sdet)\b/i,
     'Test planning, Manual testing, Test automation, Selenium, Cypress, Jira, Regression testing, API testing, Postman, SQL, Bug reporting, Performance testing, Agile',
     `Tested [number] releases a year on [number] devices and browsers
 Automated [number] test cases, cutting release testing from [time] to [time]
@@ -464,7 +464,7 @@ Trained [number] testers on [tool]`
   ],
   [
     'DevOps or cloud engineer',
-    /\b(?:dev ?(?:sec)?ops|sre|site reliability|(?:cloud|platform|infrastructure|release|build) (?:engineer|architect|administrator|specialist)|solutions architect)\b/i,
+    /\b(?:dev ?(?:sec)?ops|sre|site reliability|(?:cloud|aws|azure|gcp|kubernetes|platform|infrastructure|release|build) (?:(?:infrastructure|platform|operations|solutions?) )?(?:engineer|architect|administrator|specialist|consultant|lead)|solutions architect)\b/i,
     'AWS, Azure, Docker, Kubernetes, Terraform, CI/CD, Linux, Monitoring, Python, Ansible, Jenkins, GitHub Actions, Networking',
     `Cut deployment time from [time] to [time] by automating [process]
 Kept [system] up [percent] of the time for [number] users
@@ -488,7 +488,7 @@ Set priorities for [number] teams`
   ],
   [
     'Software developer',
-    /\b(?:software|programmer|full[- ]?stack|front[- ]?end|back[- ]?end|(?:web|mobile|ios|android|app|application|game|java|javascript|python|php|ruby|react|\.net|c#|c\+\+|wordpress|salesforce|integration|embedded|firmware|junior|senior|lead) develop\w+|developer|(?:ios|android|mobile|java|python|react|web|embedded|firmware|engineering|founding) (?:engineer\w*|manager)|swe|sde|tech(?:nical)? lead|coder)\b/i,
+    /\b(?:software|programmer|full[- ]?stack|front[- ]?end|back[- ]?end|(?:web|mobile|ios|android|app|application|game|java|javascript|python|php|ruby|react|\.net|c#|c\+\+|wordpress|salesforce|integration|embedded|firmware|junior|senior|lead) develop\w+|developer|(?:ios|android|mobile|java|python|react|web|embedded|firmware|engineering|founding) (?:engineer\w*|manager)|swe|sde|tech(?:nical)? lead|mobile app\w* (?:\w+ )?engineer|ui engineer|member (?:of )?technical staff|mts|coder)\b/i,
     'JavaScript, TypeScript, Python, Java, React, Node.js, SQL, Git, REST APIs, AWS, Docker, CI/CD, Automated testing, Agile',
     `Built [feature], now used by [number] people a month
 Cut page load time from [time] to [time] by [method]
@@ -512,7 +512,7 @@ Trained [number] assistants`
   ],
   [
     'Photographer or video editor',
-    /\b(?:photo\w*|video\w*|film\w*|camera\w*|cinematograph\w+|motion (?:designer|graphics)|animator|(?:assistant |associate |executive )?producer|sound (?:engineer|designer|technician)|audio)\b/i,
+    /\b(?:photo\w*|video\w*|film\w*|camera\w*|cinematograph\w+|motion (?:designer|graphics)|animator|(?<!insurance )(?:assistant |associate |executive )?producer|sound (?:engineer|designer|technician)|audio)\b/i,
     'Adobe Premiere Pro, Lightroom, Photoshop, After Effects, Final Cut Pro, Lighting, Camera operation, Color grading, Sound recording, Storyboarding, Client relations',
     `Shot and edited [number] videos for [client], watched [number] times
 Photographed [number] events a year, with pictures ready within [time]
@@ -523,7 +523,7 @@ Won [award] for [project]`
   ],
   [
     'Architect or interior designer',
-    /\b(?:(?<!software |solutions? |data |cloud |enterprise |systems? |technical |security )architect(?:ure|ural)?(?: (?:designer|assistant|intern|drafter))?|interior (?:design\w*|decorat\w+)|landscape architect\w*|drafts?(?:er|man|person|ing)|urban (?:design\w*|planner))\b/i,
+    /\b(?:(?<!software |solutions? |data |cloud |enterprise |systems? |technical |security )architect(?:ure|ural)?(?: (?:designer|assistant|intern|drafter))?|interior (?:design\w*|decorat\w+)|landscape architect\w*|drafts?(?:er|man|person|ing)|draughts(?:man|person)|(?:auto ?)?cad (?:operator|technician|designer)|(?:kitchen|cabinet) design\w*|urban (?:design\w*|planner))\b/i,
     'AutoCAD, Revit, SketchUp, Building codes, Construction documents, Space planning, 3D rendering, Client presentations, Site visits, Project coordination, LEED',
     `Designed [number] projects of up to [number] square feet
 Prepared drawings and permits for [number] projects, approved the first time
@@ -534,7 +534,7 @@ Chose materials and furniture within a budget of [amount]`
   ],
   [
     'Graphic designer',
-    /\b(?:graphic\w*|(?:visual|brand|print|packaging|creative|web|senior|junior|freelance|multimedia) design\w*|illustrat\w+|art (?:director|director's)|creative director|designer|artist)\b/i,
+    /\b(?:graphic\w*|(?:visual|brand|print|packaging|creative|web|senior|junior|freelance|multimedia) design\w*|illustrat\w+|art (?:director|director's)|creative director|(?<!(?:mechanical|truss|piping|electrical|structural|tool|network|system|systems|floral|lighting) )designer|artist)\b/i,
     'Adobe Photoshop, Adobe Illustrator, Adobe InDesign, Figma, Branding, Typography, Layout, Logo design, Print production, Social media graphics, Packaging, Canva',
     `Designed [number] pieces a month for print, web and social media
 Led the rebrand of [client], from logo to packaging
@@ -558,7 +558,7 @@ Answered comments and messages within [time]`
   ],
   [
     'Fundraiser or nonprofit worker',
-    /\b(?:fund ?rais\w+|(?<!business )(?:development|donor|major gifts?|grants?) (?:officer|director|coordinator|associate|manager|relations|writer)|philanthrop\w+|non-?profit|charity|volunteer (?:coordinator|manager)|community (?:outreach|organizer|engagement))\b/i,
+    /\b(?:fund ?rais\w+|(?<!(?:business|corporate|dealer|commercial|software|product|training|career|workforce|talent|leadership|organi[sz]ational|web|application|market|professional|land|economic) )(?:development|donor|major gifts?|grants?) (?:officer|director|coordinator|associate|manager|relations|writer)|philanthrop\w+|non-?profit|charity|volunteer (?:coordinator|manager)|community (?:outreach|organizer|engagement))\b/i,
     'Grant writing, Donor relations, Event planning, Volunteer management, Public speaking, Donor databases, Community outreach, Budgeting, Email campaigns, Major gifts',
     `Raised [amount] in [time] from [number] donors
 Wrote [number] grant applications and won [amount]
@@ -569,7 +569,7 @@ Kept [percent] of donors giving year after year`
   ],
   [
     'Writer, editor or journalist',
-    /\b(?:writ(?:er|ing)|copywrit\w+|editor|editorial|journalis\w+|reporter|proofread\w+|author|blogger|translator|interpreter|content (?:editor|designer|specialist))\b/i,
+    /\b(?:(?<!service )writ(?:er|ing)|copywrit\w+|editor|editorial|journalis\w+|(?<!court )reporter|proofread\w+|author|blogger|translator|interpreter|content (?:editor|designer|specialist))\b/i,
     'Copywriting, Editing, Proofreading, Research, Interviewing, SEO writing, WordPress, AP style, Fact-checking, Content strategy, Adobe InDesign, Newsletters',
     `Wrote [number] articles a week for [number] readers
 Edited [number] pieces a month, all on deadline
@@ -580,7 +580,7 @@ Rewrote [number] help pages, cutting support questions by [percent]`
   ],
   [
     'Communications or PR officer',
-    /\b(?:communications?|public (?:relations|affairs|information)|pr (?:manager|specialist|officer|executive|account|assistant|intern|director)|press (?:officer|secretary)|media relations|publicist|spokes\w+)\b/i,
+    /\b(?:(?<!(?:unified|data|radio|satellite) )communications?(?! (?:engineer|technician))|public (?:relations|affairs|information)|pr (?:manager|specialist|officer|executive|account|assistant|intern|director)|press (?:officer|secretary)|media relations|publicist|spokes\w+)\b/i,
     'Press releases, Media relations, Internal communications, Crisis communications, Copywriting, Newsletters, Speechwriting, Social media, Event planning, Content strategy',
     `Won [number] news stories in outlets including [outlet]
 Wrote press releases, speeches and newsletters for [number] readers
@@ -626,7 +626,7 @@ Explained cover in plain words to [number] clients a week`
   ],
   [
     'Bank teller or loan officer',
-    /\b(?:teller|personal banker|bank(?:er|ing)? (?:associate|clerk|assistant|manager|officer|representative)|loan (?:officer|processor|specialist)|mortgage \w+|credit union)\b/i,
+    /\b(?:teller|personal banker|kyc|relationship banker|(?<!investment )bank(?:er|ing)? (?:associate|clerk|assistant|manager|officer|representative)|loan (?:officer|processor|specialist)|mortgage \w+|credit union)\b/i,
     'Cash handling, Account opening, Customer service, Fraud prevention, Loan processing, KYC checks, Cross-selling, Regulatory compliance, Wire transfers, Balancing',
     `Served [number] customers a day and balanced a drawer of [amount]
 Opened [number] accounts a month, [percent] over target
@@ -637,7 +637,7 @@ Trained [number] new tellers on cash handling and security`
   ],
   [
     'Bookkeeper or payroll clerk',
-    /\b(?:book-?keep\w+|accounts? (?:payable|receivable|assistant|clerk|administrator)|payroll|billing|invoic\w+|accounting (?:clerk|assistant|technician)|purchase ledger|credit control\w*)\b/i,
+    /\b(?:book-?keep\w+|accounts? (?:payable|receivable|assistant|clerk|administrator)|(?<!key )accounts (?:executive|officer|manager)|a[pr] (?:specialist|caller|analyst)|payroll|billing|invoic\w+|accounting (?:clerk|assistant|technician)|purchase ledger|credit control\w*)\b/i,
     'QuickBooks, Xero, Accounts payable, Accounts receivable, Bank reconciliation, Payroll, Invoicing, Excel, Month-end close, Expense tracking, Sales tax, Sage',
     `Kept the books for a business with [amount] in yearly sales
 Reconciled [number] bank and card accounts every month
@@ -661,7 +661,7 @@ Advised [number] clients with [amount] in savings`
   ],
   [
     'Accountant',
-    /\b(?:accountan\w+|accounting|c\.?p\.?a\.?|audit\w*|tax\b.*|controller|comptroller)\b/i,
+    /\b(?:accountan\w+|accounting|articled? (?:assistant|clerk|trainee)|articleship|c\.?p\.?a\.?|audit\w*|tax\b.*|controller|comptroller)\b/i,
     'Financial reporting, GAAP, Month-end close, Account reconciliation, Tax preparation, Audit support, Excel, QuickBooks, NetSuite, SAP, Budgeting, Journal entries',
     `Closed the books each month in [number] days, down from [number]
 Prepared financial statements for [number] companies under [standard]
@@ -685,7 +685,7 @@ Set up a filing system that cut search time from [time] to [time]`
   ],
   [
     'HR specialist or recruiter',
-    /\b(?:hr|human resources?|recruit\w*|talent|people (?:operations|partner|manager|coordinator|ops)|staffing|benefits|(?:training|learning)(?: (?:and|&) development)? (?:specialist|coordinator|manager|officer|consultant)|learning (?:and|&) development|corporate trainer|diversity)\b/i,
+    /\b(?:hr|human resources?|recruit\w*|talent|people (?:operations|partner|manager|coordinator|ops)|staffing|onboarding|benefits|(?:employee|industrial) relations|(?:training|learning)(?: (?:and|&) development)? (?:specialist|coordinator|manager|officer|consultant)|learning (?:and|&) development|corporate trainer|diversity)\b/i,
     'Recruiting, Interviewing, Onboarding, Employee relations, Applicant tracking systems, Workday, Benefits administration, Payroll, Performance reviews, Employment law, Training, Policy writing',
     `Filled [number] roles a year, in [time] on average
 Cut the time to hire from [time] to [time] by [method]
@@ -708,7 +708,7 @@ Led [number] staff and volunteers on the day`
   ],
   [
     'Project manager or coordinator',
-    /\b(?:project (?:manager|coordinator|lead|leader|management|officer|administrator|assistant|director|controller)|program(?:me)? (?:manager|coordinator|officer|director|lead)|pmo|scrum master|delivery (?:manager|lead)|agile coach|implementation \w+|chief of staff)\b/i,
+    /\b(?:project (?:manager|coordinator|lead|leader|management|officer|administrator|assistant|director|controller)|program(?:me)? (?:manager|coordinator|officer|director|lead)|pmo|scrum master|delivery (?:manager|lead|head|director)|agile coach|implementation \w+|chief of staff)\b/i,
     'Project planning, Scheduling, Budget management, Risk management, Stakeholder management, Agile, Scrum, Jira, Microsoft Project, Asana, Reporting, Vendor management, PMP',
     `Delivered [number] projects worth [amount], on time and within budget
 Led a team of [number] from [number] departments
@@ -720,7 +720,7 @@ Introduced [tool], saving [time] a week in meetings`
   ],
   [
     'Sales representative',
-    /\b(?:sales(?!force)\w*|account executive|business develop\w+|bdr|sdr|territory|closer|partnerships?)\b/i,
+    /\b(?:sales(?!force)\w*|account executive|business develop\w+|bdr|sdr|bd[em]|account rep\w*|medical rep\w*|relationship (?:officer|executive)|territory|closer|partnerships?)\b/i,
     'Prospecting, Cold calling, Negotiation, Lead generation, Salesforce, HubSpot, Pipeline management, Product demos, Closing, Territory planning, Forecasting, Account management',
     `Sold [amount] a year, [percent] of target
 Won [number] new accounts in [time], including [client]
@@ -755,7 +755,7 @@ Presented findings to [group], who acted on [number] of [number] recommendations
   ],
   [
     'Driver or courier',
-    /\b(?:driver|courier|deliver(?:y|ies)|truck\w*|trucking|cdl|hgv|lorry|chauffeur|ride ?share|postal|mail carrier|postman)\b/i,
+    /\b(?:(?<!(?:fork ?lift|reach truck) )driver|courier|(?<!(?:service|software|project|digital|solutions?|product|labou?r and|transformation|it|agile|program(?:me)?) )deliver(?:y|ies)(?! and solutions?)|truck\w*(?! (?:mechanic|tech\w*|repair\w*|load\w*|unload\w*))|trucking|cdl|hgv|lorry|chauffeur|ride ?share|postal|mail carrier|postman)\b/i,
     'Safe driving, Route planning, Vehicle inspections, Loading and unloading, GPS navigation, Customer service, CDL Class A, Logbooks, DOT regulations, Cash handling',
     `Delivered [number] packages a day, [percent] on time
 Drove [number] miles a year without an at-fault accident
@@ -766,7 +766,7 @@ Earned a customer rating of [number] out of 5`
   ],
   [
     'Warehouse worker',
-    /\b(?:warehouse\w*|stock(?:er|ing|room|er\/\w+)?|stock (?:clerk|associate|assistant|controller)|picker|packer|pick(?:er)?[ /]pack\w*|fork ?lift|fulfil+ment|order (?:picker|selector|filler)|material handler|shipping|receiving|inventory (?:clerk|associate|specialist|assistant)|package handler|(?:un)?loader|mover)\b/i,
+    /\b(?:warehouse\w*|store ?keeper|stores? in-?charge|stores (?:assistant|executive|officer|manager|clerk)|stock(?:er|ing|room|er\/\w+)?|stock (?:clerk|associate|assistant|controller)|picker|packer|pick(?:er)?[ /]pack\w*|fork ?lift|fulfil+ment|order (?:picker|selector|filler)|material handler|shipping|receiving|inventory (?:clerk|associate|specialist|assistant)|package handler|(?:un)?loader|mover)\b/i,
     'Order picking, Packing and shipping, Forklift, RF scanners, Inventory counts, Loading and unloading, Receiving, Pallet jack, Warehouse management systems, Safety procedures, Quality checks',
     `Picked and packed [number] orders a shift at [percent] accuracy
 Loaded and unloaded [number] trucks a day, safely and on time
@@ -778,7 +778,7 @@ Trained [number] new hires on scanners and safety`
   ],
   [
     'Electrician, plumber or HVAC technician',
-    /\b(?:electrician\w*|electrical (?:technician|apprentice|installer)|plumb\w+|hvac|pipe ?fitter|gas (?:engineer|fitter)|refrigeration|solar|(?:field|installation) (?:technician|service)|installer)\b/i,
+    /\b(?:electrician\w*|electrical (?:technician|apprentice|installer)|plumb\w+|hvac|pipe ?fitter|gas (?:engineer|fitter)|refrigeration|solar|(?:field|installation) (?:technician|service)|(?:field|installation|cable|fiber|fibre|alarm|low[- ]voltage) (?:\w+ )?tech\w*|installer)\b/i,
     'Installation, Troubleshooting, Blueprint reading, Electrical code, Plumbing systems, HVAC repair, Preventive maintenance, Testing equipment, Safety procedures, Estimating, Customer service',
     `Installed [system] in [number] homes and businesses
 Found and fixed faults on [number] calls a week, [percent] on the first visit
@@ -790,7 +790,7 @@ Trained [number] apprentices`
   ],
   [
     'Mechanic',
-    /\b(?:mechanic|auto(?:motive)? \w+|(?:service|diesel|vehicle|aircraft|bike|tire|tyre) (?:technician|tech|fitter|repair\w*|mechanic|advis[eo]r))\b/i,
+    /\b(?:mechanic|auto(?:motive)? \w+|lube tech\w*|(?:service|diesel|truck|vehicle|aircraft|bike|tire|tyre) (?:technician|tech|fitter|repair\w*|mechanic|advis[eo]r))\b/i,
     'Engine diagnostics, Brake repair, Electrical systems, Preventive maintenance, Diagnostic scanners, Tire service, Transmission repair, Diesel engines, Estimates, ASE certification, Customer service',
     `Serviced [number] vehicles a week, from oil changes to engine rebuilds
 Diagnosed faults with [tool] and fixed [percent] on the first visit
@@ -824,7 +824,7 @@ Managed contractors on projects worth [amount]`
   ],
   [
     'Production or factory worker',
-    /\b(?:machine operator|machinist|cnc|weld(?:er|ing)|fabricat\w+|assembl(?:er|y)\w*|production (?:worker|operator|associate|technician|line|assistant)|manufacturing (?:associate|technician|operator)|factory|packag\w+|quality (?:inspector|control)|operator|line (?:worker|lead))\b/i,
+    /\b(?:machine operator|machinist|cnc|weld(?:er|ing)|fabricat\w+|assembl(?:er|y)\w*|sheet metal|(?:ship ?)?fitter|production (?:worker|operator|associate|technician|line|assistant)|manufacturing (?:associate|technician|operator)|factory|packag\w+|quality (?:inspector|control|tech\w*)|production (?:officer|executive|in-?charge)|operator|line (?:worker|lead))\b/i,
     'Machine operation, Quality inspection, Assembly, Blueprint reading, CNC machines, Welding, Precision measuring, Preventive maintenance, Lean manufacturing, 5S, Safety procedures, Forklift',
     `Ran [number] machines making [number] parts a shift
 Kept scrap below [percent] by checking parts every [time]
@@ -836,7 +836,7 @@ Read drawings and measured parts to within [number] mm`
   ],
   [
     'Engineer',
-    /\b(?:engineer\w*|surveyor|cad)\b/i,
+    /\b(?:engineer\w*|surveyor|cad|(?:mechanical|piping|electrical|structural|tool) design\w*)\b/i,
     'AutoCAD, SolidWorks, Technical drawings, Testing, Quality control, Root cause analysis, Project management, MATLAB, Revit, Safety standards, Lean manufacturing, Excel',
     `Designed [number] parts in [tool], from first drawing to production
 Cut the cost of [product] [percent] by [method]
@@ -892,7 +892,7 @@ Trained [number] colleagues to cover the front desk`
   ],
   [
     'Administrative assistant or office manager',
-    /\b(?:admin\w*|office (?:assistant|manager|clerk|coordinator|worker|staff)|(?:executive|personal|virtual) assistant|secretar\w+|clerical|clerk|assistant to|pa|ea|(?<!operations )coordinator|(?<!student )assistant(?! (?:manager|director)))\b/i,
+    /\b(?:admin\w*|office (?:assistant|manager|clerk|coordinator|worker|staff)|(?:executive|personal|virtual) assistant|secretar\w+|clerical|clerk|assistant to|pa|ea|(?<!operations )coordinator|(?<!student )assistant(?! (?:manager|director|vice|general|professor|controller|engineer)))\b/i,
     'Calendar management, Microsoft Office, Google Workspace, Travel arrangements, Meeting minutes, Expense reports, Data entry, Filing and records, Purchasing, Invoicing, Event planning',
     `Managed calendars, travel and expenses for [number] managers
 Arranged [number] meetings a week, with notes sent the same day
@@ -915,7 +915,7 @@ Earned an offer to come back after [time]`
   ],
   [
     'Operations or general manager',
-    /\b(?:operations?|(?:general|plant|area|regional|district|production|service|team) (?:manager|supervisor|director|lead(?:er)?)|supervisor|manager|director|head of|chief|founder|co-?founder|owner|president|c[eo]o|managing|executive|entrepreneur|self[- ]employed|lead(?:er)?)\b/i,
+    /\b(?:operations?|(?:general|plant|area|regional|district|production|service|team|unit) (?:manager|supervisor|director|head|lead(?:er)?)|supervisor|manager|director|head of|chief|founder|co-?founder|owner|president|c[eto]o|managing|executive|entrepreneur|self[- ]employed|lead(?:er)?)\b/i,
     'Operations management, Team leadership, Budgeting, P&L management, Process improvement, KPI tracking, Hiring, Strategic planning, Vendor management, Inventory management, Excel, Lean Six Sigma',
     `Ran an operation of [amount] a year with [number] staff in [number] locations
 Grew revenue from [amount] to [amount] in [time]
@@ -972,12 +972,26 @@ const ideas = ([name, , skills, bullets]: (typeof JOBS)[number]): Ideas => ({ na
 /** Every job there are ideas for, by name. */
 export const allJobs = (): Ideas[] => JOBS.map(ideas).sort((a, b) => a.name.localeCompare(b.name))
 
+/** Work at a computer, whatever else the title sounds like. */
+const COMPUTERS =
+  /(?<![\w.])(?:software|java(?:script)?|j2ee|jee|\.net|dot ?net|asp(?:\.net)?|c#|c\+\+|php|python|golang|scala|cobol|node\.?js|react(?:\.?js)?|angular(?:\.?js)?|android|ios|salesforce|sap|abap|oracle|sql|pl\/sql|mysql|postgres\w*|mongodb|db2|sybase|teradata|dba|share ?point|drupal|magento|liferay|pega|tibco|mulesoft|servicenow|rpa|mainframe|firmware|siebel|web ?(?:methods|logic|sphere)|jboss|tomcat|kubernetes|kafka|hadoop|big data|informatica|cognos|documentum|solaris|aix|unix|linux|wintel|vmware|citrix|active directory|sccm|(?:solutions?|technical|tech|enterprise|application|integration|platform|cloud|azure|aws|data|network|systems?|security|test|automation) architect)(?!\w)/i
+/** The kinds of jobs that are done there. An architect of software draws no houses, an SQL server waits on nobody. */
+const AT_ONE = new Set([
+  'Teacher', 'Tutor', 'UX or product designer', 'IT support or system administrator', 'Account or customer success manager', 'Cybersecurity analyst', 'Data scientist or machine learning engineer', 'Data engineer', 'Data analyst', 'QA tester', 'DevOps or cloud engineer', 'Product manager',
+  'Software developer', 'Graphic designer', 'Writer, editor or journalist', 'Marketing specialist', 'Project manager or coordinator', 'Sales representative', 'Business analyst or consultant', 'Intern or trainee'
+])
+/** "Principal, Software Engineer": how senior somebody is says nothing of what they do. */
+const LEVEL = /^(?:(?:senior|sr\.?|junior|jr\.?|associate|principal|staff|assistant vice president|vice president|avp|vp)\s*)+$/i
+
+const kindOf = (title: string): (typeof JOBS)[number] | undefined => JOBS.find(([name, re]) => re.test(title) && (AT_ONE.has(name) || !COMPUTERS.test(title)))
+
 /** What a job title comes down to ("Senior RN, Cardiac ICU" is a nurse), or null when nothing here fits it. */
 export function jobLike(title: string): Ideas | null {
+  const whole = title.replace(/[’]/g, "'")
   // What comes after a comma or in brackets is where, not what: "Manager, Coffee Shop" is still tried whole when the first part says nothing.
-  const [first] = title.split(/\s*[,(|–—]|\s+-\s+|\s+(?:at|for)\s+/)
-  const plain = (t: string): string => t.replace(/[’]/g, "'")
-  const found = [first, title].map((t) => JOBS.find(([, re]) => re.test(plain(t)))).find(Boolean)
+  const first = whole.split(/\s*[,(|–—]|\s+-\s+|\s+(?:at|for)\s+/).find((p) => p.trim() && !LEVEL.test(p.trim())) ?? whole
+  const other = COMPUTERS.test(whole) ? (/\b(?:admin\w*|support)\b/i.test(whole) ? 'IT support or system administrator' : 'Software developer') : ''
+  const found = kindOf(first) ?? kindOf(whole) ?? JOBS.find(([name]) => name === other)
   return found ? ideas(found) : null
 }
 

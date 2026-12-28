@@ -65,6 +65,14 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 </tr>
 </table>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/assistant-dark.png">
+    <img src="docs/images/assistant-light.png" width="800" alt="The assistant beside the page: three changes made, and one with a figure it asks about">
+  </picture>
+  <br><sub><b>Assistant.</b> Say what to change. Each change is shown, and one press takes it back</sub>
+</p>
+
 - **Import.** Start from the resume you have: a PDF, a Word file, a scan or photo, LinkedIn's "Save to PDF", or text
   you paste. It becomes form fields you can edit, and anything that didn't fit is listed. See [Import](#import-i).
 - **Write.** A form that keeps up with you:
@@ -158,9 +166,14 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **AI apps, for more.** Signed in to a coding agent on this Mac (Claude Code, Codex, Antigravity, or OpenCode with a
   provider connected; its free models only work in OpenCode itself)? Then the pens can also show impact and, with a job
   post pasted in Job match, **tailor** a line to that job without inventing anything. "Tailor with AI" in Job match does
-  it for the whole resume: a few edits, each with Apply and Skip, and a question where the post asks for something your
-  resume doesn't show. The **Coach** (in Review) is a chat that knows your resume and can propose edits you apply with
-  one click. No API key.
+  it for the whole resume, and asks where the post wants something your resume doesn't show. No API key.
+- **The Assistant** (⌘5) is a chat beside the page: say what to change, and it's done. It rewrites, adds, moves and hides
+  lines, jobs and sections, writes the cover letter, changes the design, and edits LaTeX source too. Every change is
+  listed with its reason, one press takes them all back, and nothing is deleted: what comes off the page is set aside. Or
+  switch it to "Ask first". A figure you never gave is always asked about.
+- **Instructions and memory.** Write down once what it should always keep to ("British spelling, short bullets"), for all
+  resumes or for one. What you tell it about yourself is remembered on this Mac, for you to change or delete. Cover
+  letters and rewrites by AI keep to both.
 - **Or no AI at all.** One switch in Settings, and nothing offers it any more. Everything else works the same.
 
 ## Stack
@@ -246,12 +259,11 @@ bun run test         # includes a check that every template compiles offline to 
 - **ATS view:** what a job site fills in from your PDF: your name and contact details, each job with its employer and
   dates, schools and skills, read back out of the finished page. What it leaves empty is pointed out, with a link to the
   field. Below are the text exactly as a parser gets it and a one-click ATS-safe layout.
-- **Coach:** ask about your resume and apply the edits it suggests.
 
 The rules live in `src/shared/resume/score.ts`, `checks.ts`, `slips.ts`, `alike.ts`, `ats.ts` and `jd.ts` (its words in
 `skillNames.ts`, the verbs that show them in `doing.ts`); `ownLines.ts` picks the lines worth using for a job and `readPost.ts` finds the title and the employer in a post, `askedFor.ts` what a recruiter wants to know in the email. The button for the browser is a bookmarklet in
 `src-tauri/src/button.html`: it opens a `resumiere://job` link with the page as simple HTML, `browser.rs` takes that in, and
-`sentPost` in `postPage.ts` finds the job in it. Any website can open such a link, so it only ever fills in a form.
+`sentPost` in `postPage.ts` finds the job in it. The assistant's edits, and what it is told, are in `assist.ts`. Any website can open such a link, so it only ever fills in a form.
 Text selected in any other app takes the same way in: `services.rs` answers its Services menu. What the Mac's
 own model is asked is in `onMac.ts`, and what is taken from its proofreading in `grammar.ts`: only changes that put
 something right get through, never another way to say it. Page layout is measured from the

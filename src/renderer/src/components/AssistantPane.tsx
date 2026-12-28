@@ -61,6 +61,7 @@ export function AssistantPane(p: Props) {
   const [rules, setRules] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
   const end = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
   const run = useRef(0)
   const request = useRef<string | null>(null)
   /** Only while the app is open: after that, the version history has it. */
@@ -90,7 +91,7 @@ export function AssistantPane(p: Props) {
     if (rules) return
     // An answer longer than the pane is read from its first line.
     const last = end.current?.previousElementSibling
-    const long = !busy && msgs.at(-1)?.role === 'assistant' && last && last.clientHeight > (end.current?.parentElement?.clientHeight ?? Infinity) - 40
+    const long = !busy && msgs.at(-1)?.role === 'assistant' && last && last.clientHeight > (scroller.current?.clientHeight ?? Infinity) - 40
     if (long) last.scrollIntoView({ block: 'start', behavior: 'smooth' })
     else end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
   }, [msgs.length, busy, rules])
@@ -123,10 +124,11 @@ export function AssistantPane(p: Props) {
       const r = await window.api.aiJson<{ reply?: string; edits?: Ask[]; remember?: string[] }>(system, prompt, ASSISTANT_SCHEMA, rid)
       if (id !== run.current) return
       const edits = doc && seen ? understand(r.edits, seen.refs, doc, p.templates.map((t) => t.id), shown.restore) : understandTex(r.edits, shown.restore)
-      const facts = [seen?.text ?? tex, keep.always, keep.here, ...memory, ...history.filter((m) => m.role === 'user').map((m) => m.text)].join('\n')
+      // A file may come from somebody else: a figure in its instructions is no proof.
+      const facts = [seen?.text ?? tex, keep.always, ...memory, ...history.filter((m) => m.role === 'user').map((m) => m.text)].join('\n')
       let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, facts) }))
       if (direct) steps = carry(steps, (s) => !s.check.length, history.length)
-      const remembered = toRemember(r.remember, memory)
+      const remembered = toRemember(r.remember, memory, q)
       if (remembered.length) void latest.current.onSettings({ memory: [...memory, ...remembered] })
       setMsgs((m) => [...m, { role: 'assistant', text: String(r.reply ?? '').trim() || (steps.length ? 'Done.' : 'I have nothing to add to that.'), ...(steps.length ? { steps } : {}), ...(remembered.length ? { remembered } : {}) }])
     } catch (e) {
@@ -160,9 +162,13 @@ export function AssistantPane(p: Props) {
 
   const asked = useRef(0)
   useEffect(() => {
-    if (!p.ask || p.ask.n === asked.current || !ready) return
-    asked.current = p.ask.n
-    void send(p.ask.text, true)
+    const { ask } = p
+    if (!ask || ask.n === asked.current || !ready) return
+    const t = window.setTimeout(() => {
+      asked.current = ask.n
+      void send(ask.text, true)
+    })
+    return () => window.clearTimeout(t)
   }, [p.ask, ready])
 
   if (!ready)
@@ -210,7 +216,7 @@ export function AssistantPane(p: Props) {
       {rules ? (
         <Knows settings={p.settings} here={p.doc ? (p.doc.instructions ?? '') : null} onHere={p.onInstructions} onSettings={p.onSettings} onDone={() => setRules(false)} />
       ) : (
-        <div className="min-h-0 flex-1 select-text overflow-auto">
+        <div ref={scroller} className="min-h-0 flex-1 select-text overflow-auto">
           <div className="mx-auto max-w-2xl space-y-3 p-4">
             {msgs.length === 0 && (
               <div className="anim-rise space-y-3 pt-2">
@@ -353,7 +359,12 @@ function says(edit: Edit, templates: Props['templates']): ReactNode {
     case 'show':
       return fresh(edit.was)
     case 'move':
-      return fresh(edit.was)
+      return (
+        <>
+          {fresh(edit.was)}
+          <div className="truncate text-fg-muted">{edit.to === 'first' ? 'to the top' : edit.to === 'last' ? 'to the end' : `below ${(edit.below ?? '').replace(/\*\*/g, '')}`}</div>
+        </>
+      )
     case 'design':
       return (
         <div className="flex items-center gap-1.5">

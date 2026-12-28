@@ -20,6 +20,8 @@
 - Job match for every kind of work, not only software, measured against 9,300 real job ads. It reads what
   you did as well as what you name ("Hired 12 people" is recruiting), and points to lines you
   wrote before that show what is missing, and to those worth reading first. "Tailor with AI" asks for a few edits.
+- An assistant that edits: a chat beside the page that changes the text, the letter, the design or the LaTeX as asked,
+  with one press to undo, instructions for all resumes or for one, and a memory of what you told it.
 - Print, find and replace, share, recent files, and a look for updates once a day if you want it.
 - Downloaded copies open (they were reported as damaged), and the window works from macOS 13.3 on.
 - Cover letters written in a form, saved with the resume and in its design, started from the resume and the job post or

@@ -48,8 +48,9 @@ fn rewrite_prompt(req: &AiRequest) -> String {
         _ => String::new(),
     };
     format!(
-        "{}{target}\n\nOriginal:\n{}",
+        "{}{target}{}\n\nOriginal:\n{}",
         instruction(&req.action),
+        req.rules.as_deref().unwrap_or_default(),
         req.text.trim()
     )
 }
@@ -87,7 +88,7 @@ pub async fn ai_rewrite<R: Runtime>(app: AppHandle<R>, req: AiRequest) -> AiResu
         &app,
         id,
         &model,
-        &format!("{SYSTEM}{}", req.rules.as_deref().unwrap_or_default()),
+        SYSTEM,
         &rewrite_prompt(&req),
         Some(&schema),
         None,

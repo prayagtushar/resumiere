@@ -53,8 +53,11 @@ export function withoutPersonal(data: ResumeData): ResumeData {
           {
             ...s,
             items: s.items.map((e) => {
-              const gone = privateLines(e.bullets, s.title, true)
-              return gone.size ? { ...e, bullets: e.bullets.filter((_, i) => !gone.has(i)) } : e
+              const kept = (lines: string[]): string[] => {
+                const gone = privateLines(lines, s.title, true)
+                return gone.size ? lines.filter((_, i) => !gone.has(i)) : lines
+              }
+              return { ...e, bullets: kept(e.bullets), ...(e.aside ? { aside: kept(e.aside) } : {}) }
             })
           }
         ]

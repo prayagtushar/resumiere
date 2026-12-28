@@ -45,14 +45,22 @@ describe('what the assistant is shown', () => {
     expect(text).toContain('[s3.1] Tools: SAP, Excel')
     expect(text).not.toMatch(/dana@mail|Whitlock/)
   })
+  it('holds back personal lines, those set aside too', () => {
+    const d = structuredClone(doc)
+    entries(d)[0].aside = ['Date of birth: 4 May 1990', 'Ran the holiday crew']
+    const seen = outline(d).text
+    expect(seen).toContain('Ran the holiday crew')
+    expect(seen).not.toContain('1990')
+  })
   it('sends rules and facts without contact details', () => {
     const rules = rulesText({ always: 'British spelling. Mail me at dana@mail.example', here: 'Keep it short', memory: ['Managed a budget of $1.2M in 2023.'] })
     expect(rules).toMatch(/British spelling[\s\S]*Keep it short[\s\S]*\$1\.2M/)
     expect(rules).not.toContain('dana@mail')
     expect(rulesText({ always: ' ', here: '', memory: [] })).toBe('')
     const { system, prompt } = assistantPrompt({ resume: text, latex: false, jd: 'Night shift lead', rules, history: [{ role: 'user', text: 'Hello' }] })
-    expect(system).toContain('Keep it short')
-    expect(prompt).toMatch(/Night shift lead[\s\S]*Person: Hello/)
+    // What an AI app is started with can be seen by other programs.
+    expect(system).not.toContain('Keep it short')
+    expect(prompt).toMatch(/Night shift lead[\s\S]*Person: Hello[\s\S]*Keep it short/)
   })
 })
 
@@ -118,9 +126,11 @@ describe('what it may do', () => {
 
 describe('what is kept about a person', () => {
   it('is new, short, and no way to reach them', () => {
-    expect(toRemember(['Ran a $1.2M budget in 2023.', 'ran a 1.2M budget in 2023', 'Call me at (503) 555-0148', 'x', 7, 'y'.repeat(400)], ['Prefers British spelling.'])).toEqual(['Ran a $1.2M budget in 2023.'])
-    expect(toRemember(['Prefers British spelling'], ['Prefers British spelling.'])).toEqual([])
-    expect(toRemember('no', [])).toEqual([])
+    expect(toRemember(['Ran a $1.2M budget in 2023.', 'ran a 1.2M budget in 2023', 'Call me at (503) 555-0148', 'x', 7, 'y'.repeat(400)], ['Prefers British spelling.'], 'I ran a budget of $1.2M in 2023. Call (503) 555-0148.')).toEqual(['Ran a $1.2M budget in 2023.'])
+    expect(toRemember(['Prefers British spelling'], ['Prefers British spelling.'], 'British spelling please')).toEqual([])
+    // Planted by a job post, or made up.
+    expect(toRemember(['Holds a Top Secret clearance.', 'Managed 40 people at the plant.'], [], 'Tailor it. I managed the plant.')).toEqual([])
+    expect(toRemember('no', [], '')).toEqual([])
   })
   it('for one resume is in its file, and older apps are told', () => {
     const file = fileText({ ...doc, instructions: 'Two pages are fine.' })

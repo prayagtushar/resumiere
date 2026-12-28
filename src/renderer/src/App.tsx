@@ -32,10 +32,10 @@ import { calledDetails, outdated, withDetails, type Detail } from '../../shared/
 import { afterNote, type NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { POST_FILE } from './components/PostBox'
-import { isJobPost, justPost } from '../../shared/resume/readPost'
+import { closingDay, isJobPost, justPost } from '../../shared/resume/readPost'
 import { CompareDialog, whenLabel, type CompareWith } from './components/CompareDialog'
 import { sameJob, type Application } from '../../shared/resume/before'
-import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, withStatus } from '../../shared/resume/job'
+import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, whenIs, withStatus } from '../../shared/resume/job'
 import { hasAccent } from '../../shared/resume/accent'
 import { leftOut, toWebPage } from '../../shared/resume/webpage'
 import { redactContacts } from '../../shared/resume/redact'
@@ -49,7 +49,7 @@ import { analyzeAtsText } from '../../shared/resume/ats'
 import { resumeText, texText } from '../../shared/resume/jd'
 import { addSkill } from '../../shared/resume/addSkill'
 import { useCompile, type CompileStatus } from './hooks/useCompile'
-import { gotJob, Segmented, Spinner, useExit, useMenu } from './components/ui'
+import { gotJob, quoted, Segmented, Spinner, useExit, useMenu } from './components/ui'
 import { jobLink, sentPost, type PagePost } from './lib/postPage'
 import { aiOff, aiReady, chooseAi } from './lib/ai'
 import { useProofs } from './lib/proofs'
@@ -1223,12 +1223,16 @@ export default function App(): React.JSX.Element {
   const [sentJob, setSentJob] = useState<(PagePost & { link: string }) | null>(null)
   useEffect(() => window.api.onSentJob(({ link, page }) => (gotJob(), setSentJob({ ...sentPost(page), link: link && jobLink(link) }))), [])
   const sentRef = useRef((_: PagePost & { link: string }): unknown => undefined)
-  sentRef.current = ({ link, ...sent }) => {
-    // Its application is open, and only the post was missing.
+  sentRef.current = async ({ link, ...sent }) => {
+    // Its application is open, and only the post is missing. Any website can send one, so it doesn't go in unseen.
     if (resume && isApplication(job) && !job.post?.trim() && sameJob(job.link, link)) {
-      setJob({ ...job, company: job.company || sent.company, role: job.role || sent.role, post: sent.post, ...(!job.closes && sent.closes && { closes: sent.closes }) })
+      const key = doc?.key
+      const a4 = resume.page?.paper === 'a4'
+      const closes = job.closes || sent.closes || closingDay(sent.post, a4)
       openReview('job')
-      return notify('The post is in, from your browser.')
+      const until = closes && closes !== job.closes ? `\n\nThe job closes ${whenIs(closes, a4)}. That is noted as well.` : ''
+      if (!(await confirm(`Add this job post to “${name}”?\n\nIt came from your browser and begins: ${quoted(sent.post.replace(/\s+/g, ' '), 300)}${until}`, 'Add It', true)) || docKeyRef.current !== key) return
+      return setJob({ ...(resumeRef.current?.job ?? job), post: sent.post, ...(closes && { closes }) })
     }
     return resume || onlyResumes.length ? startApplication(link, sent.post, false, sent) : notify('Write or import your resume first, then apply with a copy of it.', 'hint')
   }

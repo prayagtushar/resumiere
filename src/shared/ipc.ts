@@ -115,7 +115,7 @@ export const IMPORTS = /\.(pdf|docx?|rtf|odt|txt|pages|json|png|jpe?g|heic|tiff?
 /** A PDF on its way out of the app (see share.rs), let go of before it got anywhere. */
 export const OWN_COPY = /\/resumiere-share-\d+\/[^/]+$/
 export const UNLISTED = /\.(rtf|odt|txt|pages|json|png|jpe?g|heic|tiff?)$/i
-export type ImportFile = { kind: 'pdf' | 'image'; name: string; base64: string } | { kind: 'image'; name: string; bytes: Uint8Array<ArrayBuffer> } | { kind: 'docx' | 'json'; name: string; text: string }
+export type ImportFile = { kind: 'pdf' | 'image'; name: string; base64: string } | { kind: 'image'; name: string; bytes: Uint8Array<ArrayBuffer> } | { kind: 'docx' | 'json'; name: string; text: string; looks?: string[] }
 
 export type AiAction = 'improve' | 'shorten' | 'quantify' | 'fix-grammar' | 'tailor'
 

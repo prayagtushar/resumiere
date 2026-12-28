@@ -92,7 +92,7 @@ ${h('Skills')}\tIV therapy, Wound care, Triage`
   })
 
   it('reads a heading that takes two lines', () => {
-    expect(outline(body((s) => (s === 'Experience' ? 'CLINICAL\nEXPERIENCE:' : `${s.toUpperCase()}:`))).slice(1)).toEqual(want.slice(1))
+    expect(outline(body((s) => (s === 'Experience' ? 'CLINICAL\nEXPERIENCE:' : `${s.toUpperCase()}:`))).slice(1)).toEqual(want.slice(1).map(([t, ...rest]) => [t === 'Experience' ? 'Clinical Experience' : t, ...rest]))
     // What stands above a heading isn't part of it.
     const list = outline(body((s) => (s === 'Experience' ? 'Dean’s List\nExperience' : s)))
     expect(list.slice(1, 3).map((s) => s.slice(0, 3))).toEqual([[...want[1], '• Dean’s List'], want[2].slice(0, 3)])

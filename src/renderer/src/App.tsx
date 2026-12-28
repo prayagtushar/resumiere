@@ -121,7 +121,7 @@ import { askToSave, confirm } from './lib/confirm'
 import { forgetKept, isSaved, keep, readKept, savesItself, type Kept } from './lib/kept'
 import { pdfText, pictureText, type FileText as Read } from './lib/pdfText'
 import { textOf } from './lib/pasted'
-import { fromLinkedInPage } from '../../shared/resume/importer'
+import { fromLinkedInPage, wordHeadings } from '../../shared/resume/importer'
 
 const LAST_KEY = 'rb-last-files'
 type LastFiles = { global?: string; byRoot?: Record<string, string> }
@@ -622,7 +622,7 @@ export default function App(): React.JSX.Element {
   const beginImport = async (file: ImportFile, isPost = dialogRef.current === 'application'): Promise<void> => {
     const reading: Toast = { kind: 'busy', msg: 'Reading the words off the picture. The first time, macOS needs a minute or two to get ready.' }
     const read = async (): Promise<Read> => {
-      if ('text' in file) return { text: file.kind === 'json' ? file.text : fromLinkedInPage(file.text), pictured: false }
+      if ('text' in file) return { text: file.kind === 'json' ? file.text : fromLinkedInPage(wordHeadings(file.text, file.looks)), pictured: false }
       const bytes = 'bytes' in file ? file.bytes : Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))
       return (file.kind === 'pdf' ? pdfText : pictureText)(bytes, () => setToast(reading))
     }

@@ -30,6 +30,9 @@ pub enum ImportFile {
     Docx {
         name: String,
         text: String,
+        /// How each line is set, for the parser to tell headings by (importer.ts, wordHeadings).
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        looks: Vec<String>,
     },
     Json {
         name: String,
@@ -45,6 +48,8 @@ static ENTITY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"&#(x?)([0-9a-fA-F
 /// Ends a line in capitals that isn't one of the document's headings. The parser
 /// (importer.ts, NOT_HEADING) would otherwise take a job title in capitals for one.
 const NOT_HEADING: char = '\u{2060}';
+/// Ends a line that is one (IS_HEADING there).
+const IS_HEADING: char = '\u{2062}';
 
 fn unescape(s: &str) -> String {
     let s = ENTITY.replace_all(s, |c: &regex::Captures| {
@@ -78,37 +83,87 @@ struct Styles {
 
 fn read_styles(xml: &str) -> Styles {
     let mut out = Styles::default();
+    let mut based: Vec<(String, String)> = Vec::new();
+    let val = |block: &str, tag: &str| {
+        let t = block.split(&format!("<{tag} ")).nth(1)?;
+        attr(t.split('>').next().unwrap_or(""), "w:val")
+    };
     for block in xml.split("<w:style ").skip(1) {
         let block = block.split("</w:style>").next().unwrap_or("");
         let Some(id) = attr(block.split('>').next().unwrap_or(""), "w:styleId") else {
             continue;
         };
-        let name = block
-            .split("<w:name ")
-            .nth(1)
-            .and_then(|t| attr(t.split('>').next().unwrap_or(""), "w:val"))
-            .unwrap_or_default()
-            .to_lowercase();
-        if let Some(n) = name
+        let name = val(block, "w:name").unwrap_or_default().to_lowercase();
+        let level = name
             .strip_prefix("heading ")
+            .map(str::to_string)
             .and_then(|n| n.parse::<u8>().ok())
-        {
+            .or_else(|| {
+                let n = val(block, "w:outlineLvl")?.parse::<u8>().ok()?;
+                (n < 9).then_some(n + 1)
+            });
+        if let Some(n) = level {
             out.headings.insert(id, n);
         } else if block.contains("<w:numPr>")
             || name.starts_with("list bullet")
             || name.starts_with("list number")
         {
             out.bullets.insert(id);
+        } else if let Some(from) = val(block, "w:basedOn") {
+            based.push((id, from));
+        }
+    }
+    // "Resume Section", made from "Heading 1". A few rounds, for one made from one made from it.
+    for _ in 0..4 {
+        for (id, from) in &based {
+            if let Some(n) = out.headings.get(from).copied() {
+                out.headings.insert(id.clone(), n);
+            } else if out.bullets.contains(from) {
+                out.bullets.insert(id.clone());
+            }
         }
     }
     out
 }
+
+/// What the words of a run look like.
+#[derive(Default, Clone, PartialEq)]
+struct Run {
+    size: u16,
+    flags: u8,
+    style: String,
+}
+const BOLD: u8 = 1;
+const ITALIC: u8 = 2;
+const CAPS: u8 = 4;
+const UNDERLINED: u8 = 8;
 
 #[derive(Default, Clone)]
 struct Para {
     text: String,
     bullet: bool,
     level: Option<u8>,
+    /// The paragraph's style, and its lines, color and side.
+    style: String,
+    frame: String,
+    run: Option<Run>,
+    /// Set in more than one way: "**Tools:** Excel".
+    mixed: bool,
+}
+
+impl Para {
+    /// Its size in half points, then what else sets it apart. Empty where that says nothing.
+    fn look(&self) -> String {
+        match &self.run {
+            Some(r) if !self.mixed => {
+                format!(
+                    "{}|{}|{}|{}|{}",
+                    r.size, self.style, self.frame, r.flags, r.style
+                )
+            }
+            _ => String::new(),
+        }
+    }
 }
 
 /// Words that only stand for an address (importer.ts, LINK_LABEL, has the same list).
@@ -150,6 +205,8 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
     let mut link: Option<(usize, Option<String>)> = None;
     let html = xml.starts_with("<!DOCTYPE html") || xml.starts_with("<html");
     let mut in_text = html;
+    let mut in_props = false;
+    let mut run = Run::default();
     // Word stores a text box twice, the second time for old versions.
     let mut fallback = 0;
     let mut replaced = 0;
@@ -158,6 +215,12 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
             if in_text && fallback == 0 {
                 if let Some(p) = open.last_mut() {
                     p.text.push_str(&unescape(token));
+                    if !token.trim().is_empty() {
+                        match &p.run {
+                            Some(r) => p.mixed |= *r != run,
+                            None => p.run = Some(run.clone()),
+                        }
+                    }
                 }
             }
             continue;
@@ -177,7 +240,25 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
         }
         match (name, closes) {
             ("style", _) if html => in_text = closes,
-            ("w:p" | "p" | "div", false) if !empty => open.push(Para::default()),
+            ("w:pPr", _) => in_props = !closes && !empty,
+            ("w:r", false) => run = Run::default(),
+            ("b" | "i" | "u", _) if html => {
+                let flag = match name {
+                    "b" => BOLD,
+                    "i" => ITALIC,
+                    _ => UNDERLINED,
+                };
+                run.flags = if closes {
+                    run.flags & !flag
+                } else {
+                    run.flags | flag
+                };
+            }
+            ("span", _) if html => run.style = attr(token, "class").unwrap_or_default(),
+            ("w:p" | "p" | "div", false) if !empty => open.push(Para {
+                style: attr(token, "class").unwrap_or_default(),
+                ..Para::default()
+            }),
             ("w:p" | "p" | "div", false) => {}
             ("li", false) => open.push(Para {
                 bullet: true,
@@ -234,6 +315,8 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
                 let Some(p) = open.last_mut() else { continue };
                 match name {
                     "w:tab" if empty && attr(token, "w:val").is_none() => p.text.push('\t'),
+                    // Word's own tab to the right margin.
+                    "w:ptab" => p.text.push('\t'),
                     "w:br" | "w:cr" | "br" => p.text.push('\n'),
                     "w:noBreakHyphen" => p.text.push('-'),
                     // An arrow or a tick from Insert > Symbol: a bullet, or a dot between two things.
@@ -246,8 +329,42 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
                             .filter(|n| *n < 9)
                             .map(|n| n + 1)
                     }
+                    "w:b" | "w:i" | "w:caps" | "w:smallCaps" | "w:u" if !in_props => {
+                        let on = !matches!(
+                            attr(token, "w:val").as_deref(),
+                            Some("0" | "false" | "none")
+                        );
+                        if on {
+                            run.flags |= match name {
+                                "w:b" => BOLD,
+                                "w:i" => ITALIC,
+                                "w:u" => UNDERLINED,
+                                _ => CAPS,
+                            };
+                        }
+                    }
+                    "w:sz" if !in_props => {
+                        run.size = attr(token, "w:val")
+                            .and_then(|v| v.parse().ok())
+                            .unwrap_or(0)
+                    }
+                    "w:rStyle" | "w:color" if !in_props => {
+                        run.style
+                            .push_str(&attr(token, "w:val").unwrap_or_default());
+                    }
+                    "w:pBdr" | "w:jc" if in_props => {
+                        p.frame
+                            .push_str(&attr(token, "w:val").unwrap_or_else(|| "lined ".into()));
+                    }
+                    "w:shd" if in_props => {
+                        let fill = attr(token, "w:fill").unwrap_or_default();
+                        if fill != "auto" && fill != "FFFFFF" {
+                            p.frame.push_str(&fill);
+                        }
+                    }
                     "w:pStyle" => {
                         let id = attr(token, "w:val").unwrap_or_default();
+                        p.style = id.clone();
                         p.level = styles.headings.get(&id).copied();
                         p.bullet = styles.bullets.contains(&id) || id.starts_with("ListBullet");
                     }
@@ -259,6 +376,11 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
     }
     out
 }
+
+/// What a column of the page starts with.
+static SECTION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^[\w&/,' -]{0,32}\b(?:experience|employment|education|skills|summary|profile|objective|certifications?|languages|references|expertise|competencies|strengths|awards|training|volunteer(?:ing)?|projects|interests|hobbies|contact|qualifications|history|background|about me)\s*:?$").unwrap()
+});
 
 /// A table row as lines. Narrow cells beside a longer one (dates, places) share its
 /// lines, set apart by a tab; cells that are columns of the page follow one another.
@@ -272,27 +394,34 @@ fn join_row(cells: Vec<Vec<Para>>) -> Vec<Para> {
         .iter()
         .filter(|c| c.len() > 2 || c.iter().any(|p| p.bullet))
         .count();
-    if cells.len() < 2 || tall > 1 || cells.iter().any(|c| c[0].level.is_some()) {
+    let columns = cells
+        .iter()
+        .filter(|c| c.len() > 1 && SECTION.is_match(&c[0].text))
+        .count();
+    if cells.len() < 2 || tall > 1 || columns > 1 || cells.iter().any(|c| c[0].level.is_some()) {
         return cells.into_iter().flatten().collect();
     }
     let height = cells.iter().map(Vec::len).max().unwrap_or(0);
     (0..height)
         .map(|i| {
             let line: Vec<&Para> = cells.iter().filter_map(|c| c.get(i)).collect();
+            if let [only] = line[..] {
+                return only.clone();
+            }
             Para {
                 text: line
                     .iter()
                     .map(|p| p.text.as_str())
                     .collect::<Vec<_>>()
                     .join("\t"),
-                bullet: line.len() == 1 && line[0].bullet,
-                level: None,
+                ..Para::default()
             }
         })
         .collect()
 }
 
-pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
+/// The text of a Word file, a paragraph to a line, and how each line is set.
+fn docx_lines(bytes: &[u8]) -> Result<(String, Vec<String>), String> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes))
         .map_err(|_| "This isn't a valid .docx file.".to_string())?;
     let mut part = |name: &str| -> Option<String> {
@@ -339,7 +468,7 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
     Ok(lines(&all))
 }
 
-fn lines(all: &[Para]) -> String {
+fn lines(all: &[Para]) -> (String, Vec<String>) {
     // Sections are the highest heading level used more than once: a single "Heading 1"
     // is the name, and the level below the sections is the jobs.
     let section = (1..=9u8).find(|n| {
@@ -349,10 +478,16 @@ fn lines(all: &[Para]) -> String {
             > 1
     });
     let mut out = String::new();
+    let mut looks = Vec::new();
     for p in all {
-        let heading = section.is_some() && p.level == section && p.text.chars().count() <= 40;
-        if heading {
-            out.push_str(&p.text.to_uppercase());
+        // Without heading styles, the parser tells headings by how they are set.
+        if section.is_none() {
+            looks.extend(p.text.split('\n').map(|_| p.look()));
+        }
+        let heading = section.is_some() && p.level == section && p.text.chars().count() <= 60;
+        if heading && !p.text.is_empty() {
+            out.push_str(&p.text);
+            out.push(IS_HEADING);
         } else {
             if p.bullet && p.level.is_none() && !p.text.is_empty() {
                 out.push_str("• ");
@@ -365,7 +500,7 @@ fn lines(all: &[Para]) -> String {
         }
         out.push('\n');
     }
-    out
+    (out, looks)
 }
 
 const UNREADABLE: &str =
@@ -443,7 +578,7 @@ fn repack(bytes: &[u8]) -> Option<Vec<u8>> {
 
 /// Word files from before 2007, and those of other word processors, by way of a web page:
 /// `textutil` keeps lists and links in one, and drops them when it writes .docx.
-fn converted(path: &Path, bytes: &[u8]) -> Option<String> {
+fn converted(path: &Path, bytes: &[u8]) -> Option<(String, Vec<String>)> {
     let web = ["-convert", "html"];
     let old_word = bytes.starts_with(b"\xd0\xcf\x11\xe0");
     let is_zip = || zip::ZipArchive::new(std::io::Cursor::new(bytes)).is_ok();
@@ -524,19 +659,20 @@ pub fn read_import(path: &Path) -> Result<ImportFile, String> {
         Some("txt") => Ok(ImportFile::Docx {
             name,
             text: plain_text(path, bytes).ok_or(UNREADABLE)?,
+            looks: Vec::new(),
         }),
         Some("json") => Ok(ImportFile::Json {
             name,
             text: String::from_utf8(bytes).map_err(|_| "That file isn't text.".to_string())?,
         }),
         // The name often lies: a web page saved as .doc, an old .doc renamed to .docx.
-        Some("docx" | "doc" | "rtf" | "odt") => Ok(ImportFile::Docx {
-            name,
-            text: docx_text(&bytes)
+        Some("docx" | "doc" | "rtf" | "odt") => {
+            let (text, looks) = docx_lines(&bytes)
                 .ok()
                 .or_else(|| converted(path, &bytes))
-                .ok_or(UNREADABLE)?,
-        }),
+                .ok_or(UNREADABLE)?;
+            Ok(ImportFile::Docx { name, text, looks })
+        }
         Some("png" | "jpg" | "jpeg" | "heic" | "tif" | "tiff") => Ok(ImportFile::Image {
             name,
             base64: encode(bytes),
@@ -567,6 +703,10 @@ pub async fn pick_import_file<R: Runtime>(app: AppHandle<R>) -> Result<Option<Im
 mod tests {
     use super::*;
     use std::io::Write;
+
+    fn docx_text(bytes: &[u8]) -> Result<String, String> {
+        docx_lines(bytes).map(|(text, _)| text)
+    }
 
     fn docx(body: &str) -> Vec<u8> {
         let mut buf = std::io::Cursor::new(Vec::new());
@@ -659,7 +799,7 @@ mod tests {
         ]);
         assert_eq!(
             docx_text(&bytes).unwrap(),
-            "Maria Lopez\nhttps://linkedin.com/in/maria\nWHERE I’VE WORKED\nCHARGE NURSE\u{2060}\nCity Hospital\t2020 – 2024\n• Led 14 nurses\nSCHOOL\n"
+            "Maria Lopez\nhttps://linkedin.com/in/maria\nWhere I’ve worked\u{2062}\nCHARGE NURSE\u{2060}\nCity Hospital\t2020 – 2024\n• Led 14 nurses\nSchool\u{2062}\n"
         );
     }
 
@@ -679,6 +819,98 @@ mod tests {
         assert_eq!(
             docx_text(&docx(&table)).unwrap(),
             "L1\nL2\nL3\nR1\nR2\nR3\n"
+        );
+    }
+
+    #[test]
+    fn says_how_each_line_is_set() {
+        let run =
+            |props: &str, text: &str| format!("<w:r><w:rPr>{props}</w:rPr><w:t>{text}</w:t></w:r>");
+        let p = |props: &str, runs: &str| {
+            format!("<w:p><w:pPr>{props}<w:rPr><w:b/></w:rPr></w:pPr>{runs}</w:p>")
+        };
+        let line = "<w:pBdr><w:bottom w:val=\"single\"/></w:pBdr>";
+        let head = "<w:b/><w:sz w:val=\"28\"/>";
+        let body = [
+            p(line, &run(head, "Experience")),
+            // Word cuts a line into pieces as it is edited.
+            p(
+                line,
+                &format!("{}{}", run(head, "Edu"), run(head, "cation")),
+            ),
+            p("", &run("<w:b/>", "TARGET")),
+            p("", &run("<w:b w:val=\"0\"/>", "Cashier")),
+            p(
+                "",
+                &format!("{}{}", run("<w:b/>", "Tools: "), run("", "Excel")),
+            ),
+            p(
+                "",
+                "<w:r><w:t>Austin, TX</w:t><w:ptab w:alignment=\"right\"/><w:t>2021</w:t></w:r>",
+            ),
+            p("", "<w:r><w:t>One</w:t><w:br/><w:t>Two</w:t></w:r>"),
+        ];
+        let (text, looks) = docx_lines(&docx(&body.concat())).unwrap();
+        assert_eq!(
+            text,
+            "Experience\nEducation\nTARGET\nCashier\nTools: Excel\nAustin, TX\t2021\nOne\nTwo\n"
+        );
+        assert_eq!(looks.len(), text.lines().count());
+        assert_eq!(looks[0], looks[1]);
+        assert!(looks[0].starts_with("28|"));
+        assert_ne!(looks[1], looks[2]);
+        assert_ne!(looks[2], looks[3]);
+        assert_eq!(looks[4], "");
+        assert_eq!(looks[3], looks[5]);
+        assert_eq!(looks[6], looks[7]);
+    }
+
+    #[test]
+    fn knows_heading_styles_by_any_name() {
+        let style = |id: &str, inside: &str| {
+            format!("<w:style w:type=\"paragraph\" w:styleId=\"{id}\">{inside}</w:style>")
+        };
+        let styles = read_styles(
+            &[
+                style("Heading1", "<w:name w:val=\"heading 1\"/>"),
+                style(
+                    "ResumeSection",
+                    "<w:name w:val=\"Resume Section\"/><w:basedOn w:val=\"Heading1\"/>",
+                ),
+                style(
+                    "Part",
+                    "<w:name w:val=\"Part\"/><w:pPr><w:outlineLvl w:val=\"1\"/></w:pPr>",
+                ),
+                style("ListBullet", "<w:name w:val=\"List Bullet\"/>"),
+                style(
+                    "Did",
+                    "<w:name w:val=\"What I did\"/><w:basedOn w:val=\"ListBullet\"/>",
+                ),
+                style("Plain", "<w:name w:val=\"Plain\"/>"),
+            ]
+            .concat(),
+        );
+        assert_eq!(styles.headings.get("ResumeSection"), Some(&1));
+        assert_eq!(styles.headings.get("Part"), Some(&2));
+        assert!(styles.bullets.contains("Did"));
+        assert!(!styles.headings.contains_key("Plain") && !styles.bullets.contains("Plain"));
+    }
+
+    /// Two columns of the page set as a table, though the narrow one has no bullets.
+    #[test]
+    fn keeps_columns_of_the_page_apart() {
+        let cell = |lines: &[&str]| {
+            let all: String = lines
+                .iter()
+                .map(|l| format!("<w:p><w:r><w:t>{l}</w:t></w:r></w:p>"))
+                .collect();
+            format!("<w:tc>{all}</w:tc>")
+        };
+        let side = cell(&["Core Competencies", "Excel, Canva"]);
+        let main = cell(&["Work Experience", "Cashier", "Target", "2021 – 2023"]);
+        assert_eq!(
+            docx_text(&docx(&format!("<w:tbl><w:tr>{side}{main}</w:tr></w:tbl>"))).unwrap(),
+            "Core Competencies\nExcel, Canva\nWork Experience\nCashier\nTarget\n2021 – 2023\n"
         );
     }
 

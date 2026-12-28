@@ -48,7 +48,7 @@ fn rewrite_prompt(req: &AiRequest) -> String {
         _ => String::new(),
     };
     format!(
-        "{}{target}{}\n\nOriginal:\n{}",
+        "{}{}{target}\n\nOriginal:\n{}",
         instruction(&req.action),
         req.rules.as_deref().unwrap_or_default(),
         req.text.trim()

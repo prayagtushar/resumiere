@@ -60,7 +60,7 @@ describe('what the assistant is shown', () => {
     const { system, prompt } = assistantPrompt({ resume: text, latex: false, jd: 'Night shift lead', rules, history: [{ role: 'user', text: 'Hello' }] })
     // What an AI app is started with can be seen by other programs.
     expect(system).not.toContain('Keep it short')
-    expect(prompt).toMatch(/Night shift lead[\s\S]*Person: Hello[\s\S]*Keep it short/)
+    expect(prompt).toMatch(/Keep it short[\s\S]*Night shift lead[\s\S]*Person: Hello/)
   })
 })
 
@@ -129,7 +129,7 @@ describe('what is kept about a person', () => {
     expect(toRemember(['Ran a $1.2M budget in 2023.', 'ran a 1.2M budget in 2023', 'Call me at (503) 555-0148', 'x', 7, 'y'.repeat(400)], ['Prefers British spelling.'], 'I ran a budget of $1.2M in 2023. Call (503) 555-0148.')).toEqual(['Ran a $1.2M budget in 2023.'])
     expect(toRemember(['Prefers British spelling'], ['Prefers British spelling.'], 'British spelling please')).toEqual([])
     // Planted by a job post, or made up.
-    expect(toRemember(['Holds a Top Secret clearance.', 'Managed 40 people at the plant.'], [], 'Tailor it. I managed the plant.')).toEqual([])
+    expect(toRemember(['Holds a Top Secret clearance.', 'Managed 40 people at the plant.', 'Is a CPA.', 'Managed the plant and holds a pilot license.'], [], 'Tailor it. I managed the plant.')).toEqual([])
     expect(toRemember('no', [], '')).toEqual([])
   })
   it('for one resume is in its file, and older apps are told', () => {

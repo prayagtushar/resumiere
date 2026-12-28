@@ -90,6 +90,8 @@ export interface ResumeDoc {
   job?: JobInfo
   /** The cover letter that goes with it. */
   letter?: Letter
+  /** What the assistant is always to keep to in this one. */
+  instructions?: string
   data: ResumeData
 }
 

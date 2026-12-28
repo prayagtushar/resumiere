@@ -10,7 +10,7 @@ import { greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, ne
 import { reuseLetter } from '../../../shared/resume/letterReuse'
 import { calledDetails, type Detail } from '../../../shared/resume/details'
 import type { JobInfo, Letter, ResumeDoc } from '../../../shared/resume/types'
-import { aiOff, aiReady } from '../lib/ai'
+import { aiOff, aiReady, rulesNow } from '../lib/ai'
 import { Mended } from './Mended'
 import { FindBar } from './form/FindBar'
 import { RichText } from './form/RichText'
@@ -95,7 +95,7 @@ export function LetterPane(p: Props) {
     setError(null)
     try {
       const { system, prompt, restore } = letterPrompt(doc, job)
-      const r = await window.api.aiJson<{ body: string }>(system, prompt, LETTER_SCHEMA, rid)
+      const r = await window.api.aiJson<{ body: string }>(system + rulesNow(), prompt, LETTER_SCHEMA, rid)
       if (request.current !== rid) return
       const body = restore(String(r.body ?? '')).trim()
       if (!body) throw 'The AI sent back an empty letter. Try again.'

@@ -9,6 +9,12 @@ pub struct Stored {
     /// one of them has been found or picked.
     pub ai_provider: String,
     pub agent_model: String,
+    /// What the AI is always to keep to, in the person's own words.
+    pub instructions: String,
+    /// What it has been told about them, to use again.
+    pub memory: Vec<String>,
+    /// The assistant's edits go in at once, instead of being asked about one by one.
+    pub direct_edits: bool,
 
     pub workspace: Option<String>,
 
@@ -32,6 +38,9 @@ impl Default for Stored {
         Self {
             ai_provider: String::new(),
             agent_model: String::new(),
+            instructions: String::new(),
+            memory: Vec::new(),
+            direct_edits: true,
             workspace: None,
             autosave: true,
             theme: String::new(),
@@ -52,6 +61,9 @@ pub struct Patch {
     /// What was found for someone who hasn't chosen. Whatever they chose while it was looked for stands.
     ai_if_unset: Option<String>,
     agent_model: Option<String>,
+    instructions: Option<String>,
+    memory: Option<Vec<String>>,
+    direct_edits: Option<bool>,
     autosave: Option<bool>,
     check_updates: Option<bool>,
 }
@@ -111,6 +123,21 @@ fn change(s: &mut Stored, patch: Patch) {
         {
             s.agent_model = m.trim().to_string();
         }
+    }
+    if let Some(t) = patch.instructions {
+        s.instructions = t.chars().take(4000).collect();
+    }
+    if let Some(all) = patch.memory {
+        let short = |f: String| f.trim().chars().take(300).collect::<String>();
+        s.memory = all
+            .into_iter()
+            .map(short)
+            .filter(|f| !f.is_empty())
+            .take(100)
+            .collect();
+    }
+    if let Some(d) = patch.direct_edits {
+        s.direct_edits = d;
     }
     if let Some(a) = patch.autosave {
         s.autosave = a;

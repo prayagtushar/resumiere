@@ -1,0 +1,548 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowUp, BookText, Check, Plus, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import type { Settings } from '../../../shared/ipc'
+import { ASSISTANT_SCHEMA, assistantPrompt, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, rulesText, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
+import { redactContacts } from '../../../shared/resume/redact'
+import type { ResumeDoc } from '../../../shared/resume/types'
+import { aiLabel, aiReady } from '../lib/ai'
+import { Segmented, Spinner, useStartIn } from './ui'
+
+/** `check` names figures nobody gave: such an edit is always asked about. */
+type Step = { edit: Edit; where: string; check: string[]; state?: 'done' | 'missing' | 'skipped' | 'undone' }
+interface Msg {
+  role: 'user' | 'assistant'
+  text: string
+  steps?: Step[]
+  remembered?: string[]
+}
+
+interface Props {
+  /** The resume, or null for one written in LaTeX. */
+  doc: ResumeDoc | null
+  tex: string
+  templates: { id: string; name: string }[]
+  /** Told apart from what is written about them: it stays on this Mac. */
+  contact: string[]
+  design: string
+  jd: string
+  settings: Settings | null
+  chatKey: string
+  /** Asked from elsewhere; a new number asks it again. */
+  ask?: { text: string; n: number } | null
+  /** Does them in one step. `undo` takes that step back, as long as nothing came after it. */
+  onEdits(edits: Edit[]): { done: boolean[]; undo(): boolean }
+  onInstructions?(text: string): void
+  onSettings(patch: { instructions?: string; memory?: string[]; directEdits?: boolean }): Promise<void>
+  onOpenSettings(): void
+  onShowLetter(): void
+}
+
+const WITH_JOB = ['Tailor my resume to this job', 'Write the cover letter for this job', 'What do they ask for that I don’t show?', 'Ask me questions to find better results for this job']
+const WITHOUT_JOB = ['Make my three weakest bullets stronger', 'Tighten my summary', 'Ask me questions about my last job, then add what’s missing', 'Make it look calmer and fit on one page']
+const IN_TEX = ['Make my three weakest bullets stronger', 'Fix spelling and grammar', 'Ask me questions about my last job, then add what’s missing']
+
+const KEEP = 40
+const load = (key: string): Msg[] => {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+    return Array.isArray(saved) ? saved.filter((m) => m && typeof m.text === 'string').map((m) => ({ ...m, steps: Array.isArray(m.steps) ? m.steps : undefined })) : []
+  } catch {
+    return []
+  }
+}
+
+export function AssistantPane(p: Props) {
+  const ready = aiReady(p.settings)
+  const storeKey = `rb-assistant:${p.chatKey}`
+  const [msgs, setMsgs] = useState<Msg[]>(() => load(storeKey))
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [rules, setRules] = useState(false)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const end = useRef<HTMLDivElement>(null)
+  const run = useRef(0)
+  const request = useRef<string | null>(null)
+  /** Only while the app is open: after that, the version history has it. */
+  const undos = useRef(new Map<number, () => boolean>())
+  const latest = useRef(p)
+  latest.current = p
+  useStartIn(box, ready)
+
+  // Saved under a file's name, a new resume keeps its chat.
+  useEffect(() => {
+    try {
+      if (msgs.length) localStorage.setItem(storeKey, JSON.stringify(msgs.slice(-KEEP)))
+      else localStorage.removeItem(storeKey)
+    } catch {
+    }
+  }, [msgs, storeKey])
+  const stop = (): void => {
+    run.current++
+    setBusy(false)
+    if (request.current) void window.api.agentCancel(request.current).catch(() => {})
+    request.current = null
+  }
+  // Another file was opened: the answer isn't about that one.
+  useEffect(() => stop, [])
+
+  useEffect(() => {
+    if (rules) return
+    // An answer longer than the pane is read from its first line.
+    const last = end.current?.previousElementSibling
+    const long = !busy && msgs.at(-1)?.role === 'assistant' && last && last.clientHeight > (end.current?.parentElement?.clientHeight ?? Infinity) - 40
+    if (long) last.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    else end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
+  }, [msgs.length, busy, rules])
+
+  const direct = p.settings?.directEdits ?? true
+  const memory = p.settings?.memory ?? []
+  const known = Number(!!p.settings?.instructions.trim()) + Number(!!p.doc?.instructions?.trim()) + memory.length
+
+  const send = async (text: string, instead = false): Promise<void> => {
+    const q = text.trim()
+    if (!q || (busy && !instead)) return
+    if (busy) stop()
+    const id = ++run.current
+    const history: Msg[] = [...msgs, { role: 'user', text: q }]
+    setMsgs(history)
+    setDraft('')
+    setRules(false)
+    setBusy(true)
+    setError(null)
+    box.current?.focus({ preventScroll: true })
+    const { doc, tex, jd, contact, settings, design } = p
+    const seen = doc ? outline(doc) : null
+    const shown = redactContacts(seen?.text ?? tex, contact)
+    const keep = { always: settings?.instructions ?? '', here: doc?.instructions ?? '', memory }
+    const turns: Turn[] = history.map((m) => ({ role: m.role, text: redactContacts(m.role === 'assistant' && m.steps?.length ? `${m.text}\n(${m.steps.length} edits: ${m.steps.filter((s) => s.state === 'done').length} made)` : m.text, contact).text }))
+    try {
+      const rid = crypto.randomUUID()
+      request.current = rid
+      const { system, prompt } = assistantPrompt({ resume: shown.text, latex: !doc, jd, design, rules: rulesText(keep, contact), history: turns })
+      const r = await window.api.aiJson<{ reply?: string; edits?: Ask[]; remember?: string[] }>(system, prompt, ASSISTANT_SCHEMA, rid)
+      if (id !== run.current) return
+      const edits = doc && seen ? understand(r.edits, seen.refs, doc, p.templates.map((t) => t.id), shown.restore) : understandTex(r.edits, shown.restore)
+      const facts = [seen?.text ?? tex, keep.always, keep.here, ...memory, ...history.filter((m) => m.role === 'user').map((m) => m.text)].join('\n')
+      let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, facts) }))
+      if (direct) steps = carry(steps, (s) => !s.check.length, history.length)
+      const remembered = toRemember(r.remember, memory)
+      if (remembered.length) void latest.current.onSettings({ memory: [...memory, ...remembered] })
+      setMsgs((m) => [...m, { role: 'assistant', text: String(r.reply ?? '').trim() || (steps.length ? 'Done.' : 'I have nothing to add to that.'), ...(steps.length ? { steps } : {}), ...(remembered.length ? { remembered } : {}) }])
+    } catch (e) {
+      if (id === run.current) setError(String(e).replace(/^Error: /, ''))
+    } finally {
+      if (id === run.current) setBusy(false)
+    }
+  }
+
+  /** Does the ones that `which` picks, as one step to undo. */
+  const carry = (steps: Step[], which: (s: Step, i: number) => boolean, at: number): Step[] => {
+    const todo = steps.map((s, i) => (!s.state || s.state === 'undone') && which(s, i))
+    if (!todo.some(Boolean)) return steps
+    const { done, undo } = latest.current.onEdits(steps.filter((_, i) => todo[i]).map((s) => s.edit))
+    undos.current.clear()
+    if (done.some(Boolean)) undos.current.set(at, undo)
+    let n = 0
+    return steps.map((s, i) => (todo[i] ? { ...s, state: done[n++] ? ('done' as const) : ('missing' as const) } : s))
+  }
+  const change = (at: number, next: (steps: Step[]) => Step[]): void => {
+    // Outside the updater: React may run that twice.
+    const steps = next(msgs[at].steps ?? [])
+    setMsgs((m) => m.map((x, i) => (i === at ? { ...x, steps } : x)))
+  }
+  const undo = (at: number): void => {
+    if (!undos.current.get(at)?.()) return setError('You changed something since. Press ⌘Z to go back step by step, or use File → Version History.')
+    undos.current.delete(at)
+    setError(null)
+    change(at, (steps) => steps.map((s) => (s.state === 'done' ? { ...s, state: 'undone' } : s)))
+  }
+
+  const asked = useRef(0)
+  useEffect(() => {
+    if (!p.ask || p.ask.n === asked.current || !ready) return
+    asked.current = p.ask.n
+    void send(p.ask.text, true)
+  }, [p.ask, ready])
+
+  if (!ready)
+    return (
+      <div className="flex flex-col items-center gap-3 px-6 py-16 text-center" data-testid="assistant">
+        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+          <Sparkles size={20} />
+        </span>
+        <h2 className="text-[15px] font-semibold">Say what to change, and it’s done</h2>
+        <p className="max-w-sm text-[12.5px] leading-relaxed text-fg-muted">
+          “Make my last job sound stronger.” “Write the cover letter.” “Fit it on one page.” The assistant works through an AI app on this Mac, such as Claude Code or Codex, with the Claude or ChatGPT plan you have.
+        </p>
+        <button className="btn btn-primary" onClick={p.onOpenSettings}>
+          Choose an AI app
+        </button>
+      </div>
+    )
+
+  return (
+    <div className="flex h-full flex-col bg-bg" data-testid="assistant">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface px-4">
+        <span className="min-w-0 truncate text-[11.5px] text-fg-muted">
+          {aiLabel(p.settings)} · knows this resume{p.jd.trim() ? ' and the job post' : ''}
+        </span>
+        <span className="ml-auto flex shrink-0 items-center gap-1">
+          {msgs.length > 0 && !rules && (
+            <button
+              className="btn h-7 px-2 text-[12px] text-fg-muted"
+              onClick={() => {
+                stop()
+                setMsgs([])
+                setError(null)
+                undos.current.clear()
+              }}
+            >
+              New chat
+            </button>
+          )}
+          <button className={`btn h-7 px-2 text-[12px] ${rules ? 'bg-surface-2' : 'text-fg-muted'}`} aria-pressed={rules} onClick={() => setRules((v) => !v)} title="What it always keeps to, and what it knows about you">
+            <BookText size={13} /> Instructions{known > 0 ? ` · ${known}` : ''}
+          </button>
+        </span>
+      </div>
+
+      {rules ? (
+        <Knows settings={p.settings} here={p.doc ? (p.doc.instructions ?? '') : null} onHere={p.onInstructions} onSettings={p.onSettings} onDone={() => setRules(false)} />
+      ) : (
+        <div className="min-h-0 flex-1 select-text overflow-auto">
+          <div className="mx-auto max-w-2xl space-y-3 p-4">
+            {msgs.length === 0 && (
+              <div className="anim-rise space-y-3 pt-2">
+                <div>
+                  <h2 className="text-[15px] font-semibold">What should I change?</h2>
+                  <p className="mt-0.5 text-[12.5px] leading-relaxed text-fg-muted">{direct ? 'Say it in your own words. I edit the resume, you see each change here and on the page, and one press takes it back.' : 'Say it in your own words. I suggest the changes, and you pick the ones you like.'}</p>
+                </div>
+                <div className="space-y-1.5">
+                  {(!p.doc ? IN_TEX : p.jd.trim() ? WITH_JOB : WITHOUT_JOB).map((s) => (
+                    <button key={s} className="block w-full rounded-lg border border-line bg-surface px-3 py-2 text-left text-[12.5px] text-fg-muted transition-[background-color,color,transform] duration-150 ease-out hover:bg-surface-2 hover:text-fg active:scale-[0.98]" onClick={() => void send(s)}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {msgs.map((m, at) =>
+              m.role === 'user' ? (
+                <div key={at} className="anim-rise ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3 py-2 text-[12.5px] leading-relaxed text-accent-fg [overflow-wrap:anywhere]">
+                  {m.text}
+                </div>
+              ) : (
+                <div key={at} className="anim-rise scroll-mt-3 space-y-2">
+                  <Reply text={m.text} />
+                  {m.steps && (
+                    <Steps
+                      steps={m.steps}
+                      templates={p.templates}
+                      canUndo={undos.current.has(at)}
+                      onDo={(which) => change(at, (steps) => carry(steps, which, at))}
+                      onSkip={(n) => change(at, (steps) => steps.map((s, i) => (i === n ? { ...s, state: 'skipped' } : s)))}
+                      onUndo={() => undo(at)}
+                      onShowLetter={p.onShowLetter}
+                    />
+                  )}
+                  {m.remembered?.map((f) =>
+                    memory.includes(f) ? (
+                      <div key={f} className="flex items-start gap-2 text-[11.5px] text-fg-muted">
+                        <BookText size={12} className="mt-0.5 shrink-0" />
+                        <span className="min-w-0 [overflow-wrap:anywhere]">I’ll remember: {f}</span>
+                        <button className="ml-auto shrink-0 rounded px-1 text-accent hover:underline" onClick={() => void p.onSettings({ memory: memory.filter((x) => x !== f) })}>
+                          Forget
+                        </button>
+                      </div>
+                    ) : null
+                  )}
+                </div>
+              )
+            )}
+            {busy && (
+              <div className="anim-rise flex items-center gap-2 text-[12px] text-fg-muted" role="status">
+                <Spinner size={11} /> Working on it…
+                <button className="ml-auto rounded-md px-2 py-0.5 text-[11.5px] text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg" onClick={stop}>
+                  Stop
+                </button>
+              </div>
+            )}
+            {error && (
+              <p className="anim-rise text-xs text-danger [overflow-wrap:anywhere]" role="alert">
+                {error}
+              </p>
+            )}
+            <div ref={end} />
+          </div>
+        </div>
+      )}
+
+      <form
+        className="@container shrink-0 border-t border-line bg-surface p-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void send(draft)
+        }}
+      >
+        <div className="mx-auto max-w-2xl">
+          <div className="relative">
+            <textarea
+              ref={box}
+              className="field block max-h-40 min-h-[64px] resize-none pr-10 text-[12.5px]"
+              placeholder={p.doc ? 'Change my summary to…' : 'What should change in the LaTeX?'}
+              aria-label="Message to the assistant"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && busy) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  stop()
+                } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  void send(draft)
+                }
+              }}
+            />
+            <button type="submit" disabled={!draft.trim() || busy} aria-label="Send" className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accent-fg transition-[opacity,transform] duration-150 ease-out active:scale-[0.92] disabled:opacity-30">
+              <ArrowUp size={14} />
+            </button>
+          </div>
+          <div className="mt-2 flex items-center gap-3 text-[11px] text-fg-muted">
+            <Segmented<'direct' | 'ask'>
+              label="Changes"
+              value={direct ? 'direct' : 'ask'}
+              onChange={(v) => void p.onSettings({ directEdits: v === 'direct' })}
+              options={[
+                { value: 'direct', label: 'Change it', title: 'Changes go in at once, and can be undone. A figure you never gave is still asked about.' },
+                { value: 'ask', label: 'Ask first', title: 'You say yes or no to every change' }
+              ]}
+            />
+            <span className="ml-auto text-right">Your email address and phone number stay on this Mac</span>
+          </div>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+const DESIGN_SAYS: Record<string, string> = { template: 'Template', color: 'Color', size: 'Text size', spacing: 'Spacing', paper: 'Paper', 'one page': 'Keep on one page' }
+
+/** What an edit does, to read before or after. */
+function says(edit: Edit, templates: Props['templates']): ReactNode {
+  const gone = (t: string): ReactNode => <div className="line-clamp-4 text-fg-muted line-through decoration-danger/50 [overflow-wrap:anywhere]">{t.replace(/\*\*/g, '')}</div>
+  const fresh = (t: string): ReactNode => <div className="line-clamp-[8] whitespace-pre-wrap [overflow-wrap:anywhere]">{bold(t)}</div>
+  switch (edit.do) {
+    case 'change':
+    case 'replace':
+      return (
+        <>
+          {edit.was.trim() && gone(edit.was)}
+          {edit.text ? fresh(edit.text) : <div className="text-fg-muted">Left empty</div>}
+        </>
+      )
+    case 'add':
+      return fresh(edit.text)
+    case 'addEntry':
+      return fresh([[edit.entry.title, edit.entry.subtitle, edit.entry.date, edit.entry.location].filter(Boolean).join(' · '), ...edit.entry.bullets.map((b) => `• ${b}`)].join('\n'))
+    case 'addSection':
+      return fresh([`**${edit.title}**`, ...edit.lines.map((l) => `• ${l}`)].join('\n'))
+    case 'hide':
+      return gone(edit.was)
+    case 'show':
+      return fresh(edit.was)
+    case 'move':
+      return fresh(edit.was)
+    case 'design':
+      return (
+        <div className="flex items-center gap-1.5">
+          {DESIGN_SAYS[edit.what]}: {edit.what === 'template' ? (templates.find((t) => t.id === edit.to)?.name ?? edit.to) : edit.what === 'color' && edit.to !== 'default' ? <span className="inline-block h-3.5 w-3.5 rounded-full border border-line" style={{ background: `#${edit.to}` }} role="img" aria-label={`#${edit.to}`} /> : edit.to}
+        </div>
+      )
+  }
+}
+const VERB: Record<Edit['do'], string> = { change: 'Changed', replace: 'Changed', add: 'Added', addEntry: 'Added', addSection: 'Added', hide: 'Taken off the page', show: 'Back on the page', move: 'Moved', design: 'Design' }
+const WOULD: Record<Edit['do'], string> = { change: 'Change', replace: 'Change', add: 'Add', addEntry: 'Add', addSection: 'Add', hide: 'Take off the page', show: 'Bring back', move: 'Move', design: 'Design' }
+
+function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShowLetter }: { steps: Step[]; templates: Props['templates']; canUndo: boolean; onDo(which: (s: Step, i: number) => boolean): void; onSkip(i: number): void; onUndo(): void; onShowLetter(): void }) {
+  const done = steps.filter((s) => s.state === 'done').length
+  const open = steps.filter((s) => !s.state).length
+  const undone = steps.some((s) => s.state === 'undone')
+  return (
+    <section className="overflow-hidden rounded-xl border border-line bg-surface text-[12px]" aria-label="Changes" data-testid="assistant-steps">
+      <header className="flex min-h-9 items-center gap-2 border-b border-line px-3 py-1.5 text-[11.5px]">
+        <span className="font-medium">{[done > 0 && `${done} change${done === 1 ? '' : 's'} made`, open > 0 && `${open} to decide`, undone && 'Undone'].filter(Boolean).join(' · ') || 'Nothing changed'}</span>
+        <span className="ml-auto flex gap-1">
+          {done > 0 && canUndo && (
+            <button className="btn h-6 px-2 text-[11.5px]" onClick={onUndo}>
+              <Undo2 size={12} /> Undo
+            </button>
+          )}
+          {undone && (
+            <button className="btn h-6 px-2 text-[11.5px]" onClick={() => onDo((s) => s.state === 'undone')}>
+              Put back in
+            </button>
+          )}
+          {open > 1 && steps.every((s) => s.state || !s.check.length) && (
+            <button className="btn btn-primary h-6 px-2 text-[11.5px]" onClick={() => onDo((s) => !s.state)}>
+              <Check size={12} /> Apply all
+            </button>
+          )}
+        </span>
+      </header>
+      <ul className="divide-y divide-line">
+        {steps.map((s, i) => (
+          <li key={i} className={`px-3 py-2 transition-opacity duration-200 ${s.state === 'skipped' || s.state === 'undone' ? 'opacity-50' : ''}`}>
+            <div className="mb-1 flex items-baseline gap-1.5 text-[11px] text-fg-muted">
+              <span className={s.state === 'done' ? 'font-medium text-success' : 'font-medium'}>{s.state === 'done' ? VERB[s.edit.do] : WOULD[s.edit.do]}</span>
+              <span className="min-w-0 truncate">{s.edit.do === 'design' ? '' : s.where}</span>
+              {s.state === 'done' && 'spot' in s.edit && s.edit.spot.on === 'letter' && (
+                <button className="ml-auto shrink-0 text-accent hover:underline" onClick={onShowLetter}>
+                  Show the letter
+                </button>
+              )}
+            </div>
+            {says(s.edit, templates)}
+            {s.edit.why && <p className="mt-1 text-[11px] text-fg-muted [overflow-wrap:anywhere]">{s.edit.why}</p>}
+            {!s.state && (
+              <>
+                {s.check.length > 0 && <p className="mt-1 text-[11px] text-warning">Is {s.check.join(', ')} right? You haven’t given that figure.</p>}
+                <div className="mt-2 flex gap-1.5">
+                  <button className="btn btn-primary h-6 px-2 text-[11.5px]" onClick={() => onDo((_, n) => n === i)}>
+                    <Check size={12} /> Apply
+                  </button>
+                  <button className="btn h-6 px-2 text-[11.5px] text-fg-muted" onClick={() => onSkip(i)}>
+                    <X size={12} /> Skip
+                  </button>
+                </div>
+              </>
+            )}
+            {s.state === 'missing' && <p className="mt-1 text-[11px] text-warning">{s.edit.do === 'replace' ? 'That text isn’t there exactly once, so nothing was changed.' : 'That place changed in the meantime, so nothing was changed.'}</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** A box that keeps what is in it a moment after the last key, and when it is left. */
+function Kept({ label, hint, placeholder, value, onKeep }: { label: string; hint: string; placeholder: string; value: string; onKeep(t: string): void }) {
+  const [text, setText] = useState(value)
+  const keep = useRef(() => {})
+  keep.current = () => text !== value && onKeep(text)
+  useEffect(() => {
+    const t = window.setTimeout(() => keep.current(), 700)
+    return () => window.clearTimeout(t)
+  }, [text])
+  useEffect(() => () => keep.current(), [])
+  return (
+    <label className="block">
+      <span className="text-[13px] font-semibold">{label}</span>
+      <span className="mt-0.5 block text-[12px] text-fg-muted">{hint}</span>
+      <textarea className="field mt-2 block min-h-[84px] resize-y text-[12.5px]" placeholder={placeholder} value={text} maxLength={LONGEST_RULES} onChange={(e) => setText(e.target.value)} onBlur={() => keep.current()} />
+    </label>
+  )
+}
+
+function Knows({ settings, here, onHere, onSettings, onDone }: { settings: Settings | null; here: string | null; onHere?(t: string): void; onSettings: Props['onSettings']; onDone(): void }) {
+  const memory = settings?.memory ?? []
+  const [fact, setFact] = useState('')
+  const add = (): void => {
+    const t = fact.trim()
+    if (!t || memory.length >= MOST_FACTS) return
+    if (!memory.includes(t)) void onSettings({ memory: [...memory, t] })
+    setFact('')
+  }
+  return (
+    <div className="min-h-0 flex-1 overflow-auto" data-testid="assistant-rules">
+      <div className="mx-auto max-w-2xl space-y-6 p-4">
+        <Kept label="Instructions for all resumes" hint="The assistant keeps to these every time, and so do AI cover letters and rewrites." placeholder={'British spelling. No buzzwords.\nKeep bullets under two lines.'} value={settings?.instructions ?? ''} onKeep={(t) => void onSettings({ instructions: t })} />
+        {here !== null && onHere && <Kept label="Only for this resume" hint="Saved in its file. These come before the ones above." placeholder="Two pages are fine here. Stress the night shifts." value={here} onKeep={onHere} />}
+        <section>
+          <h3 className="text-[13px] font-semibold">What it remembers about you</h3>
+          <p className="mt-0.5 text-[12px] text-fg-muted">Facts you mention in a chat are kept here, on this Mac, so you say them once. Change or delete any of them.</p>
+          <ul className="mt-2 space-y-1.5">
+            {memory.map((m, i) => (
+              <li key={`${i}|${m}`} className="flex items-center gap-1.5">
+                <input
+                  className="field min-w-0 flex-1 text-[12.5px]"
+                  aria-label={`Fact ${i + 1}`}
+                  defaultValue={m}
+                  maxLength={LONGEST_FACT}
+                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                  onBlur={(e) => {
+                    const t = e.currentTarget.value.trim()
+                    if (t !== m) void onSettings({ memory: t ? memory.map((x, n) => (n === i ? t : x)) : memory.filter((_, n) => n !== i) })
+                  }}
+                />
+                <button className="btn btn-icon" aria-label={`Forget “${m}”`} title="Forget" onClick={() => void onSettings({ memory: memory.filter((_, n) => n !== i) })}>
+                  <Trash2 size={13} />
+                </button>
+              </li>
+            ))}
+            <li className="flex items-center gap-1.5">
+              <input
+                className="field min-w-0 flex-1 text-[12.5px]"
+                aria-label="Add a fact"
+                placeholder="I led the move to a new warehouse in 2023"
+                value={fact}
+                maxLength={LONGEST_FACT}
+                onChange={(e) => setFact(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return
+                  e.preventDefault()
+                  add()
+                }}
+              />
+              <button className="btn btn-icon" aria-label="Add" title="Add" disabled={!fact.trim()} onClick={add}>
+                <Plus size={14} />
+              </button>
+            </li>
+          </ul>
+        </section>
+        <button className="btn btn-outline" onClick={onDone}>
+          Back to the chat
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** What the assistant says, with its lists set as lists. */
+function Reply({ text }: { text: string }) {
+  const parts: { kind: 'ul' | 'ol' | 'p'; lines: string[]; from?: number }[] = []
+  for (const raw of text.split('\n')) {
+    const item = /^\s*(?:([-•*])|(\d{1,2})[.)])\s+(?=\S)/.exec(raw)
+    const kind = !item ? 'p' : item[1] ? 'ul' : 'ol'
+    const line = (item ? raw.slice(item[0].length) : raw.replace(/^#{1,4}\s+(.+)$/, '**$1**')).trim()
+    const last = parts.at(-1)
+    if (!line) {
+      // A list with a blank line between its items is still one list.
+      if (last?.kind === 'p') parts.push({ kind: 'p', lines: [] })
+    } else if (!item && last && last.kind !== 'p' && /^\s{2}/.test(raw)) last.lines.push(`${last.lines.pop()}\n${line}`)
+    else if (last?.kind === kind) last.lines.push(line)
+    else parts.push({ kind, lines: [line], from: item?.[2] ? Number(item[2]) : undefined })
+  }
+  return (
+    <div className="space-y-2 text-[12.5px] leading-relaxed [overflow-wrap:anywhere]">
+      {parts
+        .filter((x) => x.lines.length)
+        .map(({ kind: Kind, lines, from }, i) =>
+          Kind === 'p' ? (
+            <p key={i} className="whitespace-pre-wrap">
+              {bold(lines.join('\n'))}
+            </p>
+          ) : (
+            <Kind key={i} start={from} className={`space-y-1 whitespace-pre-wrap pl-4 marker:text-fg-muted ${Kind === 'ul' ? 'list-disc' : 'list-decimal'}`}>
+              {lines.map((l, n) => (
+                <li key={n}>{bold(l)}</li>
+              ))}
+            </Kind>
+          )
+        )}
+    </div>
+  )
+}
+
+const bold = (text: string): ReactNode[] => text.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith('**') && part.endsWith('**') && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : part))

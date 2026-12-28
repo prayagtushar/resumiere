@@ -40,6 +40,11 @@ export interface Settings {
   /** Empty means "use the first agent found on this Mac". */
   aiProvider: AiProvider | ''
   agentModel: string
+  /** What the AI is always to keep to, and what it has been told about the person. */
+  instructions: string
+  memory: string[]
+  /** The assistant's edits go in at once. */
+  directEdits: boolean
   workspace: string | null
   autosave: boolean
   /** Look for a newer version once a day; null until the user has been asked. */
@@ -123,6 +128,8 @@ export interface AiRequest {
   action: AiAction
   text: string
   target?: string
+  /** From rulesText in assist.ts. */
+  rules?: string
 }
 
 export type AiResult = { ok: true; text: string } | { ok: false; error: string }

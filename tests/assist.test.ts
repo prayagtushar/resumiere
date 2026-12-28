@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import { assistantPrompt, carryOut, carryOutAll, outline, rulesText, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit } from '../src/shared/resume/assist'
+import { fileText, parseResume, resumeLosses } from '../src/shared/resume/parse'
+import type { Entry, ResumeDoc } from '../src/shared/resume/types'
+
+const doc: ResumeDoc = {
+  format: 'resume-builder',
+  version: 1,
+  template: 'modern',
+  font: null,
+  data: {
+    basics: { name: 'Dana Whitlock', headline: 'Warehouse Supervisor', email: 'dana@mail.example', phone: '(503) 555-0148', location: 'Portland, OR', links: [] },
+    sections: [
+      { id: 'sum', title: 'Summary', kind: 'text', body: 'Runs two shifts. Call (503) 555-0148.' },
+      {
+        id: 'exp',
+        title: 'Experience',
+        kind: 'entries',
+        items: [
+          { id: 'a', title: 'Warehouse Supervisor', subtitle: 'Alder & Finch', date: '2021 – Present', location: 'Portland, OR', url: '', urlLabel: '', bullets: ['Lead 14 pickers', 'Trained new hires'], aside: ['Ran the holiday crew'] },
+          { id: 'b', title: 'Forklift Operator', subtitle: 'Juniper Freight', date: '2018 – 2021', location: 'Portland, OR', url: '', urlLabel: '', bullets: ['Loaded trucks'] }
+        ]
+      },
+      { id: 'ski', title: 'Skills', kind: 'skills', items: [{ id: 'k1', label: 'Tools', value: 'SAP, Excel' }] },
+      { id: 'cer', title: 'Certifications', kind: 'list', items: [{ id: 'c1', text: 'Forklift license' }] }
+    ]
+  }
+}
+const ask = (what: string, at: string, text = '', lines: string[] = []): Ask => ({ do: what, at, text, lines, why: 'Because' })
+const { text, refs } = outline(doc)
+const get = (...asks: unknown[]): Edit[] => understand(asks, refs, doc, ['modern', 'classic'])
+const after = (...asks: Ask[]): ResumeDoc => {
+  const edits = get(...asks)
+  expect(edits).toHaveLength(asks.length)
+  const r = carryOutAll(doc, edits)
+  expect(r.done).toEqual(asks.map(() => true))
+  return r.doc
+}
+const entries = (d: ResumeDoc): Entry[] => d.data.sections.flatMap((s) => (s.kind === 'entries' ? s.items : []))
+
+describe('what the assistant is shown', () => {
+  it('names every place, and holds back how to reach the person', () => {
+    expect(text).toContain('[s2.1.1] Lead 14 pickers')
+    expect(text).toContain('[s2.1.x1] (set aside) Ran the holiday crew')
+    expect(text).toContain('[s3.1] Tools: SAP, Excel')
+    expect(text).not.toMatch(/dana@mail|Whitlock/)
+  })
+  it('sends rules and facts without contact details', () => {
+    const rules = rulesText({ always: 'British spelling. Mail me at dana@mail.example', here: 'Keep it short', memory: ['Managed a budget of $1.2M in 2023.'] })
+    expect(rules).toMatch(/British spelling[\s\S]*Keep it short[\s\S]*\$1\.2M/)
+    expect(rules).not.toContain('dana@mail')
+    expect(rulesText({ always: ' ', here: '', memory: [] })).toBe('')
+    const { system, prompt } = assistantPrompt({ resume: text, latex: false, jd: 'Night shift lead', rules, history: [{ role: 'user', text: 'Hello' }] })
+    expect(system).toContain('Keep it short')
+    expect(prompt).toMatch(/Night shift lead[\s\S]*Person: Hello/)
+  })
+})
+
+describe('what it may do', () => {
+  it('changes a line, a field, the skills, the summary, a heading, the headline and the letter', () => {
+    const d = after(ask('change', 's2.1.1', 'Led 14 pickers over two shifts'), ask('change', '[s2.2.title]', 'Lift Operator'), ask('change', 's3.1', 'SAP, Excel, Word'), ask('change', 's1.text', 'Runs a floor.'), ask('change', 's4', 'Licenses'), ask('change', 'headline', 'Night Shift Lead'), ask('change', 'letter', 'First.\n\nSecond.'))
+    expect(entries(d)[0].bullets[0]).toBe('Led 14 pickers over two shifts')
+    expect(entries(d)[1].title).toBe('Lift Operator')
+    expect(d.data.sections[2]).toMatchObject({ items: [{ label: 'Tools', value: 'SAP, Excel, Word' }] })
+    expect(d.data.sections[0]).toMatchObject({ body: 'Runs a floor.' })
+    expect(d.data.sections[3].title).toBe('Licenses')
+    expect(d.data.basics.headline).toBe('Night Shift Lead')
+    expect(d.letter).toMatchObject({ greeting: 'Dear Hiring Manager,', body: 'First.\n\nSecond.' })
+    expect(entries(doc)[0].bullets[0]).toBe('Lead 14 pickers')
+  })
+  it('adds lines, jobs and sections where they belong', () => {
+    const d = after(ask('add', 's2.1.1', '- Cut errors by a third'), ask('add', 's2.2', 'Kept the yard safe'), ask('add', 's3', 'Languages: Spanish'), ask('add', 's4.1', 'OSHA 10'), ask('add_entry', 's2', 'Shift Lead | Harbor Point | 2024 – Present | Salem, OR', ['Ran nights']), ask('add_section', 's4', 'Volunteering', ['Food bank driver']))
+    const [first, second, third] = entries(d)
+    expect([first.title, first.bullets]).toEqual(['Shift Lead', ['Ran nights']])
+    expect(second.bullets).toEqual(['Lead 14 pickers', 'Cut errors by a third', 'Trained new hires'])
+    expect(third.bullets).toEqual(['Loaded trucks', 'Kept the yard safe'])
+    expect(d.data.sections[2]).toMatchObject({ items: [{}, { label: 'Languages', value: 'Spanish' }] })
+    expect(d.data.sections[4]).toMatchObject({ title: 'Volunteering', kind: 'list', items: [{ text: 'Food bank driver' }] })
+  })
+  it('hides without losing anything, and brings back', () => {
+    const d = after(ask('hide', 's2.1.2'), ask('show', 's2.1.x1'), ask('hide', 's2.2'), ask('hide', 's4'))
+    expect(entries(d)[0]).toMatchObject({ bullets: ['Lead 14 pickers', 'Ran the holiday crew'], aside: ['Trained new hires'] })
+    expect(entries(d)[1].hidden).toBe(true)
+    expect(d.data.sections[3].hidden).toBe(true)
+  })
+  it('moves lines, jobs and sections', () => {
+    expect(entries(after(ask('move', 's2.1.2', 'first')))[0].bullets).toEqual(['Trained new hires', 'Lead 14 pickers'])
+    expect(entries(after(ask('move', 's2.1', 'after s2.2'))).map((e) => e.id)).toEqual(['b', 'a'])
+    expect(after(ask('move', 's3', 'after s1')).data.sections.map((s) => s.id)).toEqual(['sum', 'ski', 'exp', 'cer'])
+    expect(after(ask('move', 's1', 'last')).data.sections.at(-1)?.id).toBe('sum')
+  })
+  it('sets the design, from what there is', () => {
+    const d = after(ask('design', 'template', 'Classic'), ask('design', 'color', '#1a2b3c'), ask('design', 'size', 'small'), ask('design', 'spacing', 'snug'), ask('design', 'one page', 'on'))
+    expect(d).toMatchObject({ template: 'classic', accent: '1A2B3C', page: { size: 'small', fit: 1, onePage: true } })
+    expect(get(ask('design', 'template', 'nope'), ask('design', 'color', 'red'), ask('design', 'size', 'huge'), ask('design', '__proto__', 'x'))).toEqual([])
+  })
+  it('follows a line it has changed itself', () => {
+    const { doc: d, done } = carryOutAll(doc, get(ask('change', 's2.1.1', 'Led 14 pickers'), ask('add', 's2.1.1', 'Next to it'), ask('move', 's2.1.1', 'last')))
+    expect(done).toEqual([true, true, true])
+    expect(entries(d)[0].bullets).toEqual(['Next to it', 'Trained new hires', 'Led 14 pickers'])
+  })
+  it('leaves alone what has changed since, and nonsense', () => {
+    const [edit] = get(ask('change', 's2.1.1', 'New'))
+    expect(carryOut(after(ask('change', 's2.1.1', 'Mine')), edit)).toBeNull()
+    expect(get(ask('change', 's9.9', 'x'), ask('add', 's1', 'x'), ask('change', 's2.1.1', ''), ask('change', 's2.1.1', 'Lead 14 pickers'), ask('burn', 's1'), null, 5, {}, ask('move', 's2.1', 'after s1'))).toEqual([])
+    expect(understand('no', refs, doc)).toEqual([])
+  })
+  it('says where, and which figures nobody gave', () => {
+    const [a, b] = get(ask('change', 's2.1.1', 'Led 14 pickers, 40% faster'), ask('hide', 's2.2'))
+    expect([whereIs(a, doc), whereIs(b, doc)]).toEqual(['Warehouse Supervisor, Alder & Finch', 'Experience'])
+    expect(unsaid(a, text)).toEqual(['40%'])
+    expect(unsaid(a, `${text}\nWe got 40% faster`)).toEqual([])
+  })
+  it('takes edits of LaTeX as pieces of its source', () => {
+    expect(understandTex([{ do: 'replace', at: '\\item HOLD', text: '\\item New', lines: [], why: '' }, { at: 'a', text: 'a' }, null], (t) => t.replace('HOLD', 'real'))).toEqual([{ do: 'replace', was: '\\item real', text: '\\item New', why: '' }])
+  })
+})
+
+describe('what is kept about a person', () => {
+  it('is new, short, and no way to reach them', () => {
+    expect(toRemember(['Ran a $1.2M budget in 2023.', 'ran a 1.2M budget in 2023', 'Call me at (503) 555-0148', 'x', 7, 'y'.repeat(400)], ['Prefers British spelling.'])).toEqual(['Ran a $1.2M budget in 2023.'])
+    expect(toRemember(['Prefers British spelling'], ['Prefers British spelling.'])).toEqual([])
+    expect(toRemember('no', [])).toEqual([])
+  })
+  it('for one resume is in its file, and older apps are told', () => {
+    const file = fileText({ ...doc, instructions: 'Two pages are fine.' })
+    expect(parseResume(file, ['modern'])?.instructions).toBe('Two pages are fine.')
+    expect(resumeLosses(file, ['modern'])).toEqual([])
+    expect(JSON.parse(file).version).toBe(2)
+    expect(parseResume(fileText(doc), ['modern'])).not.toHaveProperty('instructions')
+  })
+})

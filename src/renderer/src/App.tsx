@@ -20,6 +20,7 @@ import type { FindStep } from './components/form/FindBar'
 import type { FormatMark } from './components/form/RichText'
 import { FontPanel } from './components/FontPanel'
 import { SettingsDialog } from './components/SettingsDialog'
+import { AssistantPane } from './components/AssistantPane'
 import { ReviewPane, type ReviewTab } from './components/ReviewPane'
 import { CommandPalette, type Command } from './components/CommandPalette'
 import { ImportDialog } from './components/ImportDialog'
@@ -51,7 +52,7 @@ import { addSkill } from '../../shared/resume/addSkill'
 import { useCompile, type CompileStatus } from './hooks/useCompile'
 import { gotJob, quoted, Segmented, Spinner, useExit, useMenu } from './components/ui'
 import { jobLink, sentPost, type PagePost } from './lib/postPage'
-import { aiOff, aiReady, chooseAi } from './lib/ai'
+import { aiOff, aiReady, chooseAi, keepRules } from './lib/ai'
 import { useProofs } from './lib/proofs'
 import { useTheme } from './lib/theme'
 import {
@@ -72,6 +73,7 @@ import {
   Search,
   Share,
   ShieldCheck,
+  Sparkles,
   X,
   ChevronDown,
   CircleAlert,
@@ -100,7 +102,6 @@ import {
   Redo2,
   PanelLeftClose,
   PanelLeftOpen,
-  MessageSquareText,
   ScanSearch,
   Globe,
   Mail
@@ -115,7 +116,8 @@ import { formPieces, PROFILE, profilePieces } from '../../shared/resume/pieces'
 import { LetterPane, type EarlierLetter } from './components/LetterPane'
 import { FIT_STEPS, renderResume, renderers, TEXT_SIZES, withTemplate } from '../../shared/resume/templates'
 import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
-import { applyResumeEdit, applyTextEdit, type EditResult } from '../../shared/resume/applyEdit'
+import { applyTextEdit } from '../../shared/resume/applyEdit'
+import { carryOutAll, rulesText, type Edit as AssistantEdit } from '../../shared/resume/assist'
 import { linesPrinting, movedPlace } from '../../shared/resume/places'
 import { SMALL_OVERFLOW_LINES, canFit, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
 import { resumeFileName, sampleFor } from '../../shared/resume/samples'
@@ -193,7 +195,10 @@ const InterviewDialog = lazy(() => import('./components/InterviewDialog').then((
 type Mode = 'form' | 'latex'
 
 /** What the left side is for. The resume itself is always on the right. */
-type Pane = 'write' | 'design' | 'review' | 'letter'
+/** What the assistant is asked from Job match. */
+const TAILOR = 'Tailor my resume to this job post. Say what I already did in their words, and add nothing I haven’t done.'
+
+type Pane = 'write' | 'design' | 'review' | 'letter' | 'assistant'
 
 /** A tick for what was done, an "i" for what to know or do first, and a spinner for what is still going on. */
 type ToastKind = 'done' | 'hint' | 'error' | 'busy'
@@ -251,7 +256,7 @@ export default function App(): React.JSX.Element {
   const [note, setNote] = useState<{ kind: NoteKind; doc: ResumeDoc; sent(kind: NoteKind): void } | null>(null)
   const [interview, setInterview] = useState<{ doc: ResumeDoc; keep(job: JobInfo): void } | null>(null)
   const [pane, setPane] = useState<Pane>('write')
-  const [reviewTab, setReviewTab] = useState<ReviewTab>(() => stored('rb-review-tab', ['score', 'job', 'ats', 'ask'], 'score'))
+  const [reviewTab, setReviewTab] = useState<ReviewTab>(() => stored('rb-review-tab', ['score', 'job', 'ats'], 'score'))
   const openLetter = (): void => {
     if (!resume) return notify(doc ? 'Cover letters go with resumes made in the form.' : 'Open a resume first.', 'hint')
     setView('doc')
@@ -331,11 +336,19 @@ export default function App(): React.JSX.Element {
   const job: JobInfo = jobDoc?.job ?? { ...emptyJob(), post: localJd }
   const jd = resume || !localJd ? job.post : localJd
   const hasJob = !!(jd.trim() || job.company.trim() || job.role.trim())
-  const reviewShown: ReviewTab = (reviewTab === 'ask' && aiOff(settings)) || (reviewTab === 'job' && !hasJob && matchIn !== doc?.key) ? 'score' : reviewTab
+  const reviewShown: ReviewTab = reviewTab === 'job' && !hasJob && matchIn !== doc?.key ? 'score' : reviewTab
   // Emptying the box to paste another post must not take you away from it.
   useEffect(() => {
     if (pane === 'review' && reviewShown === 'job') setMatchIn(doc?.key ?? null)
   }, [pane, reviewShown, doc?.key])
+  const [settingsRef, texRef] = [useRef(settings), useRef(tex)]
+  settingsRef.current = settings
+  texRef.current = tex
+  /** Asked of the assistant from elsewhere. */
+  const [asked, setAsked] = useState<{ text: string; n: number } | null>(null)
+  useEffect(() => {
+    if (pane === 'assistant' && aiOff(settings)) setPane('write')
+  }, [pane, settings])
   /** Who rewrites a line in the form. */
   const pen = useMemo(() => (aiReady(settings) ? { jd, onMac: false } : settings?.aiProvider === 'apple' ? { jd: '', onMac: true } : null), [settings, jd])
   const setJob = (next: JobInfo): void => {
@@ -374,8 +387,8 @@ export default function App(): React.JSX.Element {
   }
   const plainResume = useMemo(() => (printed ? resumeText(printed) : texText(tex)), [printed, tex])
   const contact = useMemo(() => (jobDoc ? [jobDoc.data.basics.email, jobDoc.data.basics.phone] : []), [jobDoc])
+  keepRules(rulesText({ always: settings?.instructions ?? '', here: resume?.instructions ?? '', memory: settings?.memory ?? [] }, contact))
   const aiResume = useMemo(() => (printed ? aiText(printed.data) : redactContacts(plainResume, contact).text), [printed, plainResume, contact])
-  const askTex = useMemo(() => redactContacts(tex, contact), [tex, contact])
   useEffect(() => setLayout(null), [doc?.key])
 
   const dismissToast = (t: { msg: string } | null): void => {
@@ -669,8 +682,8 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       // ⌘R was Review's key once.
-      const to = ({ 1: 'write', 2: 'design', 3: 'review', r: 'review', 4: 'letter' } as const)[e.key as '1' | '2' | '3' | 'r' | '4']
-      if (to === 'letter' && !resumeRef.current) return
+      const to = ({ 1: 'write', 2: 'design', 3: 'review', r: 'review', 4: 'letter', 5: 'assistant' } as const)[e.key as '1' | '2' | '3' | 'r' | '4' | '5']
+      if ((to === 'letter' && !resumeRef.current) || (to === 'assistant' && aiOff(settingsRef.current))) return
       if (!to || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || !docKeyRef.current || dialogRef.current) return
       e.preventDefault()
       setView('doc')
@@ -1050,6 +1063,7 @@ export default function App(): React.JSX.Element {
       ])
     ),
     letter: () => openLetter(),
+    assistant: () => (aiOff(settings) ? notify('AI is off. You can turn it on in Settings.', 'hint') : (setView('doc'), setPane('assistant'))),
     versions: () => openCompare('versions'),
     compare: () => openCompare('files'),
     applications: () => setView(view === 'applications' ? 'doc' : 'applications'),
@@ -2236,16 +2250,34 @@ export default function App(): React.JSX.Element {
     }
   }
 
-  const applyEdit = (e: { find: string; replace: string }): EditResult => {
+  /** What the assistant changes, as one step. It can be taken back from its chat as long as nothing came after it. */
+  const doEdits = (edits: AssistantEdit[]): { done: boolean[]; undo(): boolean } => {
     if (doc?.mode === 'latex') {
-      const r = applyTextEdit(tex, e.find, e.replace)
-      if (r.result === 'applied') editor.current?.setText(r.text)
-      return r.result
+      const before = texRef.current
+      let after = before
+      const done = edits.map((e) => {
+        const r = e.do === 'replace' ? applyTextEdit(after, e.was, e.text) : null
+        if (r?.result === 'applied') after = r.text
+        return r?.result === 'applied'
+      })
+      if (after !== before) editor.current?.setText(after)
+      return { done, undo: () => texRef.current === after && (editor.current?.setText(before), true) }
     }
-    if (!resume) return 'missing'
-    const r = applyResumeEdit(resume, e.find, e.replace)
-    if (r.result === 'applied') editResume(r.resume)
-    return r.result
+    const before = resumeRef.current
+    if (!before) return { done: edits.map(() => false), undo: () => false }
+    const { doc: after, done } = carryOutAll(before, edits)
+    if (done.some(Boolean)) editResume(after, true)
+    // The page may have been fitted again since, which is not somebody's work.
+    const written = (r: ResumeDoc | null): string => JSON.stringify([r?.data, r?.letter, r?.template, r?.accent, r?.page?.size])
+    return {
+      done,
+      undo: () => {
+        const now = resumeRef.current
+        if (!now || written(now) !== written(after)) return false
+        editResume({ ...before, ...(now.job ? { job: now.job } : {}) }, true)
+        return true
+      }
+    }
   }
   const setPage = (patch: Partial<PageSetup>): void => {
     if (!resume) return notify('Page settings apply to resumes made with the form editor.', 'hint')
@@ -2310,7 +2342,7 @@ export default function App(): React.JSX.Element {
     { id: 'review-score', group: 'Go to', label: 'Review: score and what to fix', hint: '⌘3', icon: <Gauge size={14} />, keywords: 'rating grade warnings overflow problems checks spelling', run: () => openReview('score') },
     { id: 'review-job', group: 'Go to', label: 'Match a job description', hint: '⌘J', icon: <Target size={14} />, keywords: 'jd keywords', run: () => openReview('job') },
     { id: 'review-ats', group: 'Go to', label: 'ATS view', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking parse', run: () => openReview('ats') },
-    ...(aiOff(settings) ? [] : [{ id: 'ask', group: 'Go to', label: 'Ask the resume coach', icon: <MessageSquareText size={14} />, keywords: 'chat ai assistant question help coach', run: () => openReview('ask') }]),
+    ...(aiOff(settings) ? [] : [{ id: 'ask', group: 'Go to', label: 'Assistant: say what to change', hint: '⌘5', icon: <Sparkles size={14} />, keywords: 'chat ai question help coach instructions memory rules', run: () => setPane('assistant') }]),
     ...(resume ? [{ id: 'email', group: 'File', label: 'Apply by email…', icon: <Mail size={14} />, keywords: 'send mail message attach address recruiter hr', run: applyByMail }, { id: 'chat', group: 'File', label: 'Apply on WhatsApp…', icon: <MessageCircle size={14} />, keywords: 'send chat message phone number recruiter hr', run: () => applyBy('chat') }] : []),
     ...(resume && isApplication(job) ? [{ id: 'interview', group: 'Go to', label: 'Get ready for the interview', icon: <MessagesSquare size={14} />, keywords: 'prepare questions answers', run: () => getReady({ ...resume, job }, setJob) }] : []),
     { id: 'underline', group: 'Edit', label: underline ? 'Don’t underline mistakes while writing' : 'Underline mistakes while writing', icon: <ListChecks size={14} />, keywords: 'spell check spelling typo dictionary grammar red', run: () => setUnderline((v) => !v) },
@@ -2387,6 +2419,10 @@ export default function App(): React.JSX.Element {
   if (pane === 'review') reviewedRef.current = true
   const reviewed = reviewedRef.current
   // A letter being drafted takes half a minute: it goes on while you look at something else.
+  // An answer goes on being written while another step is looked at.
+  const helpedRef = useRef(false)
+  if (pane === 'assistant') helpedRef.current = true
+  const helped = helpedRef.current && !aiOff(settings)
   const letteredRef = useRef(false)
   if (pane === 'letter') letteredRef.current = true
   const lettered = letteredRef.current
@@ -2446,7 +2482,7 @@ export default function App(): React.JSX.Element {
               { value: 'design', label: 'Design', title: 'Template, color, font and page (⌘2)' },
               {
                 value: 'review',
-                title: 'Score, problems, job match and coach (⌘3)',
+                title: 'Score, problems and job match (⌘3)',
                 label: (
                   <span className="flex min-w-[66px] items-center justify-center gap-1.5" data-testid="review-toggle">
                     Review
@@ -2464,7 +2500,8 @@ export default function App(): React.JSX.Element {
                   </span>
                 )
               },
-              ...(resume ? [{ value: 'letter' as const, label: 'Letter', title: 'Cover letter (⌘4)' }] : [])
+              ...(resume ? [{ value: 'letter' as const, label: 'Letter', title: 'Cover letter (⌘4)' }] : []),
+              ...(aiOff(settings) ? [] : [{ value: 'assistant' as const, label: 'Assistant', title: 'Say what to change, and it’s done (⌘5)' }])
             ]}
           />
         ) : (
@@ -2817,10 +2854,35 @@ export default function App(): React.JSX.Element {
                   settings={settings}
                   onOpenSettings={() => setDialog('settings')}
                   docKey={doc.key}
-                  chatKey={doc.path ?? doc.key}
-                  askSource={doc.mode === 'latex' ? askTex.text : undefined}
-                  onApplyEdit={(e) => applyEdit(doc.mode === 'latex' ? { find: askTex.restore(e.find), replace: askTex.restore(e.replace) } : e)}
+                  onTailor={() => {
+                    setAsked((a) => ({ text: TAILOR, n: (a?.n ?? 0) + 1 }))
+                    setPane('assistant')
+                  }}
                   onShow={(at) => reveal({ at })}
+                />
+              </div>
+            )}
+            {(pane === 'assistant' || helped) && (
+              <div hidden={pane !== 'assistant'} className="min-h-0 flex-1">
+                <AssistantPane
+                  key={doc.key}
+                  doc={doc.mode === 'form' ? resume : null}
+                  tex={tex}
+                  templates={templates}
+                  contact={contact}
+                  design={resume ? `template ${resume.template}, color ${resume.accent ?? 'default'}, size ${resume.page?.size ?? 'normal'}, paper ${resume.page?.paper ?? 'letter'}, one page ${resume.page?.onePage ? 'on' : 'off'}, ${layout ? `prints on ${layout.pages} page${layout.pages === 1 ? '' : 's'}` : 'length not known'}. Templates: ${templates.map((x) => x.id).join(', ')}` : ''}
+                  jd={jd}
+                  settings={settings}
+                  chatKey={doc.path ?? doc.key}
+                  ask={asked}
+                  onEdits={doEdits}
+                  onInstructions={(text) => {
+                    const { instructions: _was, ...rest } = resumeRef.current ?? resume!
+                    editResume(text.trim() ? { ...rest, instructions: text } : rest)
+                  }}
+                  onSettings={async (patch) => setSettings(await window.api.setSettings(patch))}
+                  onOpenSettings={() => setDialog('settings')}
+                  onShowLetter={() => setPane('letter')}
                 />
               </div>
             )}

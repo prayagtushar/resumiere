@@ -1,4 +1,3 @@
-import { AskTab, type Edit } from './AskTab'
 import { aiLabel, aiOff, aiReady } from '../lib/ai'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
@@ -26,7 +25,7 @@ import { JobMatch } from './JobMatch'
 import { Mended } from './Mended'
 import { Ring, Segmented, Spinner } from './ui'
 
-export type ReviewTab = 'score' | 'ats' | 'job' | 'ask'
+export type ReviewTab = 'score' | 'ats' | 'job'
 
 interface Props {
   tab: ReviewTab
@@ -36,7 +35,7 @@ interface Props {
   resume: ResumeDoc | null
   /** For keyword matching. */
   plainResume: string
-  /** For the coach and the deep review: with dates and structure. */
+  /** For the deep review: with dates and structure. */
   aiResume: string
   layout: PdfLayout | null
   /** The finished page, to read back as a job site does. */
@@ -65,19 +64,13 @@ interface Props {
   settings: Settings | null
   onOpenSettings(): void
   docKey?: string
-  chatKey?: string
-  askSource?: string
-  onApplyEdit(edit: Edit): 'applied' | 'missing' | 'ambiguous'
+  onTailor(): void
   /** Go to a field in the form (see places.ts). */
   onShow(at: string): void
 }
 
-/** What the coach is asked from Job match. */
-const TAILOR = 'Tailor my resume to this job post. Say what I already did in their words, and add nothing I haven’t done.'
-
 export function ReviewPane(p: Props) {
   const [visited, setVisited] = useState(() => new Set<ReviewTab>([p.tab]))
-  const [ask, setAsk] = useState<{ text: string; n: number } | null>(null)
   if (!visited.has(p.tab)) setVisited(new Set([...visited, p.tab]))
   return (
     <div className="flex h-full flex-col bg-bg t-colors" data-testid="review-pane">
@@ -98,8 +91,7 @@ export function ReviewPane(p: Props) {
               )
             },
             { value: 'job', label: 'Job match', title: 'Compare with a job post (⌘J)' },
-            { value: 'ats', label: 'ATS view', title: 'What an applicant tracking system reads' },
-            ...(aiOff(p.settings) ? [] : [{ value: 'ask' as const, label: 'Coach', title: 'Ask questions about this resume' }])
+            { value: 'ats', label: 'ATS view', title: 'What an applicant tracking system reads' }
           ]}
         />
       </div>
@@ -111,14 +103,9 @@ export function ReviewPane(p: Props) {
             </div>
           )}
           {p.tab === 'ats' && <AtsTab text={p.layout?.text ?? null} pdf={p.pdf} data={p.resume?.data ?? null} onShow={p.onShow} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />}
-          {visited.has('ask') && (
-            <div hidden={p.tab !== 'ask'} className="h-full">
-              <AskTab resume={p.askSource ?? p.aiResume} latex={p.askSource !== undefined} jd={p.jd} settings={p.settings} docKey={p.docKey} chatKey={p.chatKey} ask={ask} onOpenSettings={p.onOpenSettings} onApply={p.onApplyEdit} />
-            </div>
-          )}
           {visited.has('job') && (
             <div hidden={p.tab !== 'job'}>
-              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} onChat={p.onChat} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onWrite={p.onWrite} onTailor={aiReady(p.settings) ? () => (setAsk({ text: TAILOR, n: (ask?.n ?? 0) + 1 }), p.onTab('ask')) : undefined} ai={aiLabel(p.settings)} a4={p.resume?.page?.paper === 'a4'} />
+              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} onChat={p.onChat} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onWrite={p.onWrite} onTailor={aiReady(p.settings) ? p.onTailor : undefined} ai={aiLabel(p.settings)} a4={p.resume?.page?.paper === 'a4'} />
             </div>
           )}
         </div>

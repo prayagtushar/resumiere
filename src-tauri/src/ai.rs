@@ -12,6 +12,8 @@ pub struct AiRequest {
     action: String,
     text: String,
     target: Option<String>,
+    /// The person's own instructions and what is known about them.
+    rules: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -85,7 +87,7 @@ pub async fn ai_rewrite<R: Runtime>(app: AppHandle<R>, req: AiRequest) -> AiResu
         &app,
         id,
         &model,
-        SYSTEM,
+        &format!("{SYSTEM}{}", req.rules.as_deref().unwrap_or_default()),
         &rewrite_prompt(&req),
         Some(&schema),
         None,
@@ -164,6 +166,7 @@ mod tests {
                         action: c["action"].as_str().unwrap().into(),
                         text: c["text"].as_str().unwrap().into(),
                         target: c["target"].as_str().map(String::from),
+                        rules: None,
                     };
                     agents::ask_in(
                         &dir,
@@ -202,6 +205,7 @@ mod tests {
             action: action.into(),
             text: text.into(),
             target: target.map(String::from),
+            rules: None,
         }
     }
 

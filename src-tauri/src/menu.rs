@@ -196,6 +196,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("design", "Design", Some("CmdOrCtrl+2"))?,
             &item("review", "Review", Some("CmdOrCtrl+3"))?,
             &item("letter", "Cover Letter", Some("CmdOrCtrl+4"))?,
+            &item("assistant", "Assistant", Some("CmdOrCtrl+5"))?,
             &item("job-match", "Job Match", Some("CmdOrCtrl+J"))?,
             &PredefinedMenuItem::separator(app)?,
             &item("applications", "Applications", Some("CmdOrCtrl+Shift+A"))?,

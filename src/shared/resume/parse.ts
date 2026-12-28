@@ -131,6 +131,7 @@ export function parseResume(content: string, knownTemplates: readonly string[]):
     ...page(d.page),
     ...job(d.job),
     ...letter(d.letter),
+    ...(typeof d.instructions === 'string' && d.instructions.trim() ? { instructions: str(d.instructions, 4000) } : {}),
     data: {
       basics: {
         name: str(b.name, 200),
@@ -152,11 +153,11 @@ const FILE_VERSION = 2
 
 /** A resume as its file's text. Marked version 2 only when it has to be, so older apps still open the rest. */
 export function fileText(doc: ResumeDoc): string {
-  const newer = !!doc.letter || doc.data.sections.some((s) => s.hidden || (s.kind === 'entries' && s.items.some((e) => e.hidden || e.aside?.length)))
+  const newer = !!doc.letter || !!doc.instructions || doc.data.sections.some((s) => s.hidden || (s.kind === 'entries' && s.items.some((e) => e.hidden || e.aside?.length)))
   return JSON.stringify({ ...doc, version: newer ? FILE_VERSION : 1 }, null, 2)
 }
 
-const TOP_KEYS = new Set(['format', 'version', 'template', 'font', 'accent', 'page', 'job', 'letter', 'data'])
+const TOP_KEYS = new Set(['format', 'version', 'template', 'font', 'accent', 'page', 'job', 'letter', 'instructions', 'data'])
 const KINDS = new Set(['text', 'entries', 'skills', 'list'])
 
 export function resumeLosses(content: string, knownTemplates: readonly string[]): string[] {

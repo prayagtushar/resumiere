@@ -7,6 +7,7 @@ import { isUrl, makeLink, toggleMark, type Edited } from '../../../../shared/res
 import { gapsIn, type Gap } from '../../../../shared/resume/gaps'
 import { rewriteOnMac, type MacAction } from '../../../../shared/resume/onMac'
 import { redactContacts } from '../../../../shared/resume/redact'
+import { rulesNow } from '../../lib/ai'
 import { Spinner, useMenu } from '../ui'
 import { Marks } from './Marks'
 
@@ -123,7 +124,7 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
     if (onMac) return rewriteOnMac(window.api.askMac, action as MacAction, value, prose)
     // What goes to an AI app goes without the email address and phone number.
     const { text, restore } = redactContacts(value)
-    const r = await window.api.aiRewrite({ action, text, target: action === 'tailor' ? jd.slice(0, 6000) : target })
+    const r = await window.api.aiRewrite({ action, text, target: action === 'tailor' ? jd.slice(0, 6000) : target, rules: rulesNow() })
     if (!r.ok) throw r.error
     return { text: restore(r.text) }
   }

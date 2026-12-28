@@ -479,6 +479,16 @@ fn docx_lines(bytes: &[u8]) -> Result<(String, Vec<String>), String> {
     Ok(lines(&all))
 }
 
+/// A list item's text without the mark it starts with, which a tab sets apart.
+fn own_mark(text: &str) -> &str {
+    match text.trim_start().split_once('\t') {
+        Some((mark, rest)) if ["•", "·", "◦", "▪", "-", "–"].contains(&mark.trim()) => {
+            rest
+        }
+        _ => text,
+    }
+}
+
 fn lines(all: &[Para]) -> (String, Vec<String>) {
     // Sections are the highest heading level used more than once: a single "Heading 1"
     // is the name, and the level below the sections is the jobs.
@@ -513,8 +523,11 @@ fn lines(all: &[Para]) -> (String, Vec<String>) {
         } else {
             if p.bullet && p.level.is_none() && !text.is_empty() {
                 out.push_str("• ");
+                // macOS 15 leaves the mark in the text of an RTF list as well.
+                out.push_str(own_mark(text));
+            } else {
+                out.push_str(text);
             }
-            out.push_str(text);
             let shouts = text.chars().any(char::is_alphabetic) && text == text.to_uppercase();
             if section.is_some() && shouts {
                 out.push(NOT_HEADING);
@@ -1093,10 +1106,15 @@ mod tests {
             std::fs::write(&f, bytes).unwrap();
             read_import(&f)
         };
-        assert!(
-            matches!(odd("a.rtf", rtf), Ok(ImportFile::Docx { text, .. })
-            if text == "https://www.linkedin.com/in/anaruiz\nNurse\t2020 – Present\n• Led R&D\n")
+        let Ok(ImportFile::Docx { text, .. }) = odd("a.rtf", rtf) else {
+            panic!("a.rtf")
+        };
+        assert_eq!(
+            text,
+            "https://www.linkedin.com/in/anaruiz\nNurse\t2020 – Present\n• Led R&D\n"
         );
+        assert_eq!(own_mark("•\tLed R&D"), "Led R&D");
+        assert_eq!(own_mark("Nurse\t2020"), "Nurse\t2020");
         for bytes in [
             "\u{feff}Ana Ruiz\r\nRésumé – 2020".as_bytes().to_vec(),
             b"Ana Ruiz\r\nR\xe9sum\xe9 \x96 2020".to_vec(),

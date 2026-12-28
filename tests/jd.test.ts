@@ -358,6 +358,40 @@ describe('words that mean something else', () => {
     expect(names('Network Engineer\nHarbor House\n\nRequirements\n- Firewalls, VPN and DNS\n- Network monitoring and security')).toEqual(expect.arrayContaining(['monitoring', 'security']))
     expect(names('Night Guard\nHarbor House\n\nRequirements\n- Calm in every season\n- Interest in national security')).not.toContain('security')
   })
+  it('knows a name that is written with a space more or less', () => {
+    const it = (line: string): string[] => extractKeywords(`Web Developer\nHarbor House\n\nRequirements\n- ${line}\n- Git and Docker`).map((k) => k.name)
+    expect(it('Java Script, Type Script, My SQL, Mongo DB and J Query')).toEqual(expect.arrayContaining(['JavaScript', 'TypeScript', 'MySQL', 'MongoDB', 'jQuery']))
+    expect(it('Java Script and My SQL')).not.toEqual(expect.arrayContaining(['Java']))
+    expect(it('Knowledge of PL / SQL and TCP / IP')).toEqual(expect.arrayContaining(['PL/SQL', 'network administration']))
+    expect(it('Proficient in ASP. NET and VB script')).toEqual(expect.arrayContaining(['.NET', 'VBScript']))
+    expect(it('Three years as a Dot Net developer')).toContain('.NET')
+    expect(it('Strong OO design skills')).toContain('object-oriented programming')
+    expect(it('SQLServer, Springboot, PowerApps and Civil3D')).toEqual(expect.arrayContaining(['SQL Server', 'Spring', 'Power Apps', 'Civil 3D']))
+    expect(it('Trouble shooting, on-boarding, up-selling and book keeping')).toEqual(expect.arrayContaining(['troubleshooting', 'onboarding', 'upselling', 'bookkeeping']))
+    expect(it("Valid drivers' license")).toContain("driver's license")
+    expect(it('Knowledge of HIPPA rules')).toContain('HIPAA')
+    // Two everyday words are not one name.
+    expect(it('Assist in design changes, pick up open shifts, share success factors')).toEqual(expect.not.arrayContaining(['InDesign', 'OpenShift', 'SAP SuccessFactors']))
+  })
+
+  it('takes from a post only words that ask for something', () => {
+    const terms = (post: string): string[] => extractKeywords(post).filter((k) => k.kind === 'term').map((k) => k.name)
+    const post = (title: string, ...lines: string[]): string => `${title}\nHarbor House\n\nRequirements\n${lines.map((l) => `- ${l}`).join('\n')}`
+    expect(terms(post('Maintenance Technician', 'Streamline operations', 'Stellar writing', 'Minor repairs', 'Failure analysis'))).toEqual(['minor repairs', 'failure analysis'])
+    expect(terms(post('Overnight Hotel Associate, Pune', 'Work overnight in Pune', 'An overnight hotel in Pune', 'Two years in a hotel'))).toEqual(['hotel'])
+    // Letters of a form, a degree nobody can add, and a condition of the job.
+    expect(terms(post('Java Developer', 'Education: BE/BTECH/MCA from IIT or NIT', 'Current CTC, expected CTC, DOB', 'F2F interview required', 'Experience with JMS'))).toEqual(['JMS'])
+    expect(terms(post('Store Associate', 'FLSA status: Exempt', 'A TB test is required', 'Service is in our DNA', 'MVP savings card', 'Knowledge of WIC'))).toEqual(['WIC'])
+    expect(terms(post('Nurse', 'BLS (AHA) required', 'FLOAT POOL OR ICU', 'Openings in TX FL NY'))).toEqual(['ICU'])
+    expect(terms(post('HIM Coder', 'Knowledge of AHA Coding Clinic guidelines'))).toEqual(['AHA'])
+  })
+
+  it('knows who pays a contractor from payroll work', () => {
+    const asks = (line: string): string[] => extractKeywords(`HR Executive\nHarbor House\n\nRequirements\n- ${line}\n- Typing`).map((k) => k.name)
+    for (const line of ['You will be on the payroll of Acme Services', 'Work on our payroll at the client site', 'Name of the payroll company']) expect(asks(line), line).not.toContain('payroll')
+    for (const line of ['Prepare monthly payroll', 'Work on payroll processing', 'Payroll and TDS']) expect(asks(line), line).toContain('payroll')
+  })
+
   it('asks for nothing the post does without', () => {
     const asks = (line: string): string[] => extractKeywords(`Delivery Driver\nHarbor House\n\nRequirements\n- ${line}\n- Clean driving record`).filter((k) => k.name !== 'clean driving record').map((k) => k.name)
     for (const no of ['No CDL required', 'CDL not required', 'A CDL is not needed', 'You can work part time and no Commercial Drivers License is required', 'Non-CDL route', 'No cold calling!', 'No hazmat or CDL needed', 'We do not require a security clearance', 'No prior experience with Excel needed', 'Commercial driver’s license required? No'])

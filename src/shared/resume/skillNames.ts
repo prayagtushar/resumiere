@@ -112,7 +112,7 @@ export const CREDENTIALS = `
 export const PROGRAMS = `
   Microsoft Office: MS Office, Office 365, Microsoft 365, Office suite, Microsoft Suite, MS Office Suite, O365
   Word: Microsoft Word, MS Word
-  PowerPoint: Power Point
+  PowerPoint: Power Point, PPT
   Outlook: Microsoft Outlook, MS Outlook
   Microsoft Teams: MS Teams, Teams
   Microsoft Access: MS Access
@@ -240,7 +240,7 @@ export const PROGRAMS = `
 
   Google Search Console
   Looker Studio: Google Data Studio
-  Salesforce Marketing Cloud: ExactTarget
+  Salesforce Marketing Cloud: ExactTarget, SFMC, Sales Force Marketing Cloud
   ActiveCampaign
   Braze
   Sprinklr
@@ -287,7 +287,7 @@ export const PROGRAMS = `
   Bill.com
   Expensify
   Gusto
-  SAP SuccessFactors: SuccessFactors
+  SAP SuccessFactors: SuccessFactors, SAP Success Factors
   iCIMS
   Blackbaud: Raiser's Edge, Raisers Edge
   DonorPerfect
@@ -455,7 +455,7 @@ export const EVERYDAY = `
 
   restaurant management: restaurant operations, restaurant manager, restaurant general manager, front of house, FOH
   kitchen management: kitchen operations, kitchen manager, back of house, BOH
-  HACCP
+  HACCP: HAACP
   food safety: food hygiene, food safety standards, food safety regulations, safe food handling, food handling
   food preparation: food prep, knife skills, meal preparation, meal prep, prepare food, preparing food, prep cook
   cooking: line cook, line cooks, culinary, grilling, cook meals, cooking meals
@@ -568,8 +568,8 @@ export const EVERYDAY = `
   risk modeling: risk models, risk model
   compliance: regulatory compliance, regulatory requirements
   regulatory affairs: regulatory submissions
-  quality control: quality checks, quality inspection, quality inspections
-  quality assurance
+  quality control: QC, quality checks, quality inspection, quality inspections
+  quality assurance: QA
   quality management systems: QMS, quality management system, ISO 9001, ISO 13485, AS9100, IATF 16949, ISO standards, NABH, NABL, TS 16949
   quality improvement: performance improvement, quality initiatives
   root cause analysis: root cause, corrective actions, corrective action, CAPA
@@ -740,7 +740,7 @@ export const EVERYDAY = `
   medication management: medication reconciliation
   IV therapy: IV, IVs, IV insertion
   vital signs: vitals
-  telemetry: cardiac monitoring, cardiac monitors, cardiac rhythms
+  telemetry: tele, cardiac monitoring, cardiac monitors, cardiac rhythms
   med-surg: medical-surgical, medical/surgical, med/surg
   acute care
   critical care: intensive care
@@ -801,7 +801,7 @@ export const EVERYDAY = `
   eClinicalWorks
   athenahealth
   PACS
-  HIPAA
+  HIPAA: HIPPA
   medical terminology
   medical records
   medical billing

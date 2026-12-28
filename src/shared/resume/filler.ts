@@ -92,3 +92,32 @@ export const FILLER = new Set(
     'worldwide would write writing written www year years york you your yourself'
   ).split(' ')
 )
+
+/** What opens a phrase without saying what kind: "streamline operations", "stellar writing", "governmental regulations". */
+export const HOLLOW = new Set(
+  (
+    'accommodate actionable adequate affect age-specific aggressive ai-driven allow alternate alternative andrisk approve arithmetic arrange assure atleast attain automate average beautiful began best-in-class best-practice ' +
+    'breakthrough broader broken capture careful chosen clever coherent cohesive commence comparable compare compete complement compliant configure confirm contemporary continent continual convey cool core cost-effective ' +
+    'cross-site cursory custom customer-driven debug deepen deeper defend department-wide deploy detect developmenta devise diagnose diligent discern discuss disinfect dispense easy educate elegant elevate eliminate emphasize ' +
+    'employ end-to-end enforce enough entail everyday examine exemplary expedite explain extraordinary face-to-face faulty first-class first-in-class first-visit follow-on full-price full-scale full-service governmental grown ' +
+    'high-end high-performance high-tech high-volume holistic honest illogical impeccable in-house incorporate incredible infor inherent inhouse initiate inject insightful instant intense intensive inter inter-department ' +
+    'inter-office interdependent interdisciplinary intricate introduce intuitive involve irregular isolate iterative large-scale later low-latency low-stress mandatory mathematical maximal minimize moderate-level ' +
+    'modify multi-site multidisciplinary nation near-term new-age non-normal non-repetitive non-standard normal notable novel observe off-shore off-site offshore on-time onthe optimum original particular peak people-centric periodic ' +
+    'pertinent popular productive profitable progressive prompt propose proprietary pursue purpose-driven qualify quick raquo rapid real-time realistic realtime rebuild refer refine reinforce remediate remove results-driven ' +
+    'reusable revise revolutionary robust seamless semi-routine sharp sharpen simplify single site-specific skillful smaller soft stable start-to-end state-of-the-art state-specific stellar sterilize streamline strengthen strict ' +
+    'suggest suitable summarize superior sustain team thenext though thoughtful thru tight time-sensitive tomorrow toolsand top-tier traditional transformational transformative turn-key typesof undertake unfamiliar universal unusual ' +
+    'usable validate vibrant whenever wise withdata word world-wide'
+  ).split(' ')
+)
+
+/** Words of a job title that name a time, a place in the company or the ad itself, never something to be good at. */
+export const NOT_ALONE = new Set(
+  (
+    'admin affairs amazon anywhere appearance apps armed artist association automotive-related back-up belonging billion body boom booking branch break builder caller callers capability casual channel cliente clientes club command ' +
+    'complain complaint component composite computing constructive context contingent copy counsel counter compete crew dash dealer designate device diem discovery dispatches district domain door echo ecosystem enablement engine entrance entry-level ' +
+    'example exempt fall fellow female figure finished freshers fresher fulfill full-service fundamental fusion game grade graph green harvest hierarchy initio install instruction intern internship internships introduction kids labs launch lens lifestyle ' +
+    'male middle migrations module modules money movement nationwide numbers opening openings orchestrator overnight owner packet panel parent park party peer pick pool portal position-project powder prep press prestige profile ' +
+    'ramp rank rapid rating real-time recreation regulated release rest returns ride rotating route sale scholar seasonal sections selecting seller semantic semi sent sequence servicing setup severe ship sign signing singl soft speaking ' +
+    'sport stack start-up startup stat stress studio summer supplier switcher tele temporary transactional transition traveling trial unified upgrade urgent vacancy voice volunteer volunteers walk-in wear winter workweek'
+  ).split(' ')
+)

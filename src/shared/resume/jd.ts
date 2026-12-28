@@ -1,6 +1,7 @@
 import { doing } from './doing'
 import { JOB_WORD, readPost } from './readPost'
-import { FILLER } from './filler'
+import { CITIES } from './cities'
+import { FILLER, HOLLOW, NOT_ALONE } from './filler'
 import { CREDENTIALS, EVERYDAY, PROGRAMS } from './skillNames'
 import type { ResumeData, ResumeDoc } from './types'
 
@@ -29,14 +30,14 @@ export const SKILLS: Skill[] = [
     ['JavaScript', 'JS', 'ECMAScript', 'ES6'], ['TypeScript', 'TS'], 'Python', 'Java', ['Go', 'Golang'], 'Rust', ['C++', 'CPP'], ['C#', 'CSharp'], 'C',
     'Kotlin', 'Swift', 'Objective-C', 'Ruby', 'PHP', 'Scala', 'Elixir', 'Erlang', 'Haskell', 'Clojure', 'Dart', 'Lua', 'Perl', 'R',
     'MATLAB', 'Julia', ['Bash', 'shell scripting', 'shell scripts', 'shell script'], 'PowerShell', 'SQL', ['HTML', 'HTML5'], ['CSS', 'CSS3'], ['Sass', 'SCSS'], 'Solidity', 'Zig', 'OCaml', 'F#',
-    ['Visual Basic', 'VB.NET'], 'COBOL', 'Groovy', 'ABAP', 'PL/SQL', ['T-SQL', 'Transact-SQL'], 'XML', 'JSON'
+    ['Visual Basic', 'VB.NET', 'VB', 'VB6'], ['VBScript', 'VB Script', 'VB scripting'], 'COBOL', 'Groovy', 'ABAP', ['PL/SQL', 'PL SQL'], ['T-SQL', 'Transact-SQL'], 'XML', 'JSON'
   ]),
   ...S('framework', [
     ['React', 'React.js', 'ReactJS'], ['React Native'], ['Next.js', 'NextJS'], ['Vue', 'Vue.js', 'VueJS'], ['Nuxt', 'Nuxt.js'], 'Angular', 'Svelte', 'SvelteKit',
     'Remix', 'Astro', ['Solid', 'SolidJS', 'Solid.js'], ['Node.js', 'Node', 'NodeJS'], 'Deno', 'Bun', ['Express', 'Express.js'], 'NestJS', 'Fastify', 'Django', 'Flask', 'FastAPI',
-    ['Ruby on Rails', 'Rails'], ['Spring', 'Spring Boot'], ['.NET', 'dotnet', 'ASP.NET'], 'Laravel', 'Phoenix', 'Gin', 'Actix', 'Axum', 'Tokio',
+    ['Ruby on Rails', 'Rails'], ['Spring', 'Spring Boot'], ['.NET', 'dotnet', 'Dot Net', 'ASP.NET'], 'Laravel', 'Phoenix', 'Gin', 'Actix', 'Axum', 'Tokio',
     'SwiftUI', 'UIKit', ['Jetpack Compose', 'Compose UI'], 'Flutter', 'Electron', 'Tauri', ['Tailwind', 'Tailwind CSS', 'TailwindCSS'], 'Redux', 'GraphQL',
-    ['gRPC'], ['REST', 'RESTful', 'REST APIs', 'REST API', 'Web API', 'Web APIs'], 'WebSockets', 'WebAssembly', ['Three.js'], 'D3', 'jQuery', 'Storybook', 'Webpack', 'Vite',
+    ['gRPC'], ['REST', 'RESTful', 'REST APIs', 'REST API', 'RESTful APIs', 'RESTful API', 'Web API', 'Web APIs'], 'WebSockets', 'WebAssembly', ['Three.js'], 'D3', 'jQuery', 'Storybook', 'Webpack', 'Vite',
     'Jest', 'Vitest', 'Cypress', 'Playwright', 'Selenium', 'pytest', 'JUnit', ['Unity'], ['Unreal Engine', 'Unreal'],
     'Hibernate', 'Entity Framework', 'Blazor',
     ['Java EE', 'J2EE', 'JEE', 'Jakarta EE'], ['Servlets', 'Servlet'], 'JSP', 'EJB', 'JPA', 'Struts', 'JSF', ['MVC', 'ASP.NET MVC'], ['ADO.NET'], 'LINQ', 'WCF', 'WPF', ['CodeIgniter', 'Code Igniter'], ['CakePHP', 'Cake PHP'], 'Yii', 'Joomla', 'Bootstrap', ['AJAX'],
@@ -77,7 +78,7 @@ export const SKILLS: Skill[] = [
     ['DevOps'], ['SRE', 'site reliability'], ['observability'], ['monitoring'], ['incident response', 'on-call'], ['security'], ['OAuth', 'OAuth2'], ['SSO'],
     ['accessibility', 'a11y', 'WCAG'], ['performance optimization', 'performance tuning'], ['caching'], ['scalability', 'scalable'], ['high availability'],
     ['A/B testing', 'A/B tests', 'A/B test', 'experimentation'], ['data modeling'], ['design systems', 'design system'], ['responsive design', 'responsive interfaces', 'responsive layouts'], ['SEO', 'search engine optimization', 'search engine optimisation', 'on-page SEO', 'off-page SEO', 'link building'], ['mobile development', 'mobile app development', 'mobile application development', 'mobile applications development', 'mobile applications'], ['web services', 'web service', 'SOAP web services', 'RESTful web services'], ['SOAP'], ['SOA', 'service-oriented architecture', 'service oriented architecture'],
-    ['object-oriented programming', 'OOP', 'OOPS', 'OOPs', 'object-oriented design', 'OOAD'], ['functional programming'], ['data structures'], ['algorithms'], ['concurrency', 'multithreading'],
+    ['object-oriented programming', 'OOP', 'OOPS', 'OOPs', 'object-oriented design', 'object-oriented', 'OO programming', 'OO design', 'OO concepts', 'OO principles', 'OO languages', 'OO development', 'OO analysis', 'OOAD'], ['functional programming'], ['data structures'], ['algorithms'], ['concurrency', 'multithreading'],
     ['mentoring', 'mentorship'], ['technical leadership'], ['stakeholder management'], ['cross-functional'], ['product management'], ['user research', 'usability testing', 'usability tests', 'user interviews'],
     ['UX', 'user experience'], ['UI design', 'user interface design', 'UI/UX design', 'UI/UX'], ['prototyping'], ['documentation'], ['communication'], ['state management'], ['end-to-end testing', 'end-to-end tests', 'E2E tests', 'E2E testing'],
     ['software development', 'software engineering', 'application development'], ['web development'], ['full-stack development', 'full-stack'], ['front-end development', 'frontend', 'front-end', 'front-end developer', 'front-end engineer', 'UI development', 'UI developer'],
@@ -172,6 +173,14 @@ const NOT: Record<string, [before: string, after: string]> = {
   'Naukri.com': [FOUND_ON, ''],
   // Kinds of work as Naukri lists them, on the page of every such job.
   'company secretary': ['(?<!\\bTax\\s?,\\s?)', ''],
+  // "On the payroll of Acme Services", "currently on whose payroll", "payroll company": who pays the contractor.
+  payroll: ['(?:(?<!\\b(?:on|under)\\s(?:[\\w.&\'-]+\\s){0,6})|(?=payroll\\s+(?:process|system|software|admin|tax|run|function|report|account|and|issue|matter|quer)))', '(?!\\s+compan(?:y|ies)\\b)'],
+  // "Download PPT" is a button on the page.
+  PPT: ['(?<!\\bDownload\\s)', ''],
+  'RESTful API': ['', '(?!\\s+design\\b)'],
+  // The people, not the work.
+  QA: ['(?<!\\b(?:notify|by|inform|alert|between|from|dev(?:elopment)?(?:\\s?(?:,|and|&|/))?)\\s)', '(?!\\s+(?:teams?|personnel|department|staff|servers?|environments?|of)\\b)'],
+  QC: ['(?<!\\b(?:notify|by|inform|servicing)\\s)', '(?!\\s+(?:teams?|personnel|department|staff|vendors?|associates?|group|lab(?:oratory)?)\\b)'],
   VLSI: ['(?<!\\bEDA\\s?,\\s?)', ''],
   // What runs a Cisco router.
   iOS: ['(?<!\\bCisco(?:\\s\\w+)?\\s|\\bX[ER]-)', '(?![\\s-]?X[ER]\\b|\\s?[,/]\\s?(?:NX|ASA|Jun))'],
@@ -324,6 +333,7 @@ const ONLY_BY: Record<string, RegExp> = {
   'production support|production support': /\bsoftware|\bjava\b|\bsql\b|deploy|\bunix\b|\blinux\b|mainframe|\bITIL\b|workday|peoplesoft|\bSAP\b/i,
   'procurement|sourcing':
     /^(?!.*(?:screening|head ?hunt|job (?:portals?|boards?)|sourcing (?:of )?(?:candidates|profiles|resumes|talent)|talent acquisition|end to end recruitment|\brecruit(?:er|ment) (?:process|life ?cycle|executive|consultant)|\bit recruit)).*(?:vendor|supplier|purchas|procure|material|merchandis|import|commodit|garment|fabric|buyer)/is,
+  tele: /nurs|\bRN\b/i,
   'Core Data': /\biOS\b|\bswift\b|objective-?c|xcode|iphone/i,
   MSN: /nurs|\bRN\b|\bBSN\b/i,
   PMP: /^(?!.*prescription (?:drug )?monitoring)/is,
@@ -363,11 +373,33 @@ const EXACT = new Set(
     'security monitoring communication documentation caching prototyping'
   ).split(' ')
 )
-/** The words of a term: a space or a hyphen between them, * for up to five of any kind, # for a number. */
+/** One word that many write as two: "trouble shooting", "on-boarding", "a road map". */
+const HALVES = new RegExp(
+  'trouble|shoot on|boarding up|sell up|sold road|map proof|read copy|writ fund|rais book|keep blue|print pay|roll blood|borne take|offs multi|thread micro|service sub|contract bio|informatics story|tell tele|market tele|sales waste|water knowledge|base stock|take data|base web|site back|ups case|load'
+    .split(' ')
+    .map((x) => x.split('|'))
+    .map(([a, b]) => `(?<=\\b${a})(?=${b})`)
+    .join('|'),
+  'gi'
+)
+/** Apart, these are everyday words: "assist in design", "open shifts". */
+const TOGETHER_ONLY = new Set('InDesign SuccessFactors OpenShift OpenSearch OpenTable OneNote OnShift FaceTime iOS'.split(' '))
+/** A bar where a word may come apart: "Java|Script", "My|SQL", "trouble|shooting". */
+const halved = (w: string): string => (TOGETHER_ONLY.has(w) ? w : w.replace(/(?<=[a-z])(?=[A-Z][A-Za-z])/g, '|').replace(HALVES, '|'))
+/** The words of a term: a space, a hyphen or nothing between them, * for up to five of any kind, # for a number. */
 const spelled = (term: string): string =>
   term
     .split(' ')
-    .map((w, i, all) => (w === '*' ? '(?:[^\\s.;:]+\\s+){0,5}' : w === '#' ? '\\d[\\d,]*' : escapeRe(w).replace(/-/g, '[\\s-]?') + (i === all.length - 1 ? '' : all[i + 1] === '*' ? '[\\s,-]+' : '[\\s-]+')))
+    .map((w, i, all) =>
+      w === '*'
+        ? '(?:[^\\s.;:]+\\s+){0,5}'
+        : w === '#'
+          ? '\\d[\\d,]*'
+          : escapeRe(halved(w))
+              .replace(/\\\||-/g, '[\\s-]?')
+              .replace(/(?<=\w)\//g, ' ?/ ?')
+              .replace(/'s$/, "(?:'s|s'| s)") + (i === all.length - 1 ? '' : all[i + 1] === '*' ? '[\\s,-]+' : '[\\s-]*')
+    )
     .join('')
 
 function pattern(term: string, flags = 'gi'): RegExp {
@@ -391,7 +423,7 @@ function byStart(skills: Skill[]): Map<string, Way[]> {
   const out = new Map<string, Way[]>()
   for (const { name, aliases = [] } of skills)
     for (const w of [name, ...aliases]) {
-      const [, signs, start] = /^([^a-z0-9]*)([a-z0-9]{1,3})/i.exec(w)!
+      const [, signs, start] = /^([^a-z0-9]*)([a-z0-9]{1,3})/i.exec(halved(w))!
       const key = start.toLowerCase()
       if (!out.has(key)) out.set(key, [])
       out.get(key)!.push({ name, re: pattern(w, w.length <= 2 || EXACT.has(w) ? 'y' : 'iy'), size: w.length, signs: signs.length, only: own(ONLY, `${name}|${w}`) ?? own(ONLY, w), by: own(ONLY_BY, `${name}|${w}`) ?? own(ONLY_BY, w) })
@@ -507,6 +539,7 @@ export function techNamed(text: string): { name: string; kind: KeywordKind }[] {
   return SKILLS.filter((s) => named.has(s.name) && !/field|program|practice|credential/.test(s.kind))
 }
 
+const TOWNS = new Set([...CITIES].map((c) => c.toLowerCase()))
 const SMALL = new Set(['npm', 'pnpm', 'dbt', 'pandas', 'pytest', 'scikit-learn', 'fastlane'])
 /** A skill as a list shows it: "Labor cost", but "npm". */
 export const skillLabel = (name: string): string => (/[A-Z]/.test(name) || SMALL.has(name) ? name : name[0].toUpperCase() + name.slice(1))
@@ -690,6 +723,8 @@ function tagLines(jd: string, company: string): Line[] {
   return jd
     .replace(INLINE_HEAD, '$1\n')
     .replace(/\b[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}\b/g, ' ') // a UK postcode is no acronym
+    .replace(/\b(ASP|VB|ADO|Node|React|Vue|Next|Express) ?\. ?(?=(?:NET|js)\b)/gi, '$1.') // "ASP. NET" ends no sentence
+    .replace(/(?<=\s)\. (?=NET\b)/g, '.')
     .split(/\r?\n/)
     .flatMap((raw): Line[] => {
       const whole = raw.trim()
@@ -753,8 +788,26 @@ const NOT_ACRONYM = new Set(
   ('US USA UK EU UAE NYC NYS SF LA DC EST PST CST CET EDT CDT PDT MST GMT UTC AM PM OK ASAP FAQ FAQS EEO EOE EEOC AA HR CEO CTO CFO COO CIO CMO VP SVP AVP EVP FTE PTO TBD TBC TBA NA OR AND THE FOR WE YOU CV JD ID ' +
     'LLC INC LTD LLP PLLC HQ USD GBP EUR CAD DOE OTE OT ADA ADAAA COVID CPD ECT ECTS CEU CEUS CME BA BS MA MS MD DO PA BSC MSC AAS AA HS GED GPA STEM TV PC PCS GM SDR BDR TL IT PT FT PRN WFH ET CT MT ' +
     'NYSE NASDAQ NFL NBA NHL MLB NCAA PGA YMCA DEI LGBTQ LGBTQIA BIPOC ESG EAP FSA HSA ESPP ESOP LTD STD ADD PPO HMO IRA RRSP NDA AKA VIP DIY FUN WOW FYI PS TLC SME SMB LOB BU URL PDF ATM UPS FBI CIA IRS SSN ' +
-    'HCA USC UC WVU AAA').split(' ')
+    'HCA USC UC WVU AAA ' +
+    // The fields of an Indian application and its small print, the schools a post would like, and degrees that nobody can add.
+    'CTC CCTC ECTC EXP DOB F2F PAN MNC LOC UG PUC SSLC UGC AICTE AIU IEIL IIT IIIT NIT BITS IIM ISB ISM NSIT MCA BCA BBA PGDM PGDCA BTECH MTECH H1B C2C IST ' +
+    'KIOSK ICTAP CTAP MU4R NHO OGE OCGA NONE GRADES OJT DD214 RMB EMEA APAC HWY WK OS IDE DB SW HW').split(' ')
 )
+/** Letters that mean something else, or nothing, beside these words: "in our DNA", "FLSA status: exempt", "a TB test", "MVP savings card". */
+const IN_PASSING: Record<string, RegExp> = {
+  DNA: /\b(?:our|your|their|its|the|company|whose|brand)(?:['’]s)? (?:\w+ )?DNA\b/i,
+  FLSA: /\bFLSA\W{0,3}(?:status|exempt|non|class|designation|code)/i,
+  CCPA: /\bCCPA\b.{0,40}\b(?:notice|policy|rights)|applicants/i,
+  TB: /\bTB (?:test|skin|screen|clear|shot|result|blood)|tuberculosis (?:test|screen)/i,
+  HIV: /\bHIV (?:test|status)/i,
+  MVP: /\bMVP (?:savings|card|customer)|(?:you're|be) (?:the|an?|our) MVP/i,
+  GS: /\bGS ?-? ?\d|general schedule/i,
+  XP: /windows|vista/i,
+  PG: /^(?!.*geolog)/i,
+  AHA: /\b(?:BLS|ACLS|PALS|CPR|BCLS|life support|first aid)\b/i
+}
+/** "FLOAT POOL OR", "TO BE", "TX FL NY": lines shouted, or a list of states. */
+const SHOUTED = /(?:^|[ -])(?:OR|OF|TO|BE|IS|IT|NO|AND|THE|FOR|WITH|ON|AT|IN|BY|AS|III?)(?:$|[ -])/
 /** Abbreviations several employers use, so that a post may name them in passing. Any others are often its own. */
 const COMMON = new Set(
   (
@@ -854,7 +907,7 @@ function otherTerms(lines: (Line & { rest: string })[], company: string, title: 
     if (!them && (nice || ABOUT_YOU.test(text) || ASKS.test(text) || text.split(/\s+/).length < 9))
       for (const m of rest.matchAll(/(?<![\w.-])[A-Z][A-Z0-9]{1,5}s?(?:[ -][A-Z][A-Z0-9]{1,5}s?)*(?![\w-]|\.\w)/g)) {
         const a = m[0].replace(/s\b/g, '')
-        if (/^[IVX]+$/.test(a) || STATE.has(a) || theirs.has(a) || a.split(/[ -]/).some((x) => FILLER.has(x.toLowerCase()))) continue
+        if (/^[IVX]+$/.test(a) || SHOUTED.test(a) || IN_PASSING[a]?.test(text) || a.split(' ').every((x) => STATE.has(x)) || theirs.has(a) || a.split(/[ -]/).some((x) => FILLER.has(x.toLowerCase()))) continue
         if (!a.split(/[ -]/).some((x) => COMMON.has(x)) && !CREDENTIAL.test(text) && !ASKED.test(rest.slice(0, m.index))) continue
         if (!/[A-Z].*[A-Z]/.test(a) || employer.has(a.toLowerCase()) || STOP.has(a.toLowerCase()) || KNOWN.has(a.toLowerCase()) || a.split(/[ -]/).every((x) => NOT_ACRONYM.has(x))) continue
         seen(acronyms, a, nice)
@@ -880,7 +933,7 @@ function otherTerms(lines: (Line & { rest: string })[], company: string, title: 
     // A lone word has to be what the job title is about. Always in capitals, it's a place or a person.
     const [first, second] = k.split(' ')
     // "Exceeding targets", "maintains equipment": a verb asks for nothing by itself.
-    if (v.name || FILLER.has(first) || (second ? !HEADS.has(second) || /(?:ing|ed|ly|[^s]s)$/.test(first) : v.n < 2 || !inTitle(k))) continue
+    if (v.name || FILLER.has(first) || (second ? !HEADS.has(second) || HOLLOW.has(first) || /(?:ing|ed|ly|[^s]s|['-])$/.test(first) : v.n < 2 || !inTitle(k) || NOT_ALONE.has(first) || TOWNS.has(first))) continue
     if (!k.includes(' ') && [...words].some(([p, pv]) => p.includes(' ') && p.split(' ').includes(k) && pv.n >= 2 && pv.n >= v.n)) continue
     out.push({ name: k, kind: 'term', required: !v.nice, mentions: v.n })
   }

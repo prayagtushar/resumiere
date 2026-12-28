@@ -291,7 +291,7 @@ export function readPost(post: string): { company: string; role: string } {
   const asks = /\bexperience(?:d)? (?:in|with|of|as|on|working|required|is)\b|\b(?:years?|yrs?) (?:of )?exp|\bdegree\b|\b(?:should|must|knowledge of|ability to|able to|responsible for|proficien\w*|understanding of|familiar\w*|bachelor\w*|graduates? (?:in|with)|b\.? ?tech|expert in)\b|\bmaster['’]?s\b/i
   const could = (l: string): boolean => {
     const [t] = bars(clean(l))
-    return dashes(t)[0].length < 90 && t.length < 160 && !(l === lines[0] ? /[!?:]$/ : /[.!?:]$/).test(t) && !(t.length > 60 && (l === lines[0] ? /[!?:]$/ : /[a-z]{3}[.!?:]$/).test(l)) && !/^(?:about|share|save|apply)\b|\b(?:is|are|we|you|your|our|hiring|looking)\b|^[\w /#]{3,25}:\s/i.test(t) && !(l !== lines[0] && asks.test(t.replace(/\([^)]*\)/g, ''))) && !silent(t) && !theirs(l)
+    return dashes(t)[0].length < 90 && t.length < 160 && !(l === lines[0] ? /[!?:]$/ : /[.!?:]$/).test(t) && !(t.length > 60 && (l === lines[0] ? /[!?:]$/ : /[a-z]{3}[.!?:]$/).test(l)) && !/^(?:about|share|save|apply|to|the .* recruiters$)\b|\b(?:is|are|we|you|your|our|hiring|looking)\b|^[\w /#]{3,25}:\s/i.test(t) && !(l !== lines[0] && asks.test(t.replace(/\([^)]*\)/g, ''))) && !silent(t) && !theirs(l)
   }
   const find = (re: RegExp): number => top.findIndex((l) => could(l) && re.test(bars(clean(l))[0]) && !firmLike(l))
   // "Team Member" over "Circle K", whatever further down sounds more like a title.
@@ -334,7 +334,8 @@ export function readPost(post: string): { company: string; role: string } {
     company ||= known([who]) || (isPlace(then) && nameIn(next)) || known(more) || nameIn(below.replace(/^at (?=[A-Z])/, '')) || nameIn(who) || nameIn(above) || known([...dashes(what).slice(1), ...top.slice(at + 1, at + 4)])
   }
   const label = said(/^(?:(?:job|position|posting|role) (?:title|name)|title|(?:job )?role|(?:job )?position|(?:job )?profile|designation|post(?: name)?|name of (?:the )?post|(?:we(?:'re|’re| are) )?hiring(?: for)?|(?:job )?openings?(?: for)?|vacanc(?:y|ies)|requirement)\s*:\s*(.+)$/i, 15)
-  if (label && !silent(label)) role ||= calm(plainTitle(label))
+  // "Role: To manage the setup of accounts" says what to do, not what the job is called.
+  if (label && !silent(label) && !/^to\s/i.test(label)) role ||= calm(plainTitle(label))
   // No title of its own: "We're looking for a Junior Data Engineer to join…".
   role ||= openingIn(whole.join('\n'))
   company ||= nameIn(said(/^(?:school|hospital|hotel|client)(?: name)?\s*:\s*(.+)$/i, 15)) || namedInText(whole.join('\n'))

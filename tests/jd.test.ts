@@ -347,7 +347,17 @@ describe('words that mean something else', () => {
       ['labor relations', ['Covered by a collective bargaining agreement'], ['Take part in collective bargaining with two unions']],
       ['HVAC', ['Prompt freezer and refrigeration storage of food'], ['HVAC and refrigeration repairs']],
       ['P&L management', ['Deliver outstanding guest service and financial profitability'], ['Answer for the profitability of the branch']],
-      ['taxation', ['A state with no state income tax'], ['File income tax for small firms']]
+      ['taxation', ['A state with no state income tax'], ['File income tax for small firms']],
+      ['ISO 9001', ['We are an ISO 9001:2008 certified company'], ['Work within an ISO 9001 quality management system', 'Keep our ISO 9001 records']],
+      ['negotiation', ['We negotiate the best pay for you'], ['Negotiate prices with suppliers']],
+      ['budgeting', ['Work out power budgets of the board'], ['Prepare budgets for three branches']],
+      ['construction', ['Portfolio construction and risk models'], ['Five years in construction']],
+      ['React', ['Know why they react that way'], ['Build pages in React']],
+      ['Git', ['Plan GIT tours and visas'], ['Good with Git']],
+      ['Excel', ['A commitment to excel'], ['Reports in Excel']],
+      ['UX', ['HP-UX and AIX servers'], ['UX and wireframes in Figma']],
+      ['curriculum development', ['Send your curriculum vitae'], ['Write curriculum for grades 6 to 8']],
+      ['social media', ['Follow Harbor Careers on these social media channels'], ['Run our social media channels']]
     ]
     for (const [name, no, yes] of pairs) {
       for (const l of no) expect(says(l), l).not.toContain(name)
@@ -391,6 +401,20 @@ describe('words that mean something else', () => {
     const as = (l: string): Record<string, unknown> => Object.fromEntries(extractKeywords(`Assistant\nHarbor House\n\nRequirements\n- ${l}`).map((k) => [k.name, k.as]))
     expect(as('Cashier work and physical inventory, cashier in a busy store')).toMatchObject({ 'point of sale': 'Cashier', 'cycle counts': 'physical inventory' })
     expect(as('Budgets, registered nurse, standard operating procedures and scheduling of staff')).toEqual(expect.objectContaining({ budgeting: undefined, RN: undefined, SOPs: undefined, scheduling: undefined }))
+  })
+  it('takes a word that stands alone in a list on a resume at its word', () => {
+    for (const [asked, name] of [['Fabrication of metal parts', 'fabrication'], ['Translation of documents', 'translation'], ['Gather and document business requirements', 'business requirements']] as const) {
+      const jd = `Coordinator\nHarbor House\n\nRequirements\n- ${asked}`
+      const asks = extractKeywords(jd).filter((k) => k.kind !== 'term').map((k) => k.name)
+      expect(asks.length, name).toBeGreaterThan(0)
+      expect(matchJob(jd, `Skills: Cooking, ${asked.includes('business') ? 'Business Requirements' : name}, Reading`).keywords.filter((k) => k.found).map((k) => k.name), name).toEqual(expect.arrayContaining([asks[0]]))
+    }
+  })
+  it('asks a recruiter for no programming, and a firm for nothing its name says', () => {
+    const recruiter = names('IT Recruiter\nHarbor Staffing\n\nRequirements:\n- Find Java and .NET people\n- Reports in Excel')
+    expect(recruiter).toContain('Excel')
+    expect(recruiter).not.toContain('Java')
+    expect(names('Java Developer Recruitment Drive\nHarbor House\n\nRequirements:\n- Java and Spring')).toContain('Java')
   })
   it('gives a resume its due for the same words', () => {
     const shows = (line: string, name: string): boolean => matchJob(`Manager\nHarbor House\n\nRequirements\n- ${{ 'learning and development': 'Learning and development', mentoring: 'Mentoring', recruiting: 'Recruiting', 'team leadership': 'Team management', confidentiality: 'Confidentiality', scheduling: 'Scheduling' }[name]}`, `Harbor House\n${line}`).keywords.some((k) => k.name === name && k.found)

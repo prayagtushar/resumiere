@@ -205,7 +205,7 @@ describe('posts for every kind of job', () => {
     'software-developer': { need: ['C#', '.NET', 'Angular', 'SQL Server', 'code review'] },
     'executive-assistant': { need: ['calendar management', 'travel arrangements', 'expense reports', 'confidentiality'] },
     'care-uk': { need: ['personal care', 'dementia care'], nice: ['NVQ'] },
-    'data-entry': { need: ['typing', 'Excel', '10-key', 'HIPAA'], nice: ['data entry'] },
+    'data-entry': { need: ['data entry', 'typing', 'Excel', '10-key', 'HIPAA'] },
     designer: { need: ['packaging design', 'print production', 'Illustrator', 'InDesign'], nice: ['After Effects', 'photography'] },
     devops: { need: ['Terraform', 'AWS', 'Kubernetes', 'CI/CD', 'incident response'] },
     electrician: { need: ['blueprint reading', 'OSHA', 'NEC', "driver's license"] },
@@ -271,6 +271,73 @@ describe('words that mean something else', () => {
       expect(says(no), no).not.toContain(name)
       expect(says(yes), yes).toContain(name)
     }
+  })
+  it('reads a word in its sentence', () => {
+    const says = (line: string): string[] => extractKeywords(`Office Assistant\nHarbor House\n\nRequirements\n- ${line}\n- Typing`).map((k) => k.name)
+    const pairs: [name: string, no: string[], yes: string[]][] = [
+      [
+        'team leadership',
+        ['Work independently with minimal supervision', 'Works under the direct and indirect supervision of the pharmacist', 'Able to work with little or no supervision', 'This position has no supervisory responsibilities', 'Supervisory Responsibilities: None', 'Report changes to the supervising physician', '500 hours of supervised practice', 'Supervise children at play'],
+        ['Provide clinical supervision to CNAs', 'Two years of supervisory experience', 'Carry out supervisory responsibilities in line with our policies', 'Supervises the day-to-day work of six technicians', 'Supervise student workers', 'Hired, trained and supervised 12 cashiers', 'Will lead the team on the night shift']
+      ],
+      ['confidentiality', ['The job may change at the company’s sole discretion', 'Good judgment and discretion', 'Apply now to have a confidential conversation!'], ['Handle sensitive information with discretion', 'Keep confidential records', 'Use discretion and confidentiality']],
+      ['learning and development', ['Complete our paid training program', 'Graduate of a medical assistant training program', 'Attend all training programs', 'Take part in your own learning and development'], ['Design training programs for new staff', 'Conduct employee training programs', 'Three years in learning and development']],
+      ['mentoring', ['Receive one-on-one mentorship', 'Mentorship opportunities with senior staff', 'Structured mentorship'], ['Provide mentorship to junior staff', 'Coaching and mentoring new nurses']],
+      ['scheduling', ['Flexible scheduling', 'Flexible work schedules'], ['Scheduling appointments for four doctors', 'Prepare work schedules for the crew']],
+      ['help desk', ['Sell tickets to the summer concerts', 'Pull orders by their pick tickets', 'Collect parking tickets'], ['Close support tickets within a day', 'Log every issue in our ticketing system']],
+      ['loss prevention', ['Shrink-wrap pallets for loading'], ['Keep shrink under 1%']],
+      ['quality improvement', ['Write performance improvement plans and warnings'], ['Lead performance improvement projects on the unit']],
+      ['account management', ['Manage accounts payable and receivable'], ['Manage accounts in the Midwest']],
+      ['CI/CD', ['Able to pass a CI polygraph', 'Take part in CI activities on the plant floor'], ['Build pipelines in GitLab CI and Python']],
+      ['document management', ['Sit near the filing cabinets', 'Final filing date: May 2'], ['Copying, scanning and filing']],
+      ['pharmacy', ['Explain prescription lenses to customers', 'Service adhesive dispensing equipment'], ['Fill prescriptions and call doctors about refills', 'Dispensing medication with care']],
+      ['counseling', ['Eight free counseling sessions a year', 'Meet the financial counselor about your bill'], ['Family counseling after a loss']],
+      ['procurement', ['Sourcing and screening candidates on job portals', 'Event sourcing and CQRS'], ['Sourcing raw materials from new vendors', 'Procurement of spare parts']],
+      ['manufacturing', ['Keep Linux servers up in a production environment'], ['Two years in a fast-paced production environment', 'Knowledge of manufacturing']],
+      ['budgeting', ['Budget: 5-6 LPA'], ['Keep the event within budget']],
+      ['recruiting', ['Hiring Java developers for our Pune office', 'Mode of hiring: permanent', 'Kaveri Recruitment Consultancy Pvt Ltd'], ['Hiring and training of new staff', 'Two years of bulk hiring and campus hiring']],
+      ['social media', ['Follow us on Facebook and Instagram', 'Facebook | Twitter | LinkedIn'], ['Plan our Facebook and Instagram posts']]
+    ]
+    for (const [name, no, yes] of pairs) {
+      for (const l of no) expect(says(l), l).not.toContain(name)
+      for (const l of yes) expect(says(l), l).toContain(name)
+    }
+  })
+  it('leaves a license to whoever holds it', () => {
+    const asks = (line: string): string[] => extractKeywords(`Nursing Assistant\nHarbor House\n\nWhat you will do\n- ${line}\n- Bathing and feeding residents`).map((k) => k.name)
+    for (const l of ['Care for residents under the direction and supervision of a registered nurse or a licensed practical nurse', 'Record weights as delegated by the RN', 'Report any change to the nurse on duty or to the RN', 'Assist the registered nurse during dressing changes', 'Work alongside registered nurses and doctors']) {
+      expect(asks(l), l).not.toContain('RN')
+      expect(asks(l), l).not.toContain('LPN')
+    }
+    for (const l of ['Active RN license', 'Registered Nurse (RN) in good standing', 'Under the direction of the manager, the registered nurse plans the care', 'Work under the supervision of a doctor, RN license required']) expect(asks(l), l).toContain('RN')
+  })
+  it('knows the company’s story from what it wants', () => {
+    const asks = (line: string): string[] => names(`Payroll Clerk\nHarbor House\n\n${line}\n\nRequirements\n- Typing`)
+    for (const l of [
+      'Lakeside Medical Center is a 443-bed, full-service, acute care hospital that serves four towns.',
+      'Harlan Search is a leading executive search firm, specializing in recruitment for the oncology sector.',
+      'Their mission is to deliver first-rate roofing projects and customer service to every town.',
+      'For over 75 years, the group has been a name in hospitality.',
+      'Eastgate is a 501(c)(3) nonprofit organization.',
+      'Its clients come from banking, insurance, retail, healthcare and logistics.',
+      'Customer experience is at the heart of all we do.'
+    ])
+      expect(asks(l), l).toEqual(asks('Hello.'))
+    // The same sentence may turn to the person.
+    expect(asks('Harlan Foods, a leading food service distributor, is looking for somebody to run payroll and onboarding.')).toEqual(expect.arrayContaining(['payroll', 'onboarding']))
+    expect(asks('Harlan Foods, a leading food service distributor, is looking for somebody to run payroll and onboarding.')).not.toContain('food service')
+    expect(asks('We are seeking someone with a hand for upholstery and carpentry.')).toContain('carpentry')
+  })
+  it('stops reading where the recruiter signs', () => {
+    const found = names('Java Developer\nHarbor Labs\n\nRequirements\n- Java and Spring Boot\n- SQL\n\nThanks & Regards,\nMeera Pillai\nTalent Acquisition Executive\nLogistics and Payroll Division')
+    expect(found).toEqual(expect.arrayContaining(['Java', 'Spring', 'SQL']))
+    for (const n of ['recruiting', 'logistics', 'payroll']) expect(found).not.toContain(n)
+    // Said in passing, it ends nothing.
+    expect(names('Clerk\nHarbor Labs\n\nWith regard to skills we ask for:\n- Payroll\n- Typing')).toContain('payroll')
+  })
+  it('counts network and security work as technical', () => {
+    expect(names('Network Engineer\nHarbor House\n\nRequirements\n- Firewalls, VPN and DNS\n- Network monitoring and security')).toEqual(expect.arrayContaining(['monitoring', 'security']))
+    expect(names('Night Guard\nHarbor House\n\nRequirements\n- Calm in every season\n- Interest in national security')).not.toContain('security')
   })
   it('asks for nothing the post does without', () => {
     const asks = (line: string): string[] => extractKeywords(`Delivery Driver\nHarbor House\n\nRequirements\n- ${line}\n- Clean driving record`).filter((k) => k.name !== 'clean driving record').map((k) => k.name)

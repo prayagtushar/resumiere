@@ -123,8 +123,12 @@ export interface JobMatch {
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** Who does the hiring, and how an application goes: not a skill the job asks for. */
-const RECRUITERS = '(?!\\s+(?:and\\s+staffing\\s+)?(?:process|notice|notification|drive|rally|advertisement|team|partner|department|fraud|scam|firm|compan|agenc|solutions|services|incentive|bonus|fees|privacy|contact|office|assistant|relocation|at\\b|for\\s+(?:this|an?|team)\\b)|(?:,|\\s+and/or)\\s+(?:relocation|retention))'
+const RECRUITERS = '(?!\\s+(?:and\\s+staffing\\s+)?(?:process|notice|notification|drive|rally|advertisement|team|partner|department|fraud|scam|firm|compan|agenc|solutions|services|incentive|bonus|fees|privacy|contact|pvt|private|consultancy|and\\s+management\\s+consult|office|assistant|relocation|at\\b|related\\s+questions|has\\s+been\\b|engages\\b|(?:&|and)\\s+(?:solutions|consulting)\\b|for\\s+(?:this|an?|team)\\b)|(?:,|\\s+and/or)\\s+(?:relocation|retention))'
+/** A training somebody goes through, or is given, is not one they run. */
+const GIVEN = '\\b(?:our|your|paid|complet\\w*|attend\\w*|participat\\w*|graduat\\w*|receiv\\w*|undergo\\w*|enroll\\w*|accredited|approved|offers?|during|applicants?|occupying|we (?:also )?(?:provide|have|host)|benefit from|kick off|join|on-demand|award-winning|after)\\b[^.;:]{0,60}'
 const FOUND_ON = '(?<!\\b(?:alternate online|one of the|published by|provided by|your\\s(?:profile|resume|cv)\\s(?:on|in|from|at)(?:\\s(?:the|a|our))?|found on|seen on)\\s)'
+/** People who are looked after rather than led. */
+const CARED_FOR = '(?!\\s+(?:(?:the|all|and\\s+\\w+)\\s+)?(?:students?(?!\\s+(?:workers?|assistants?|employees?|staff|ambassadors|interns?))|children|kids|pupils|youth|swimmers|campers|inmates|patients|clients|recess|lunch\\w*|play\\w*)\\b)'
 /** Context that turns a name into an ordinary phrase: "Go-to-market", "Series C", "C-suite", "Phoenix, AZ", "maternity leave". */
 const NOT: Record<string, [before: string, after: string]> = {
   Go: ['', '(?![\\s-]+(?:to[\\s-]+market|the|above|beyond|live|getter|ahead|further|out|home|back)\\b)'],
@@ -144,6 +148,8 @@ const NOT: Record<string, [before: string, after: string]> = {
   Spring: ['', '(?!\\s+(?:(?:19|20)\\d\\d|semester|term|internship|break|quarter|season|into)\\b)'],
   AWS: ['', '(?!\\s+D\\d)'],
   'No-SQL': ['', '(?!\\s+(?:is|required|needed|skills?|knowledge|experience)\\b)'],
+  // "…, PhD, RN" signs a quote, and an RN program is a school.
+  RN: ['(?<!\\bPhD,?\\s)', '(?!\\s+(?:programs?|students?|schools?)\\b)'],
   // Where someone worked is not what they are.
   CPA: ['', '(?![\\s-]+(?:firms?|offices?|accredited)\\b)'],
   CA: ['', '(?!\\s+(?:firms?|offices?|articleship|articled|intern|trainee|aspirant|dropout)\\b)'],
@@ -178,24 +184,63 @@ const NOT: Record<string, [before: string, after: string]> = {
   'safety procedures': ['(?<!food\\s)', ''],
   'safety standards': ['(?<!food\\s)', ''],
   'safety regulations': ['(?<!food\\s)', ''],
-  hiring: ['(?<!\\b(?:now|are|is|currently|actively|immediately|be|urgently|urgent|mega|immediate|the|our|this|when|at|by|unique|committed to)\\s)', '(?!\\s+(?:manager|process|team|range|event|bonus|requirement|for|an?|now|immediately|salary|pay|preference|decision|practice|polic|authority|contingent|incentive|guideline|flexibilit|compan|job|experienced|path))'],
-  recruiting: ['(?<!\\b(?:is|are|now|currently|actively|our)\\s)', RECRUITERS],
-  recruitment: ['', RECRUITERS],
-  'talent acquisition': ['', RECRUITERS],
+  hiring: ["(?<!\\b(?:now|are|is|currently|actively|immediately|be|urgently|urgent|mega|immediate|the|our|this|when|at|by|unique|committed to|mode of)\\s|'re\\s)", '(?!\\s+(?:(?!of\\b|and\\b|the\\b)[^\\s,;:]+\\s+){0,4}(?:professionals?|developers?|engineers?|executives?|freshers?|consultants?|candidates?)\\b)(?!\\s+(?:with\\b|in\\s+(?:top|mnc)|departments?|environment|location|ordinance|fast\\b|candidates with|agency\\b|awards?\\b|and\\s+promotion|manager|process|team|range|event|bonus|requirement|for\\b|an?\\b|now\\b|immediately|salary|pay|preference|decision|practice|polic|authority|contingent|incentive|guideline|flexibilit|compan|job|experienced|path))'],
+  recruiting: ['(?<!\\b(?:is|are|now|currently|actively|our|committed to)\\s)', RECRUITERS],
+  recruitment: ['(?<!\\bHR/)', RECRUITERS],
+  'talent acquisition': ['(?<!\\b(?:contact|by|through an?|through the|our)\\s)', RECRUITERS],
   investigate: ['', '(?!\\s+(?:and\\s+\\w+\\s+)?(?:\\w+\\s+)?(?:bugs?|issues?|problems?|errors?|defects?|outages?|alerts?|incidents?|performance|new|emerging|how|ways)\\b)'],
   maternity: ['', '(?!\\s+(?:leave|pay|benefit|cover))'],
-  prescription: ['', '(?!\\s+(?:drug|cover|plan|benefit|insurance|glasses|eyewear))'],
+  prescription: ['(?<!\\boptical\\s)', '(?!\\s+(?:drug|cover|plan|benefit|insurance|glasses|eyewear|discount|medicines|laborator|terminology|lens))'],
   concrete: ['', '(?!\\s+(?:examples?|plans?|results?|ideas?|steps?|goals?|evidence|actions?)\\b)'],
-  'mental health': ['', '(?!\\s+(?:days?|benefits?|resources|support|coverage|and wellness))'],
+  'mental health': ['(?<!\\b(?:your|office of|department of|virtual)\\s)', '(?!\\s+(?:days?|benefits?|resources|support|coverage|and wellness))'],
   loans: ['(?<!\\bstudent\\s)', '(?!\\s+(?:forgiveness|repayment|assistance))'],
   // Papers go into a cabinet, returns to the tax office and suits to a court.
-  filing: ['(?<!\\b(?:GST|TDS|ITR|tax|returns?|patent|court|legal|claims?|ROC|regulatory|SEC|e)[\\s-])', '(?!\\s+(?:of\\s+)?(?:[\\w&/]+\\s+){0,3}(?:returns?|tax(?:es)?|claims?|patents?|lawsuits?|motions?|suits?|appeals?|GST|TDS|ITR)\\b)'],
+  filing: ['(?<!\\b(?:GST|TDS|ITR|tax|returns?|patent|court|legal|claims?|ROC|regulatory|SEC|BLA|NDA|IND|510k|AES|PCT|foreign|e)[\\s-])', '(?!\\s+(?:date|period|deadline|status|fees?|forms?|cabinets?|via\\s+PACER|in\\s+(?:state|federal)|applications\\s+and)\\b|\\s+(?:of\\s+)?(?:[\\w&/]+\\s+){0,3}(?:returns?|tax(?:es)?|claims?|patents?|lawsuits?|motions?|suits?|appeals?|GST|TDS|ITR)\\b)'],
+  budget: ['', '(?!\\s*[:–-]*\\s*(?:up\\s?to\\s*)?(?:(?:rs|inr)\\b\\.?\\s*|₹\\s*)?\\d)'],
   retail: ['', '(?!\\s+(?:discount|partner|price|perk))'],
   catering: ['', '(?!\\s+to\\b)'],
   assembling: ['', '(?!\\s+(?:contract|document|information|data|report|material|packet|file|team|proposal|binder|the team))'],
   'full-stack': ['', '(?!\\s+(?:technology services|capabilit|services|talent|solutions))'],
+  security: ['(?<!\\b(?:national|global|homeland|social|job|food|financial|economic)\\s)', '(?!\\s+(?:threats|deposit|guards?|officers?|clearance)\\b)'],
+  // Being supervised is not leading a team, and the company's own discretion is no secret to keep.
+  supervision: ['(?<!\\b(?:under|without|minimal|minimum|little|limited|less|no|low|reduced|moderate|close)\\b[^.;:,]{0,45}|\\b(?:needs?|need for|receiv\\w+|attend\\w*|degree of|level of)(?:\\s\\w+)?\\s|\\b(?:to|from|by|your|with|with (?:general|direct|some|proper|adequate|appropriate|the))\\s)', '(?!\\s+(?:meetings?|as\\s+needed|hours|required)\\b)'],
+  supervisory: [
+    '(?<!\\b(?:no|non|without|not have(?: any)?|not include)\\b[^.;:,]{0,20}|\\bpeer and\\s)',
+    '(?!\\s+(?:physician|personnel|staff|chain|review|feedback|assistance|relationships?)\\b|\\s+(?:responsibilit\\w+|dut\\w+|authority|role)\\s*(?:\\([^)]*\\)\\s*)?(?:[:–-]\\s*)?(?:none|n/?a|not?|this\\s+(?:position|job|role)\\s+(?:has|does|is)\\s+not?)\\b|(?<=^\\W*supervisory)(?:\\s+(?:responsibilit\\w+|dut\\w+))?(?:\\s*\\([^)]*\\))?\\W*$)'
+  ],
+  supervise: ['', CARED_FOR],
+  supervises: ['', CARED_FOR],
+  supervising: ['(?<!\\b(?:by|to|with|from|for)\\s(?:the|an?|your|their|our)\\s)', `(?!\\s+(?:physician|attorney|engineer|pharmacist|provider|therapist|dentist|clinician|agent|architect|veterinarian|analyst|(?:occupational|physical|speech)\\s+therapist|OT|PT|SLP|RN|registered\\s+nurse)\\b)${CARED_FOR}`],
+  supervised: ["(?<!\\b(?:be|is|are|was|were|being|been|closely|directly|under|of|employees|activities|functions|operations|accredited|completed?)\\s)", '(?!\\s+(?:by|learning|practice|clinical|experience|employment|visits?|play|hands|field\\w*|hours|machine|practicum|internship|training)\\b)'],
+  discretion: ["(?<!\\b(?:sole|own|independent|absolute|full|the|at|their|its|our|your|company|managements?|managers?)\\s|[a-z]'s?\\s|\\bjudge?ment\\s(?:and|or)\\s)", '(?!\\s+(?:of|to|as\\s+to|is\\s+advised|judge?ment|and\\s+(?:\\w+\\s+)?judge?ment)\\b)'],
+  confidential: ['', '(?!\\s+(?:conversation|consideration|inquir|discussion|chat|services\\s+you|financial\\s+disclosure|search|career|(?:client|company|employer)\\W*$)|(?<=^\\W*confidential)\\W*$)'],
+  // Growing the team, not growing with it.
+  'training program': [`(?<!${GIVEN})`, '(?!\\s*:|\\s+(?:that\\s+provides|led\\s+by|required|preferred|position)\\b|(?<=^\\W*(?:(?:on-?going|advanced|leadership|management|structured?|job|formal|individual|extensive|comprehensive|company|internal)\\s){0,3}training\\sprogram)\\W*$)'],
+  'training programs': [`(?<!${GIVEN})`, '(?!\\s*:|(?<=^\\W*(?:(?:on-?going|advanced|leadership|management|structured?|job|formal|extensive|comprehensive|company|internal)\\s){0,3}training\\sprograms)\\W*$)'],
+  'learning and development': ['(?<!\\b(?:your|our|their|own|ongoing|continuous|culture of|focus on|access to|benefits and|support)\\s)', '(?!\\s+(?:opportunit|support|funds?|budget|stipend|allowance|resources|to\\s+(?:support|grow|help))|\\s*:|\\s+by\\s+(?:supporting|providing))'],
+  'staff development': ['(?<!\\b(?:participat\\w*|attend\\w*|engag\\w*)\\b[^.;:]{0,50})', ''],
+  'employee development': ['(?<!\\b(?:participat\\w*|attend\\w*|engag\\w*)\\b[^.;:]{0,50})', ''],
+  mentorship: ['(?<!\\b(?:great|our|your|structured|direct|heavy|hands-on|personali[sz]ed|access to|openness to|opportunit\\w+ (?:for|to)|benefit from|backed by)\\s(?:\\w+\\s)?|\\b(?:receiv\\w*|participate in|offer you|give you|career growth)\\b[^.;:]{0,60})', "(?!\\s+(?:opportunit|and\\s+(?:CE|professional|exposure)\\b|to\\s+support\\s+you|from\\s+an?\\b|at\\s+one)|\\s*:|(?<=^\\W*(?:\\w+\\s)?mentorship)\\s+programs?\\W*$)"],
+  mentoring: ['(?<!\\b(?:receiv\\w*|our)\\s(?:the\\s|a\\s|formal\\s)?)', ''],
+  scheduling: ['(?<!\\b(?:flexible|flexibility (?:in|of|with)|self|required by)[\\s-])', '(?!\\s+(?:flexibility|preferences|options)\\b|(?<=^\\W*scheduling)\\s+requirements\\b)'],
+  'work schedules': ['(?<!\\b(?:flexible|custom|alternat\\w+|different|various|their|your|disrupted|varied|varying|rotating|depending on|irregular|compressed|hybrid|other|shifts and)\\s)', '(?!\\s+as\\s+assigned)'],
+  'lead * team': ['(?<!\\b(?:an?|the|our|new|experienced|qualified|team|shift|project|sales|support|tech|technical|store|department|office|clinical|practice|section|crew|line|group)\\s)', ''],
+  'manage accounts': ['', '(?!\\s+(?:payable|receivable))'],
+  'managing accounts': ['', '(?!\\s+(?:payable|receivable))'],
+  'performance improvement': ['', '(?!\\s+(?:plans?|notices?|action)\\b|/fire)'],
+  'receive deliveries': ['', '(?!\\s+right\\s+away)'],
+  warehousing: ['(?<!\\bdata\\s)', ''],
+  shrink: ['', '(?![\\s-]*(?:wrap|film|sleeve|tub|fit))'],
+  tickets: ['(?<!\\b(?:parking|event|movie|season|theat(?:er|re)|picking|pick|load|loading|sales?|sale of|sells?|selling|order|delivery|receiving|comp|tray|proper|identification|sporting|concert|show|airline|air|train|lottery|raffle|discount(?:ed)?|kitchen|food|repair)\\s)', ''],
+  ticketing: ['(?<!\\bre-|\\b(?:baggage|markdowns),?\\s|\\bpremier\\s)', '(?!,?\\s+(?:sensor|check|and\\s+(?:boarding|sponsorship)))'],
+  CI: ['', '(?!\\)?\\s*-?\\s*poly|\\)?\\s+(?:parameters|activities|and\\s+Process|team\\s+(?:tools|functions)))'],
+  collections: ['(?<!\\b(?:data|specimens?|samples?|site|art|library|museum|trash|waste|refuse|garbage|post|blood|fashion|product|seasonal|new|special|toll|intelligence|support to)\\s)', ''],
+  counseling: ['(?<!\\b(?:free|written|corrective|disciplinary|benefits)\\s)', '(?!\\s+(?:business|clients\\s+on\\s+(?:matters|legal)|and\\s+advising\\s+managers|sessions?\\s+(?:through|via)|recommendations))'],
+  counselor: ['(?<!\\b(?:financial(?: aid)?|camp|admissions?|enrol\\w+|college)\\s)', ''],
   Teams: ['(?<=\\b(?:Zoom|Slack|Outlook|Office|SharePoint|PowerPoint|Excel|Word),? (?:and |or |& )?)', '']
 }
+/** The names of these sites also stand at the foot of a post. */
+const ON_SOCIAL = /campaign|content|market|\bads?\b|advertis|manag|posts?\b|platforms?|channels?|audience|brand|engagement|organic|paid|analytics|experience|proficien|knowledge/i
 /** Letters and words that stand for several things: they count only in a text that also says this. "name|way" is for that name alone. */
 const ONLY: Record<string, RegExp> = {
   'packaging design|packaging': /design|brand|typograph|print|artwork/i,
@@ -226,6 +271,16 @@ const ONLY: Record<string, RegExp> = {
   DEA: /licen[sc]e|registration|certificat|prescri/i,
   MIG: /weld/i,
   TIG: /weld/i,
+  'production environment': /^(?!.*(?:server|software|linux|\bunix|deploy|application|systems?\b|network|cloud|\bcode\b|database|web ?logic|devops|\bjava\b|troubleshoot))/is,
+  dispensing: /medic|drug|pharmac|prescri|patient|controlled|\bdoses?\b/i,
+  compounding: /pharmac|sterile|medication|prescri|\bUSP|drug|\bIVs?\b|dispens/i,
+  prescription: /pharmac|refill|\bfill|medication|\bdrug|dispens|controlled|verif|transcri|\brx\b|requests?|orders?\b/i,
+  discretion: /confiden|sensitiv|priva|\btact|integrity|discre(?:et|tely)|professionalism|\b(?:utmost|highest?|with)\s(?:[\w-]+\s){0,3}discretion/i,
+  tickets: /help ?desk|service ?desk|support|\bIT\b|jira|servicenow|zendesk|trouble|incident|priorit|escalat|resol|triag|queue|software|network|end[- ]users?|\bSLAs?\b|\bchat\b|services? (?:problems?|requests?|tickets)|(?:open|pending|closed?|closing) tickets|tickets are/i,
+  ticketing: /help ?desk|service ?desk|support|\bIT\b|jira|servicenow|zendesk|troubleshoot|incident|escalat|system|\btool|software|database|queue/i,
+  Facebook: ON_SOCIAL,
+  Instagram: ON_SOCIAL,
+  TikTok: ON_SOCIAL,
   Hive: /hadoop|spark|sql|data/i,
   Cisco: /network|router|switch|firewall|voip|certif|systems/i,
   Windows: /server|linux|mac|office|operating|install|\b1[01]\b|computer|PC\b|software|IT\b|desktop|troubleshoot/i
@@ -251,12 +306,16 @@ const ONLY_BY: Record<string, RegExp> = {
   Struts: /\bjava\b|\bj2ee\b|spring|hibernate/i,
   Apex: /salesforce|\bsfdc\b|visualforce|oracle/i,
   JSF: /\bjava\b|\bj2ee\b/i,
+  // Counter-intelligence and continuous improvement shorten to it as well.
+  CI: /jenkins|pipeline|\bCD\b|devops|gitlab|github|continuous integration|developer|programming|automat\w+ (?:test|build|deploy)|software (?:develop|engineer)|\bdeploy/i,
   // "Front end" is also where a store has its registers, and people are agile too.
   'front-end': /developer|\bsoftware|javascript|\bcss\b|\bhtml|\breact\b|angular|programming|full[ -]?stack|\bUI\b|web (?:app|dev|design)/i,
   'back-end': /developer|\bsoftware|javascript|\bjava\b|python|programming|full[ -]?stack|\bAPIs?\b|database/i,
   agile: /scrum|sprint|kanban|software (?:develop|engineer)|\bdevelopers?\b|devops|product owner|user stories|agile (?:method|develop|practice|framework|process|principles|ceremon|coach|project|manifesto|transformation|certif)/i,
   'mobile applications': /developer|software engineer|react native|\bswift\b|kotlin|flutter|xcode|objective-?c|android (?:studio|sdk)/i,
   'production support|production support': /\bsoftware|\bjava\b|\bsql\b|deploy|\bunix\b|\blinux\b|mainframe|\bITIL\b|workday|peoplesoft|\bSAP\b/i,
+  'procurement|sourcing':
+    /^(?!.*(?:screening|head ?hunt|job (?:portals?|boards?)|sourcing (?:of )?(?:candidates|profiles|resumes|talent)|talent acquisition|end to end recruitment|\brecruit(?:er|ment) (?:process|life ?cycle|executive|consultant)|\bit recruit)).*(?:vendor|supplier|purchas|procure|material|merchandis|import|commodit|garment|fabric|buyer)/is,
   'Core Data': /\biOS\b|\bswift\b|objective-?c|xcode|iphone/i,
   MSN: /nurs|\bRN\b|\bBSN\b/i,
   PMP: /^(?!.*prescription (?:drug )?monitoring)/is,
@@ -346,15 +405,32 @@ interface Spot {
   end: number
 }
 
+/** Asked once a text, however often the word is in it. */
+function once(): (re: RegExp, text: string) => boolean {
+  let of = ''
+  const said = new Map<RegExp, boolean>()
+  return (re, text) => {
+    if (text !== of) said.clear()
+    of = text
+    const known = said.get(re)
+    if (known !== undefined) return known
+    const is = re.test(text)
+    said.set(re, is)
+    return is
+  }
+}
+const inPost = once()
+
 /** Every place where one of the names is written, the longest names first. */
 function places(text: string, names: Map<string, Way[]>, whole: string): Spot[] {
   const out: (Spot & { size: number })[] = []
+  const inLine = once()
   for (const m of text.matchAll(/(?<![A-Za-z0-9])[A-Za-z0-9]{1,3}/g))
     for (let n = 1; n <= m[0].length; n++)
       for (const { name, re, size, signs, only, by } of names.get(m[0].slice(0, n).toLowerCase()) ?? []) {
         re.lastIndex = m.index - signs
         const hit = re.exec(text)
-        if (hit && (!only || only.test(text)) && (!by || by.test(whole))) out.push({ name, at: hit.index, end: hit.index + hit[0].length, size })
+        if (hit && (!only || inLine(only, text)) && (!by || inPost(by, whole))) out.push({ name, at: hit.index, end: hit.index + hit[0].length, size })
       }
   return out.sort((a, b) => b.size - a.size)
 }
@@ -397,6 +473,19 @@ const TEAMS = new Set(
 const TOGETHER =
   /(?<!\bexperience (?:of |in )?)\b(?:(?:work(?:s|ing)?|partner(?:s|ing)?|collaborat(?:e|es|ing)|liais(?:e|es|ing)|coordinat(?:e|es|ing)|interfac(?:e|es|ing)|interact(?:s|ing)?|communicat(?:e|es|ing)|cooperat(?:e|es|ing))(?:,? (?:and|or|[a-z]+ly|cross[- ]functionally|hand in hand|side by side|together))*|(?:in )?(?:partnership|collaboration|coordination|conjunction)) with (?:(?!\b(?:to|on|in|for|using|via|through|by|while|as|who|that|which|ensuring|experience)\b)[^.;:()])*$/i
 const isTeam = (text: string, s: Spot): boolean => TEAMS.has(s.name) && TOGETHER.test(text.slice(0, s.at)) && !/^ (?:software|systems?|tools?|programs?|process(?:es)?|principles|procedures|practices|methods|concepts|techniques|standards)\b/i.test(text.slice(s.end))
+
+/** "Under the supervision of a registered nurse", "as delegated by the RN", "reports changes to the LPN", "supervises CNAs": the license is someone else's. */
+const ANSWERS_TO =
+  /\b(?:(?:supervision|direction|guidance|oversight|leadership|delegation|orders?|instructions?|request) (?:of|from|by)|(?:supervised|directed|delegated|designated|assigned|initiated|instructed|ordered|overseen|led|developed|established|prescribed) by|(?:reports?|reporting|reported)\b[^.;:]{0,140}? to|(?:collaboration|conjunction|coordination|consultation|partnership|tandem) with|(?:collaborat\w+|work\w*|communicat\w+|consults?) (?:closely |directly )?with the|(?:alerts?|notif(?:y|ies)|informs?|assists?|supports?|helps?)(?: the| an?| our)?(?= $))(?:(?!,\s(?:the|this|our|an?|you|we)\b)[^.;:])*$/i
+const PEOPLE_WITH = new Set('RN|LPN|CNA|nurse practitioner|physician assistant|BCBA|RBT|LCSW|LMFT|LPC|CPA|chartered accountant|company secretary|cost accountant|PE license|EIT|CPhT|registered architect|RRT|EMT|journeyman license|medical assistant certification'.split('|'))
+const COLLEAGUES = /\b(?:supervis\w+|oversee\w*|manag\w+|lead(?:s|ing)?|train\w*|mentor\w*|delegat\w+|collaborat\w+|works?|working|alongside|support\w*|team|consists?|including|\d+)\b[^.;:]{0,60}$/i
+const isTheirs = (text: string, s: Spot): boolean => {
+  if (!PEOPLE_WITH.has(s.name)) return false
+  const before = text.slice(0, s.at)
+  return !/^\W{0,3}(?:(?!or\b|and\b)[\w-]+\W{1,3}){0,2}(?:licen[sc]es?\b|licensure|certificat|requir|registration|credential|degree)/i.test(text.slice(s.end)) && (ANSWERS_TO.test(before) || ((/[a-z]s$/.test(text.slice(s.at, s.end)) || /^ (?:case |unit |charge )?(?:managers?|supervisors?|staff)\b/i.test(text.slice(s.end))) && COLLEAGUES.test(before)))
+}
+/** What is said around a license that the reader has to hold. */
+const HELD_BY_YOU = /licen[sc]|certif|\brequired\b|requires an?\b|requirement|credential|\bactive\b|\bcurrent\b|\bvalid\b|unrestricted|unencumbered|eligib|prefer|\bmust\b|\bcompact\b/i
 
 /** "C" and "Spring" are only what they sound like next to something else a developer uses. */
 const isWord = (s: { name: string; kind: KeywordKind }): boolean => !/field|program|practice|credential|term/.test(s.kind) && s.name !== 'Excel' && (EXACT.has(s.name) || s.name.length < 3)
@@ -547,13 +636,37 @@ const INLINE_HEAD = /([.;!?])[ \t]+(?=(?:nice[\s-]to[\s-]haves?|good to have|pre
 const FACT = /^(?:company|employer|organi[sz]ation|location|salary|pay|ctc|stipend|rate|wage|hours|schedule|shift|timings?|working (?:days|hours)|week ?off|notice period|joining|openings?|(?:no\.?|number) of (?:openings|positions|posts|vacancies)|vacancies|applicants|duration|age(?: limit)?|gender|venue|date|time|role category|functional area|(?:ug|pg|doctorate)|job (?:type|id|code|location|number|requisition\b.*)|req(?:uisition)?\b.*|reference|ref|contract(?: type)?|employment type|time type|category|department|division|posted\b.*|(?:start|closing|end|application|interview) dates?|closes|interviews?|deadline|remote|travel|reports to|benefits|perks|compensation|bonus|flsa\b.*|website|contact|email|phone|deadline|industry|seniority level)\b[^:]{0,20}:\s*\S/i
 /** The small print, and what the job gives rather than asks for. */
 const SMALL_PRINT =
-  /equal (?:employment )?opportunit|\bE\.?E\.?O\b|affirmative action|without regard to|regardless of (?:race|age|sex|gender)|\b(?:race|religion|veteran|marital|disability|vaccination) (?:status|,)|protected (?:class|characteristic|veteran)|reasonable (?:accommodation|adjustment)|e-verify|authori[sz]ed to work|(?:right|eligible|eligibility) to work|sponsor\w* (?:a )?visas?|visa sponsor|(?:background|security) (?:check|screen|investigation)|(?:terms|aspects|conditions|phases)(?: (?:and|or|&) (?:terms|conditions|privileges))? of (?:the )?employment|employment (?:decision|practice|polic)|hiring, (?:placement|promotion|upgrading)|during the (?:application|recruit|interview|hiring)|(?:our|the) (?:recruit\w+|candidate|applicant) privacy|drug[- ](?:screen|test|free)|celebrate divers|inclusive (?:environment|workplace|culture)|studies show|encourage(?:d)? (?:you )?to apply|every (?:single )?(?:requirement|qualification)|registered trademark|used under licen[sc]e|not affiliated with|(?:candidates?|applicants?) (?:will|must) (?:be subject|undergo|need to pass|complete an?\b.*check)|\bDBS\b|401\s?\(?k|403\s?\(?b|pension|paid (?:time off|vacation|leave|holidays|parental|training|lunch)|(?:medical|health|dental|vision)(?:,| and| &) (?:medical|health|dental|vision)|(?:health|dental|medical|life) (?:insurance|coverage|benefits)|\bPTO\b|tuition|stock options|sign[- ]on bonus|(?:quarterly|annual|discretionary|referral|performance) bonus|employee discount|(?:competitive|base|starting) (?:salary|pay|compensation)|salary range|(?:per|an) (?:hour|annum)|\/(?:hr|yr|hour|year)\b|a (?:year|hour) -|[$£€][\d,.]+k? ?(?:-|–|to) ?[$£€]|send (?:us )?(?:your|a) (?:resume|cv|cover)|(?:click|press|tap) (?:the )?.{0,12}apply|how to apply|no (?:agencies|recruiters|phone calls)|principals only|applicants?\b.*\bago|ago\b.*\bapplicants?|reviewing applicants|promoted by|clicked apply|out of 5 stars|^(?:share|save|apply(?: now)?|easy apply|show more.*|show less|report (?:this )?job|.* logo)$/i
+  /equal (?:employment )?opportunit|\bE\.?E\.?O\b|affirmative action|without regard to|regardless of (?:race|age|sex|gender)|\b(?:race|religion|veteran|marital|disability|vaccination) (?:status|,)|protected (?:class|characteristic|veteran)|reasonable (?:accommodation|adjustment)|e-verify|authori[sz]ed to work|(?:right|eligible|eligibility) to work|sponsor\w* (?:a )?visas?|visa sponsor|(?:background|security) (?:check|screen|investigation)|(?:terms|aspects|conditions|phases)(?: (?:and|or|&) (?:terms|conditions|privileges))? of (?:the )?employment|employment (?:decision|practice|polic)|hiring, (?:placement|promotion|upgrading)|during the (?:application|recruit|interview|hiring)|(?:our|the) (?:recruit\w+|candidate|applicant) privacy|drug[- ](?:screen|test|free)|celebrate divers|inclusive (?:environment|workplace|culture)|studies show|encourage(?:d)? (?:you )?to apply|every (?:single )?(?:requirement|qualification)|registered trademark|used under licen[sc]e|not affiliated with|(?:candidates?|applicants?) (?:will|must) (?:be subject|undergo|need to pass|complete an?\b.*check)|\bDBS\b|401\s?\(?k|403\s?\(?b|pension|paid (?:time off|vacation|leave|holidays|parental|training|lunch)|(?:medical|health|dental|vision)(?:,| and| &)(?: (?:pharmacy|prescription(?: drugs?)?|rx|behavioral health|mental health),?(?: and| &)?)? (?:medical|health|dental|vision)|employee assistance (?:program|plan)|\bwith 24\/7 access to\b|\bfree (?:\w+ )?(?:counseling|mental health|telemedicine|training)|free of charge|we offer (?:\w+ ){0,2}benefits|\bperks (?:include|like|such as)|(?:consumer|associate|employee|travel|corporate|team member|store|product|merchandise) discounts?\b|discounts? (?:program|on|to|from|at)\b|wellness (?:program|plan) (?:that|\()|\b(?:follow|like|find|visit|join|check|connect with|engage with) us\b.{0,80}\b(?:facebook|instagram|linked ?in|twitter|tik ?tok|youtube|social)|all (?:resumes|applications|inquiries)\b.{0,60}confiden|(?:health|dental|medical|life) (?:insurance|coverage|benefits)|\bPTO\b|tuition|stock options|sign[- ]on bonus|(?:quarterly|annual|discretionary|referral|performance) bonus|employee discount|(?:competitive|base|starting) (?:salary|pay|compensation)|salary range|(?:per|an) (?:hour|annum)|\/(?:hr|yr|hour|year)\b|a (?:year|hour) -|[$£€][\d,.]+k? ?(?:-|–|to) ?[$£€]|send (?:us )?(?:your|a) (?:resume|cv|cover)|(?:click|press|tap) (?:the )?.{0,12}apply|how to apply|no (?:agencies|recruiters|phone calls)|principals only|applicants?\b.*\bago|ago\b.*\bapplicants?|reviewing applicants|promoted by|clicked apply|out of 5 stars|^(?:share|save|apply(?: now)?|easy apply|show more.*|show less|report (?:this )?job|.* logo)$/i
 /** The company talking about itself. Its trade is not a skill it asks for. */
 const ABOUT_THEM = /\bwe\b|^our\b/i
-const ABOUT_YOU = /\byou(?:r|'ll|'re|'ve)?\b|experience|\bmust\b|requir|proficien|knowledge|\bskill|able to|familiar|degree|certifi|licen[sc]e/i
+/** "Trinity Health is a 304-bed hospital…", "Blue Signal is a leading search firm", "for over 75 years": the same without a "we". */
+const ABOUT_ITSELF = (() => {
+  const kind = '(?:hospital|medical cent(?:er|re)|health ?care|health system|facility|provider|company|firm|non-?profit|organi[sz]ation|agency|manufacturer|producer|distributor|retailer|supplier|contractor|developer|builder|operator|subsidiary|division|affiliate|leader|institution|university|college|brand|chain|start-?up|consultancy|employer|corporation|enterprise|network|bank)(?:s|es)?\\b'
+  return new RegExp(
+    [
+      `^(?!.{0,60}\\b(?:this|it|there|here|position|role|job)\\b.{0,30}\\b(?:is|are)\\b)[^.]{2,90}\\b(?:is|are) (?:proud to be )?(?:an?|the|one of|among)\\b(?! (?:primary|first|main|key|single|face|link|liaison|member|plus|must)\\b)[^.]{0,100}\\b${kind}`,
+      `\\b(?:a|the|one of|as an?|'s) (?:[\\w-]+ ){0,3}(?:leading|premier|largest|foremost|fastest[- ]growing|top|trusted|award[- ]winning|renowned)\\b[^.]{0,80}\\b${kind}`,
+      '\\b\\d[\\d,]*[- ]bed\\b[^.]{0,60}\\b(?:hospital|facility|medical cent(?:er|re)|health ?care|health system|cent(?:er|re))\\b',
+      '\\b(?:mission|vision) is to\\b',
+      '(?:^\\W*|\\b(?:has|have|had)\\b[^.]{0,90}\\b)for (?:over|more than|nearly|almost|the (?:past|last)) (?:\\d+|a century|a decade)',
+      '\\bsince (?:1[89]|20)\\d\\d\\b',
+      '\\b(?:headquartered|founded|established) in\\b',
+      '\\b501\\s?\\(c\\)'
+    ].join('|'),
+    'i'
+  )
+})()
+/** The trades of its clients: "in banking, insurance, retail and healthcare". */
+const TRADES = /\b(?:banking|bfsi|financial services|insurance|retail|cpg|fmcg|manufacturing|health-?\s?care|telecom\w*|life sciences|pharma\w*|hospitality|logistics|transportation|automotive|energy|utilities|oil (?:&|and) gas|media|entertainment|education|real estate|government|public sector|travel|high[ -]tech|aerospace|e-?commerce|consumer goods|capital markets)\b/gi
+/** From here on the sentence is about who they want: "…, a leading supplier, is looking for a driver". */
+const SEEKS = /\b(?:(?:is|are|'re) (?:currently |now |actively |also )?(?:seeking|looking for|looking to (?:hire|add|fill)|hiring|recruiting|searching for|in need of)|seeks(?! to (?!hire|add|fill))|needs an?)\b/i
+const ABOUT_YOU = /\byou(?:r|'ll|'re|'ve)?\b|(?<!\b(?:customers?|users?|guest|client|shopping|retail|brand|patient|learning|digital|member|passenger|candidate|employee|web|online|mobile) )experience|\bmust\b|requir|proficien|knowledge|\bskill|able to|familiar|degree|certifi|licen[sc]e/i
 
 /** Names that are always written in capitals. Shouted, REST is also a word. */
 const CAPITALS = new Set(SKILLS.flatMap((s) => [s.name, ...(s.aliases ?? [])]).filter((n) => /^[A-Z][A-Z0-9]+$/.test(n) && !/^(?:REST|RAG|PALS)$/.test(n)))
+
+/** "Thanks & Regards, …": from here on it is the recruiter's name, title and number. */
+const SIGNED = /\b(?:thanks|thank you|warm(?:est)?|best|kind)\W{0,3}(?:(?:and|n|with|warm|best|kind)\W{1,3})*regards\b.*$|^\W*(?:with )?regards\b.*$/i
 
 interface Line {
   text: string
@@ -571,9 +684,15 @@ function tagLines(jd: string, company: string): Line[] {
     .replace(/\b[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}\b/g, ' ') // a UK postcode is no acronym
     .split(/\r?\n/)
     .flatMap((raw): Line[] => {
-      const line = raw.trim()
+      const whole = raw.trim()
+      const line = whole.replace(SIGNED, '')
       part = heading(line) ?? part
-      if (part === 'skip' || FACT.test(line)) return []
+      if (line !== whole) {
+        // A page copied as one line goes on after it.
+        if (whole.length > 400 && !line) return []
+        if (!line) part = 'skip'
+      }
+      if (part === 'skip' || FACT.test(line) || /^role ?: ?[^.;,]{1,60}$/i.test(line)) return []
       const bullet = BULLET.test(line)
       // "MUST HAVE EXCEL AND BLS": said quietly, Excel is Excel again; credentials keep their capitals.
       const quiet = /[a-z]/.test(line) ? line : line.replace(/[A-Z][A-Z']+/g, (w) => (w in SPELLED || CAPITALS.has(w) ? w : w[0] + w.slice(1).toLowerCase()))
@@ -585,7 +704,15 @@ function tagLines(jd: string, company: string): Line[] {
         .replace(/(?<=[a-z)][.;!?])(?=[A-Z][a-z])/g, ' ')
         .split(/(?<=[a-z0-9)][.;!?])\s+|,\s+(?=(?:ideally|preferably)\b)|(?<=\brequired),\s+/i)
         .filter((text) => text && !SMALL_PRINT.test(text))
-        .map((text) => ({ text, nice: part === 'nice' || NICE.test(text), them: !bullet && !ABOUT_YOU.test(text) && (ABOUT_THEM.test(text) || (!!own && own.test(text))) }))
+        .flatMap((text) => {
+          const at = bullet ? 0 : (SEEKS.exec(text.slice(0, 300))?.index ?? 0)
+          const [who, wanted] = at ? [text.slice(0, at), text.slice(at)] : [text, '']
+          // A page copied as one endless line is not all about the company.
+          const itself = who.length < 400 && ABOUT_ITSELF.test(who) && !/\b(?:reps?|techs?)\b/i.test(who) && !JOB_WORD.test(who.split(/\b(?:is|are)\b/)[0])
+          const them = !bullet && !ABOUT_YOU.test(who) && (ABOUT_THEM.test(who) || (!!own && own.test(who)) || itself || (who.length < 400 && new Set(who.toLowerCase().match(TRADES)).size > 3))
+          return them && wanted ? [{ text: who, them }, { text: wanted, them: false }] : [{ text, them }]
+        })
+        .map((l) => ({ ...l, nice: part === 'nice' || NICE.test(l.text) }))
     })
 }
 
@@ -644,6 +771,10 @@ const SENIORITY = new Set('senior junior lead staff principal mid entry level he
 const SOFT = new Set(['communication'])
 /** Mean something in a technical post, and everything or nothing in any other. */
 const TECH_SENSE = new Set(['monitoring', 'security', 'documentation', 'accessibility', 'caching', 'scalability', 'prototyping', 'incident response', 'virtualization', 'scripting', 'backups'])
+/** Work that makes a post a technical one, though it names no language or platform. */
+const IT_WORK = new Set(
+  'network administration|network security|firewalls|VPN|DNS|DHCP|cybersecurity|SIEM|system administration|virtualization|penetration testing|vulnerability management|identity and access management|encryption|database administration|relational databases|software testing|test automation|software development|web development|front-end development|back-end development|DevOps|SRE|microservices|hardware troubleshooting|operating systems|ITSM|SDLC'.split('|')
+)
 /** Asked for only where languages are the subject: "French fries" is a dish. */
 const SPOKEN = new Set('Spanish French German Portuguese Mandarin Cantonese Arabic Hindi Italian Japanese Korean Russian Vietnamese Tagalog Polish'.split(' '))
 export const isSpoken = (name: string): boolean => SPOKEN.has(name)
@@ -774,12 +905,15 @@ export function extractKeywords(jd: string): Keyword[] {
     return !!employer && (said === employer || (employer.startsWith(`${said} `) && here.startsWith(employer.split(' ').slice(0, 2).join(' ')))) && !ASKED.test(text.slice(0, at))
   }
   const found = new Map<string, Keyword>()
+  // Once a post says that you work under a nurse, "the RN" is that nurse all through it.
+  const others = new Set(lines.flatMap((l) => l.spots.filter((s) => isTheirs(l.text, s)).map((s) => s.name)))
+  if (others.size) for (const s of skillSpots(title, jd).spots) others.delete(s.name)
   for (const l of lines) {
     const no = unasked(l.text, l.spots)
     for (const spot of l.spots) {
       const { name } = spot
       const kind = kinds.get(name)!
-      if (no.has(spot) || isTeam(l.text, spot) || theirs(l.text, spot)) continue
+      if (no.has(spot) || isTeam(l.text, spot) || theirs(l.text, spot) || isTheirs(l.text, spot) || (others.has(name) && !HELD_BY_YOU.test(l.text.slice(Math.max(0, spot.at - 50), spot.at) + l.text.slice(spot.end, spot.end + 50)))) continue
       // "Kitchen Manager" over a post doesn't ask for kitchen management. "Java Developer" does ask for Java.
       if (SOFT.has(name) || ((l.them || title.includes(l.text)) && kind === 'field') || (SPOKEN.has(name) && !ON_LANGUAGE.test(l.text.replace(name, '')) && !(l.text.trim().startsWith(name) && JUST_LANGUAGE.test(l.text)))) continue
       const k = found.get(name)
@@ -790,7 +924,7 @@ export function extractKeywords(jd: string): Keyword[] {
     }
   }
   const technical = [...found.values()].filter(isTechnical).length + Number(/\b[CR] (?:programming|language)\b/.test(jd))
-  if (technical < 2) for (const n of TECH_SENSE) found.delete(n)
+  if (technical + [...found.keys()].filter((n) => IT_WORK.has(n)).length < 2) for (const n of TECH_SENSE) found.delete(n)
   // A word such as "Go" or "Segment" needs other tools around it; one that programs needs other technology.
   const tools = [...found.values()].some((k) => k.kind === 'tool' && !isWord(k))
   for (const k of [...found.values()]) if (isWord(k) && !technical && !(tools && k.kind === 'tool')) found.delete(k.name)

@@ -547,7 +547,7 @@ export const EVERYDAY = `
   learning and development: L&D, training programs, training program, employee development, staff development, training needs, training need identification
   staff training: train new, trained new, training new, trained #, train * associates, train * staff, trained * staff, training * staff, trained * associates, train * team, trained * team, training and development
   coaching: coach, coached
-  team leadership: team management, people management, staff management, lead * team, led * team, leading * team, lead * crew, lead #, led #, manage * team, managed * team, managing * team, supervise, supervised, supervising, supervision, staff supervision, supervisory
+  team leadership: team management, people management, staff management, lead * team, led * team, leading * team, lead * crew, lead #, led #, manage * team, managed * team, managing * team, supervise, supervises, supervised, supervising, supervision, staff supervision, supervisory
   scheduling: weekly schedules, weekly schedule, staff schedules, work schedules, employee schedules, staff rota, weekly rota, rotas, rostering, staff scheduling, employee scheduling, schedule * staff, schedule * employees, schedule * team
   HRIS: HRMS
 

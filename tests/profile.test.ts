@@ -37,7 +37,7 @@ describe('the headline of a profile', () => {
 describe('the text about you', () => {
   it('is the summary, or a sentence made of the last job, then what was done and what with', () => {
     expect(draftAbout(data([work, skills]), now)).toBe(
-      'I am an accounts executive with 4 years of experience, now at Copperleaf Foods.\n\nSome of what I have done:\n• Matched 1,200 invoices a month in Tally, with an error rate under 1%\n• File GST and TDS returns for 3 branches every month\n• Cut the month-end close from 9 days to 4\n\nWhat I work with: Tally Prime, GST, Excel, TDS, Zoho Books, bank reconciliation'
+      'I am an accounts executive with 6 years of experience, now at Copperleaf Foods.\n\nSome of what I have done:\n• Matched 1,200 invoices a month in Tally, with an error rate under 1%\n• File GST and TDS returns for 3 branches every month\n• Cut the month-end close from 9 days to 4\n\nWhat I work with: Tally Prime, GST, Excel, TDS, Zoho Books, bank reconciliation'
     )
     const summary: Section = { id: 's', title: 'Summary', kind: 'text', body: 'Accountant who **likes** a tidy ledger.' }
     expect(draftAbout(data([summary, work, skills]), now)).toMatch(/^Accountant who likes a tidy ledger\.\n\nSome of what/)

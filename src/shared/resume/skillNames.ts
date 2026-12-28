@@ -26,7 +26,8 @@ export const CREDENTIALS = `
   RDMS: ARDMS
   CST: certified surgical technologist
   RRT: registered respiratory therapist
-  EMT: emergency medical technician, paramedic
+  EMT: emergency medical technician
+  paramedic: EMT-P, paramedic license, paramedic certification
   medical assistant certification: certified medical assistant, CCMA, registered medical assistant
   CPhT: certified pharmacy technician, PTCB
   B.Pharm: B.Pharma, BPharm, B. Pharm, B. Pharma, bachelor of pharmacy
@@ -40,7 +41,8 @@ export const CREDENTIALS = `
   nursing council registration: registered with the nursing council, state nursing council
   DEA license: DEA registration, DEA certification, DEA
   board certification: board certified, board eligible, board-eligible
-  LCSW: licensed clinical social worker, LICSW, LMSW, licensed master social worker
+  LCSW: licensed clinical social worker, LICSW
+  LMSW: licensed master social worker
   LMFT: licensed marriage and family therapist
   LPC: licensed professional counselor, LMHC, licensed mental health counselor, LPCC
   BCBA: board certified behavior analyst
@@ -76,8 +78,10 @@ export const CREDENTIALS = `
   PMP: project management professional
   CAPM
   CSM: certified scrum master, scrum master certification
-  SHRM-CP: SHRM-SCP, SHRM certification, SHRM certified
-  PHR: SPHR, professional in human resources
+  SHRM-CP: SHRM certification, SHRM certified
+  SHRM-SCP
+  PHR: professional in human resources
+  SPHR
   CSCP: certified supply chain professional
   PE license: professional engineer, PE certification, PE registration, professional engineering license, PE
   EIT: engineer in training, FE exam, engineering intern certification
@@ -88,7 +92,9 @@ export const CREDENTIALS = `
   CompTIA Security+: Security+
   CompTIA A+: A+ certification, A+ certified
   CompTIA Network+: Network+
-  CCNA: CCNP, CCIE
+  CCNA
+  CCNP
+  CCIE
   ITIL
   CDL: commercial driver's license, commercial drivers license, commercial driver license, Class A license, Class B license
   driver's license: drivers license, driver license, driving licence, driving license, driver's licence
@@ -329,6 +335,9 @@ export const PROGRAMS = `
   LexisNexis: Lexis Advance
   Clio
   Relativity
+  Sitecore
+  Contentful
+  Allen-Bradley
 `
 
 /** Everyday work, by where it is done. */
@@ -346,7 +355,8 @@ export const EVERYDAY = `
   10-key: ten-key
   typing: WPM, typing speed, keyboarding, English typing, Hindi typing
   record keeping: recordkeeping, records management, accurate records, maintain records, maintaining records
-  document management: document control, document preparation, file management, filing, document filing, scanning documents, scan documents
+  document management: document preparation, file management, filing, document filing, scanning documents, scan documents
+  document control: document controller
   administrative support: administrative assistance, administrative duties, administrative tasks, clerical, clerical support, clerical duties, clerical tasks, secretarial
   front desk: reception, receptionist, greet visitors, greeted visitors, greeting visitors
   answering phones: answer phones, answered phones, answer * calls, answered * calls, answering * calls, screen * calls, screened * calls, phone calls, switchboard, phone etiquette, telephone etiquette, multi-line phone, multi-line phones
@@ -356,29 +366,36 @@ export const EVERYDAY = `
   confidentiality: confidential information, confidential, discretion, discreet
 
   3D modeling: 3D modelling, 3D rendering, 3D models
-  motion graphics: motion design, animation
+  motion graphics: motion design
+  animation: animator, 2D animation, 3D animation, character animation
   typography
   print production: press checks, prepress, pre-press
   packaging design: package design, packaging
-  graphic design: flyers, brochures
+  graphic design: graphic designer
+  marketing materials: marketing collateral, brochures, flyers, promotional materials, sales collateral
   web design: website design, web designing
   interior design
   illustration
   photography
-  video production: videography, video editing, edit videos, edited videos, videographer, shoot video
+  video production: videography, videographer, shoot video
+  video editing: edit videos, edited videos, editing videos, video editor
   storytelling
   copywriting: write copy, writing copy
   proofreading: proofread, copy editing, copyediting, copy-editing
   journalism: news writing, reporting news
   content strategy
   content marketing
-  content creation: create content, creating content, created content, content development, social media content, blog posts, blogging, blogs, content writing, content writer, article writing
-  content management systems: CMS, content management system, Sitecore, Contentful
+  content creation: create content, creating content, created content, content development, social media content
+  content writing: content writer, article writing, blog writing, blog posts, blogging, blogs
+  content management systems: CMS, content management system
   digital marketing: online marketing, internet marketing, digital campaigns
-  email marketing: email campaigns, email campaign, newsletters, newsletter
-  paid acquisition: paid media, PPC, paid search, paid social
+  email marketing: email campaigns, email campaign
+  newsletters: newsletter
+  paid media: paid acquisition, paid social, paid advertising
+  PPC: pay-per-click, paid search
   SEM: search engine marketing
-  advertising: media buying, media planning, ad campaigns, digital advertising, display advertising
+  advertising: ad campaigns, digital advertising, display advertising
+  media planning: media buying, media plans
   lifecycle marketing
   marketing automation
   marketing campaigns: campaign management, campaign performance, campaigns
@@ -390,7 +407,8 @@ export const EVERYDAY = `
   community management: online community
   brand strategy
   brand management: brand guidelines, brand awareness, branding
-  market research: market analysis, competitive analysis, competitor analysis, market trends, market intelligence, consumer insights, focus groups
+  market research: market analysis, market trends, market intelligence, consumer insights, focus groups
+  competitive analysis: competitor analysis, competitive intelligence, competitor research, competitive research, competitive landscape
   lead generation: generate leads, generated leads, generating leads, qualified leads
   landing pages: landing page
   e-commerce: online store, online sales
@@ -420,7 +438,8 @@ export const EVERYDAY = `
   sales management: sales team management, manage * sales team, sales leadership
   territory management: sales territory
   sales pipeline: pipeline management
-  channel sales: channel partners, channel partner, channel management, channel development, dealer management, dealer network, dealer development, dealers, distributor management, distributors, distribution network, distribution channels
+  channel sales: channel partners, channel partner, channel management, channel development
+  dealer management: dealer network, dealer development, dealer relations, dealers, distributor management, distributors, distribution network, distribution channels
   corporate sales: institutional sales
   FMCG: fast moving consumer goods, fast-moving consumer goods, CPG, consumer packaged goods
   insurance sales: bancassurance, sell insurance, selling insurance, life insurance sales
@@ -434,7 +453,10 @@ export const EVERYDAY = `
   product demonstrations: product demos, demos, demonstrate products
   product knowledge: knowledge of products
   quoting: price quotes, sales quotes, prepare quotes, quotations
-  proposal writing: proposals, proposal development, RFPs, RFP, RFP responses, requests for proposal, request for proposal, bids, tendering, tender documents, tender preparation, e-tendering
+  proposal writing: proposals, proposal development, proposal preparation
+  RFPs: RFP, RFP responses, requests for proposal, request for proposal, requests for proposals
+  bidding: bids, bid preparation, bid management, bid process, bid documents, bid packages
+  tendering: tender documents, tender preparation, e-tendering
   retail: retail management, retail sales, retail experience
   store management: store manager, manage a store, retail store management
   merchandising: visual merchandising, merchandise displays, product displays, floor displays, floor sets, planograms, planogram, merchandiser, merchandisers
@@ -443,12 +465,15 @@ export const EVERYDAY = `
   loss prevention: shrink, shrinkage, asset protection, theft prevention
   point of sale: POS, POS systems, POS system, cash register, cash registers, cashier, cashiering
   cash handling: cash management, handle cash, handled cash, handling cash, handles cash, bank deposits, balance registers, balanced registers, cash drawer, cash drawers, cash control, cash transactions
-  upselling: upsell, upsold, cross-selling, cross-sell, add-on sales, suggestive selling, suggestive sales
+  upselling: upsell, upsold, add-on sales, suggestive selling, suggestive sales
+  cross-selling: cross-sell, cross-sold, cross-sales
   store operations: store opening, opening and closing duties, opening and closing procedures, open and close the store, opened and closed the store, opening and closing the store
   customer service: customer support, customer care, guest service, guest services, client service, customer experience, guest relations, customer assistance, guest experience
   customer satisfaction: CSAT, satisfaction score, satisfaction scores, guest satisfaction, client satisfaction
   customer success
-  conflict resolution: de-escalation, complaints, customer concerns, guest concerns, conflict management, dispute resolution, mediation
+  conflict resolution: de-escalation, conflict management, dispute resolution
+  complaint handling: complaints, complaint resolution, complaint management, customer concerns, guest concerns
+  mediation
   live chat: chat support, chats, chat process
   call center: call centre, contact center, contact centre, inbound calls, outbound calls, BPO, voice process, international voice, domestic voice, inbound process, outbound process, inbound and outbound, inbound/outbound
   SaaS
@@ -480,7 +505,8 @@ export const EVERYDAY = `
   labor cost: labor costs, labour cost, labour costs, labor cost control, labor management
   budgeting: budget management, budgets, budget
   forecasting: forecasts, forecast
-  financial planning: FP&A, financial planning and analysis
+  financial planning
+  FP&A: financial planning and analysis, financial planning & analysis
   financial modeling: financial modelling, financial models, financial model
   financial reporting: financial reports
   financial analysis
@@ -508,7 +534,8 @@ export const EVERYDAY = `
   cost accounting
   public accounting
   revenue recognition: ASC 606
-  tax preparation: tax returns, tax return, sales tax, use tax, tax compliance, tax planning, tax research, income tax, corporate tax, taxation, direct tax, direct taxation, direct taxes, indirect tax, indirect taxation, indirect taxes, income tax returns, ITR filing, VAT returns
+  tax preparation: tax returns, tax return, income tax returns, ITR filing, VAT returns
+  taxation: tax compliance, tax planning, tax research, sales tax, use tax, income tax, corporate tax, direct tax, direct taxation, direct taxes, indirect tax, indirect taxation, indirect taxes
   GST: GST returns, GST return, GST filing, GSTR, goods and services tax
   TDS: TDS returns, TDS return, TDS filing, tax deducted at source
   statutory compliance: statutory compliances, labour law compliance, PF and ESI, PF & ESI, PF/ESI, PF, ESI, ESIC, EPFO
@@ -518,9 +545,13 @@ export const EVERYDAY = `
   GAAP: U.S. GAAP
   IFRS
   credit analysis: credit risk, credit reports
-  loan processing: loan origination, loan documentation, mortgage lending, lending, mortgages, loans, consumer loans, commercial loans
+  lending: loan origination, mortgage lending, consumer lending, commercial lending, mortgages, loans, consumer loans, commercial loans
+  loan processing: loan documentation, loan processor
   banking: retail banking, teller, CASA
-  investment management: portfolio management, wealth management, asset management, mutual funds, mutual fund
+  investment management: asset management
+  portfolio management
+  wealth management
+  mutual funds: mutual fund
   investment banking
   mergers and acquisitions: M&A, mergers & acquisitions
   retirement planning
@@ -533,17 +564,21 @@ export const EVERYDAY = `
   pivot tables: pivot table, PivotTables
   VLOOKUP: XLOOKUP, vlookups
 
-  recruiting: recruitment, recruit, recruited, talent acquisition, hire * train, hire and onboard, hired * trained, screen applicants, screen candidates, screened applicants, screened candidates, hiring, sourcing candidates, headhunting, head hunting, head-hunting, campus hiring, campus recruitment
+  talent acquisition
+  recruiting: recruitment, recruit, recruited, hire * train, hire and onboard, hired * trained, screen applicants, screen candidates, screened applicants, screened candidates, hiring, sourcing candidates, headhunting, head hunting, head-hunting, campus hiring, campus recruitment
   job boards: job portals, job portal
   interviewing: conduct interviews, conducting interviews, conducted interviews, interview candidates, interviewed candidates
   applicant tracking systems: applicant tracking system, Greenhouse ATS, Taleo
   onboarding: onboard, onboarded, offboarding, new hire orientation, new employee orientation, joining formalities, induction
-  employee relations: labor relations, labour relations, industrial relations, grievance handling, grievance redressal, employee grievances
+  labor relations: labour relations, industrial relations, collective bargaining, union relations
+  employee relations: grievance handling, grievance redressal, employee grievances
   employment law: labor laws, labor law, employment laws, employment regulations
   leave administration: leave management, leaves of absence
   benefits administration: benefits enrollment, open enrollment, administer * benefits, administered * benefits
   performance management: performance reviews, performance review, performance evaluations, performance evaluation, performance appraisals
-  talent management: talent development, succession planning, workforce planning
+  talent management: talent development
+  succession planning
+  workforce planning
   learning and development: L&D, training programs, training program, employee development, staff development, training needs, training need identification
   staff training: train new, trained new, training new, trained #, train * associates, train * staff, trained * staff, training * staff, trained * associates, train * team, trained * team, training and development
   coaching: coach, coached
@@ -558,10 +593,12 @@ export const EVERYDAY = `
   change management
   operations management: business operations, operational excellence, daily operations, day-to-day operations
   strategic planning: strategy development, business strategy, strategic plans, strategic plan
-  process improvement: process improvements, continuous improvement, improve processes, improved processes, process optimization
+  continuous improvement: continuous process improvement
+  process improvement: process improvements, improve processes, improved processes, process optimization
   business analysis: business analyst, requirements gathering, gather requirements, gathering requirements, business requirements, requirements analysis
   stakeholder management: stakeholder engagement, stakeholder relations, manage stakeholders, managing stakeholders, stakeholder communication, engage stakeholders
-  resource planning: resource allocation, capacity planning, resource management
+  resource planning: resource allocation, resource management
+  capacity planning
   policy development: develop policies, developing policies, policy implementation, policy analysis
   risk management: risk mitigation, manage risk
   risk assessment: risk assessments, risk analysis
@@ -570,9 +607,16 @@ export const EVERYDAY = `
   regulatory affairs: regulatory submissions
   quality control: QC, quality checks, quality inspection, quality inspections, final inspection, final inspections, incoming inspection, incoming inspections, in-process inspection, in-process inspections
   quality assurance: QA
-  quality management systems: QMS, quality management system, ISO 9001, ISO 13485, AS9100, IATF 16949, ISO standards, NABH, NABL, TS 16949
+  quality management systems: QMS, quality management system, ISO standards
+  ISO 9001
+  ISO 13485
+  AS9100
+  IATF 16949: TS 16949
+  NABH
+  NABL
   quality improvement: performance improvement, quality initiatives
-  root cause analysis: root cause, corrective actions, corrective action, CAPA
+  root cause analysis: root cause
+  corrective actions: corrective action, CAPA, corrective and preventive actions, corrective and preventive action, corrective and preventative actions
   product strategy
   product discovery
   product development: new product development
@@ -580,7 +624,7 @@ export const EVERYDAY = `
   OKRs: OKR
   KPIs: KPI, key performance indicators
   PRDs: PRD
-  go-to-market: GTM strategy
+  go-to-market: GTM strategy, GTM
   SOPs: SOP, standard operating procedures
   workshops: facilitate workshops, facilitating workshops, run workshops
   report writing: write reports, writing reports, written reports, incident reports, incident report, incident reporting
@@ -596,7 +640,10 @@ export const EVERYDAY = `
   business intelligence: BI tools, BI
   fraud prevention: fraud detection
 
-  procurement: purchasing, sourcing, strategic sourcing, purchase orders, purchase order
+  procurement: sourcing
+  purchasing
+  strategic sourcing
+  purchase orders: purchase order
   vendor management: manage vendors, managing vendors, vendor relationships, vendor relations, supplier relationships, supplier management, vendor development, vendor negotiation
   contract management: contract administration, contracts management, manage contracts, contract review
   inventory management: inventory control, inventory, stock control, manage inventory, stock management, store keeping, storekeeping, stores management
@@ -605,7 +652,9 @@ export const EVERYDAY = `
   supply chain: supply chain management
   demand planning: demand forecasting
   production planning: production scheduling, production schedules, production schedule, master scheduling
-  import and export: customs clearance, customs compliance, freight forwarding, international shipping, import export, import/export, export documentation, import documentation, shipping documentation, EXIM
+  customs clearance: customs compliance, customs brokerage, customs documentation
+  freight forwarding: freight forwarder
+  import and export: international shipping, import export, import/export, export documentation, import documentation, shipping documentation, EXIM
   warehouse: warehousing
   order processing: order entry, process orders, processing orders, processed orders, order management
   forklift: forklifts, fork lift, forklift operation
@@ -637,33 +686,43 @@ export const EVERYDAY = `
   soldering
   injection molding
   5S
-  lean manufacturing: Six Sigma, Lean Six Sigma, Kaizen, value stream mapping, Green Belt, Black Belt, lean principles
+  lean manufacturing: lean principles, lean methodologies, lean methodology
+  Six Sigma: Lean Six Sigma, Green Belt, Black Belt, DMAIC
+  kaizen
+  value stream mapping
   statistical process control: SPC
   FMEA: PFMEA, DFMEA
   GMP: cGMP, GMPs, good manufacturing practices, good manufacturing practice
   precision measurement: calipers, micrometers, measuring instruments, precision instruments
   calibration: calibrate, calibrating
   GD&T: geometric dimensioning and tolerancing
-  PLCs: PLC, plc, PLC programming, programmable logic controllers, Allen-Bradley
+  PLCs: PLC, plc, PLC programming, programmable logic controllers
   instrumentation: instrumentation and control, I&C
-  SCADA: HMI
-  hydraulic systems: pneumatics, pneumatic systems, hydraulics and pneumatics, hydraulic and pneumatic
+  SCADA
+  HMI: HMIs, HMI programming, human-machine interface
+  hydraulic systems: hydraulics and pneumatics, hydraulic and pneumatic
+  pneumatics: pneumatic systems
   robotics: robots
   equipment maintenance: equipment repair, equipment repairs, machine maintenance, repair equipment, maintain equipment, maintenance and repair, maintenance and repairs, repairs and maintenance
   preventive maintenance: preventative maintenance
-  facilities maintenance: building maintenance, facility maintenance, facilities management, facility management
-  work orders: work order, CMMS, maintenance requests
+  facilities maintenance: building maintenance, facility maintenance
+  facilities management: facility management
+  work orders: work order, maintenance requests
+  CMMS: computerized maintenance management system, computerized maintenance management systems, computerized maintenance management software
   OSHA: OSHA 10, OSHA 30
   hazardous materials handling: handling * hazardous materials, handle * hazardous materials, disposal of * hazardous materials, transport * hazardous materials, transporting * hazardous materials, hazardous materials regulations, hazardous waste
   workplace safety: health and safety, safety rules, safety procedures, safety policies, safety standards, safety regulations, safety compliance, safety protocols, safety training, safe work practices, PPE, personal protective equipment
-  power tools: hand tools
+  power tools
+  hand tools
   blueprint reading: blueprints, read blueprints, reading blueprints
-  schematics: wiring diagrams, technical drawings, engineering drawings, mechanical drawings
+  schematics: wiring diagrams, schematic diagrams
+  technical drawings: engineering drawings, mechanical drawings
   construction: construction industry, commercial construction, residential construction
   carpentry: wood framing, finish carpentry
   plumbing
   electrical work: electrical wiring, wiring, electrical systems, electrical repairs, electrical repair, electrical installation
-  HVAC: HVAC systems, air conditioning, heating and cooling, refrigeration
+  HVAC: HVAC systems, air conditioning, heating and cooling
+  refrigeration: refrigeration systems
   painting
   drywall
   masonry: bricklaying
@@ -673,7 +732,8 @@ export const EVERYDAY = `
   pest control
   landscaping: groundskeeping, grounds maintenance, lawn care, gardening, irrigation
   automotive repair: auto repair, vehicle repair, vehicle maintenance, brakes, diesel engines, diesel engine
-  aircraft maintenance: avionics
+  aircraft maintenance
+  avionics
   security patrols: patrol, patrols, patrolling
   access control
   surveillance: CCTV, security cameras
@@ -681,7 +741,8 @@ export const EVERYDAY = `
   law enforcement
   investigations: investigation, investigate
 
-  property management: apartment management, multifamily, property manager
+  property management: apartment management, property manager
+  multifamily
   leasing: lease agreements, lease renewals, lease administration, leases
   tenant relations: resident relations, tenants
   real estate
@@ -713,7 +774,9 @@ export const EVERYDAY = `
   surveying: topographic surveys, topographic survey, land surveying
   permitting: permits, permit applications
   building codes: building code, code compliance
-  cost estimating: cost estimates, cost estimate, cost estimation, estimating, estimation, bill of quantities, BOQ, rate analysis, quantity surveying, quantity surveyor
+  cost estimating: cost estimates, cost estimate, cost estimation, estimating, estimation, rate analysis
+  BOQ: bill of quantities, bills of quantities
+  quantity surveying: quantity surveyor
   quantity takeoffs: takeoffs, quantity take-offs
   RFIs: RFI
   submittals
@@ -727,8 +790,12 @@ export const EVERYDAY = `
   technical writing: technical documentation, technical reports, technical report writing
   environmental compliance: environmental regulations, EPA regulations
   PCB design: PCB layout, printed circuit boards, printed circuit board, circuit design
-  embedded systems: embedded software, firmware, microcontrollers
-  FPGA: VHDL, Verilog
+  embedded systems: embedded software
+  firmware: firmware development
+  microcontrollers: microcontroller
+  FPGA: FPGAs
+  VHDL
+  Verilog: SystemVerilog, System Verilog
   power systems: power distribution, power generation
   process validation: IQ/OQ/PQ, equipment validation
 
@@ -747,7 +814,8 @@ export const EVERYDAY = `
   emergency department: emergency room, emergency care, emergency medicine
   labor and delivery: postpartum, maternity, perinatal
   obstetrics: OB/GYN, OBGYN, OB-GYN, gynecology
-  operating room: perioperative, PACU, scrub in, circulating
+  operating room: perioperative, scrub in, circulating
+  PACU: post-anesthesia care unit
   surgery: surgical, surgeries, postoperative
   pediatrics: pediatric, paediatric, paediatrics
   geriatrics: geriatric, elderly care, older adults
@@ -758,7 +826,9 @@ export const EVERYDAY = `
   dermatology
   radiology: medical imaging, diagnostic imaging
   anesthesia: anesthesiology
-  primary care: family medicine, family practice, internal medicine
+  primary care
+  family medicine: family practice
+  internal medicine
   urgent care
   outpatient care: outpatient, ambulatory care
   home health: home health care, home healthcare, home care, in-home care
@@ -773,7 +843,8 @@ export const EVERYDAY = `
   X-ray: X-rays, radiography, radiographs
   CT scans: CT scan, computed tomography, CT imaging, CT technologist
   MRI: magnetic resonance imaging
-  ultrasound: sonography, sonographer, echocardiography
+  ultrasound: sonography, sonographer
+  echocardiography: echocardiograms, echocardiogram
   EKG: ECG, EKGs, ECGs, electrocardiogram
   mammography
   phlebotomy: blood draws, venipuncture, draw blood
@@ -783,7 +854,8 @@ export const EVERYDAY = `
   injections
   triage
   infection control: infection prevention, universal precautions, standard precautions, bloodborne pathogens
-  sterile technique: aseptic technique, sterile processing, sterilization, instrument sterilization
+  sterile technique: aseptic technique
+  sterile processing: sterilization, instrument sterilization
   wound care
   pain management
   radiation therapy
@@ -795,7 +867,8 @@ export const EVERYDAY = `
   discharge planning: discharge instructions, discharge teaching
   fall prevention
   rapid response
-  chronic disease management: chronic conditions, chronic disease, diabetes
+  chronic disease management: chronic conditions, chronic disease
+  diabetes care: diabetes, diabetes management, diabetes education
   charting: clinical documentation, medical documentation, electronic charting, patient charting, progress notes, SOAP notes
   electronic health records: EHR, EMR, electronic medical records, electronic health record, electronic medical record
   eClinicalWorks
@@ -805,7 +878,9 @@ export const EVERYDAY = `
   medical terminology
   medical records
   medical billing
-  medical coding: ICD-10, CPT codes, CPT coding, HCPCS
+  medical coding: medical coder
+  ICD-10: ICD-10-CM
+  CPT coding: CPT codes, HCPCS
   revenue cycle management: revenue cycle
   insurance verification: verify insurance, insurance eligibility, prior authorization, prior authorizations
   utilization review: utilization management
@@ -813,15 +888,21 @@ export const EVERYDAY = `
   nutrition: dietary, dietetics
   dental assisting: chairside assisting, chairside, dental assistant
   dental hygiene: dental hygienist
-  pharmacy: dispensing, compounding, prescriptions, prescription
+  pharmacy: prescriptions, prescription
+  dispensing: medication dispensing, dispense medications
+  compounding: sterile compounding, IV compounding
   veterinary care: veterinary, veterinary medicine, animal care, animal handling
-  clinical trials: clinical research, good clinical practice
-  public health: epidemiology
+  clinical trials: clinical trial, clinical studies
+  clinical research
+  Good Clinical Practice: Good Clinical Practices, GCP, ICH-GCP
+  public health
+  epidemiology: epidemiological
   precepting: precepts, precepted, preceptor, orient new, oriented new
   personal care: activities of daily living, ADLs, washing * dressing, bathing
   companionship: companion care
   dementia care: dementia, Alzheimer's
-  mental health: behavioral health, behavioural health, psychiatric, psychiatry
+  mental health: behavioral health, behavioural health
+  psychiatry: psychiatric, psychiatric care
   psychotherapy: CBT, cognitive behavioral therapy, DBT, psychotherapist
   counseling: counselling, group therapy, individual therapy, family therapy, counselor
   substance abuse treatment: substance abuse, substance use, addiction, chemical dependency
@@ -837,16 +918,21 @@ export const EVERYDAY = `
   advocacy: patient advocacy, client advocacy
 
   microbiology
-  molecular biology: PCR, DNA extraction, gel electrophoresis
+  molecular biology: DNA extraction, gel electrophoresis
+  PCR: qPCR, RT-PCR, polymerase chain reaction
   cell culture: cell biology, tissue culture
-  HPLC: chromatography, mass spectrometry
+  HPLC
+  chromatography: gas chromatography, liquid chromatography
+  mass spectrometry: LC-MS, LC/MS, LCMS, GC-MS, GC/MS
   flow cytometry
   ELISA: immunoassays
   LIMS
-  bioinformatics: genomics
+  bioinformatics
+  genomics
   biostatistics
   pharmacology
-  analytical chemistry: organic chemistry
+  analytical chemistry
+  organic chemistry
   laboratory safety: lab safety
 
   lesson planning: lesson plans, lesson plan, plan lessons, planned lessons, plan and deliver, plan * lessons, planned * lessons
@@ -860,7 +946,8 @@ export const EVERYDAY = `
   literacy instruction: reading instruction, phonics
   tutoring: tutored, tutor
   online teaching: virtual instruction, remote instruction, online instruction, distance learning
-  instructional design: e-learning, course development
+  instructional design: course development
+  e-learning: online courses
   learning management systems: learning management system, LMS
   academic advising: student advising
   admissions
@@ -872,20 +959,28 @@ export const EVERYDAY = `
 
   legal research
   legal writing: draft pleadings, drafting pleadings, pleadings, legal documents, legal drafting
-  litigation: trial preparation, depositions, discovery requests, e-discovery
+  litigation: trial preparation, discovery requests
+  depositions
+  e-discovery: electronic discovery
   contract drafting: draft contracts, drafting contracts, draft * agreements, drafting * agreements
   family law
-  estate planning: probate, wills and trusts
+  estate planning: wills and trusts
+  probate
   corporate law
-  intellectual property: patents, trademarks
+  intellectual property
+  patents: patent, patent applications, patent prosecution
+  trademarks: trademark
 
   hair styling: haircuts, haircutting, hair cutting, hair coloring, hair color, hairstyling
-  skin care: skincare, facials, waxing
+  skin care: skincare, facials
+  waxing
   makeup: make-up application
   nail care: manicures, pedicures
   massage therapy
   salon management: salon manager
-  personal training: group fitness, fitness classes, strength and conditioning, personal trainer
+  personal training: personal trainer
+  group fitness: fitness classes
+  strength and conditioning
   lifeguarding: lifeguard
 
   Spanish
@@ -904,10 +999,150 @@ export const EVERYDAY = `
   Tagalog
   Polish
   American Sign Language: ASL
-  translation: translating, interpreting services, medical interpreter, language interpretation
+  translation: translating, translator
+  language interpretation: interpreting services, interpretation services, medical interpreter
 
   troubleshooting: troubleshoot, troubleshot, troubleshoots
   technical support: tech support, IT support, desktop support
   help desk: service desk, ticketing, ticketing system, support tickets, tickets
   knowledge base: help center, help centre, help articles
+`
+
+/**
+ * What short names stand for, where none of the skill's other names says it. Posts spell many of them out, and then
+ * the words decide: "Computer Based Training (CBT)" is no therapy, and "Executive Leadership Team (ELT)" loads no data.
+ */
+export const STANDS_FOR = `
+  QA: quality assurance analyst analysis assessment engineer
+  QC: quality control controller check
+  AP: accounts payable
+  AR: accounts receivable
+  PHP: hypertext preprocessor
+  SQL: structured query language
+  CSS: cascading style sheets
+  XML: extensible markup language
+  JSON: javascript object notation
+  REST: representational state transfer
+  SOAP: simple object access protocol
+  JEE: java enterprise edition
+  JSP: java server pages
+  EJB: enterprise java beans
+  JPA: java persistence api
+  JSF: java server faces
+  MVC: model view controller
+  WCF: windows communication foundation
+  WPF: windows presentation foundation
+  AJAX: asynchronous javascript xml
+  ORM: object relational mapping
+  RTOS: real time operating system
+  VLSI: very large scale integration
+  ECS: elastic container service
+  EKS: elastic kubernetes service
+  ELK: elasticsearch logstash kibana
+  SQS: simple queue service
+  JCL: job control language
+  CICS: customer information control system
+  ETL: extract transform load
+  ELT: extract load transform
+  SSIS: sql server integration services
+  SSRS: sql server reporting services
+  CUDA: compute unified device architecture
+  SCCM: system center configuration manager
+  SRE: site reliability engineering
+  SSO: single sign on
+  SIEM: security information event management
+  ITSM: information technology it service management
+  ITIL: information technology infrastructure library
+  VPN: virtual private network
+  LAN: local area network
+  WAN: wide area network
+  DNS: domain name naming system service server
+  DHCP: dynamic host configuration protocol
+  TS: typescript
+  CCNA: cisco certified network associate
+  CCNP: cisco certified network professional
+  CCIE: cisco certified internetwork expert
+  CISM: certified information security manager
+  CAPM: certified associate project management
+  FNP: family nurse practitioner
+  ARNP: advanced registered nurse practitioner
+  CRNP: certified registered nurse practitioner
+  CCRN: critical care registered nurse
+  RDMS: registered diagnostic medical sonographer
+  ARDMS: american registry diagnostic medical sonography sonographers
+  CCMA: certified clinical medical assistant
+  PTCB: pharmacy technician certification board
+  MBBS: bachelor medicine surgery
+  BDS: bachelor dental surgery
+  DEA: drug enforcement administration agency
+  CPR: cardiopulmonary cardio pulmonary resuscitation
+  AED: automated automatic external defibrillator
+  ICWA: institute cost works accountants
+  ACCA: association chartered certified accountants
+  NMLS: nationwide mortgage licensing system
+  IRDA: insurance regulatory development authority
+  NISM: national institute securities markets
+  SPHR: senior professional human resources
+  EIT: engineer training
+  LEED: leadership energy environmental design
+  TWIC: transportation workers worker identification credential
+  ASE: automotive service excellence
+  SAP: systems applications products
+  ADP: automatic data processing
+  UKG: ultimate kronos group
+  SAS: statistical analysis system software
+  SPSS: statistical package social sciences
+  VBA: visual basic applications
+  PPC: pay per click
+  RFP: request proposal
+  RFI: request information
+  BPO: business process outsourcing
+  SaaS: software service
+  HACCP: hazard analysis critical control points
+  FIFO: first in out
+  PF: provident fund
+  ESI: employees state insurance
+  ESIC: employees state insurance corporation
+  SOX: sarbanes oxley
+  GAAP: generally accepted accounting principles
+  IFRS: international financial reporting standards
+  CASA: current account savings
+  HRIS: human resources information system
+  HRMS: human resources management system
+  CAPA: corrective preventive action
+  OKR: objectives key results
+  PRD: product requirements document
+  BOL: bill lading
+  ELD: electronic logging device
+  CNC: computer numerical control
+  MIG: metal inert gas
+  TIG: tungsten inert gas
+  FMEA: failure mode effects analysis
+  PFMEA: process failure mode effects analysis
+  DFMEA: design failure mode effects analysis
+  SCADA: supervisory control data acquisition
+  HMI: human machine interface
+  CMMS: computerized computer maintenance management system
+  OSHA: occupational safety health administration act
+  HVAC: heating heat ventilation ventilating air conditioning
+  CCTV: closed circuit television
+  CADD: computer aided design drafting
+  SWPPP: stormwater storm water pollution prevention plan
+  BOQ: bill quantities
+  FPGA: field programmable gate array
+  IV: intravenous
+  PACU: post anesthesia care unit
+  EKG: electrocardiogram
+  ECG: electrocardiogram
+  PACS: picture archiving communication system
+  HIPAA: health insurance portability accountability act
+  DBT: dialectical behavior therapy
+  PCR: polymerase chain reaction
+  HPLC: high performance pressure liquid chromatography
+  LIMS: laboratory information management system
+  IEP: individualized individual education program plan
+  LWC: lightning web components
+  FMCSR: federal motor carrier safety regulations
+  FMCSA: federal motor carrier safety administration
+  HCPCS: healthcare common procedure coding system
 `

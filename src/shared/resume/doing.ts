@@ -41,15 +41,19 @@ const TABLE = `
   office equipment: copiers?|printers?|scanners?
   mail handling: ~sort|~open|~deliver|~distribute … mail|post|parcels?|packages?
   confidentiality: confidential|sensitive|private … records?|information|data|files?|documents?|matters / confidential / privacy|discretion|discreet|discreetly|hipaa|gdpr / and private(?=[,.;\\n]|$)
+  marketing materials: ~design|~make|~create|~write|~produce … flyers?|brochures?|posters?|banners?|handouts?
   graphic design: ~design|~draw|~make|~create|~lay out … logos?|posters?|flyers?|brochures?|banners?|graphics|packaging|menus?|ads?|labels?|layouts?|cards?|signs?|illustrations?|covers?
   web design: ~design|~redesign|~build|~launch|~create|~make … websites?|sites?|webpages?|web pages|landing pages?|online stores?
   interior design: ~choose|~pick|~select|~specify … furniture|finishes|furnishings
   illustration: ~illustrate|~draw / illustrator
   photography: ~photograph|photographer / ~shoot … photos?|portraits?|weddings?|products?|events?
+  video editing: ~edit … videos?|films?|clips|reels|footage|episodes?
+  animation: ~animate
   video production: ~film|~shoot|~edit|~produce|~make … videos?|films?|clips|reels|footage|episodes?
   copywriting: ~write|~edit … copy|ads?|headlines?|landing pages?|slogans?|taglines?|scripts?|descriptions?
   proofreading: ~proofread / ~edit|~check … articles?|copy|reports?|pages|manuscripts?|texts?
   journalism: ~report|~write|~cover … stories|articles?|news|features / reporter|journalist
+  content writing: ~write … posts?|articles?|blogs?|copy|guides?|newsletters?|web ?pages?
   content creation: ~write|~make|~film|~shoot|~edit|~produce|~create|~post … posts?|videos?|articles?|blogs?|copy|photos?|stories|reels|podcasts?|content|guides?|newsletters?|press releases?|speeches|scripts?
   content strategy: content calendars?|editorial calendars?|content plans? / ~plan … posts?|content|articles?
   content marketing: ~write|~publish|~run … articles?|blogs?|newsletters?|guides?|posts?
@@ -60,6 +64,7 @@ const TABLE = `
   marketing strategy: ~write|~set|~plan|~build|~develop … marketing plans?|marketing strategy|campaigns?
   brand management: ~launch|~build|~refresh|~protect|~run … brands?
   social media: Instagram|Facebook|TikTok|Twitter|YouTube|Pinterest|Snapchat|followers|hashtags?
+  competitive analysis: ~research|~study|~analyze|~analyse|~track|~compare … competitors?|rivals
   market research: ~research|~study|~survey|~analyze|~analyse … markets?|competitors?|buyers?|trends?|shoppers? / focus groups?
   lead generation: ~generate|~bring in|~find|~create|~gather|~win|~capture|~qualify|~source|~add … leads?|prospects?|sign-?ups?|inquiries|enquiries
   public relations: ~pitch|~place|~write|~win|~secure … stories|press|coverage|journalists|reporters|media
@@ -91,6 +96,7 @@ const TABLE = `
   product demonstrations: ~demo / ~demonstrate … products?|features?|equipment|software|devices?|machines?|tools?|vehicles?|cars? / demos?
   product knowledge: ~recommend|~explain|~demo|~demonstrate|~present … products?|wines? / right products?|right size / ~train|~teach … products? / ~know … menus?|products?|catalog
   quoting: ~quote / ~write|~prepare|~give|~send … quotes?|estimates?|bids?
+  bidding, tendering: ~bid / ~write|~prepare|~win|~submit|~price … bids?|tenders?
   proposal writing: ~write|~prepare|~draft|~win|~submit … proposals?|bids?|tenders?|rfps?
   retail: STORE|shoppers?|cashier|boutique|sales floor / ~sell … clothes|clothing|shoes|furniture|jewelry|jewellery|cosmetics|groceries|toys|retail products?|hair products?|in products
   store management: LEAD → STORE|branch|branches|boutique|locations? / store manager|shop manager|branch manager
@@ -100,10 +106,13 @@ const TABLE = `
   loss prevention: shrink|shrinkage|theft|shoplifting|shoplifters?
   point of sale: registers?|tills?|checkout|cashier / ~ring up
   cash handling: ~handle|~count|~take|~balance|~deposit|~manage|~run|~close out|~reconcile|~process … cash|drawers?|tills?|registers?|deposits?|takings|payments? / ~cash out|~close out / cashier|bank teller / ~count|~handle|~close out|~deposit … MONEY
+  cross-selling: ~cross-sell
   upselling: ~upsell|~cross-sell / ~suggest|~recommend … add-ons|extras|upgrades?|desserts?|wine|warranties
   customer service: ~help|~serve|~assist|~greet|~welcome|~support|~advise … GUESTS / ~answer|~resolve|~solve|~handle|~take|~settle … GUESTS … questions?|calls?|complaints?|requests?|issues?|orders?|problems?|concerns? / ~answer|~take|~handle … calls?|complaints?|chats / ~serve|~seat|~wait on … tables?|diners?|patients?|residents?|families / ~greet|~welcome|~counsel|~advise … patients?|families|parents|residents? / ~follow up with … GUESTS
   customer satisfaction: satisfaction|nps|csat|five-star|stars|online reviews?|positive reviews?|ratings? / ~cut|~reduce|~resolve … complaints? / customer scores?|review scores?|guest scores?|survey scores?|patient scores?|feedback scores?|\\d\\.\\d out of (?:5|five|10|ten)|compliments
   customer success: ~onboard|~renew|~keep|~train … customers?|accounts?|clients?
+  complaint handling: ~resolve|~handle|~solve|~answer|~address|~settle|~calm|~defuse … complaints?|concerns?|upset|angry
+  mediation: ~mediate
   conflict resolution: ~resolve|~settle|~handle|~defuse|~calm|~mediate|~solve … conflicts?|disputes?|complaints?|disagreements?|arguments?|upset|angry|concerns?|fights?|grievances? / ~de-escalate|~mediate / ~settle … issues? / ~handle|~resolve|~solve … (?:workplace|employee|staff|customer|guest|tenant|client|parent) … issues?|problems?
   live chat: chats?
   call center: calls? a day|calls? per day|calls? a shift|calls? per shift|calls? an hour|calls? per hour|calls? a week / ~answer|~take|~handle|~field|~make … calls? … a day|per day|a shift|per shift|an hour|per hour|a week|per week|daily
@@ -152,10 +161,10 @@ const TABLE = `
   auditing: ~audit|auditor / ~review|~check|~inspect … records?|books|files|charts|statements|controls|timesheets?
   internal controls: ~audit|~test|~write|~set up … controls?
   tax preparation: ~prepare|~file|~do|~complete … tax|taxes|returns?
-  loan processing: ~process|~close|~review|~underwrite|~approve … loans?|mortgages?|applications?
+  loan processing, lending: ~process|~close|~review|~underwrite|~approve … loans?|mortgages?|applications?
   claims processing: ~process|~review|~handle|~settle|~adjust|~pay|~close … claims?
   banking: teller|banker|bank
-  recruiting: ~hire|~recruit|~headhunt|recruiter / ~interview|~screen|~source|~find … candidates?|applicants? / ~fill … roles?|positions?|openings?|vacancies|jobs|seats
+  recruiting, talent acquisition: ~hire|~recruit|~headhunt|recruiter / ~interview|~screen|~source|~find … candidates?|applicants? / ~fill … roles?|positions?|openings?|vacancies|jobs|seats
   interviewing: interviewed|interviewing / ~interview … candidates?|applicants?
   onboarding: ~onboard|~orient / ~train|~welcome … NEW / ~set up … new … STAFF
   employee relations: ~handle|~resolve|~investigate|~settle|~advise|~mediate … grievances?|employees?|staff|managers?|disputes?
@@ -173,7 +182,7 @@ const TABLE = `
   change management: ~lead|~manage|~guide|~run|~roll out|~train|~bring|~plan … change|switch|move|rollout|transition|migration|merger / ~move|~switch|~migrate|~roll out … new / ~introduce … systems?|tools?|software|process|processes
   operations management: LEAD → operations|STORE|restaurants?|plants?|warehouses?|sites?|branch|branches|locations?|units?(?! tests?)|departments?|shifts?|floor|facility / operations manager
   strategic planning: ~write|~set|~build|~lead|~develop|~shape|~draw up|~create … strategy|strategic|roadmap|business plan|annual plan
-  process improvement: ~improve|~streamline|~simplify|~redesign|~rewrite|~rework|~automate|~speed up|~optimize|~optimise|~overhaul|~standardize|~standardise|~fix|~change … process|processes|procedures?|workflows?|steps|checklists?|forms?|operations|handoffs?|routes?|layout|system / ~cut|~reduce|~shorten|~save|~halve … time|times|hours|minutes|days|weeks|steps|delays?|waits?|turnaround|backlog / ~automate|~streamline / ~cut|~reduce|~lower|~halve … errors?|mistakes?|scrap|waste|downtime|breakdowns?|rework|late|no-shows|return visits / ~cut|~reduce|~shorten|~bring … from … minutes|hours|days|weeks|months / ~suggest|~propose|~introduce|~set up|~start … changes?|ideas?|systems?|tools?|checklists?|templates?|schedules? … saved|saving|cut|cutting / minutes|hours|days|weeks|months … down from
+  process improvement, continuous improvement: ~improve|~streamline|~simplify|~redesign|~rewrite|~rework|~automate|~speed up|~optimize|~optimise|~overhaul|~standardize|~standardise|~fix|~change … process|processes|procedures?|workflows?|steps|checklists?|forms?|operations|handoffs?|routes?|layout|system / ~cut|~reduce|~shorten|~save|~halve … time|times|hours|minutes|days|weeks|steps|delays?|waits?|turnaround|backlog / ~automate|~streamline / ~cut|~reduce|~lower|~halve … errors?|mistakes?|scrap|waste|downtime|breakdowns?|rework|late|no-shows|return visits / ~cut|~reduce|~shorten|~bring … from … minutes|hours|days|weeks|months / ~suggest|~propose|~introduce|~set up|~start … changes?|ideas?|systems?|tools?|checklists?|templates?|schedules? … saved|saving|cut|cutting / minutes|hours|days|weeks|months … down from
   business analysis: ~gather|~write|~collect|~map|~document … requirements|processes|user stories|needs / business analyst
   stakeholder management: ~report to|~brief|~update|~present to|~keep|~advise|~work with … executives?|board|directors?|leadership|leaders|partners|investors|sponsors?|stakeholders?
   policy development: ~write|~draft|~develop|~update|~create … policy|policies|rules|guidelines?
@@ -195,7 +204,7 @@ const TABLE = `
   data collection: ~collect|~gather|~record|~survey|~log … data|samples?|responses|information|measurements?|feedback|readings
   data visualization: ~chart|~visualize|~visualise / MAKE … dashboards?|charts?|graphs?
   statistical analysis: regression|statistical|statistics|significance
-  procurement: ~buy|~purchase|~source|~order|~procure|~negotiate … parts?|supplies|materials?|equipment|goods|food|products?|ingredients|stock|services|vendors?|suppliers? / purchase orders? / buyer
+  procurement, purchasing: ~buy|~purchase|~source|~order|~procure|~negotiate … parts?|supplies|materials?|equipment|goods|food|products?|ingredients|stock|services|vendors?|suppliers? / purchase orders? / buyer
   vendor management: ~manage|~choose|~negotiate with|~renegotiate with|~work with|~move to|~switch|~consolidate|~source|~oversee|~cut|~pick|~replace … vendors?|suppliers?|contractors?
   inventory management: ~count|~track|~order|~manage|~keep|~take|~control|~maintain|~rotate|~reduce … stock|inventory|supplies|parts|skus?
   cycle counts: ~count … stock|inventory|parts|items|skus? / (?:weekly|daily|monthly|yearly|annual|stock|inventory) counts?|stock ?takes?|stock ?taking
@@ -310,7 +319,8 @@ const TABLE = `
   litigation: (?:jury|bench|civil|criminal|court|mock) trials?|(?:to|at|for|through|\\d+) trials?(?! (?:runs?|periods?|balances?|users?|versions?|orders?|batch|lessons?))|depositions?|lawsuits?|hearings? / ~litigate / ~win|~settle|~argue|~try|~defend … cases?|lawsuits? / court (?:papers|filings?|cases?) / ~draft|~write|~file|~argue … motions?|pleadings?
   hair styling: ~cut|~color|~colour|~style … hair|clients? / hairdresser|hairstylist|barber|stylist
   personal training: ~train|~coach … clients?|(?<!(?:team|crew|staff|family|board) )members?
-  translation: ~translate|~interpret / interpreter|translator
+  translation: ~translate / translator
+  language interpretation: ~interpret … patients?|clients?|families|customers?|parents|visitors|court|hearings?|spanish|sign language / interpreter
   troubleshooting: ~troubleshoot|~diagnose|~debug / ~fix|~repair|~resolve|~solve|~trace … problems?|issues?|faults?|outages?|errors?|bugs?|breakdowns?|failures?|machines?|equipment|networks?|printers?|computers?|jams?|leaks? / ~solve|~resolve|~close … tickets?|requests?|incidents? / ~find … faults?|bugs?|cause
   technical support: ~fix|~solve|~resolve|~answer|~handle|~close|~support|~help … tickets?|users?|laptops?|computers?|printers?|passwords?
   help desk: tickets?|service desk
@@ -413,9 +423,9 @@ const pattern = (way: string): string =>
 const WAYS = new Map(
   TABLE.trim()
     .split('\n')
-    .map((l) => {
+    .flatMap((l) => {
       const at = l.indexOf(':')
-      return [l.slice(0, at).trim(), l.slice(at + 1).trim()] as const
+      return l.slice(0, at).trim().split(', ').map((name) => [name, l.slice(at + 1).trim()] as const)
     })
 )
 export const DOABLE = [...WAYS.keys()]

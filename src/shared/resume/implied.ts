@@ -55,6 +55,8 @@ const TABLE = `
   data pipelines: ETL, Airflow, dbt, data engineering
   ETL: Informatica, SSIS, DataStage, Airflow, dbt, data pipelines
   data integration: ETL
+  data quality: data governance
+  data governance: data quality
   data engineering: data pipelines, ETL, Airflow
   big data: Hadoop, Spark, Hive, Databricks, Flink
   business intelligence: Tableau, Power BI, Looker, Qlik, Cognos, SAP BusinessObjects
@@ -81,7 +83,12 @@ const TABLE = `
   test automation: Selenium, Cypress, Playwright, Appium, TestNG, Jest, JUnit, pytest
   software testing: test automation, unit testing, integration testing, end-to-end testing, performance testing, Selenium, Cypress, Playwright
   debugging: troubleshooting
-  scripting: Python, Bash, PowerShell, Perl, Ruby, Groovy, VBScript
+  scripting: shell scripting, Python, Bash, PowerShell, Perl, Ruby, Groovy, VBScript
+  shell scripting: Bash
+  Bash: shell scripting
+  multithreading: concurrency
+  concurrency: multithreading
+  mainframe: COBOL, JCL, CICS
   object-oriented programming: Java, C#, C++, Kotlin, Swift, Ruby, .NET, Spring
   software development: back-end development, front-end development, full-stack development, mobile development, web development, Python, Java, JavaScript, TypeScript, C#, C++, Go, Ruby, PHP
   web development: front-end development, full-stack development, HTML, React, Next.js, Angular, Vue, WordPress, Django, Laravel, Ruby on Rails
@@ -98,19 +105,29 @@ const TABLE = `
   Scrum: CSM
   monitoring: observability, Prometheus, Grafana, Datadog, New Relic, Splunk
   observability: Prometheus, Grafana, Datadog, New Relic, OpenTelemetry
-  cybersecurity: SIEM, penetration testing, vulnerability management, network security, CISSP, CISM, CompTIA Security+
+  cybersecurity: information security, SIEM, penetration testing, vulnerability management, network security, CISSP, CISM, CompTIA Security+
+  information security: cybersecurity, SIEM, vulnerability management, network security, CISSP, CISM, CompTIA Security+
   security: cybersecurity, network security, CISSP, CompTIA Security+
   network security: firewalls, VPN
   SIEM: Splunk
-  network administration: Cisco, CCNA, CompTIA Network+, DNS, DHCP, VPN, firewalls, network security
+  network administration: routing and switching, LAN/WAN, Cisco, CCNA, CompTIA Network+, TCP/IP, DNS, DHCP, VPN, firewalls, network security
+  routing and switching: CCNA, Cisco
+  LAN/WAN: routing and switching, CCNA, network administration
+  TCP/IP: routing and switching, CCNA, CompTIA Network+, DNS, DHCP, network administration
   identity and access management: Okta, SSO, OAuth, Active Directory
   system administration: Windows Server, Active Directory, SCCM, Intune
   hardware troubleshooting: CompTIA A+
   technical support: help desk, hardware troubleshooting, CompTIA A+
   help desk: Zendesk, Freshdesk, Intercom, ServiceNow, technical support
-  ITSM: ServiceNow, ITIL
-  disaster recovery: backups
-  UX: user research
+  ITSM: ServiceNow, ITIL, incident management, problem management
+  incident management: incident response, ITSM, ITIL, ServiceNow
+  problem management: ITSM, ITIL
+  disaster recovery: business continuity, backups
+  business continuity: disaster recovery
+  performance testing: JMeter, LoadRunner
+  UX: user research, usability testing
+  user research: usability testing
+  usability testing: user research
   UI design: Figma, Sketch, Adobe XD, design systems
   prototyping: Figma, Sketch, Adobe XD
   product management: roadmap, product strategy, PRDs
@@ -130,7 +147,8 @@ const TABLE = `
   typing: data entry, 10-key
   data entry: 10-key
   back office: data entry, administrative support
-  document management: SharePoint, record keeping
+  document management: document control, SharePoint, record keeping
+  document control: document management
   record keeping: document management, medical records, bookkeeping
   documentation: technical writing, charting, report writing, SOPs, record keeping, medical records
   report writing: financial reporting, MIS reporting, technical writing
@@ -143,24 +161,34 @@ const TABLE = `
 
   Adobe Creative Suite: Photoshop, Illustrator, InDesign, Premiere Pro, After Effects, Lightroom, Adobe XD
   graphic design: Photoshop, Illustrator, InDesign, Canva, CorelDRAW, Adobe Creative Suite, typography, packaging design
+  marketing materials: graphic design, copywriting
   web design: Webflow, Squarespace, Wix
-  video production: Premiere Pro, Final Cut Pro, DaVinci Resolve, After Effects
-  motion graphics: After Effects, Cinema 4D
+  video production: video editing, Premiere Pro, Final Cut Pro, DaVinci Resolve, After Effects
+  video editing: Premiere Pro, Final Cut Pro, DaVinci Resolve, After Effects, video production
+  motion graphics: animation, After Effects, Cinema 4D
+  animation: motion graphics, After Effects, Cinema 4D, Blender, 3ds Max
   photography: Lightroom
   3D modeling: SolidWorks, SketchUp, Blender, Rhino 3D, Revit, CATIA, Creo, Autodesk Inventor, Fusion 360, Siemens NX, 3ds Max, Cinema 4D, ZBrush
-  content creation: copywriting, video production, photography, content marketing
-  content management systems: WordPress, Drupal, Joomla, Webflow, Squarespace, Wix
-  digital marketing: SEO, Google Ads, Meta Ads, LinkedIn Ads, SEM, paid acquisition, email marketing, social media, content marketing
-  marketing campaigns: email marketing, paid acquisition, Google Ads, Meta Ads
+  content creation: content writing, copywriting, video production, photography, content marketing
+  content writing: copywriting, content creation
+  copywriting: content writing
+  content management systems: WordPress, Drupal, Joomla, Sitecore, Contentful, Webflow, Squarespace, Wix
+  digital marketing: SEO, PPC, paid media, Google Ads, Meta Ads, LinkedIn Ads, SEM, email marketing, social media, content marketing
+  marketing campaigns: email marketing, paid media, Google Ads, Meta Ads
   marketing automation: HubSpot, Marketo, Pardot, Salesforce Marketing Cloud, ActiveCampaign, Braze, Klaviyo
   email marketing: Mailchimp, Constant Contact, Klaviyo, Braze
-  paid acquisition: Google Ads, Meta Ads, LinkedIn Ads, SEM
-  SEM: Google Ads, paid acquisition
+  newsletters: email marketing
+  paid media: PPC, Google Ads, Meta Ads, LinkedIn Ads, SEM
+  PPC: Google Ads, SEM, paid media
+  media planning: paid media, advertising
+  SEM: PPC, Google Ads, paid media
   SEO: Semrush, Ahrefs, Google Search Console
-  advertising: Google Ads, Meta Ads, LinkedIn Ads, paid acquisition, SEM
+  advertising: media planning, PPC, paid media, Google Ads, Meta Ads, LinkedIn Ads, SEM
   social media: Hootsuite, Sprout Social, Sprinklr, community management, influencer marketing
   brand management: brand strategy
   brand strategy: brand management
+  market research: competitive analysis
+  competitive analysis: market research
   e-commerce: Shopify, Magento, WooCommerce, BigCommerce, Amazon Seller Central
 
   CRM: Salesforce, HubSpot, Zoho, Dynamics 365, Blackbaud, DonorPerfect
@@ -168,11 +196,18 @@ const TABLE = `
   prospecting: cold calling, lead generation, LinkedIn Sales Navigator, ZoomInfo
   inside sales: cold calling
   outside sales: territory management
+  channel sales: dealer management
+  dealer management: channel sales
+  upselling: cross-selling
+  cross-selling: upselling
   sales presentations: product demonstrations
   account management: customer success, client relationships
   client relationships: account management, customer success, tenant relations
   customer success: account management, customer retention
-  customer service: customer success, call center, help desk, front desk, live chat, technical support, table service, tenant relations, client relationships
+  customer service: customer success, call center, help desk, front desk, live chat, technical support, table service, tenant relations, client relationships, complaint handling
+  complaint handling: conflict resolution
+  conflict resolution: complaint handling, mediation
+  mediation: conflict resolution
   retail: store management, store operations, merchandising
   store operations: store management
   stocking: stock rotation, merchandising
@@ -201,7 +236,15 @@ const TABLE = `
   payroll: ADP, Gusto, Paychex, Paycom, Paylocity
   cost control: food cost, labor cost, P&L management
   budgeting: financial planning, P&L management
-  financial planning: budgeting, forecasting
+  financial planning: FP&A, budgeting, forecasting
+  FP&A: financial planning, budgeting + forecasting
+  taxation: tax preparation, GST, TDS
+  tax preparation: taxation
+  lending: loan processing
+  loan processing: lending
+  investment management: portfolio management, wealth management
+  portfolio management: investment management, wealth management
+  wealth management: investment management
   financial management: budgeting, P&L management
   financial analysis: financial modeling, variance analysis, valuation
   financial modeling: valuation
@@ -216,10 +259,19 @@ const TABLE = `
   contract management: contract negotiation, contract drafting
   legal research: Westlaw, LexisNexis
   legal writing: contract drafting
-  litigation: Relativity
+  litigation: depositions, e-discovery, Relativity
+  e-discovery: Relativity
+  estate planning: probate
+  intellectual property: patents, trademarks
 
   HRIS: Workday, ADP, BambooHR, UKG, Paycom, Paylocity, PeopleSoft, SAP SuccessFactors, Gusto, Paychex
-  recruiting: applicant tracking systems, iCIMS, job boards, Naukri
+  recruiting: talent acquisition, applicant tracking systems, iCIMS, job boards, Naukri
+  talent acquisition: recruiting
+  talent management: succession planning, workforce planning
+  succession planning: talent management
+  workforce planning: talent management, resource planning, capacity planning
+  employee relations: labor relations
+  labor relations: employee relations
   interviewing: recruiting
   applicant tracking systems: iCIMS
   learning and development: staff training, instructional design
@@ -231,37 +283,63 @@ const TABLE = `
   project management: PMP, CAPM, program management
   project planning: project management, Microsoft Project
   project scheduling: Microsoft Project, Primavera P6
-  process improvement: lean manufacturing, 5S, quality improvement
+  process improvement: continuous improvement, lean manufacturing, Six Sigma, kaizen, 5S, quality improvement
+  continuous improvement: process improvement, Six Sigma, kaizen, lean manufacturing, 5S
+  resource planning: capacity planning, workforce planning
+  capacity planning: resource planning
   quality control: quality assurance, statistical process control
   quality assurance: quality control, software testing, test automation, quality management systems
-  root cause analysis: FMEA
+  quality management systems: ISO 9001, ISO 13485, AS9100, IATF 16949
+  root cause analysis: corrective actions, FMEA
+  corrective actions: root cause analysis
   KPIs: OKRs
 
-  supply chain: logistics, procurement, demand planning
-  logistics: shipping and receiving, route planning, dispatching, fleet management, supply chain, import and export
-  procurement: SAP Ariba, Coupa
+  supply chain: logistics, procurement, purchasing, demand planning
+  logistics: shipping and receiving, freight forwarding, route planning, dispatching, fleet management, supply chain, import and export
+  procurement: purchasing, strategic sourcing, purchase orders, SAP Ariba, Coupa
+  purchasing: procurement, purchase orders, strategic sourcing
+  strategic sourcing: procurement
+  purchase orders: purchasing, procurement, accounts payable
+  import and export: customs clearance, freight forwarding
+  customs clearance: import and export
+  freight forwarding: import and export
   warehouse: order picking, shipping and receiving, forklift, RF scanners, warehouse management system, pallet jack, reach truck
   material handling: forklift, pallet jack, reach truck, loading and unloading
   forklift: reach truck
   DOT regulations: electronic logs, pre-trip inspections, DOT medical card
   manufacturing: lean manufacturing, GMP, machining, assembly, CNC, injection molding, production planning, fabrication
-  lean manufacturing: 5S
+  lean manufacturing: Six Sigma, kaizen, 5S, value stream mapping
+  kaizen: lean manufacturing
+  value stream mapping: lean manufacturing
   machine operation: CNC, machining, injection molding
   machining: CNC, Mastercam
   CNC: Mastercam
   equipment maintenance: preventive maintenance, HVAC, automotive repair
   preventive maintenance: equipment maintenance
   automotive repair: ASE certification
-  HVAC: EPA certification
+  HVAC: refrigeration, EPA certification
+  refrigeration: HVAC
+  aircraft maintenance: avionics
+  facilities maintenance: facilities management
+  facilities management: facilities maintenance
+  work orders: CMMS
+  power tools: hand tools
+  hand tools: power tools
   workplace safety: OSHA, hazardous materials handling
   construction: carpentry, concrete, roofing, drywall, masonry, construction management
   construction management: construction administration, subcontractor management, Procore, Buildertrend
-  cost estimating: quantity takeoffs, Xactimate, quoting
+  cost estimating: quantity takeoffs, BOQ, quantity surveying, Xactimate, quoting, bidding
+  BOQ: quantity surveying, quantity takeoffs
+  quantity surveying: BOQ, quantity takeoffs
+  bidding: tendering, RFPs, cost estimating
+  tendering: bidding, RFPs
+  RFPs: proposal writing, tendering, bidding
   quoting: cost estimating
-  blueprint reading: schematics
-  schematics: blueprint reading
+  blueprint reading: schematics, technical drawings
+  schematics: blueprint reading, technical drawings
+  technical drawings: blueprint reading, schematics, CAD, AutoCAD, SolidWorks
   property management: Yardi, AppFolio, leasing, tenant relations
-  real estate: real estate license, property management, leasing
+  real estate: real estate license, property management, leasing, multifamily
   CAD: AutoCAD, SolidWorks, Revit, CATIA, Creo, Autodesk Inventor, Siemens NX, Fusion 360, MicroStation, Civil 3D, SketchUp, Rhino 3D, Tekla
   BIM: Revit, Navisworks, Tekla
   GIS: ArcGIS
@@ -269,8 +347,13 @@ const TABLE = `
   mechanical design: SolidWorks, CATIA, Creo, Autodesk Inventor, Siemens NX
   structural design: STAAD Pro, ETABS, SAP2000
   PCB design: Altium
-  PLCs: Studio 5000, FactoryTalk
-  SCADA: Wonderware, FactoryTalk
+  PLCs: Allen-Bradley, Studio 5000, FactoryTalk
+  SCADA: HMI, Wonderware, FactoryTalk
+  HMI: SCADA, Wonderware, FactoryTalk
+  embedded systems: firmware, microcontrollers, Embedded C, RTOS
+  firmware: embedded systems, microcontrollers, Embedded C
+  microcontrollers: embedded systems, Embedded C
+  FPGA: VHDL, Verilog
   hydrology: HEC-RAS, SWMM
   hydraulics: HEC-RAS
   stormwater: SWMM, StormCAD
@@ -288,28 +371,52 @@ const TABLE = `
   treatment planning: care planning
   care coordination: case management, discharge planning
   medical billing: revenue cycle management
+  medical coding: ICD-10, CPT coding
+  ICD-10: medical coding
+  CPT coding: medical coding
   revenue cycle management: medical billing
   medication administration: injections, IV therapy, immunizations
   specimen collection: phlebotomy
   injections: immunizations
-  infection control: sterile technique
-  laboratory testing: microbiology, molecular biology, ELISA, HPLC, cell culture, flow cytometry
-  pharmacy: CPhT, B.Pharm, D.Pharm, M.Pharm
-  mental health: psychotherapy, LCSW, LMFT, LPC, substance abuse treatment
+  infection control: sterile technique, sterile processing
+  sterile technique: sterile processing
+  sterile processing: sterile technique
+  chronic disease management: diabetes care
+  primary care: family medicine, internal medicine
+  family medicine: primary care
+  laboratory testing: microbiology, molecular biology, PCR, ELISA, HPLC, chromatography, cell culture, flow cytometry
+  molecular biology: PCR
+  chromatography: HPLC
+  analytical chemistry: HPLC, chromatography, mass spectrometry
+  clinical trials: clinical research, Good Clinical Practice
+  clinical research: clinical trials, Good Clinical Practice
+  Good Clinical Practice: clinical research, clinical trials
+  public health: epidemiology
+  pharmacy: dispensing, compounding, CPhT, B.Pharm, D.Pharm, M.Pharm
+  dispensing: pharmacy, CPhT
+  mental health: psychiatry, psychotherapy, LCSW, LMFT, LPC, substance abuse treatment
   counseling: psychotherapy, LPC, LMFT, LCSW
   social work: LCSW
   applied behavior analysis: BCBA, RBT
   radiology: X-ray, CT scans, MRI, mammography, ARRT
+  ultrasound: echocardiography, RDMS
   rehabilitation: physical therapy, occupational therapy, speech therapy
+  personal training: group fitness, strength and conditioning
+  group fitness: personal training
+  strength and conditioning: personal training
+  translation: language interpretation
+  language interpretation: translation
 
   childcare: early childhood
   early childhood: childcare
   child development: early childhood
   lesson planning: curriculum development
   curriculum development: instructional design
+  instructional design: e-learning
+  e-learning: instructional design
   learning management systems: Canvas LMS, Blackboard, Google Classroom, Schoology, Moodle
   fundraising: grant writing, Blackbaud, DonorPerfect
-  proposal writing: grant writing
+  proposal writing: RFPs, grant writing, tendering, bidding
   nonprofit: fundraising, grant writing
   event planning: event marketing, trade shows
 
@@ -323,6 +430,12 @@ const TABLE = `
   B.Pharm: M.Pharm
   D.Pharm: B.Pharm, M.Pharm
   EIT: PE license
+  CCNA: CCNP, CCIE
+  CCNP: CCIE
+  PHR: SPHR
+  SHRM-CP: SHRM-SCP
+  LMSW: LCSW
+  EMT: paramedic
   CAPM: PMP
   driver's license: CDL
 `

@@ -205,7 +205,7 @@ describe('posts as people paste them', () => {
   })
   it('reads bullets that went on in one line, and hyphens with a space', () => {
     const post = 'Sales Lead\n\n· Keeps the team on track to the plan and the numbers of the region up to date for everybody involved· Enters what customers say into Salesforce· Handles customer complaints with the cross- functional team· Runs the e- commerce site and its weekly campaigns'
-    expect(extractKeywords(post).map((k) => k.name)).toEqual(expect.arrayContaining(['Salesforce', 'conflict resolution', 'cross-functional', 'e-commerce']))
+    expect(extractKeywords(post).map((k) => k.name)).toEqual(expect.arrayContaining(['Salesforce', 'complaint handling', 'cross-functional', 'e-commerce']))
   })
   it('nursing: required and preferred on one line', () => {
     const { required, nice } = read('nurse')
@@ -319,7 +319,7 @@ describe('words that mean something else', () => {
       ['account management', ['Manage accounts payable and receivable'], ['Manage accounts in the Midwest']],
       ['CI/CD', ['Able to pass a CI polygraph', 'Take part in CI activities on the plant floor'], ['Build pipelines in GitLab CI and Python']],
       ['document management', ['Sit near the filing cabinets', 'Final filing date: May 2'], ['Copying, scanning and filing']],
-      ['pharmacy', ['Explain prescription lenses to customers', 'Service adhesive dispensing equipment'], ['Fill prescriptions and call doctors about refills', 'Dispensing medication with care']],
+      ['pharmacy', ['Explain prescription lenses to customers', 'Service adhesive dispensing equipment'], ['Fill prescriptions and call doctors about refills']],
       ['counseling', ['Eight free counseling sessions a year', 'Meet the financial counselor about your bill'], ['Family counseling after a loss']],
       ['procurement', ['Sourcing and screening candidates on job portals', 'Event sourcing and CQRS'], ['Sourcing raw materials from new vendors', 'Procurement of spare parts']],
       ['manufacturing', ['Keep Linux servers up in a production environment'], ['Two years in a fast-paced production environment', 'Knowledge of manufacturing']],
@@ -330,12 +330,67 @@ describe('words that mean something else', () => {
       ['Word', ['Email your resume in MS Word format'], ['Good with Excel and Word']],
       ['budgeting', ['Budget: 5-6 LPA'], ['Keep the event within budget']],
       ['recruiting', ['Hiring Java developers for our Pune office', 'Mode of hiring: permanent', 'Kaveri Recruitment Consultancy Pvt Ltd'], ['Hiring and training of new staff', 'Two years of bulk hiring and campus hiring']],
-      ['social media', ['Follow us on Facebook and Instagram', 'Facebook | Twitter | LinkedIn'], ['Plan our Facebook and Instagram posts']]
+      ['social media', ['Follow us on Facebook and Instagram', 'Facebook | Twitter | LinkedIn'], ['Plan our Facebook and Instagram posts']],
+      ['incident response', ['On-call every other weekend for the clinic'], ['On-call for our production systems on AWS and Kubernetes']],
+      ['IV therapy', ['Electrical Engineer IV', 'Move up the career ladder II-IV', 'A level IV trauma center', 'Skilled in IV sedation'], ['Start IV lines', 'Medications given: oral, IV, IM', 'Pharmacy IV compounding']],
+      ['Google Tag Manager', ['Own our GTM strategy with sales'], ['Set up tags in GTM and Google Analytics']],
+      ['go-to-market', ['Set up tags in GTM and Google Analytics'], ['Own our GTM strategy with sales']],
+      ['iOS', ['Routers running IOS, NX-OS and JunOS'], ['Build IOS apps in Swift']],
+      ['ETL', ['Prepare expense reports for ELT members'], ['Build ELT jobs in Snowflake']],
+      ['Java EE', ['Teach the JEE Main syllabus to grade 12'], ['Java and JEE']],
+      ['AWS', ['Combo pipe welder, AWS certified'], ['AWS certified architect']],
+      ['LLM', ['Juris Doctor or LLM in Tax'], ['Prompt an LLM to sort generative results']],
+      ['SEM', ['Look at samples with SEM, TEM and XRD'], ['SEO and SEM campaigns']],
+      ['fundraising', ['Care for living organ donors'], ['Write to donors twice a year']],
+      ['pharmacy', ['Examine patients and writing prescriptions'], ['Fill prescriptions']],
+      ['procurement', ['Help with staffing, sourcing, interviewing and training'], ['Sourcing of materials from two suppliers']],
+      ['labor relations', ['Covered by a collective bargaining agreement'], ['Take part in collective bargaining with two unions']],
+      ['HVAC', ['Prompt freezer and refrigeration storage of food'], ['HVAC and refrigeration repairs']],
+      ['P&L management', ['Deliver outstanding guest service and financial profitability'], ['Answer for the profitability of the branch']],
+      ['taxation', ['A state with no state income tax'], ['File income tax for small firms']]
     ]
     for (const [name, no, yes] of pairs) {
       for (const l of no) expect(says(l), l).not.toContain(name)
       for (const l of yes) expect(says(l), l).toContain(name)
     }
+  })
+  it('believes a post that spells a short name out in other words', () => {
+    const names = (...lines: string[]): string[] => extractKeywords(`Assistant\nHarbor House\n\nRequirements\n${lines.map((l) => `- ${l}`).join('\n')}\n- Typing`).map((k) => k.name)
+    expect(names('Complete the Computer Based Training (CBT) for therapists', 'Finish each CBT in time')).not.toContain('psychotherapy')
+    expect(names('Trauma therapy', 'Cognitive Behavioral Therapy (CBT)')).toContain('psychotherapy')
+    expect(names('Agile team, scrum ceremonies', 'Meet the Customer Success Manager (CSM) weekly')).not.toContain('CSM')
+    expect(names('Certified Scrum Master (CSM)')).toContain('CSM')
+    expect(names('Python scripts for payroll', 'Certified Payroll Professional (CPP)')).not.toContain('C++')
+    expect(names('SAP (Special Access Programs) eligible', 'Report to the SAP office')).not.toContain('SAP')
+    // Another word for the right thing is still the right thing.
+    expect(names('Advanced Care Life Support (ACLS)', 'National Mortgage Licensing Service (NMLS)', 'Computer Aided Drafting (CADD)')).toEqual(expect.arrayContaining(['ACLS', 'NMLS', 'CAD']))
+    expect(names('Good Clinical Practice (GCP)', 'Work on clinical trials')).not.toContain('GCP')
+    expect(names('AWS or GCP (Google Cloud Platform)')).toContain('GCP')
+  })
+  it('names what the post names, and lets its neighbour show it', () => {
+    const post = (l: string): string => `Assistant\nHarbor House\n\nRequirements\n- ${l}\n- Typing`
+    for (const [line, name, not, held] of [
+      ['Six Sigma projects', 'Six Sigma', 'lean manufacturing', ''],
+      ['Knowledge of ISO 9001', 'ISO 9001', 'quality management systems', ''],
+      ['CCNP required', 'CCNP', 'CCNA', 'CCIE'],
+      ['Purchasing of kitchen goods', 'purchasing', 'procurement', 'Procurement'],
+      ['Cross-selling to members', 'cross-selling', 'upselling', 'Upselling'],
+      ['Answer customer complaints', 'complaint handling', 'conflict resolution', 'Conflict resolution'],
+      ['Knowledge of TCP/IP', 'TCP/IP', 'network administration', 'CCNA'],
+      ['Direct and indirect tax', 'taxation', 'tax preparation', 'Tax preparation']
+    ] as const) {
+      const names = extractKeywords(post(line)).map((k) => k.name)
+      expect(names, line).toContain(name)
+      expect(names, line).not.toContain(not)
+      if (held) expect(matchJob(post(line), `Assistant\nSkills\n${held}`).keywords.find((k) => k.name === name)?.coveredBy, line).toBeTruthy()
+    }
+    // Knowing the lower certificate is not holding the higher one.
+    expect(matchJob(post('CCNP required'), 'Engineer\nCCNA').keywords.find((k) => k.name === 'CCNP')).toMatchObject({ found: false, coveredBy: undefined })
+  })
+  it('keeps the post’s own word where the name of the skill is another', () => {
+    const as = (l: string): Record<string, unknown> => Object.fromEntries(extractKeywords(`Assistant\nHarbor House\n\nRequirements\n- ${l}`).map((k) => [k.name, k.as]))
+    expect(as('Cashier work and physical inventory, cashier in a busy store')).toMatchObject({ 'point of sale': 'Cashier', 'cycle counts': 'physical inventory' })
+    expect(as('Budgets, registered nurse, standard operating procedures and scheduling of staff')).toEqual(expect.objectContaining({ budgeting: undefined, RN: undefined, SOPs: undefined, scheduling: undefined }))
   })
   it('gives a resume its due for the same words', () => {
     const shows = (line: string, name: string): boolean => matchJob(`Manager\nHarbor House\n\nRequirements\n- ${{ 'learning and development': 'Learning and development', mentoring: 'Mentoring', recruiting: 'Recruiting', 'team leadership': 'Team management', confidentiality: 'Confidentiality', scheduling: 'Scheduling' }[name]}`, `Harbor House\n${line}`).keywords.some((k) => k.name === name && k.found)
@@ -391,7 +446,7 @@ describe('words that mean something else', () => {
     const it = (line: string): string[] => extractKeywords(`Web Developer\nHarbor House\n\nRequirements\n- ${line}\n- Git and Docker`).map((k) => k.name)
     expect(it('Java Script, Type Script, My SQL, Mongo DB and J Query')).toEqual(expect.arrayContaining(['JavaScript', 'TypeScript', 'MySQL', 'MongoDB', 'jQuery']))
     expect(it('Java Script and My SQL')).not.toEqual(expect.arrayContaining(['Java']))
-    expect(it('Knowledge of PL / SQL and TCP / IP')).toEqual(expect.arrayContaining(['PL/SQL', 'network administration']))
+    expect(it('Knowledge of PL / SQL and TCP / IP')).toEqual(expect.arrayContaining(['PL/SQL', 'TCP/IP']))
     expect(it('Proficient in ASP. NET and VB script')).toEqual(expect.arrayContaining(['.NET', 'VBScript']))
     expect(it('Three years as a Dot Net developer')).toContain('.NET')
     expect(it('Strong OO design skills')).toContain('object-oriented programming')

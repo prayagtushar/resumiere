@@ -524,7 +524,7 @@ function Missing({ title, items, onAddSkill, right }: { title: string; items: Ke
           <li key={k.name} data-keyword={k.name} data-found={false} className="flex min-h-8 items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-surface-2">
             <span className="h-4 w-4 shrink-0 rounded-full border-[1.5px] border-line-strong" />
             <span className="text-[13px] font-medium">{skillLabel(k.name)}</span>
-            <span className="text-[11px] text-fg-faint">{[KIND_LABEL[k.kind], k.mentions > 1 && `${k.mentions}× in post`].filter(Boolean).join(' · ')}</span>
+            <span className="text-[11px] text-fg-faint">{[KIND_LABEL[k.kind], k.as ? `“${k.as.length > 32 ? `${k.as.slice(0, 30)}…` : k.as}” in the post` : k.mentions > 1 && `${k.mentions}× in post`].filter(Boolean).join(' · ')}</span>
             {onAddSkill && k.kind !== 'term' && k.kind !== 'credential' && (
               <button className="btn ml-auto h-6 px-2 text-[11.5px] text-accent" aria-label={`Add ${skillLabel(k.name)} to Skills`} title="Adds it to your Skills section. Only add skills you actually have." onClick={() => onAddSkill(k)}>
                 <Plus size={12} /> Skills

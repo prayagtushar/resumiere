@@ -3,7 +3,7 @@ import { JOB_WORD, readPost } from './readPost'
 import { CITIES } from './cities'
 import { FILLER, HOLLOW, NOT_ALONE } from './filler'
 import { impliedBy } from './implied'
-import { CREDENTIALS, EVERYDAY, PROGRAMS } from './skillNames'
+import { CREDENTIALS, EVERYDAY, PROGRAMS, STANDS_FOR } from './skillNames'
 import type { ResumeData, ResumeDoc } from './types'
 
 /** A post may say "constructor", which every object answers to. */
@@ -30,7 +30,7 @@ export const SKILLS: Skill[] = [
   ...S('language', [
     ['JavaScript', 'JS', 'ECMAScript', 'ES6'], ['TypeScript', 'TS'], 'Python', 'Java', ['Go', 'Golang'], 'Rust', ['C++', 'CPP'], ['C#', 'CSharp'], 'C',
     'Kotlin', 'Swift', 'Objective-C', 'Ruby', 'PHP', 'Scala', 'Elixir', 'Erlang', 'Haskell', 'Clojure', 'Dart', 'Lua', 'Perl', 'R',
-    'MATLAB', 'Julia', ['Bash', 'shell scripting', 'shell scripts', 'shell script'], 'PowerShell', 'SQL', ['HTML', 'HTML5'], ['CSS', 'CSS3'], ['Sass', 'SCSS'], 'Solidity', 'Zig', 'OCaml', 'F#',
+    'MATLAB', 'Julia', 'Bash', 'PowerShell', 'SQL', ['HTML', 'HTML5'], ['CSS', 'CSS3'], ['Sass', 'SCSS'], 'Solidity', 'Zig', 'OCaml', 'F#',
     ['Visual Basic', 'VB.NET', 'VB', 'VB6'], ['VBScript', 'VB Script', 'VB scripting'], 'COBOL', 'Groovy', 'ABAP', ['PL/SQL', 'PL SQL'], ['T-SQL', 'Transact-SQL'], 'XML', 'JSON'
   ]),
   ...S('framework', [
@@ -50,7 +50,7 @@ export const SKILLS: Skill[] = [
     'Heroku', 'Firebase', 'Supabase', 'Nginx', 'Linux', ['CI/CD', 'CI', 'continuous integration', 'continuous delivery'], ['GitHub Actions'], ['Azure DevOps'], 'Jenkins',
     'CircleCI', 'GitLab', 'ArgoCD', 'Prometheus', 'Grafana', 'Datadog', ['OpenTelemetry', 'OTel'], 'Sentry', 'New Relic', 'Splunk', ['ELK', 'Elastic Stack'],
     ['VMware', 'vSphere', 'ESXi'], 'Hyper-V', 'Citrix', 'OpenShift', 'Puppet', ['Unix'], ['Windows Server'], ['Active Directory'], ['cloud computing', 'cloud infrastructure', 'cloud architecture', 'cloud services'],
-    ['infrastructure as code', 'IaC'], ['Tomcat', 'Apache Tomcat'], ['WebLogic', 'Oracle WebLogic'], ['WebSphere', 'IBM WebSphere'], ['JBoss', 'WildFly'], ['mainframe', 'mainframes', 'JCL', 'CICS']
+    ['infrastructure as code', 'IaC'], ['Tomcat', 'Apache Tomcat'], ['WebLogic', 'Oracle WebLogic'], ['WebSphere', 'IBM WebSphere'], ['JBoss', 'WildFly'], ['mainframe', 'mainframes'], 'JCL', 'CICS'
   ]),
   ...S('data', [
     ['PostgreSQL', 'Postgres'], ['SQL Server', 'MSSQL', 'MS SQL'], 'MySQL', 'SQLite', ['MongoDB', 'Mongo'], 'Redis', 'Cassandra', 'DynamoDB', 'Elasticsearch', 'OpenSearch', 'Kafka',
@@ -71,7 +71,7 @@ export const SKILLS: Skill[] = [
     'Git', 'GitHub', 'Jira', 'Confluence', 'Figma', 'Sketch', 'Notion', 'Postman', 'Xcode', ['Android Studio'], ['VS Code'], 'Bazel', 'Gradle', 'Maven',
     ['npm'], 'Yarn', 'pnpm', 'fastlane', ['TestFlight'], ['App Store'], ['Google Play'], 'Stripe', 'Twilio', ['Salesforce', 'SFDC', 'Salesforce.com'], 'HubSpot', 'Segment', 'Amplitude',
     'Mixpanel', ['Google Analytics', 'GA4'], 'Webflow', ['WordPress', 'Word Press'], 'Shopify',
-    'Zustand', ['ServiceNow', 'Service Now'], 'Bitbucket', 'Visual Studio', 'Power Automate', 'Power Apps', 'Swagger', 'SonarQube', 'MuleSoft', 'Okta', 'Intune', 'SCCM', 'Wireshark', ['Cisco', 'Cisco Meraki']
+    'Zustand', ['ServiceNow', 'Service Now'], 'Bitbucket', 'Visual Studio', 'Power Automate', 'Power Apps', 'Swagger', 'SonarQube', 'MuleSoft', 'Okta', 'Intune', 'SCCM', 'Wireshark', ['Cisco', 'Cisco Meraki'], 'JMeter', ['LoadRunner', 'Load Runner']
   ]),
   ...S('practice', [
     ['microservices', 'microservice'], ['distributed systems'], ['system design'], ['API design'], ['event-driven', 'event driven'], ['TDD', 'test-driven development'],
@@ -79,17 +79,17 @@ export const SKILLS: Skill[] = [
     ['DevOps'], ['SRE', 'site reliability'], ['observability'], ['monitoring'], ['incident response', 'on-call'], ['security'], ['OAuth', 'OAuth2'], ['SSO'],
     ['accessibility', 'a11y', 'WCAG'], ['performance optimization', 'performance tuning'], ['caching'], ['scalability', 'scalable'], ['high availability'],
     ['A/B testing', 'A/B tests', 'A/B test', 'experimentation'], ['data modeling'], ['design systems', 'design system'], ['responsive design', 'responsive interfaces', 'responsive layouts'], ['SEO', 'search engine optimization', 'search engine optimisation', 'on-page SEO', 'off-page SEO', 'link building'], ['mobile development', 'mobile app development', 'mobile application development', 'mobile applications development', 'mobile applications'], ['web services', 'web service', 'SOAP web services', 'RESTful web services'], ['SOAP'], ['SOA', 'service-oriented architecture', 'service oriented architecture'],
-    ['object-oriented programming', 'OOP', 'OOPS', 'OOPs', 'object-oriented design', 'object-oriented', 'OO programming', 'OO design', 'OO concepts', 'OO principles', 'OO languages', 'OO development', 'OO analysis', 'OOAD'], ['functional programming'], ['data structures'], ['algorithms'], ['concurrency', 'multithreading'],
-    ['mentoring', 'mentorship'], ['technical leadership'], ['stakeholder management'], ['cross-functional'], ['product management'], ['user research', 'usability testing', 'usability tests', 'user interviews'],
+    ['object-oriented programming', 'OOP', 'OOPS', 'OOPs', 'object-oriented design', 'object-oriented', 'OO programming', 'OO design', 'OO concepts', 'OO principles', 'OO languages', 'OO development', 'OO analysis', 'OOAD'], ['functional programming'], ['data structures'], ['algorithms'], ['concurrency'], ['multithreading'],
+    ['mentoring', 'mentorship'], ['technical leadership'], ['stakeholder management'], ['cross-functional'], ['product management'], ['user research', 'user interviews'], ['usability testing', 'usability tests'],
     ['UX', 'user experience'], ['UI design', 'user interface design', 'UI/UX design', 'UI/UX'], ['prototyping'], ['documentation'], ['communication'], ['state management'], ['end-to-end testing', 'end-to-end tests', 'E2E tests', 'E2E testing'],
     ['software development', 'software engineering', 'application development'], ['web development'], ['full-stack development', 'full-stack'], ['front-end development', 'frontend', 'front-end', 'front-end developer', 'front-end engineer', 'UI development', 'UI developer'],
-    ['back-end development', 'backend', 'back-end', 'back-end developer', 'back-end engineer'], ['SDLC', 'software development life cycle', 'software development lifecycle'], ['computer science'], ['design patterns'], ['scripting'], ['version control', 'source control'],
-    ['debugging'], ['configuration management'], ['software architecture', 'solution architecture', 'system architecture'], ['production support', 'application support'], ['performance testing', 'load testing', 'JMeter', 'LoadRunner'], ['big data'], ['stored procedures', 'stored procedure'], ['software testing', 'test plans', 'test cases', 'manual testing', 'regression testing', 'functional testing', 'QA testing', 'UAT', 'user acceptance testing'], ['test automation', 'automated testing', 'automated tests', 'automation testing', 'QA automation'],
-    ['system administration', 'systems administration', 'system administrator', 'systems administrator', 'group policy', 'server administration'], ['network administration', 'TCP/IP', 'LAN/WAN', 'LAN', 'WAN', 'routing and switching', 'network infrastructure', 'network engineering', 'network administrator', 'computer networking', 'computer networks', 'network configuration', 'networking'],
+    ['back-end development', 'backend', 'back-end', 'back-end developer', 'back-end engineer'], ['SDLC', 'software development life cycle', 'software development lifecycle'], ['computer science'], ['design patterns'], ['scripting'], ['shell scripting', 'shell scripts', 'shell script'], ['version control', 'source control'],
+    ['debugging'], ['configuration management'], ['software architecture', 'solution architecture', 'system architecture'], ['production support', 'application support'], ['performance testing', 'load testing'], ['big data'], ['stored procedures', 'stored procedure'], ['software testing', 'test plans', 'test cases', 'manual testing', 'regression testing', 'functional testing', 'QA testing', 'UAT', 'user acceptance testing'], ['test automation', 'automated testing', 'automated tests', 'automation testing', 'QA automation'],
+    ['system administration', 'systems administration', 'system administrator', 'systems administrator', 'group policy', 'server administration'], ['TCP/IP'], ['LAN/WAN', 'LAN', 'WAN'], ['routing and switching'], ['network administration', 'network infrastructure', 'network engineering', 'network administrator', 'computer networking', 'computer networks', 'network configuration', 'networking'],
     ['network security'], ['firewalls', 'firewall'], ['VPN', 'VPNs'], ['DNS'], ['DHCP'], ['virtualization'], ['operating systems'], ['Windows', 'Microsoft Windows'], ['macOS', 'Mac OS'], ['hardware troubleshooting', 'computer hardware', 'PC repair', 'hardware support'],
-    ['cybersecurity', 'cyber security', 'information security'], ['penetration testing', 'pen testing'], ['vulnerability management', 'vulnerability assessment', 'vulnerability assessments'], ['SIEM'], ['identity and access management', 'IAM', 'identity management'], ['encryption'],
-    ['disaster recovery', 'business continuity'], ['backups', 'backup and recovery'], ['database administration', 'database management', 'database administrator'], ['relational databases', 'relational database', 'RDBMS'], ['database design', 'schema design'],
-    ['data science'], ['data engineering'], ['data governance', 'data quality'], ['data migration'], ['data integration'], ['data mining'], ['IoT', 'Internet of Things'], ['blockchain'], ['ITSM', 'IT service management', 'incident management', 'problem management']
+    ['cybersecurity', 'cyber security'], ['information security', 'InfoSec'], ['penetration testing', 'pen testing'], ['vulnerability management', 'vulnerability assessment', 'vulnerability assessments'], ['SIEM'], ['identity and access management', 'IAM', 'identity management'], ['encryption'],
+    ['disaster recovery'], ['business continuity'], ['backups', 'backup and recovery'], ['database administration', 'database management', 'database administrator'], ['relational databases', 'relational database', 'RDBMS'], ['database design', 'schema design'],
+    ['data science'], ['data engineering'], ['data governance'], ['data quality'], ['data migration'], ['data integration'], ['data mining'], ['IoT', 'Internet of Things'], ['blockchain'], ['ITSM', 'IT service management'], ['incident management'], ['problem management']
   ]),
   ...named('credential', CREDENTIALS),
   // Outside engineering. Kept apart, so the score doesn't count them as technologies.
@@ -105,6 +105,8 @@ export interface Keyword {
   alternatives?: string[]
   /** Acronyms such as ICU or QTS match case-sensitively, so “SEND” is not “send”. */
   exact?: boolean
+  /** The post's own word, where it says it differently: "cashier" for point of sale. */
+  as?: string
 }
 
 export interface KeywordMatch extends Keyword {
@@ -142,7 +144,26 @@ const NOT: Record<string, [before: string, after: string]> = {
   R: ['', '(?!-)'],
   React: ['(?<!\\b(?:to|and|or)\\s)', '(?!\\s+(?:to|quickly|appropriately|positively|well|calmly|in|under|effectively|promptly|swiftly|immediately|properly|rapidly|with)\\b)'],
   TS: ['', '(?!\\s*/\\s*SCI|\\s+(?:SCI|clearance|with)\\b)'],
-  IV: ['(?<!(?:Level|Type|Phase|Part|Class|Title|Tier|Grade)\\s)', ''],
+  // "Electrical Engineer IV", "ladder II-IV", "level IV trauma": a number, unless what goes into the vein is named.
+  IV: ['(?<!\\b(?:[Ll]evel|[Tt]ype|[Pp]hase|[Pp]art|[Cc]lass|[Tt]itle|[Tt]ier|[Gg]rade|[Ss]tage|[Ss]chedule|I{1,3}\\s?(?:[-–/,&]|to|and|or))\\s?)(?:(?<!\\b[A-Z][A-Za-z.]*\\s)|(?=IV\\s+(?:[Tt]herap|[Ff]luid|[Mm]ed|[Pp]ush|[Dd]rip|[Ii]n[sfj]|[Pp]ump|[Ll]ine|[Aa]ccess|[Ss]tart|[Aa]ntibiotic|[Cc]ert|[Cc]ath|[Pp]lace|[Aa]dm|[Ll]ab\\b|[Tt]eam|[Ss]olution|[Dd]rug|[Ss]kill|[Rr]oom|[Cc]ompound|[Hh]ydrat|[Ss]ets?\\b|[Bb]ag)))', '(?!\\s+sedation|(?<=^\\W*IV)[.):])'],
+  firmware: ['', '(?!\\s+(?:upgrades?|updates?|patch\\w*|versions?))'],
+  animation: ['(?<!\\bCore\\s)', ''],
+  donors: ['(?<!\\b(?:organ|blood|living|tissue|kidney|plasma|cell|egg|sperm|milk)\\s)', ''],
+  // A doctor writes them, a pharmacy fills them.
+  prescriptions: ['(?<!\\b(?:writ\\w+|issu\\w+|sign\\w*)\\s)', ''],
+  // Said of the place, or of a contract somebody else made.
+  'income tax': ['(?<!\\bno\\s(?:(?:state|local|personal)\\s)?)', ''],
+  'collective bargaining': ['', '(?![\\s-]+(?:agreements?|units?|contracts?|representat\\w+)\\b)'],
+  // An open vein is patent too.
+  patent: ['', '(?!\\s+(?:saline|airway|IV|lines?|lock|leather|ductus)\\b)'],
+  'foster care': ['(?<!\\bAdult\\s)', ''],
+  brochures: ["(?<!\\bInvestigator'?s?'?\\s)", ''],
+  // Hotels write it into every job, down to the laundry.
+  profitability: ['(?<!\\bservice and financial\\s)', ''],
+  // Among recruiters it is people who are sourced.
+  sourcing: ['(?<!\\b(?:staffing|recruit\\w*|interview\\w*|hiring|candidates?|talent|screening|selection),?\\s(?:and\\s)?)', '(?!,?\\s+(?:and\\s+)?(?:interview|screen|recruit|hir(?:e|ing)|candidate|talent|onboard|select|profiles?|resumes?|applicants?))'],
+  // A grade of the same certificate: "IAT Level II or IAM Level II".
+  IAM: ['(?<!\\bIAT[^.;:]{0,25})', '(?!\\s+(?:Level|I{1,3})\\b)'],
   Excel: ['', '(?!\\s+(?:in|at|as|under|when)\\b)'],
   Word: ['', '(?!\\s+(?:of|for|press)\\b)'],
   Express: ['(?<!American\\s)', '(?!\\s+(?:interest|your|their|ideas|written|permission|lane|delivery|shipping|checkout)\\b)'],
@@ -262,7 +283,7 @@ const NOT: Record<string, [before: string, after: string]> = {
   'receive deliveries': ['', '(?!\\s+right\\s+away)'],
   warehousing: ['(?<!\\bdata\\s)', ''],
   shrink: ['', '(?![\\s-]*(?:wrap|film|sleeve|tub|fit))'],
-  tickets: ['(?<!\\b(?:parking|event|movie|season|theat(?:er|re)|picking|pick|load|loading|sales?|sale of|sells?|selling|sold|order|delivery|receiving|comp|tray|proper|identification|sporting|concert|show|airline|air|train|lottery|raffle|discount(?:ed)?|kitchen|food|repair)\\s)', ''],
+  tickets: ['(?<!\\b(?:no|speeding|traffic|parking|event|movie|season|theat(?:er|re)|picking|pick|load|loading|sales?|sale of|sells?|selling|sold|order|delivery|receiving|comp|tray|proper|identification|sporting|concert|show|airline|air|train|lottery|raffle|discount(?:ed)?|kitchen|food|repair)\\s)', ''],
   ticketing: ['(?<!\\bre-|\\b(?:baggage|markdowns),?\\s|\\bpremier\\s)', '(?!,?\\s+(?:sensor|check|and\\s+(?:boarding|sponsorship)))'],
   CI: ['', '(?!\\)?\\s*-?\\s*poly|\\)?\\s+(?:parameters|activities|and\\s+Process|team\\s+(?:tools|functions)))'],
   collections: ['(?<!\\b(?:data|specimens?|samples?|site|art|library|museum|trash|waste|refuse|garbage|post|blood|fashion|product|seasonal|new|special|toll|intelligence|support to)\\s)', ''],
@@ -276,6 +297,10 @@ const ON_SOCIAL = /campaign|content|market|\bads?\b|advertis|manag|posts?\b|plat
 const ONLY: Record<string, RegExp> = {
   'packaging design|packaging': /design|brand|typograph|print|artwork/i,
   'packing|packaging': /^(?!.*(?:design|brand|typograph|print|artwork))/is,
+  marking: /student|pupil|exam|assign|homework|teach|class|paper|assess/i,
+  refrigeration: /hvac|heating|cooling|electric|plumb|mechanic|technician|compress|chiller|repair|maint|install/i,
+  dealers: /\b(?:sales?|sell\w*|relation\w*|networks?|channel|manag\w+|develop\w*|support\w*|recruit\w*|appoint\w*|territor\w+|accounts?)\b/i,
+  distributors: /\b(?:sales?|sell\w*|relation\w*|networks?|channel|manag\w+|develop\w*|support\w*|recruit\w*|appoint\w*|territor\w+|accounts?)\b/i,
   permits: /construct|build|city|county|\bcode|civil|environment|engineer|zoning|land/i,
   'front office': /hotel|guest|resort/i,
   fabrication: /metal|weld|steel|shop|machin|assembl|parts|manufactur|sheet|sign/i,
@@ -308,6 +333,7 @@ const ONLY: Record<string, RegExp> = {
   compounding: /pharmac|sterile|medication|prescri|\bUSP|drug|\bIVs?\b|dispens/i,
   prescription: /pharmac|refill|\bfill|medication|\bdrug|dispens|controlled|verif|transcri|\brx\b|requests?|orders?\b/i,
   discretion: /confiden|sensitiv|priva|\btact|integrity|discre(?:et|tely)|professionalism|\b(?:utmost|highest?|with)\s(?:[\w-]+\s){0,3}discretion/i,
+  'site design': /civil|land|grading|drainage|zoning|construct|parcel|stormwater/i,
   tickets: /help ?desk|service ?desk|support|\bIT\b|jira|servicenow|zendesk|trouble|incident|priorit|escalat|resol|triag|queue|software|network|end[- ]users?|\bSLAs?\b|\bchat\b|services? (?:problems?|requests?|tickets)|(?:open|pending|closed?|closing|repeat) tickets|tickets (?:are|(?:a|per|each) (?:day|week|month))\b|\bsolv/i,
   ticketing: /help ?desk|service ?desk|support|\bIT\b|jira|servicenow|zendesk|troubleshoot|incident|escalat|system|\btool|software|database|queue/i,
   Facebook: ON_SOCIAL,
@@ -317,10 +343,28 @@ const ONLY: Record<string, RegExp> = {
   Cisco: /network|router|switch|firewall|voip|certif|systems/i,
   Windows: /server|linux|mac|office|operating|install|\b1[01]\b|computer|PC\b|software|IT\b|desktop|troubleshoot/i
 }
+const KITCHENS = /restaurant|kitchen|\bchef|\bcooks?\b|hotel|culinary|\bmenus?\b|dining|\bservers?\b|\bbar\b|\bfood/i
 /** The same, but anywhere in the post will do: a recruiter may be called Ruby, and a clearance may be TS. */
 const ONLY_BY: Record<string, RegExp> = {
   TS: /typescript|javascript|\breact\b|angular|\bvue\b|node\.?js|front-?end|web dev/i,
   Ruby: /\brails\b|programming|software|python|\bjava\b|\bphp\b|\bcod(?:e|ing)\b|developer/i,
+  // Nurses, drivers and heating engineers are on call too.
+  'on-call': /devops|\bSRE\b|site reliability|kubernetes|\bAWS\b|\bazure\b|\bGCP\b|\blinux\b|software (?:engineer|develop)|\bSQL\b|systems? administrat|network engineer|pagerduty|production (?:support|systems?|environment|issue|incident)/i,
+  // Payroll and protection professionals sign with it, and leadership teams, clinics, exams and lawyers use the others.
+  CPP: /c\+\+|programming|embedded|firmware|\bpython\b|\bjava\b/i,
+  ELT: /\bETL\b|data (?:pipeline|warehous|lake|engineer|integration)|snowflake|\bdbt\b|databricks|bigquery|redshift/i,
+  PHP: /^(?!.*(?:partial hospital|\bIOP\b|\bnurs|therapist|patient))|mysql|laravel|wordpress|javascript|\bhtml|developer|programming/is,
+  JEE: /\bjava\b|\bj2ee\b|spring|hibernate|\bjsp\b|\bejb\b|\bjdbc\b|\bjms\b|tomcat|enterprise tech/i,
+  LLM: /^(?!.*(?:\bjuris\b|attorney|law school|law degree))|language models?|generative|\bGPT|\bRAG\b|machine learning|\bNLP\b/is,
+  AWS: /^(?!.*\bweld)|cloud|\bEC2\b|lambda|terraform|devops|\bazure\b/is,
+  SEM: /^(?!.*(?:\bXRD\b|microscop|\bTEM\b|spectroscop|metallograph))|\bSEO\b|\bPPC\b|ad ?words|google ads/is,
+  CNC: /^(?!.*\b(?:JDE|JD Edwards)\b)/is,
+  BPO: /\bcalls?\b|calling|voice|tele-?|customer (?:service|support|care)|\bchat\b|\bKPO\b|back ?office|process associate|\bshifts?\b/i,
+  // What runs the routers of Cisco is spelled the same way.
+  iOS: /^(?!.*\b(?:cisco|juniper|junos|nx-?os|arista|meraki|ccn[ap]|eigrp|ospf|bgp)\b)|\bandroid\b|\bswift\b|objective-?c|\biphone|\bipad|xcode|mobile (?:app|dev|device)/is,
+  // Going to market far more often than the manager of tags.
+  'Google Tag Manager|GTM': /google (?:analytics|ads|tag|search|data studio)|\bGA4?\b|tag manag|\btags\b|\bpixels?\b|ad ?words|\bSEO\b/i,
+  'go-to-market|GTM': /^(?!.*(?:google (?:analytics|ads|tag|search|data studio)|\bGA4?\b|tag manag|\btags\b|\bpixels?\b|ad ?words|\bSEO\b|\bLTM\b|\bF5\b|(?:global )?trade (?:management|compliance)|customs))/is,
   Blender: /\b3-?d\b|animat|render|\bmaya\b|\bunity\b|unreal|\bvfx\b/i,
   'dbt|dbt': /\bsql\b|snowflake|bigquery|redshift|databricks|airflow|\be[tl]{2}\b|data (?:warehous|pipeline|model|engineer)|analytics engineer/i,
   'landing pages': /marketing|campaign|conversion|web design|\bseo\b/i,
@@ -376,6 +420,14 @@ const ONLY_BY: Record<string, RegExp> = {
   'Business Objects': /\bSAP\b|crystal|tableau|\bwebi\b|\bBI\b|\bETL\b|warehous|reporting/i,
   BDS: /^(?!.*\bSCTE\b)/is,
   dealers: /\bsales\b|distribut|channel/i,
+  'commercial insurance': /^(?!.*(?:medicare|medicaid|pay[oe]rs?\b))/is,
+  'back of house': KITCHENS,
+  'front of house': KITCHENS,
+  infants: /child ?care|nanny|day ?care|preschool|nursery|babysit|early childhood|toddler/i,
+  switchboard: /^(?!.*(?:switchgear|transformers?\b|busbar))/is,
+  // Good Clinical Practice, or Google's cloud.
+  'GCP|GCP': /^(?!.*(?:clinical (?:trial|research|stud)|\bICH\b|\bIRB\b))|cloud|\bAWS\b|\bazure\b|kubernetes|bigquery/is,
+  'Good Clinical Practice|GCP': /clinical (?:trial|research|stud)|\bICH\b|\bIRB\b/i,
   distributors: /\bsales\b|dealers?|channel|\bFMCG\b/i
 }
 /** A city or a person's name unless one of its companions is there too. */
@@ -435,17 +487,50 @@ interface Way {
   signs: number
   only?: RegExp
   by?: RegExp
+  /** For a short name: where a text spells it out, and the words that would be right. */
+  short?: { letters: string; re: RegExp; words: Set<string> }
+}
+
+const LITTLE = /^(?:of|and|for|the|in|to|on|an?|with|or|by|at)$/i
+/** The words of a name by their first five letters: "certified" and "certification" are the same here. */
+const stems = (name: string): string[] => (name.replace(/(?<=[a-z])(?=[A-Z])/g, ' ').match(/[A-Za-z]+/g) ?? []).filter((w) => !LITTLE.test(w)).map((w) => w.slice(0, 5).toLowerCase())
+const MEANING = new Map(STANDS_FOR.split('\n').filter((l) => l.trim()).map((l) => l.trim().split(': ') as [string, string]))
+
+/** A name in capitals, "CBT" or "SaaS", that other things shorten to as well. */
+function shortName(way: string, skill: Skill): Way['short'] {
+  const letters = way.replace(/[^A-Za-z]/g, '').toUpperCase()
+  if (letters.length > 6 || !/^[A-Z][A-Za-z&/.]+$/.test(way) || (way.match(/[A-Z]/g) ?? []).length < 2) return undefined
+  const words = new Set([skill.name, ...(skill.aliases ?? [])].filter((x) => x !== way).concat(MEANING.get(way) ?? []).flatMap(stems))
+  words.delete(way.slice(0, 5).toLowerCase())
+  return words.size ? { letters, re: new RegExp(`\\(\\s*["“']?${escapeRe(way)}s?["”']?\\s*\\)|\\b${escapeRe(way)}\\s*\\(([^()]{5,80})\\)`, 'g'), words } : undefined
+}
+
+/** A text that spells the short name out in other words means something else: "Customer Success Manager (CSM)". */
+function meansOther({ letters, re, words }: NonNullable<Way['short']>, text: string): boolean {
+  const spells = (ws: string[]): boolean => [ws, ws.filter((w) => !LITTLE.test(w))].some((x) => x.map((w) => w[0]).join('').toUpperCase() === letters)
+  let other = false
+  for (const m of text.matchAll(re)) {
+    const near = (m[1] ?? text.slice(Math.max(0, m.index - 120), m.index).split(/[.;:,()\n]/).pop()!).match(/[A-Za-z]+/g) ?? []
+    let said: string[] | undefined = m[1] && spells(near) ? near : undefined
+    for (let n = 2; !m[1] && !said && n <= Math.min(near.length, letters.length + 4); n++) if (!LITTLE.test(near[near.length - n]) && spells(near.slice(-n))) said = near.slice(-n)
+    if (!said) continue
+    const own = stems(said.join(' '))
+    if (own.filter((w) => words.has(w)).length * 2 > own.length) return false
+    other = true
+  }
+  return other
 }
 
 /** The ways to write these names by the letters they begin with, so that a word is only held against the few it could open. */
 function byStart(skills: Skill[]): Map<string, Way[]> {
   const out = new Map<string, Way[]>()
-  for (const { name, aliases = [] } of skills)
-    for (const w of [name, ...aliases]) {
+  for (const skill of skills)
+    for (const w of [skill.name, ...(skill.aliases ?? [])]) {
+      const { name } = skill
       const [, signs, start] = /^([^a-z0-9]*)([a-z0-9]{1,3})/i.exec(halved(w))!
       const key = start.toLowerCase()
       if (!out.has(key)) out.set(key, [])
-      out.get(key)!.push({ name, re: pattern(w, w.length <= 2 || EXACT.has(w) ? 'y' : 'iy'), size: w.length, signs: signs.length, only: own(ONLY, `${name}|${w}`) ?? own(ONLY, w), by: own(ONLY_BY, `${name}|${w}`) ?? own(ONLY_BY, w) })
+      out.get(key)!.push({ name, re: pattern(w, w.length <= 2 || EXACT.has(w) ? 'y' : 'iy'), size: w.length, signs: signs.length, only: own(ONLY, `${name}|${w}`) ?? own(ONLY, w), by: own(ONLY_BY, `${name}|${w}`) ?? own(ONLY_BY, w), short: shortName(w, skill) })
     }
   return out
 }
@@ -465,37 +550,46 @@ interface Spot {
 }
 
 /** Asked once a text, however often the word is in it. */
-function once(): (re: RegExp, text: string) => boolean {
+function once<T>(ask: (what: T, text: string) => boolean): (what: T, text: string) => boolean {
   let of = ''
-  const said = new Map<RegExp, boolean>()
-  return (re, text) => {
+  const said = new Map<T, boolean>()
+  return (what, text) => {
     if (text !== of) said.clear()
     of = text
-    const known = said.get(re)
+    const known = said.get(what)
     if (known !== undefined) return known
-    const is = re.test(text)
-    said.set(re, is)
+    const is = ask(what, text)
+    said.set(what, is)
     return is
   }
 }
-const inPost = once()
+const says = (re: RegExp, text: string): boolean => re.test(text)
+const inPost = once(says)
+const isOther = once(meansOther)
 
 /** Every place where one of the names is written, the longest names first. */
 function places(text: string, names: Map<string, Way[]>, whole: string): Spot[] {
   const out: (Spot & { size: number })[] = []
-  const inLine = once()
+  const inLine = once(says)
   for (const m of text.matchAll(/(?<![A-Za-z0-9])[A-Za-z0-9]{1,3}/g))
     for (let n = 1; n <= m[0].length; n++)
-      for (const { name, re, size, signs, only, by } of names.get(m[0].slice(0, n).toLowerCase()) ?? []) {
+      for (const { name, re, size, signs, only, by, short } of names.get(m[0].slice(0, n).toLowerCase()) ?? []) {
         re.lastIndex = m.index - signs
         const hit = re.exec(text)
-        if (hit && (!only || inLine(only, text)) && (!by || inPost(by, whole))) out.push({ name, at: hit.index, end: hit.index + hit[0].length, size })
+        if (hit && (!only || inLine(only, text)) && (!by || inPost(by, whole)) && (!short || !isOther(short, whole))) out.push({ name, at: hit.index, end: hit.index + hit[0].length, size })
       }
   return out.sort((a, b) => b.size - a.size)
 }
 
 /** None inside another: "React Native" is not also "React". */
 const apart = (spots: Spot[]): Spot[] => spots.reduce<Spot[]>((kept, s) => (kept.some((k) => s.at < k.end && k.at < s.end) ? kept : [...kept, s]), [])
+
+/** "Budgets" and "registered nurse" are plainly budgeting and RN. "Cashier" doesn't say point of sale. */
+function saysSo(name: string, way: string): boolean {
+  const words = (way.replace(/'s\b/g, '').match(/[A-Za-z]+/g) ?? []).filter((w) => !LITTLE.test(w))
+  const near = stems(name)
+  return stems(way).some((w) => near.some((n) => n.startsWith(w.slice(0, 4)) || w.startsWith(n.slice(0, 4)))) || words.map((w) => w[0].toUpperCase()).join('') === name.replace(/s$/, '').replace(/[^A-Za-z]/g, '').toUpperCase()
+}
 
 /** Every skill named in a text, and where; `rest` is the text without them. */
 function skillSpots(text: string, whole = text): { spots: Spot[]; rest: string } {
@@ -669,7 +763,7 @@ const INLINE_HEAD = /([.;!?])[ \t]+(?=(?:nice[\s-]to[\s-]haves?|good to have|pre
 const FACT = /^(?:company|employer|organi[sz]ation|location|salary|pay|ctc|stipend|rate|wage|hours|schedule|shift|timings?|working (?:days|hours)|week ?off|notice period|joining|openings?|(?:no\.?|number) of (?:openings|positions|posts|vacancies)|vacancies|applicants|duration|age(?: limit)?|gender|venue|date|time|role category|functional area|(?:ug|pg|doctorate)|job (?:type|id|code|location|number|requisition\b.*)|req(?:uisition)?\b.*|reference|ref|contract(?: type)?|employment type|time type|category|department|division|posted\b.*|(?:start|closing|end|application|interview) dates?|closes|interviews?|deadline|remote|travel|reports to|benefits|perks|compensation|bonus|flsa\b.*|website|contact|email|phone|deadline|industry|seniority level)\b[^:]{0,20}:\s*\S/i
 /** The small print, and what the job gives rather than asks for. */
 const SMALL_PRINT =
-  /equal (?:employment )?opportunit|^\W*whether you(?:r|['’]re|['’]ve)?\b(?!.*\b(?:you['’]ll|you will|your job)\b)|\bE\.?E\.?O\b|affirmative action|without regard to|regardless of (?:race|age|sex|gender)|\b(?:race|religion|veteran|marital|disability|vaccination) (?:status|,)|protected (?:class|characteristic|veteran)|reasonable (?:accommodation|adjustment)|e-verify|authori[sz]ed to work|(?:right|eligible|eligibility) to work|sponsor\w* (?:a )?visas?|visa sponsor|(?:background|security) (?:check|screen|investigation)|(?:terms|aspects|conditions|phases)(?: (?:and|or|&) (?:terms|conditions|privileges))? of (?:the )?employment|employment (?:decision|practice|polic)|hiring, (?:placement|promotion|upgrading)|(?:during|phase of) (?:the|an?y?) (?:phase of (?:the )?)?(?:application|recruit|interview|hiring)|(?:reach out|contact|connect|get in touch|speak)\b.{0,60}\b(?:talent acquisition|recruit)|recruit, hire, train, (?:and )?promot|(?:our|the) (?:recruit\w+|candidate|applicant) privacy|drug[- ](?:screen|test|free)|celebrate divers|inclusive (?:environment|workplace|culture)|studies show|encourage(?:d)? (?:you )?to apply|every (?:single )?(?:requirement|qualification)|(?:resumes?|cvs?|profiles?) (?:[\w-]+ ){0,6}(?:in|as) (?:an? )?(?:(?:ms|microsoft)[ -])?word\b|registered trademark|routinely uses? standard office equipment|used under licen[sc]e|not affiliated with|(?:candidates?|applicants?) (?:will|must) (?:be subject|undergo|need to pass|complete an?\b.*check)|\bDBS\b|401\s?\(?k|403\s?\(?b|pension|paid (?:time off|vacation|leave|holidays|parental|training|lunch)|(?:medical|health|dental|vision)(?:,| and| &)(?: (?:pharmacy|prescription(?: drugs?)?|rx|behavioral health|mental health),?(?: and| &)?)? (?:medical|health|dental|vision)|employee assistance (?:program|plan)|\bwith 24\/7 access to\b|\bfree (?:\w+ )?(?:counseling|mental health|telemedicine|training)|free of charge|we offer (?:\w+ ){0,2}benefits|\bperks (?:include|like|such as)|(?:consumer|associate|employee|travel|corporate|team member|store|product|merchandise) discounts?\b|discounts? (?:program|on|to|from|at)\b|wellness (?:program|plan) (?:that|\()|\b(?:follow|like|find|visit|join|check|connect with|engage with) us\b.{0,80}\b(?:facebook|instagram|linked ?in|twitter|tik ?tok|youtube|social)|all (?:resumes|applications|inquiries)\b.{0,60}confiden|(?:health|dental|medical|life) (?:insurance|coverage|benefits)|\bPTO\b|tuition|stock options|sign[- ]on bonus|(?:quarterly|annual|discretionary|referral|performance) bonus|employee discount|(?:competitive|base|starting) (?:salary|pay|compensation)|salary range|(?:per|an) (?:hour|annum)|\/(?:hr|yr|hour|year)\b|a (?:year|hour) -|[$£€][\d,.]+k? ?(?:-|–|to) ?[$£€]|send (?:us )?(?:your|a) (?:resume|cv|cover)|(?:click|press|tap) (?:the )?.{0,12}apply|how to apply|no (?:agencies|recruiters|phone calls)|principals only|applicants?\b.*\bago|ago\b.*\bapplicants?|reviewing applicants|promoted by|clicked apply|out of 5 stars|^(?:share|save|apply(?: now)?|easy apply|show more.*|show less|report (?:this )?job|.* logo)$/i
+  /equal (?:employment )?opportunit|^\W*whether you(?:r|['’]re|['’]ve)?\b(?!.*\b(?:you['’]ll|you will|your job)\b)|\bE\.?E\.?O\b|affirmative action|without regard to|regardless of (?:race|age|sex|gender)|\b(?:race|religion|veteran|marital|disability|vaccination) (?:status|,)|protected (?:class|characteristic|veteran)|reasonable (?:accommodation|adjustment)|e-verify|fair chance|criminal histor|(?:employment|an|for|request) accommodation|\bunsolicited\b(?! (?:bids?|proposals?|questions?))|\bphishing scam|(?:job|recruit\w+|employment|hiring)[^.]{0,30}\bscams?\b|unable to accept resumes|authori[sz]ed to work|(?:right|eligible|eligibility) to work|sponsor\w* (?:a )?visas?|visa sponsor|(?:background|security) (?:check|screen|investigation)|(?:terms|aspects|conditions|phases)(?: (?:and|or|&) (?:terms|conditions|privileges))? of (?:the )?employment|employment (?:decision|practice|polic)|hiring, (?:placement|promotion|upgrading)|(?:during|phase of) (?:the|an?y?) (?:phase of (?:the )?)?(?:application|recruit|interview|hiring)|(?:reach out|contact|connect|get in touch|speak)\b.{0,60}\b(?:talent acquisition|recruit)|recruit, hire, train, (?:and )?promot|(?:our|the) (?:recruit\w+|candidate|applicant) privacy|drug[- ](?:screen|test|free)|celebrate divers|inclusive (?:environment|workplace|culture)|studies show|encourage(?:d)? (?:you )?to apply|every (?:single )?(?:requirement|qualification)|(?:resumes?|cvs?|profiles?) (?:[\w-]+ ){0,6}(?:in|as) (?:an? )?(?:(?:ms|microsoft)[ -])?word\b|registered trademark|routinely uses? standard office equipment|used under licen[sc]e|not affiliated with|(?:candidates?|applicants?) (?:will|must) (?:be subject|undergo|need to pass|complete an?\b.*check)|\bDBS\b|401\s?\(?k|403\s?\(?b|pension|paid (?:time off|vacation|leave|holidays|parental|training|lunch)|(?:medical|health|dental|vision)(?:,| and| &)(?: (?:pharmacy|prescription(?: drugs?)?|rx|behavioral health|mental health),?(?: and| &)?)? (?:medical|health|dental|vision)|employee assistance (?:program|plan)|\bwith 24\/7 access to\b|\bfree (?:\w+ )?(?:counseling|mental health|telemedicine|training)|free of charge|we offer (?:\w+ ){0,2}benefits|\bperks (?:include|like|such as)|(?:consumer|associate|employee|travel|corporate|team member|store|product|merchandise) discounts?\b|discounts? (?:program|on|to|from|at)\b|wellness (?:program|plan) (?:that|\()|\b(?:follow|like|find|visit|join|check|connect with|engage with) us\b.{0,80}\b(?:facebook|instagram|linked ?in|twitter|tik ?tok|youtube|social)|all (?:resumes|applications|inquiries)\b.{0,60}confiden|(?:health|dental|medical|life) (?:insurance|coverage|benefits)|\bPTO\b|tuition|stock options|sign[- ]on bonus|(?:quarterly|annual|discretionary|referral|performance) bonus|employee discount|(?:competitive|base|starting) (?:salary|pay|compensation)|salary range|(?:per|an) (?:hour|annum)|\/(?:hr|yr|hour|year)\b|a (?:year|hour) -|[$£€][\d,.]+k? ?(?:-|–|to) ?[$£€]|send (?:us )?(?:your|a) (?:resume|cv|cover)|(?:click|press|tap) (?:the )?.{0,12}apply|how to apply|no (?:agencies|recruiters|phone calls)|principals only|applicants?\b.*\bago|ago\b.*\bapplicants?|reviewing applicants|promoted by|clicked apply|out of 5 stars|^(?:share|save|apply(?: now)?|easy apply|show more.*|show less|report (?:this )?job|.* logo)$/i
 /** The company talking about itself. Its trade is not a skill it asks for. */
 const ABOUT_THEM = /\bwe\b|^our\b/i
 /** "Trinity Health is a 304-bed hospital…", "Blue Signal is a leading search firm", "for over 75 years": the same without a "we". */
@@ -847,7 +941,7 @@ const SOFT = new Set(['communication'])
 const TECH_SENSE = new Set(['monitoring', 'security', 'documentation', 'accessibility', 'caching', 'scalability', 'prototyping', 'incident response', 'virtualization', 'scripting', 'backups'])
 /** Work that makes a post a technical one, though it names no language or platform. */
 const IT_WORK = new Set(
-  'network administration|network security|firewalls|VPN|DNS|DHCP|cybersecurity|SIEM|system administration|virtualization|penetration testing|vulnerability management|identity and access management|encryption|database administration|relational databases|software testing|test automation|software development|web development|front-end development|back-end development|DevOps|SRE|microservices|hardware troubleshooting|operating systems|ITSM|SDLC'.split('|')
+  'network administration|TCP/IP|LAN/WAN|routing and switching|information security|network security|firewalls|VPN|DNS|DHCP|cybersecurity|SIEM|system administration|virtualization|penetration testing|vulnerability management|identity and access management|encryption|database administration|relational databases|software testing|test automation|software development|web development|front-end development|back-end development|DevOps|SRE|microservices|hardware troubleshooting|operating systems|ITSM|SDLC'.split('|')
 )
 /** Asked for only where languages are the subject: "French fries" is a dish. */
 const SPOKEN = new Set('Spanish French German Portuguese Mandarin Cantonese Arabic Hindi Italian Japanese Korean Russian Vietnamese Tagalog Polish'.split(' '))
@@ -979,6 +1073,7 @@ export function extractKeywords(jd: string): Keyword[] {
     return !!employer && (said === employer || (employer.startsWith(`${said} `) && here.startsWith(employer.split(' ').slice(0, 2).join(' ')))) && !ASKED.test(text.slice(0, at))
   }
   const found = new Map<string, Keyword>()
+  const ways = new Map<string, Map<string, number>>()
   // Once a post says that you work under a nurse, "the RN" is that nurse all through it.
   const others = new Set(lines.flatMap((l) => l.spots.filter((s) => isTheirs(l.text, s)).map((s) => s.name)))
   if (others.size) for (const s of skillSpots(title, jd).spots) others.delete(s.name)
@@ -990,6 +1085,9 @@ export function extractKeywords(jd: string): Keyword[] {
       if (no.has(spot) || isTeam(l.text, spot) || isSomeone(l.text, spot, title) || theirs(l.text, spot) || isTheirs(l.text, spot) || (others.has(name) && !HELD_BY_YOU.test(l.text.slice(Math.max(0, spot.at - 50), spot.at) + l.text.slice(spot.end, spot.end + 50)))) continue
       // "Kitchen Manager" over a post doesn't ask for kitchen management. "Java Developer" does ask for Java.
       if (SOFT.has(name) || ((l.them || title.includes(l.text) || isPlace(l.text, spot)) && kind === 'field') || (SPOKEN.has(name) && !ON_LANGUAGE.test(l.text.replace(name, '')) && !(l.text.trim().startsWith(name) && JUST_LANGUAGE.test(l.text)))) continue
+      const way = l.text.slice(spot.at, spot.end).replace(/\s+/g, ' ')
+      if (!ways.has(name)) ways.set(name, new Map())
+      ways.get(name)!.set(way, (ways.get(name)!.get(way) ?? 0) + 1)
       const k = found.get(name)
       if (k) {
         k.mentions++
@@ -1008,6 +1106,10 @@ export function extractKeywords(jd: string): Keyword[] {
         const k = found.get(n)
         if (k) k.alternatives = [...new Set([...(k.alternatives ?? []), ...names.filter((x) => x !== n)])]
       }
+  for (const k of found.values()) {
+    const said = [...ways.get(k.name)!]
+    if (!said.some(([w]) => saysSo(k.name, w))) k.as = said.reduce((a, b) => (b[1] > a[1] ? b : a))[0]
+  }
   const names = [...found.keys()].map((n) => n.toLowerCase())
   const raw = otherTerms(lines, company, title, jd).filter((t) => !names.some((n) => n.includes(t.name.toLowerCase())))
   // "Supply Chain Analyst" gives "supply chain" and "chain analyst"; the second is a fragment.

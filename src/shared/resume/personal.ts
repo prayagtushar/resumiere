@@ -28,8 +28,9 @@ const isHome = (title: string): boolean => !!title.trim() && title.trim().match(
 export const ON_REQUEST = /^\W*(?:(?:professional |personal )?references?(?: are| is| will be)?|excellent references)\b.{0,24}\b(?:available|provided|furnished|supplied|given|on|upon)\b.{0,24}\b(?:request|demand)\b\W*$/i
 /** Under the heading "References", the rest of the sentence is enough. */
 export const REQUEST_ONLY = /^\W*(?:(?:will be |are |is |gladly )*(?:available|provided|furnished|supplied|given) )?(?:on|upon|by) request\W*$/i
-/** Names nobody. "Dana Whitfield, 404-555-0126, more on request" does. */
-const nobody = (l: string): boolean => !l.trim() || ((ON_REQUEST.test(l) || REQUEST_ONLY.test(l)) && !/\d{3}|@/.test(l))
+/** Made of these words alone, a line names nobody. "Dana Whitfield, more on request" does. */
+const nobody = (l: string): boolean =>
+  /^[^\p{L}\p{N}@]*(?:(?:professional|personal|excellent|references?|referees?|names?|contact|details?|list|full|and|of|a|my|are|is|will|can|be|gladly|happily|available|provided|furnished|supplied|given|sent|on|upon|by|your|request|demand)\b[^\p{L}\p{N}@]*)*$/iu.test(l)
 /** Other people, and mostly how to reach them: they never said that anyone may. */
 export const isReferees = (s: Section): boolean => /^\W*(?:[\p{L}&]+ ){0,3}(?:references?|referees?)\b/iu.test(s.title) && linesOf(s).some((l) => !nobody(l))
 

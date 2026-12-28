@@ -279,6 +279,14 @@ describe('words that mean something else', () => {
     for (const yes of ['CDL required', 'No nights, no weekends, CDL required', 'No experience necessary. CDL required', 'You will not only hold a CDL but keep it']) expect(asks(yes), yes).toEqual(['CDL'])
     expect(extractKeywords('Accountant\nHarbor House\n\nRequirements\n- Excel\n- CPA not required but a plus').find((k) => k.name === 'CPA')?.required).toBe(false)
   })
+  it('says one way how many years they want, and never takes an age for them', () => {
+    const years = (...lines: string[]): string[] => matchJob(`Store Manager\nHarbor House\n\nRequirements\n${lines.map((l) => `- ${l}`).join('\n')}`, '').years
+    expect(years('Three (3) to five (5) years of retail experience', '1 yr experience with Excel')).toEqual(['3–5 years', '1 year'])
+    expect(years('At least two years in retail', '2 years of experience with a register')).toEqual(['2 years'])
+    expect(years('5+ years experience', '3-5 years experience preferred')).toEqual(['5+ years'])
+    expect(years('Must be at least 18 years or older', 'Minimum age 21 years', '18+ years-old with a license', '16 years of age', 'At least 21 years’ old', 'Must be at least 21 years old')).toEqual([])
+    expect(years('At least 18 years of experience in construction')).toEqual(['18 years'])
+  })
   it('knows a language from a dish', () => {
     const line = (l: string): string[] => names(`Line Cook\n\nRequirements:\n- ServSafe\n- ${l}`)
     for (const l of ['Spanish', 'Spanish is a plus', 'Spanish/English', 'Spanish preferred', 'Fluent Spanish', 'Bilingual (Spanish)', 'Speaks Spanish']) expect(line(l), l).toContain('Spanish')

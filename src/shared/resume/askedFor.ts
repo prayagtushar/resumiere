@@ -113,8 +113,8 @@ export function askedDetails(post: string): string[] {
 }
 
 const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`
-/** Everything ever worked, two jobs at once counted once: "5 years 3 months". */
-function worked(data: ResumeData, now: Date): string {
+/** Everything ever worked, two jobs at once counted once: "5 years 3 months", or "5 years" where whole years will do. */
+export function worked(data: ResumeData, now = new Date(), whole = false): string {
   const jobs = jobsIn(visible(clean(data).sections), 'work')
   const spans = jobs.map((e) => span(e.date, now)).filter((s) => !!s).sort((a, b) => a![0] - b![0]) as [number, number][]
   if (!spans.length || spans.length < jobs.length) return ''
@@ -128,7 +128,7 @@ function worked(data: ResumeData, now: Date): string {
     until = Math.max(until, end)
   }
   const [years, rest] = [Math.floor(months / 12), exact ? months % 12 : 0]
-  return [years && count(years, 'year'), rest && count(rest, 'month')].filter(Boolean).join(' ')
+  return [years && count(years, 'year'), !(whole && years) && rest && count(rest, 'month')].filter(Boolean).join(' ')
 }
 
 /** Those worth keeping for the next post. */

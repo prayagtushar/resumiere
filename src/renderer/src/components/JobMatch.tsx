@@ -5,7 +5,9 @@ import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField } from './DayField'
 import { addDay, OpenLink, openPost, quoted, Ring, useStartIn } from './ui'
+import { worked } from '../../../shared/resume/askedFor'
 import { applyAddress, chatNumber } from '../../../shared/resume/byMail'
+import { and } from '../../../shared/resume/draft'
 import { unmark } from '../../../shared/resume/exports'
 import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
 import { STATUSES, ahead, closesWhen, interviewWhen, isApplication, needsFollowUp, sentLabel, today, webLink, withStatus } from '../../../shared/resume/job'
@@ -103,6 +105,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   const link = job ? webLink(job.link) : null
 
   const deferredData = useDeferredValue(data)
+  const shows = useMemo(() => (m?.years.length && deferredData ? worked(deferredData, new Date(), true) : ''), [m, deferredData])
   // A resume that isn't for one job keeps the order that suits them all.
   const mine = !!job && isApplication(job)
   /** They have it already: nothing in it can be put better for them now. */
@@ -437,7 +440,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                         : missing.some((k) => k.required)
                           ? `${missing.length} missing. Add the ones you genuinely have, in a bullet that shows how you used them; ATS filters and recruiters both look for them.`
                           : 'Your resume shows everything they require. What’s missing is only nice to have.'}
-                    {m.years.length > 0 && <span className="block">They ask for {m.years.join(', ')} of experience.</span>}
+                    {m.years.length > 0 && <span className="block">They ask for {and(m.years)} of experience.{shows && ` Your resume shows ${shows.replace(/ years?$/, '')} in all.`}</span>}
                   </div>
                   {onTailor && !gone && (
                     <button className="btn btn-outline mt-2 h-7" title={`${ai} suggests edits that fit this post. You say yes or no to each`} onClick={onTailor}>

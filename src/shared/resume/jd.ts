@@ -811,15 +811,27 @@ export function extractKeywords(jd: string): Keyword[] {
   return [...found.values(), ...terms].sort((a, b) => Number(b.required) - Number(a.required) || Number(a.kind === 'term' && !a.exact) - Number(b.kind === 'term' && !b.exact) || b.mentions - a.mentions)
 }
 
-const N = '(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)'
-const YEARS = new RegExp(`\\b${N}\\+?(?:\\s*(?:-|–|to)\\s*${N}\\+?)?(?: \\(\\d+\\))?\\s*(?:years?|yrs?)\\b`, 'gi')
+const N = '(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)(?:\\s?\\(\\d{1,2}\\+?\\))?'
+const YEARS = new RegExp(`\\b${N}\\+?(?:\\s*(?:-|–|to)\\s*${N}\\+?)?\\s*(?:years?|yrs?)\\b`, 'gi')
+const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+/** "three (3) to five yrs" as "3–5 years". */
+const yearsSaid = (t: string): string =>
+  t
+    .toLowerCase()
+    .replace(/\s*\(\d+\+?\)/g, '')
+    .replace(/[a-z]+/g, (w) => (NUMBERS.includes(w) ? String(NUMBERS.indexOf(w) + 1) : w))
+    .replace(/\s*(?:-|–|\bto\b)\s*(?=\d)/, '–')
+    .replace(/\s*(?:years?|yrs?)$/, '')
+    .replace(/^(.*)$/, (n) => `${n} ${n === '1' ? 'year' : 'years'}`)
+/** "18 years or older" is an age, and so is "18+ years" where nobody speaks of experience. */
+const isAge = (years: string, before: string, after: string): boolean => /\bage[sd]?:?\s*$/i.test(before) || /^[’']?[\s-]*(?:old|of age|in age|(?:or|and|&) (?:older|over|above|up)|ago)\b/i.test(after) || (/^(?:16|18|21)\b/.test(years) && !/^.{0,60}experience/i.test(after))
 /** How long the post wants someone to have done this; not how long the company has. */
 function yearsAsked(jd: string): string[] {
   const lines = tagLines(jd, readPost(jd).company)
     // "3+ years in retail, furniture preferred" is still three years; a year that is only nice to have waits for one that isn't.
     .sort((a, b) => Number(a.nice) - Number(b.nice))
     .filter((l) => !l.them)
-    .flatMap(({ text, nice }) => [...text.matchAll(YEARS)].filter((m) => (m.index < 3 || m[0].includes('+') || /experience|background|minimum|at least|work(?:ing|ed) (?:as|in|with)/i.test(text)) && !/(?:for|over|past|last|than|within|first|every)\s*$/i.test(text.slice(0, m.index).replace(/\bthe\s*$/, '')) && !/^\s*(?:old|of age|ago)/i.test(text.slice(m.index + m[0].length))).map((m) => ({ nice, years: m[0].toLowerCase() })))
+    .flatMap(({ text, nice }) => [...text.matchAll(YEARS)].filter((m) => (m.index < 3 || m[0].includes('+') || /experience|background|minimum|at least|work(?:ing|ed) (?:as|in|with)/i.test(text)) && !/(?:for|over|past|last|than|within|first|every)\s*$/i.test(text.slice(0, m.index).replace(/\bthe\s*$/, '')) && !isAge(m[0], text.slice(0, m.index), text.slice(m.index + m[0].length))).map((m) => ({ nice, years: yearsSaid(m[0]) })))
   return [...new Set(lines.filter((l) => !l.nice || lines[0].nice).map((l) => l.years))].slice(0, 3)
 }
 

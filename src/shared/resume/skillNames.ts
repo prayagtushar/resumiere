@@ -372,7 +372,7 @@ export const EVERYDAY = `
   journalism: news writing, reporting news
   content strategy
   content marketing
-  content creation: create content, creating content, created content, content development, social media content, blog posts, blogging, blogs, content writing, article writing
+  content creation: create content, creating content, created content, content development, social media content, blog posts, blogging, blogs, content writing, content writer, article writing
   content management systems: CMS, content management system, Sitecore, Contentful
   digital marketing: online marketing, internet marketing, digital campaigns
   email marketing: email campaigns, email campaign, newsletters, newsletter
@@ -420,7 +420,7 @@ export const EVERYDAY = `
   sales management: sales team management, manage * sales team, sales leadership
   territory management: sales territory
   sales pipeline: pipeline management
-  channel sales: channel partners, channel partner, channel management, dealer management, dealer network, dealer development, dealers, distributor management, distributors, distribution network, distribution channels
+  channel sales: channel partners, channel partner, channel management, channel development, dealer management, dealer network, dealer development, dealers, distributor management, distributors, distribution network, distribution channels
   corporate sales: institutional sales
   FMCG: fast moving consumer goods, fast-moving consumer goods, CPG, consumer packaged goods
   insurance sales: bancassurance, sell insurance, selling insurance, life insurance sales
@@ -568,7 +568,7 @@ export const EVERYDAY = `
   risk modeling: risk models, risk model
   compliance: regulatory compliance, regulatory requirements
   regulatory affairs: regulatory submissions
-  quality control: QC, quality checks, quality inspection, quality inspections
+  quality control: QC, quality checks, quality inspection, quality inspections, final inspection, final inspections, incoming inspection, incoming inspections, in-process inspection, in-process inspections
   quality assurance: QA
   quality management systems: QMS, quality management system, ISO 9001, ISO 13485, AS9100, IATF 16949, ISO standards, NABH, NABL, TS 16949
   quality improvement: performance improvement, quality initiatives
@@ -690,9 +690,9 @@ export const EVERYDAY = `
   BIM: building information modeling
   FEA: finite element analysis
   GIS: QGIS, geographic information systems, geographic information system
-  civil engineering
+  civil engineering: civil design
   mechanical engineering
-  electrical engineering
+  electrical engineering: electrical design
   chemical engineering
   structural engineering
   industrial engineering

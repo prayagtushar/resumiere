@@ -351,6 +351,8 @@ const ONLY_BY: Record<string, RegExp> = {
   tele: /nurs|\bRN\b/i,
   // Most who write it mean meeting people.
   networking: /\bTCP\b|\bLAN\b|\bVPNs?\b|\bDNS\b|\brouters?\b|\bswitch(?:es|ing)\b|firewall|\bCisco\b|\blinux\b|active directory|windows server|kubernetes|\bAWS\b|help ?desk|desktop support|network (?:engineer|admin)|\bCCNA\b|virtuali[sz]ation/i,
+  // Testers name a tool that way.
+  'X-ray': /^(?!.*(?:\bjira\b|zephyr|test ?rail|selenium|test cases))/is,
   'Core Data': /\biOS\b|\bswift\b|objective-?c|xcode|iphone/i,
   MSN: /nurs|\bRN\b|\bBSN\b/i,
   PMP: /^(?!.*prescription (?:drug )?monitoring)/is,
@@ -413,7 +415,7 @@ const spelled = (term: string): string =>
         : w === '#'
           ? '\\d[\\d,]*'
           : escapeRe(halved(w))
-              .replace(/\\\||-/g, '[\\s-]?')
+              .replace(/\\\||-/g, '[\\s-]{0,2}')
               .replace(/(?<=\w)\//g, ' ?/ ?')
               .replace(/'s$/, "(?:'s|s'| s)") + (i === all.length - 1 ? '' : all[i + 1] === '*' ? '[\\s,-]+' : '[\\s-]*')
     )
@@ -702,6 +704,19 @@ const CAPITALS = new Set(SKILLS.flatMap((s) => [s.name, ...(s.aliases ?? [])]).f
 /** "Thanks & Regards, …": from here on it is the recruiter's name, title and number. */
 const SIGNED = /\b(?:thanks|thank you|warm(?:est)?|best|kind)\W{0,3}(?:(?:and|n|with|warm|best|kind)\W{1,3})*regards\b.*$|^\W*(?:with )?regards\b.*$/i
 
+/** From here on a line is no sentence, but a page that lost its line breaks on the way. */
+const ENDLESS = 400
+/** Where its lines ended: "…paid vacation and holidays Opportunity for growth". Not inside "with Microsoft Office tools" or "in Windows and Linux". */
+const GLUED = /(?=\s)(?<=(?<![\w'-])(?!(?:and|or|in|with|of|the|an?|to|for|using|as|by|on|at|from|into|our|your|their|like|via|both|than|including|is|are)\b)[a-z][\w'-]{0,30}[)\]]?)\s+(?=[A-Z][a-z]+,?\s+[a-z])/
+/** Bullets that went on in one line: "· Plan the week· Meet the team". */
+const IN_A_ROW = /(?<=\S)[ \t]*(?=[•·▪◦●○✓✔➢➤][ \t])/
+
+/** Its lines again, when there are enough of them; a long sentence stays one. */
+const unglued = (text: string): string[] => {
+  const lines = text.length < ENDLESS ? [] : text.split(GLUED)
+  return lines.length > text.length / 250 ? lines : [text]
+}
+
 interface Line {
   text: string
   nice: boolean
@@ -719,16 +734,18 @@ function tagLines(jd: string, company: string): Line[] {
     .replace(/\b(ASP|VB|ADO|Node|React|Vue|Next|Express) ?\. ?(?=(?:NET|js)\b)/gi, '$1.') // "ASP. NET" ends no sentence
     .replace(/(?<=\s)\. (?=NET\b)/g, '.')
     .split(/\r?\n/)
+    .flatMap((l) => (l.length > 200 ? l.split(IN_A_ROW) : l))
     .flatMap((raw): Line[] => {
       const whole = raw.trim()
       const line = whole.replace(SIGNED, '')
       part = heading(line) ?? part
       if (line !== whole) {
         // A page copied as one line goes on after it.
-        if (whole.length > 400 && !line) return []
+        if (whole.length > ENDLESS && !line) return []
         if (!line) part = 'skip'
       }
-      if (part === 'skip' || FACT.test(line) || /^role ?: ?[^.;,]{1,60}$/i.test(line)) return []
+      // A whole post in one line opens with its shift or its number, and is more than that.
+      if (part === 'skip' || (FACT.test(line) && (line.length < ENDLESS || /^(?:benefits|perks|compensation|company (?:profile|overview|description|information))/i.test(line))) || /^role ?: ?[^.;,]{1,60}$/i.test(line)) return []
       const bullet = BULLET.test(line)
       // "MUST HAVE EXCEL AND BLS": said quietly, Excel is Excel again; credentials keep their capitals.
       const quiet = /[a-z]/.test(line) ? line : line.replace(/[A-Z][A-Z']+/g, (w) => (w in SPELLED || CAPITALS.has(w) ? w : w[0] + w.slice(1).toLowerCase()))
@@ -739,13 +756,14 @@ function tagLines(jd: string, company: string): Line[] {
         // The space after a sentence gets lost on the way out of some web pages.
         .replace(/(?<=[a-z)][.;!?])(?=[A-Z][a-z])/g, ' ')
         .split(/(?<=[a-z0-9)][.;!?])\s+|,\s+(?=(?:ideally|preferably)\b)|(?<=\brequired),\s+/i)
+        .flatMap(unglued)
         .filter((text) => text && !SMALL_PRINT.test(text))
         .flatMap((text) => {
           const at = bullet ? 0 : (SEEKS.exec(text.slice(0, 300))?.index ?? 0)
           const [who, wanted] = at ? [text.slice(0, at), text.slice(at)] : [text, '']
           // A page copied as one endless line is not all about the company.
-          const itself = who.length < 400 && ABOUT_ITSELF.test(who) && !/\b(?:reps?|techs?)\b/i.test(who) && !JOB_WORD.test(who.split(/\b(?:is|are)\b/)[0])
-          const them = !bullet && !ABOUT_YOU.test(who) && (ABOUT_THEM.test(who) || (!!own && own.test(who)) || itself || (who.length < 400 && new Set(who.toLowerCase().match(TRADES)).size > 3))
+          const itself = who.length < ENDLESS && ABOUT_ITSELF.test(who) && !/\b(?:reps?|techs?)\b/i.test(who) && !JOB_WORD.test(who.split(/\b(?:is|are)\b/)[0])
+          const them = !bullet && !ABOUT_YOU.test(who) && (ABOUT_THEM.test(who) || (!!own && own.test(who)) || itself || (who.length < ENDLESS && new Set(who.toLowerCase().match(TRADES)).size > 3))
           return them && wanted ? [{ text: who, them }, { text: wanted, them: false }] : [{ text, them }]
         })
         .map((l) => ({ ...l, nice: part === 'nice' || NICE.test(l.text) }))
@@ -783,7 +801,7 @@ const NOT_ACRONYM = new Set(
     'NYSE NASDAQ NFL NBA NHL MLB NCAA PGA YMCA DEI LGBTQ LGBTQIA BIPOC ESG EAP FSA HSA ESPP ESOP LTD STD ADD PPO HMO IRA RRSP NDA AKA VIP DIY FUN WOW FYI PS TLC SME SMB LOB BU URL PDF ATM UPS FBI CIA IRS SSN ' +
     'HCA USC UC WVU AAA ' +
     // The fields of an Indian application and its small print, the schools a post would like, and degrees that nobody can add.
-    'CTC CCTC ECTC EXP DOB F2F PAN MNC LOC UG PUC SSLC UGC AICTE AIU IEIL IIT IIIT NIT BITS IIM ISB ISM NSIT MCA BCA BBA PGDM PGDCA BTECH MTECH H1B C2C IST ' +
+    'CTC CCTC ECTC EXP DOB F2F PAN MNC LOC PVT ITES KPO LPO RPO UG PUC SSLC UGC AICTE AIU IEIL IIT IIIT NIT BITS IIM ISB ISM NSIT MCA BCA BBA PGDM PGDCA BTECH MTECH H1B C2C IST ' +
     'KIOSK MOD ICTAP CTAP MU4R NHO OGE OCGA NONE GRADES OJT DD214 RMB EMEA APAC HWY WK OS IDE DB SW HW').split(' ')
 )
 /** Letters that mean something else, or nothing, beside these words: "in our DNA", "FLSA status: exempt", "a TB test", "MVP savings card". */

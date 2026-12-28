@@ -178,6 +178,35 @@ describe('posts as people paste them', () => {
     expect(nice).toEqual(expect.arrayContaining(['Webflow', 'Salesforce', 'B2B']))
     expect(required.join(' ')).not.toMatch(/fernway/i)
   })
+  it('reads a post that lost its line breaks', () => {
+    const lines = [
+      'Shift: Day',
+      'Req #: 14260',
+      'Why work here',
+      'Paid vacation and holidays, health insurance and a 401(k) plan',
+      'Opportunity for growth within the company',
+      'What to expect',
+      'Troubleshoot the packing lines and keep the logs',
+      'Staff scheduling for the night shift',
+      'What we ask for',
+      'Forklift license and two years in a warehouse',
+      'Comfortable with Microsoft Office tools and in Windows and Linux environments',
+      'Knowledge of lean manufacturing is a plus',
+      'You will report to the plant manager and work closely with the maintenance crew on the second floor'
+    ]
+    const names = (text: string): string[] => extractKeywords(`Line Lead\nHarbor Packing\n\n${text}`).filter((k) => k.kind !== 'term').map((k) => k.name).sort()
+    const right = ['Linux', 'Microsoft Office', 'Windows', 'forklift', 'lean manufacturing', 'scheduling', 'troubleshooting', 'warehouse']
+    expect(names(lines.join('\n'))).toEqual(expect.arrayContaining(right))
+    expect(names(lines.join(' '))).toEqual(expect.arrayContaining(right))
+    // What is only nice to have does not make the rest of the page so.
+    const nice = extractKeywords(`Line Lead\nHarbor Packing\n\n${lines.join(' ')}`).filter((k) => !k.required).map((k) => k.name)
+    expect(nice).toContain('lean manufacturing')
+    expect(nice).not.toContain('troubleshooting')
+  })
+  it('reads bullets that went on in one line, and hyphens with a space', () => {
+    const post = 'Sales Lead\n\n· Keeps the team on track to the plan and the numbers of the region up to date for everybody involved· Enters what customers say into Salesforce· Handles customer complaints with the cross- functional team· Runs the e- commerce site and its weekly campaigns'
+    expect(extractKeywords(post).map((k) => k.name)).toEqual(expect.arrayContaining(['Salesforce', 'conflict resolution', 'cross-functional', 'e-commerce']))
+  })
   it('nursing: required and preferred on one line', () => {
     const { required, nice } = read('nurse')
     expect(required).toEqual(expect.arrayContaining(['RN', 'BLS', 'ACLS', 'triage', 'IV therapy', 'patient education']))

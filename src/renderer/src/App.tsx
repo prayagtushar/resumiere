@@ -1436,8 +1436,17 @@ export default function App(): React.JSX.Element {
   }
   /** Until it is settled what becomes of the last copy, that copy stays. */
   const recovering = useRef(false)
+  const waiting = useRef(0)
   useEffect(() => {
-    const t = window.setTimeout(() => !recovering.current && keepRecovery(), 800)
+    // Soon after the last key, and every three seconds while somebody types on without a pause.
+    waiting.current ||= Date.now()
+    const t = window.setTimeout(
+      () => {
+        waiting.current = 0
+        if (!recovering.current) keepRecovery()
+      },
+      Math.max(0, Math.min(800, waiting.current + 3000 - Date.now()))
+    )
     return () => window.clearTimeout(t)
   }, [dirty, doc, snapshot, formBackup])
   /** Opens the copy as it was being written. `now` is what its file holds. */
@@ -1468,8 +1477,11 @@ export default function App(): React.JSX.Element {
     if (doc?.path) rememberLast(ws?.root ?? null, doc.path)
   }, [doc?.path])
 
-  // A warning about a missing file belongs to that file: clear it once another is open.
-  useEffect(() => setToast((t) => (t?.kind === 'error' && /outside the app|can’t be reached|isn’t there any more/.test(t.msg) ? null : t)), [doc?.path])
+  // A warning about a file belongs to that file: clear it once another is open.
+  useEffect(() => {
+    const name = doc?.path && basename(doc.path)
+    setToast((t) => (t?.kind === 'error' && (/outside the app|can’t be reached|isn’t there any more|not a valid resume file|couldn’t be read/.test(t.msg) || (/can’t keep:/.test(t.msg) && !(name && t.msg.startsWith(name)))) ? null : t))
+  }, [doc?.path])
   /** Something else may have written the open file since it was read or saved here (another Mac, another
    *  app). With edits here too, you pick which one goes on; the other one stays in the version history. */
   const asking = useRef<Promise<'mine' | 'theirs'> | null>(null)
@@ -1950,6 +1962,19 @@ export default function App(): React.JSX.Element {
       title: `It names ${strayHere.company}, which is another application`,
       detail: job.company.trim() ? `This one is for ${job.company.trim()}. Change the name before you send it.` : 'Take the name out, or change it to the company this one is for.',
       at: [strayHere.at]
+    })
+  // Nothing else is worth saying about a page that can't be made, least of all that all is well.
+  const broken = diagnostics.filter((d) => d.severity === 'error')
+  if (broken.length)
+    allChecks.unshift({
+      id: 'broken',
+      level: 'warning',
+      title: broken.length === 1 ? 'An error keeps the page from being made' : `${broken.length} errors keep the page from being made`,
+      detail: `${broken[0].line && doc?.mode === 'latex' ? `Line ${broken[0].line}: ` : ''}${broken[0].message}`,
+      actions: broken[0].line && doc?.mode === 'latex' ? [{ label: 'Show', run: () => {
+              flushSync(() => setPane('write'))
+              editor.current?.goToLine(broken[0].line!, true)
+            } }] : undefined
     })
   // Review's first steps already ask for these; a new resume isn't full of problems yet.
   const checks = draft ? allChecks.filter((c) => !/^(name|contact|underfill|ats-.*)$/.test(c.id)) : allChecks

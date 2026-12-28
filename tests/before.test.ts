@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { earlier, saysEarlier } from '../src/shared/resume/before'
+import { earlier, sameJob, saysEarlier } from '../src/shared/resume/before'
 import { emptyJob } from '../src/shared/resume/job'
 import type { JobInfo } from '../src/shared/resume/types'
 
@@ -42,5 +42,14 @@ describe('an application there was before', () => {
     expect(say({ sent: '' }, true)).toBe('You already applied for this one.')
     expect(say({ status: 'preparing' }, true)).toBe('You already have this one. It isn’t sent yet.')
     expect(say({ status: 'preparing', role: 'Host' }, false)).toBe('You’re preparing another one there: Host.')
+  })
+})
+
+describe('two links to one job', () => {
+  it('are one, whatever else is in them', () => {
+    expect(sameJob('https://www.linkedin.com/jobs/view/4099887766/', 'https://in.linkedin.com/jobs/search/?keywords=cook&currentJobId=4099887766')).toBe(true)
+    expect(sameJob('https://jobs.example.com/cook', 'jobs.example.com/cook/')).toBe(true)
+    expect(sameJob('https://www.linkedin.com/jobs/view/4099887766/', 'https://www.linkedin.com/jobs/view/4099887767/')).toBe(false)
+    for (const [a, b] of [['', ''], ['https://jobs.example.com', 'https://jobs.example.com'], ['x', 'x']]) expect(sameJob(a, b)).toBe(false)
   })
 })

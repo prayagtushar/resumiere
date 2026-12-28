@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Check, ExternalLink, RotateCw } from 'lucide-react'
 import { justPost } from '../../../shared/resume/readPost'
 import { closedSite, hostOf, onlyLink, postLink, postOf, type PagePost } from '../lib/postPage'
-import { openPost, Spinner } from './ui'
+import { getButton, hasButton, openPost, Spinner } from './ui'
 
 interface Props {
   value: string
@@ -141,7 +141,17 @@ export function PostBox({ value, link = '', readNow, onChange, onRead, onLink, p
         {shown?.now === 'failed' && (
           <span className="mt-2 flex items-start gap-3">
             <span className="min-w-0 flex-1">
-              {shown.why} {shown.byHand && 'Open the post there, press ⌘A and ⌘C, then paste it here. Only the post is kept.'}
+              {shown.why}{' '}
+              {!shown.byHand ? null : hasButton() ? (
+                'Open the post there and click “Save to Résumière”, or copy the whole page and paste it here.'
+              ) : (
+                <>
+                  Open the post there, press ⌘A and ⌘C, then paste it here. Only the post is kept.{' '}
+                  <button type="button" className="text-accent hover:underline" onClick={getButton}>
+                    Or get a button that does it in one click…
+                  </button>
+                </>
+              )}
             </span>
             {shown.byHand ? (
               <button type="button" className="btn btn-outline h-7 shrink-0 px-2.5" onClick={back(() => openPost(shown.link))}>

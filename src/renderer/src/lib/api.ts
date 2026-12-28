@@ -131,6 +131,12 @@ export const api: RendererApi = {
     invoke<OpenedFile[]>('take_pending_opens').then((files) => files.forEach(cb))
     return subscribe(() => listen<OpenedFile>('open-request', (e) => cb(e.payload)))
   },
+  onSentJob: (cb) => {
+    const take = (): Promise<unknown> => invoke<{ link: string; page: string } | null>('take_sent_job').then((job) => job && cb(job))
+    // Once somebody listens: the app may have been started for one.
+    return subscribe(() => listen('job-sent', () => void take()).then((un) => (void take(), un)))
+  },
+  jobButton: () => invoke('job_button'),
   onMenuCommand: (cb) => subscribe(() => listen<MenuCommand>('menu-command', (e) => cb(e.payload))),
   detectAgent: (id) => invoke('detect_agent', { id }),
   agentSignIn: (id) => invoke('agent_sign_in', { id }),

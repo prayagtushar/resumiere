@@ -1,6 +1,7 @@
 mod agents;
 mod ai;
 mod apple;
+mod browser;
 mod compile;
 mod diagnostics;
 mod drawn;
@@ -240,6 +241,7 @@ pub fn run() {
         .manage(files::Elsewhere::default())
         .manage(quit::Unsaved::default())
         .manage(forms::Pieces::default())
+        .manage(browser::Sent::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::ThemeChanged(theme) = event {
                 let _ = window.set_background_color(Some(settings::ground(Some(*theme))));
@@ -339,6 +341,8 @@ pub fn run() {
             files::list_templates,
             files::list_recents,
             files::take_pending_opens,
+            browser::take_sent_job,
+            browser::job_button,
             fonts::list_fonts,
             fonts::import_fonts_dialog,
             fonts::import_font_paths,
@@ -382,7 +386,9 @@ pub fn run() {
         #[cfg(target_os = "macos")]
         if let RunEvent::Opened { urls } = &event {
             for url in urls {
-                if let Ok(path) = url.to_file_path() {
+                if browser::is_job(url) {
+                    browser::received(handle, url);
+                } else if let Ok(path) = url.to_file_path() {
                     files::handle_open_request(handle, path);
                 }
             }

@@ -3,10 +3,10 @@ import type { ResumeFile } from './Applications'
 import { earlier, saysEarlier, type Application } from '../../../shared/resume/before'
 import { applicationName } from '../../../shared/resume/job'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
-import { onlyLink, samePost } from '../lib/postPage'
+import { onlyLink, samePost, type PagePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField } from './DayField'
-import { Dialog, Spinner } from './ui'
+import { Dialog, getButton, hasButton, Spinner } from './ui'
 
 export interface NewApplicationInput {
   /** File to copy; null for the resume that is open. */
@@ -26,6 +26,8 @@ interface Props {
   /** A job post already pasted into Job match, and the link it came from. */
   post?: string
   link?: string
+  /** The same from a page in the browser, which tells more than the text of the post. */
+  sent?: PagePost
   /** The link was just given, for its post to be read. */
   readLink?: boolean
   /** The resume that isn't for one job, when the open one is and there is only one: the next copy starts from there. */
@@ -39,12 +41,12 @@ interface Props {
   onClose(): void
 }
 
-export function NewApplication({ files, current, post = '', link = '', readLink, general, a4 = false, before = [], onOpen, onCreate, onClose }: Props) {
+export function NewApplication({ files, current, post = '', link = '', sent, readLink, general, a4 = false, before = [], onOpen, onCreate, onClose }: Props) {
   const others = files.filter((f) => f.abs !== current?.abs)
   const own = others.filter((f) => !before.some((b) => b.abs === f.abs))
   const copies = others.filter((f) => !own.includes(f))
   const [base, setBase] = useState(general ?? (current ? '' : ((own[0] ?? copies[0])?.abs ?? '')))
-  const [v, setV] = useState({ ...readPost(post), link, post, closes: closingDay(post, a4) })
+  const [v, setV] = useState({ ...(sent ?? readPost(post)), link, post, closes: sent?.closes || closingDay(post, a4) })
   const [busy, setBusy] = useState(false)
   // What was typed stays. What came with the post follows the post.
   const typed = useRef({ company: false, role: false, link: false, closes: false })
@@ -97,8 +99,13 @@ export function NewApplication({ files, current, post = '', link = '', readLink,
           void create()
         }}
       >
-        <div>
+        <div className="relative">
           <span className="label">Job post</span>
+          {!v.post && !v.link && !hasButton() && (
+            <button type="button" className="absolute right-0 top-0 text-[12.5px] text-accent hover:underline" title="Puts a button in your browser. On LinkedIn, Indeed or any other site, one click sends the job here" onClick={getButton}>
+              Save jobs from your browser…
+            </button>
+          )}
           <PostBox
             autoFocus={!post}
             placeholder="Paste the post or its link here, or drop its file. The company and role are filled in for you. Optional."

@@ -1,0 +1,311 @@
+<!doctype html>
+<!-- Opened in the user's browser, to put a button there that sends a job to Résumière. See browser.rs. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Save jobs from your browser</title>
+    <style>
+      :root {
+        --bg: #f6f6f4;
+        --surface: #ffffff;
+        --line: #e4e4df;
+        --fg: #1c1c1a;
+        --muted: #62625d;
+        --accent: #2459dc;
+        --accent-soft: #e9efff;
+        --accent-fg: #ffffff;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #161616;
+          --surface: #1f1f1f;
+          --line: #2e2e2e;
+          --fg: #ececea;
+          --muted: #a3a3a0;
+          --accent: #6b98ff;
+          --accent-soft: #1d2a4a;
+          --accent-fg: #0f1a33;
+        }
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        padding: 56px 24px 72px;
+        background: var(--bg);
+        color: var(--fg);
+        font: 15px/1.55 -apple-system, 'Helvetica Neue', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      body > * {
+        max-width: 620px;
+        margin-inline: auto;
+      }
+      h1 {
+        font-size: 26px;
+        line-height: 1.25;
+        letter-spacing: -0.015em;
+        text-wrap: balance;
+      }
+      header p {
+        margin-top: 10px;
+        color: var(--muted);
+        text-wrap: pretty;
+      }
+      ol {
+        margin-top: 32px;
+        padding: 0;
+        list-style: none;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--surface);
+      }
+      ol > li {
+        display: grid;
+        grid-template-columns: 26px 1fr;
+        gap: 14px;
+        padding: 20px 22px;
+      }
+      ol > li + li {
+        border-top: 1px solid var(--line);
+      }
+      .n {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-weight: 600;
+        font-size: 13px;
+        line-height: 26px;
+        text-align: center;
+      }
+      h2 {
+        font-size: 15px;
+        line-height: 26px;
+        font-weight: 600;
+      }
+      li p,
+      details p {
+        color: var(--muted);
+        font-size: 14px;
+        text-wrap: pretty;
+      }
+      kbd {
+        padding: 1px 6px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      #button {
+        display: inline-block;
+        margin-top: 10px;
+        padding: 8px 16px;
+        border-radius: 10px;
+        background: var(--accent);
+        color: var(--accent-fg);
+        font-weight: 600;
+        text-decoration: none;
+        cursor: grab;
+      }
+      #button:active {
+        cursor: grabbing;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      #hint:empty {
+        display: none;
+      }
+      #hint {
+        margin-top: 8px;
+        color: var(--fg);
+      }
+      article {
+        margin-top: 12px;
+        padding: 14px 16px;
+        border: 1px dashed var(--line);
+        border-radius: 12px;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      article h3 {
+        font-size: 14px;
+        color: var(--fg);
+      }
+      article ul {
+        margin-top: 6px;
+        padding-left: 18px;
+        list-style: disc;
+      }
+      footer {
+        margin-top: 24px;
+        color: var(--muted);
+        font-size: 13.5px;
+        text-wrap: pretty;
+      }
+      footer p + p,
+      details {
+        margin-top: 10px;
+      }
+      summary {
+        cursor: pointer;
+        width: fit-content;
+      }
+      details button {
+        margin-top: 8px;
+        padding: 5px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--fg);
+        font: inherit;
+      }
+    </style>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "JobPosting",
+        "title": "Office Manager",
+        "hiringOrganization": { "@type": "Organization", "name": "Harbor House" },
+        "jobLocation": { "@type": "Place", "address": { "addressLocality": "Boston", "addressRegion": "MA" } },
+        "description": "<p>This is only an example. Harbor House runs a small hotel by the water and is looking for an office manager.</p><h2>What you will do</h2><ul><li>Keep the books and pay the bills, in QuickBooks</li><li>Schedule a team of twelve and train new people at the front desk</li><li>Order supplies and look after our vendors</li></ul><h2>Requirements</h2><ul><li>3 years of experience in an office</li><li>Excel, and calm on a busy day</li></ul>"
+      }
+    </script>
+  </head>
+  <body>
+    <header>
+      <h1>Save jobs from your browser</h1>
+      <p>LinkedIn, Indeed, Naukri and others show their jobs only to you, in your browser. Put a button there, and one click sends the job you are looking at to Résumière.</p>
+    </header>
+    <ol>
+      <li>
+        <span class="n">1</span>
+        <div>
+          <h2>Show the <span class="bar">bookmarks bar</span></h2>
+          <p>If you don’t see it below the address, press <kbd>⇧⌘B</kbd>.</p>
+        </div>
+      </li>
+      <li>
+        <span class="n">2</span>
+        <div>
+          <h2>Drag this button onto it</h2>
+          <a id="button" href="#button">Save to Résumière</a>
+          <p id="hint" role="status"></p>
+        </div>
+      </li>
+      <li>
+        <span class="n">3</span>
+        <div>
+          <h2>Click it up there, on the page of a job</h2>
+          <p>Résumière comes up with the title, the employer and the post filled in. The first time, your browser asks whether it may open Résumière. Allow it.</p>
+          <article>
+            <h3>Try it right here, with this example</h3>
+            <p>Office Manager, Harbor House, Boston, MA</p>
+            <ul>
+              <li>Keep the books and pay the bills, in QuickBooks</li>
+              <li>Schedule a team of twelve and train new people at the front desk</li>
+              <li>3 years of experience in an office</li>
+            </ul>
+          </article>
+        </div>
+      </li>
+    </ol>
+    <footer>
+      <p>The button does nothing until you click it. Then it reads the page you are on and hands it to the app on this Mac, and to nobody else.</p>
+      <p>A page isn’t read right? Select the post on it first, then click the button.</p>
+      <details>
+        <summary>If dragging doesn’t work</summary>
+        <p>Make a bookmark of any page. Then edit that bookmark: call it “Save to Résumière”, and paste this as its address.</p>
+        <button type="button" id="copy">Copy the address</button>
+      </details>
+    </footer>
+    <script>
+      // What the button does. It runs on the page somebody looks at, once they click it, and sends what is to be seen
+      // there as simple HTML. What of it is the job is decided in the app: a button in a browser never gets an update.
+      function send() {
+        const NOT = /^(?:script|style|svg|noscript|template|img|picture|video|audio|canvas|select|input|textarea|object|embed|link)$/
+        const AS_IS = /^(?:h[1-6]|p|li|ul|ol|br|table|tr|td|th|main|article|aside|nav|header|footer|form|button|dl|dt|dd)$/
+        const safe = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt()};`)
+        const read = (n, typed) => {
+          if (n.nodeType === 3) return typed ? safe(n.data).replace(/\n/g, '<br>') : safe(n.data.replace(/\s+/g, ' '))
+          const name = n.nodeType === 1 ? n.nodeName.toLowerCase() : 'svg'
+          if (NOT.test(name)) return ''
+          if (name === 'br') return '<br>'
+          // What the page says about itself, for those who look for jobs in it.
+          const marked = ['itemtype', 'itemprop', 'content'].map((a) => (n.hasAttribute(a) ? ` ${a}="${safe(n.getAttribute(a))}"` : '')).join('')
+          if (name === 'meta') return marked && `<meta${marked}>`
+          const s = getComputedStyle(n)
+          // Not to be seen, or only said by a screen reader.
+          if (s.display === 'none' || s.visibility === 'hidden' || (s.position === 'absolute' && n.offsetWidth < 2)) return ''
+          if (name === 'iframe') {
+            try {
+              return `<div>${read(n.contentDocument.body)}</div>`
+            } catch {
+              return n.offsetHeight > 300 ? `<iframe src="${safe(n.src)}"></iframe>` : ''
+            }
+          }
+          const kids = name === 'slot' ? n.assignedNodes({ flatten: true }) : (n.shadowRoot || n).childNodes
+          const parts = Array.from(kids, (k) => read(k, /^(?:pre|break)/.test(s.whiteSpace)))
+          const inside = parts.join('')
+          if (!inside.trim()) return inside && ' '
+          const role = n.getAttribute('role')
+          let marks = marked + (/^(?:main|navigation|dialog|contentinfo|banner)$/.test(role) ? ` role="${role}"` : '')
+          // A box that scrolls by itself: the job beside a list of jobs.
+          if (/auto|scroll/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 40) marks += ' data-pane'
+          const all = name === 'a' ? `<a${/^mailto:/i.test(n.href) ? ` href="${safe(n.href)}"` : ''}>${inside}</a>` : inside
+          const tag = AS_IS.test(name) ? name : !/^(?:inline|contents|ruby)/.test(s.display) ? 'div' : marks && 'span'
+          if (!tag) return /^inline-/.test(s.display) ? ` ${all} ` : all
+          const some = parts.filter((p) => p.trim())
+          return tag === 'div' && name !== 'a' && !marks && some.length === 1 && /^<(?!a[ >]|br|span|meta)/.test(some[0]) ? some[0] : `<${tag}${marks}>${all}</${tag}>`
+        }
+        const picked = String(getSelection()).trim()
+        const facts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'), (e) => e.textContent).filter((t) => /JobPosting/.test(t))
+        const page =
+          picked.length > 200
+            ? `<main data-picked>${safe(picked).replace(/\n/g, '<br>')}</main>`
+            : `<title>${safe(document.title)}</title>${facts.map((t) => `<script type="application/ld+json">${t.replace(/</g, '\\u003c')}<\/script>`).join('')}${read(document.body)}`
+        // No browser takes a link of any length. Firefox stops at a million signs.
+        let some = page
+        let sent = ''
+        do {
+          sent = encodeURIComponent(some.replace(/[\ud800-\udbff]$/, ''))
+          some = some.slice(0, some.length * 0.7)
+        } while (sent.length > 9e5)
+        location.href = `resumiere://job?v=1&link=${encodeURIComponent(location.href)}&page=${sent}`
+      }
+
+      const code = `javascript:void ${encodeURIComponent(`(${String(send).replace(/^\s*\/\/.*$/gm, '').replace(/\n\s*/g, '\n')})()`)}`
+      const button = document.getElementById('button')
+      button.href = code
+      const agent = navigator.userAgent
+      const bar = /Edg\//.test(agent) ? 'Favorites bar' : /Firefox\//.test(agent) ? 'bookmarks toolbar' : /Chrome\//.test(agent) ? 'bookmarks bar' : /Safari\//.test(agent) ? 'Favorites bar' : 'bookmarks bar'
+      for (const e of document.querySelectorAll('.bar')) e.textContent = bar
+      button.addEventListener('click', (e) => {
+        e.preventDefault()
+        document.getElementById('hint').textContent = `Down here it does nothing. Hold it and drag it up onto the ${bar}.`
+      })
+      document.getElementById('copy').addEventListener('click', async (e) => {
+        const b = e.currentTarget
+        try {
+          await navigator.clipboard.writeText(code)
+        } catch {
+          const box = document.body.appendChild(document.createElement('textarea'))
+          box.value = code
+          box.select()
+          document.execCommand('copy')
+          box.remove()
+        }
+        b.textContent = 'Copied'
+      })
+    </script>
+  </body>
+</html>

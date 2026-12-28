@@ -113,7 +113,7 @@ export const OPENS = /\.(resume|tex)$/i
 /** Files a resume can be read from. The file list shows only some of them. */
 export const IMPORTS = /\.(pdf|docx?|rtf|odt|txt|pages|json|png|jpe?g|heic|tiff?)$/i
 /** A PDF on its way out of the app (see share.rs), let go of before it got anywhere. */
-export const OWN_COPY = /\/resumiere-share-\d+\/[^/]+$/
+export const OWN_COPY = /\/resumiere-share-[\d-]+\/[^/]+$/
 export const UNLISTED = /\.(rtf|odt|txt|pages|json|png|jpe?g|heic|tiff?)$/i
 export type ImportFile = { kind: 'pdf' | 'image'; name: string; base64: string } | { kind: 'image'; name: string; bytes: Uint8Array<ArrayBuffer> } | { kind: 'docx' | 'json'; name: string; text: string; looks?: string[] }
 
@@ -149,6 +149,7 @@ export type MenuCommand =
   | 'check-updates'
   | 'new'
   | 'new-application'
+  | 'job-button'
   | 'open'
   | 'save'
   | 'save-as'
@@ -330,6 +331,10 @@ export interface RendererApi {
   importDropped(path: string): Promise<ImportFile>
 
   onOpenRequest(cb: (file: OpenedFile) => void): () => void
+  /** The page of a job that “Save to Résumière” in the browser sent, as simple HTML, and where it is. */
+  onSentJob(cb: (job: { link: string; page: string }) => void): () => void
+  /** Opens the page in the browser that button is dragged from. */
+  jobButton(): Promise<void>
   /** Whether the window fills the screen, now and whenever that changes. */
   onFullScreen(cb: (full: boolean) => void): () => void
   onMenuCommand(cb: (cmd: MenuCommand) => void): () => void

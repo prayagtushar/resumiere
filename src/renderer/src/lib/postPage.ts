@@ -1,5 +1,5 @@
 import { daysSince, webLink } from '../../../shared/resume/job'
-import { justPost } from '../../../shared/resume/readPost'
+import { isTitle, justPost, readPage, readPost } from '../../../shared/resume/readPost'
 import { textOf } from './pasted'
 
 export interface PagePost {
@@ -135,48 +135,147 @@ function until(v: unknown): { closes?: string } {
   return away >= 0 && away <= 180 ? { closes: day } : {}
 }
 
+const jobWords = (text: string): number => text.match(/responsibilit|requirement|qualification|what you|you will|you['’]ll|we['’]re looking|looking for|experience|duties|skills|about the (?:role|job|position)|apply/gi)?.length ?? 0
 /** What reads like a job post, not like a sign-in page or an empty shell. */
-const like = (text: string): boolean => text.length > 300 && (text.match(/responsibilit|requirement|qualification|what you|you will|you['’]ll|we['’]re looking|looking for|experience|duties|skills|about the (?:role|job|position)|apply/gi)?.length ?? 0) > 2
+const like = (text: string): boolean => text.length > 300 && jobWords(text) > 2
+
+const write = (role: string, company: string, more: string[], text: string): PagePost => ({ role, company, post: `${[role, company, ...more].filter(Boolean).join('\n')}\n\n${text}`.trim() })
+
+/** The post out of what a page tells search engines. */
+function told(job: Json): PagePost | null {
+  const text = plain(string(job.description))
+  // Some keep what they ask for apart from the description.
+  const rest = ['responsibilities', 'qualifications', 'experienceRequirements', 'skills'].map((k) => plain(string(job[k]))).filter((t) => t && !text.includes(t.slice(0, 60)))
+  const role = plain(string(job.title))
+  const company = plain(string(job.hiringOrganization) || string(inside(job.hiringOrganization).name))
+  return text.length > 80 ? { ...write(role, company, [place(job), pay(job.baseSalary)], [text, ...rest].join('\n\n')), ...until(job.validThrough) } : null
+}
+
+/** The post out of what a page marks as one. */
+function marked(doc: Document): PagePost | null {
+  const job = doc.querySelector('[itemtype*="schema.org/JobPosting"]')
+  if (!job) return null
+  const prop = (name: string, box: ParentNode | null = job): string => {
+    const e = box?.querySelector(`[itemprop="${name}"]`)
+    return e?.getAttribute('content')?.trim() || (e ? textOf(e.innerHTML) : '')
+  }
+  const text = ['description', 'responsibilities', 'qualifications', 'skills', 'incentives'].map((n) => prop(n)).filter(Boolean)
+  const company = prop('name', job.querySelector('[itemprop="hiringOrganization"]')) || prop('hiringOrganization')
+  return text.join('').length > 300 ? write(prop('title'), company.split('\n')[0], [[prop('addressLocality'), prop('addressRegion')].filter(Boolean).join(', ')], [...new Set(text)].join('\n\n')) : null
+}
+
+/** What is around the post on any page. A form can be all of an old page, and then it stays. */
+function withoutFrame(box: Element): void {
+  box.querySelectorAll('script, style').forEach((e) => e.remove())
+  const all = box.textContent!.length
+  box.querySelectorAll('nav, footer, aside, form, button, select, svg, noscript, iframe, dialog, template, [hidden], [aria-hidden="true"], [role="navigation"], [role="dialog"], [role="contentinfo"]').forEach((e) => e.nodeName === 'FORM' && e.textContent!.length > all / 2 ? undefined : e.remove())
+}
 
 /** The job post on a page; null when the page doesn't hold one. */
 export function postOf(html: string): PagePost | null {
   const doc = new DOMParser().parseFromString(html, 'text/html')
-  const write = (role: string, company: string, more: string[], text: string): PagePost => ({ role, company, post: `${[role, company, ...more].filter(Boolean).join('\n')}\n\n${text}`.trim() })
-
   showAddresses(doc)
   const job = forSearch(doc)
-  if (job) {
-    const text = plain(string(job.description))
-    // Some keep what they ask for apart from the description.
-    const rest = ['responsibilities', 'qualifications', 'experienceRequirements', 'skills'].map((k) => plain(string(job[k]))).filter((t) => t && !text.includes(t.slice(0, 60)))
-    const role = plain(string(job.title))
-    const company = plain(string(job.hiringOrganization) || string(inside(job.hiringOrganization).name))
-    if (text.length > 80) return { ...write(role, company, [place(job), pay(job.baseSalary)], [text, ...rest].join('\n\n')), ...until(job.validThrough) }
-  }
+  const said = job && told(job)
+  if (said) return said
 
-  const marked = doc.querySelector('[itemtype*="schema.org/JobPosting"]')
-  if (marked) {
-    const prop = (name: string, box: ParentNode | null = marked): string => {
-      const e = box?.querySelector(`[itemprop="${name}"]`)
-      return e?.getAttribute('content')?.trim() || (e ? textOf(e.innerHTML) : '')
-    }
-    const text = ['description', 'responsibilities', 'qualifications', 'skills', 'incentives'].map((n) => prop(n)).filter(Boolean)
-    const company = prop('name', marked.querySelector('[itemprop="hiringOrganization"]')) || prop('hiringOrganization')
-    if (text.join('').length > 300) return write(prop('title'), company.split('\n')[0], [[prop('addressLocality'), prop('addressRegion')].filter(Boolean).join(', ')], [...new Set(text)].join('\n\n'))
-  }
+  const named = marked(doc)
+  if (named) return named
 
   const meta = (name: string): string => doc.querySelector(`meta[property="${name}"], meta[name="${name}"]`)?.getAttribute('content')?.trim() ?? ''
   const head = (doc.title || meta('og:title')).replace(/\s+/g, ' ').trim()
-  doc.querySelectorAll('nav, footer, aside, form, button, select, svg, noscript, iframe, dialog, template, [hidden], [aria-hidden="true"], [role="navigation"], [role="dialog"], [role="contentinfo"]').forEach((e) => e.remove())
+  withoutFrame(doc.body)
   const box = doc.querySelector('main, [role="main"]') ?? doc.querySelector('article') ?? doc.body
   const text = textOf(box.innerHTML)
   if (!like(text)) return null
   // "Job Application for Line Cook at Harbor House"
-  const [, named = '', by = ''] = head.match(/^(?:Job Application for )?(.{3,90}?) (?:at|@) (.{2,60}?)(?: [|–-] .*)?$/) ?? []
+  const [, called = '', by = ''] = head.match(/^(?:Job Application for )?(.{3,90}?) (?:at|@) (.{2,60}?)(?: [|–-] .*)?$/) ?? []
   const h1 = textOf(doc.querySelector('h1')?.innerHTML ?? '').split('\n')[0]
-  const role = named || (h1.length < 100 ? h1 : '')
+  const role = called || (h1.length < 100 ? h1 : '')
   const lines = text.split('\n')
   // "Back to jobs", then the title once more.
   const from = role ? lines.slice(0, 6).indexOf(role) + 1 : 0
-  return { role, company: by, post: justPost(write(role, by, [], lines.slice(from).join('\n')).post) }
+  const post = justPost(write(role, by, [], lines.slice(from).join('\n')).post)
+  return { role, company: by || readPost(post).company, post }
+}
+
+const size = (es: Element[]): number => es.reduce((n, e) => n + e.textContent!.length, 0)
+const worth = (e: Element): number => jobWords(e.textContent!)
+/** Everything said in a heading or a link, on one line. */
+const lineOf = (e: Element): string => (e.querySelector('br, div, p') ? textOf(e.innerHTML).split('\n')[0] : e.textContent!.replace(/\s+/g, ' ').trim())
+const titlesIn = (es: Element[]): string[] => ['h1', 'h2, h3'].flatMap((h) => es.flatMap((e) => (e.matches(h) ? [e] : Array.from(e.querySelectorAll(h)))).slice(0, 60).map(lineOf).filter((t) => isTitle(t, h === 'h1')))
+
+/** The part of a page with the post, up to its title, without the list of other jobs beside it. */
+function partWithPost(body: Element): Element[] {
+  // The job that is open lies over the list, or scrolls by itself.
+  const most = Math.max(1, worth(body) * 0.7)
+  const over = Array.from(body.querySelectorAll('dialog, [role="dialog"]')).slice(0, 20).find((e) => size([e]) > 200 && titlesIn([e]).length)
+  let at = over ?? Array.from(body.querySelectorAll('[data-pane], main, [role="main"], article')).slice(0, 60).filter((e) => worth(e) >= most).sort((a, b) => size([a]) - size([b]))[0] ?? body
+  let box = at
+  for (let deep = 0; deep < 80; deep++) {
+    const kids = Array.from(at.children)
+    const nearly = Math.max(1, worth(at) * 0.9)
+    const next = kids.find((k) => worth(k) >= nearly)
+    if (!next) break
+    // Beside the post there are short lines only: a list, a menu. Whole sentences are more of the post.
+    const beside = textOf(kids.filter((k) => k !== next).map((k) => k.outerHTML).join('')).split('\n')
+    if (beside.filter((l) => l.length > 100).length > 1) break
+    at = next
+    if (beside.join('').length > 300) box = at
+  }
+  if (titlesIn([box]).length) return [box]
+  const above: Element[] = []
+  for (let e = box, up = 0; e !== body && e.parentElement && up < 80; e = e.parentElement, up++) {
+    const before = Array.from(e.parentElement.children)
+    before.length = before.indexOf(e)
+    const titles = titlesIn(before)
+    if (titles.length > 2 || size(before) > 2500 || before.some((b) => b.matches('[data-pane]'))) break
+    above.unshift(...before)
+    if (titles.length) return [...above, box]
+  }
+  return [box]
+}
+
+/** What the button in the browser sent: a page as it was to be seen, in simple HTML (see button.html). Somebody says it is a
+ *  job, so there is always something to show for it. */
+export function sentPost(html: string): PagePost {
+  // Any website can open such a link. No job is this long.
+  const doc = new DOMParser().parseFromString(html.slice(0, 400_000), 'text/html')
+  showAddresses(doc)
+  const { body } = doc
+  // They picked the post themselves.
+  if (body.querySelector('[data-picked]')) {
+    const post = textOf(body.innerHTML)
+    return { ...readPost(post), post }
+  }
+  const job = forSearch(doc)
+  doc.querySelectorAll('script').forEach((e) => e.remove())
+  // A page that shows one job after the other may still tell search engines about the first. One with nothing on it can't.
+  const shown = body.textContent!.replace(/\s+/g, ' ').toLowerCase()
+  const said = job && (shown.trim().length < 120 || shown.includes(plain(string(job.title)).replace(/\s+/g, ' ').toLowerCase())) && told(job)
+  if (said) return said
+  const itself = marked(doc)
+  if (itself?.role) return itself
+
+  const part = partWithPost(body)
+  part.forEach(withoutFrame)
+  const text = textOf(part.map((e) => e.outerHTML).join('')).replace(/ {2,}/g, ' ')
+  const who = readPage({ title: doc.title.slice(0, 300).replace(/\s+/g, ' ').trim(), lines: text.split('\n'), titles: titlesIn(part), links: part.flatMap((e) => Array.from(e.querySelectorAll('a')).slice(0, 80).map(lineOf)) })
+  return { ...who, post: justPost(text, who) }
+}
+
+/** The address of the job itself where a list has it open beside others, without what only counts clicks. */
+export function jobLink(link: string): string {
+  try {
+    const u = new URL(link)
+    const site = closedSite(link)
+    const id = u.searchParams.get('currentJobId') ?? u.pathname.match(/\/jobs\/view\/(?:[^/]*-)?(\d{6,})/)?.[1]
+    if (site === 'LinkedIn' && /^\d{6,}$/.test(id ?? '')) return `https://www.linkedin.com/jobs/view/${id}/`
+    const key = u.searchParams.get('vjk') ?? u.searchParams.get('jk')
+    if (site === 'Indeed' && /^\w{8,}$/.test(key ?? '')) return `${u.origin}/viewjob?jk=${key}`
+    for (const k of [...u.searchParams.keys()]) if (/^(?:utm_\w+|trk\w*|trackingid|refid|fbclid|gclid|msclkid|mc_[ce]id|igshid)$/i.test(k)) u.searchParams.delete(k)
+    return u.href
+  } catch {
+    return link
+  }
 }

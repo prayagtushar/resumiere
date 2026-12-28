@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest'
-import { closedSite, onlyLink, postOf } from '../src/renderer/src/lib/postPage'
+import { describe, expect, it, test } from 'vitest'
+import { closedSite, jobLink, onlyLink, postOf, sentPost } from '../src/renderer/src/lib/postPage'
 import { readPost } from '../src/shared/resume/readPost'
 import { extractKeywords } from '../src/shared/resume/jd'
 
@@ -69,5 +69,50 @@ describe('a link pasted in place of a post', () => {
     expect(closedSite('https://uk.indeed.com/viewjob?jk=1')).toBe('Indeed')
     expect(closedSite('https://www.glassdoor.co.uk/job/1')).toBe('Glassdoor')
     for (const x of ['https://jobs.lever.co/x', 'https://notlinkedin.com/1', 'https://linkedin.com.example.org/1', 'nonsense']) expect(closedSite(x), x).toBeNull()
+  })
+})
+
+describe('a page the button in the browser sent', () => {
+  // As button.html writes it: tags without anything on them, and a mark on a box that scrolls by itself.
+  const says = '<h2>About the job</h2><div><p>Mapleway Coffee runs nine shops and is looking for somebody to lead a shift.</p><p>What you will do</p><ul><li>Open and close the shop</li><li>Train new baristas</li></ul><p>Requirements</p><ul><li>2 years of experience behind a bar</li></ul></div>'
+  const card = (t: string, c: string): string => `<li><a>${t}</a><div>${c}</div><div>Austin, TX (On-site)</div><div>Promoted</div></li>`
+  const list = `<h2>Jobs for you</h2><ul>${[['Line Cook', 'Cedar Grill'], ['Store Manager', 'Marigold Toys'], ['Bookkeeper', 'Copperleaf Foods'], ['Night Baker', 'Northline Bread'], ['Host', 'Marlow Hotel'], ['Dishwasher', 'Pine Diner']].map(([t, c]) => card(t, c)).join('')}</ul>`
+  const top = '<div><a>Mapleway Coffee</a><button>Share</button></div><h1><a>Shift Supervisor</a></h1><div>Austin, TX · 2 days ago · 40 applicants</div><button>Easy Apply</button>'
+  const job = 'Shift Supervisor\nMapleway Coffee\nAustin, TX\n\nMapleway Coffee runs nine shops and is looking for somebody to lead a shift.\nWhat you will do\n• Open and close the shop\n• Train new baristas\nRequirements\n• 2 years of experience behind a bar'
+  const it = { role: 'Shift Supervisor', company: 'Mapleway Coffee', post: job }
+  const about = '<section><h2>About the company</h2><p>12,345 followers</p></section>'
+  test('is the open job, not the list beside it', () => {
+    expect(sentPost(`<title>(3) cook Jobs | LinkedIn</title><nav>Home Jobs</nav><main><div data-pane>${list}</div><div data-pane>${top}${says}${about}</div></main>`)).toEqual(it)
+    // Too short to scroll.
+    expect(sentPost(`<title>cook Jobs | LinkedIn</title><main><div><div>${list}</div><div>${top}${says}${about}</div></div></main>`)).toEqual(it)
+    // Its title stands above what scrolls, or it lies over the list.
+    expect(sentPost(`<main><div>${list}</div><div><div><h2>Shift Supervisor<span> - job post</span></h2><div><a>Mapleway Coffee</a></div><div>Austin, TX</div></div><div data-pane>${says.replace('About the job', 'Full job description')}</div></div></main>`)).toEqual(it)
+    expect(sentPost(`<main>${list}</main><div role="dialog">${top}${says}</div>`)).toEqual(it)
+  })
+  test('has its title and employer from the page’s own title too', () => {
+    const plain = '<div>Shift Supervisor</div><div>4.1 (312 Reviews)</div><div>What you will do: open the shop, train new people, and look after the skills of a team of eight. Experience is welcome.</div>'
+    for (const title of ['Shift Supervisor | Mapleway Coffee | LinkedIn', '(12) Shift Supervisor at Mapleway Coffee', 'Mapleway Coffee hiring Shift Supervisor in Austin, TX | LinkedIn', 'Job Application for Shift Supervisor at Mapleway Coffee'])
+      expect(sentPost(`<title>${title}</title><div>${plain}</div><footer>Mapleway Coffee</footer>`), title).toMatchObject({ role: 'Shift Supervisor', company: 'Mapleway Coffee' })
+    expect(sentPost(`<title>Shift Supervisor - Nights - Aéropostale - Austin</title><h1>Shift Supervisor - Nights</h1><div>Aéropostale</div>${says}`)).toMatchObject({ role: 'Shift Supervisor - Nights', company: 'Aéropostale' })
+  })
+  test('is what the page tells search engines, unless that is about another job by now', () => {
+    const told = (title: string): string => `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', title, description: text, hiringOrganization: { name: 'Mapleway Coffee' } })}</script>`
+    expect(sentPost(`${told('Night Manager')}<h1>Night Manager</h1><p>${'Coffee and more. '.repeat(30)}</p>`)).toMatchObject({ role: 'Night Manager', post: expect.stringContaining('ServSafe') })
+    expect(sentPost(`${told('Night Manager')}<main>${top}${says}</main>`)).toEqual(it)
+    // A page that is still empty says nothing else.
+    expect(sentPost(told('Night Manager'))).toMatchObject({ role: 'Night Manager', company: 'Mapleway Coffee' })
+  })
+  test('is what they picked, and never nothing', () => {
+    expect(sentPost('<main data-picked>Shift Supervisor<br>Mapleway Coffee<br>Austin, TX<br><br>Open and close the shop.</main>')).toEqual({ role: 'Shift Supervisor', company: 'Mapleway Coffee', post: 'Shift Supervisor\nMapleway Coffee\nAustin, TX\nOpen and close the shop.' })
+    expect(sentPost('<form><table><tr><td><h1>Shift Supervisor</h1><p>Open and close the shop.</p></td></tr></table></form>')).toMatchObject({ role: 'Shift Supervisor', post: expect.stringContaining('Open and close the shop.') })
+    expect(sentPost('<p>Just a moment…</p>')).toEqual({ role: '', company: '', post: 'Just a moment…' })
+    expect(sentPost('')).toEqual({ role: '', company: '', post: '' })
+  })
+  test('comes with the link to the job, not to the search it was found with', () => {
+    expect(jobLink('https://www.linkedin.com/jobs/search/?currentJobId=4099887766&keywords=cook&origin=X')).toBe('https://www.linkedin.com/jobs/view/4099887766/')
+    expect(jobLink('https://in.linkedin.com/jobs/view/shift-supervisor-at-mapleway-coffee-4099887766?trk=public_jobs')).toBe('https://www.linkedin.com/jobs/view/4099887766/')
+    expect(jobLink('https://www.indeed.com/jobs?q=cook&l=Austin&vjk=0123456789abcdef')).toBe('https://www.indeed.com/viewjob?jk=0123456789abcdef')
+    expect(jobLink('https://jobs.example.com/77?utm_source=x&gh_jid=123&fbclid=y')).toBe('https://jobs.example.com/77?gh_jid=123')
+    for (const l of ['https://www.linkedin.com/feed/', 'https://jobs.example.com/a?b=c#d', 'not a link', '']) expect(jobLink(l)).toBe(l)
   })
 })

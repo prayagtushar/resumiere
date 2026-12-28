@@ -85,26 +85,30 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   in one press, and longer resumes can have page numbers. New ones start on the paper of your Mac's region.
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
 - **Applications.** Paste a job post, or just its link, and get a copy of your resume for that job: the company, the role
-  and the skills it asks for are read from it. (LinkedIn, Indeed and a few others only answer a browser. There, copy the
-  whole page with ⌘A and paste that; everything around the post is left out.) A page from Naukri, a recruiter's mail and
-  a message from a WhatsApp group are read as well. You can also drag the link from the browser onto the window, or the
-  PDF or Word file a recruiter sent you, straight out of the email. The copies have a folder of their own, so your main
-  resume stays on top. Then track each one from preparing to offer.
-  The last day to apply is read from the post too, and what closes within three days is listed under "Closing soon".
-  Applied there before? You're told when, and as what, before you do it twice.
-  A post that asks for the resume by email gets one: the address and the subject line they want come from the post, the
-  message is your letter or a few lines from your resume, and the PDF is attached in Mail, or shown ready to drag in if
-  your email is a web page. One that takes resumes on WhatsApp gets a chat with a short message, and Finder has the PDF to
-  drag into it. Where they also want to know your current pay, the pay you expect or your notice period, the message has
-  a line for each, filled in from your resume and from what you answered last time.
-  Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar counts
-  both. For an interview, "Get ready" puts your own results next to what the post asks for, with questions to expect
-  and to ask. The emails around it are written for you to look over: confirming the day, the thank-you after it, your
-  references when they ask for them, and your answer to an offer (yes, time to think, a higher salary, or a polite no),
-  or withdrawing elsewhere. The interview, or the last day to apply, goes to your
-  calendar with a reminder. Type a day the way you'd say it ("12/29", "Friday", "in two weeks") or pick it in the
-  calendar. ⌘F filters a long list, and Copy list gives you a table for
-  a spreadsheet or a work-search report. It's all in your `.resume` files.
+  and the skills it asks for are read from it. A recruiter's mail and a message from a WhatsApp group are read as well.
+  You can also drag the link from the browser onto the window, or the PDF or Word file a recruiter sent you, straight out
+  of the email. The copies have a folder of their own, so your main resume stays on top. Then track each one from
+  preparing to offer.
+- **Save jobs from your browser.** LinkedIn, Indeed, Naukri and a few others show their jobs only to you, in your browser.
+  File → Save Jobs from Your Browser puts a button in its bookmarks bar. One click on the page of a job, and the app comes
+  up with the title, the employer and the post filled in, also when the job is open beside a list of others. It is a
+  bookmark, not an extension: it does nothing until you click it, and what it reads goes to the app on your Mac and nowhere
+  else. Without it, copy the whole page with ⌘A and paste that; everything around the post is left out.
+- **Apply by email or WhatsApp.** A post that asks for the resume by email gets one: the address and the subject line they
+  want come from the post, the message is your letter or a few lines from your resume, and the PDF is attached in Mail, or
+  shown ready to drag in if your email is a web page. One that takes resumes on WhatsApp gets a chat with a short message,
+  and Finder has the PDF to drag into it. Where they also want to know your current pay, the pay you expect or your notice
+  period, the message has a line for each, filled in from your resume and from what you answered last time.
+- **Keep track.** The last day to apply is read from the post, and what closes within three days is listed under "Closing
+  soon". Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar
+  counts both. Applied there before? You're told when, and as what, before you do it twice. The interview, or the last day
+  to apply, goes to your calendar with a reminder. Type a day the way you'd say it ("12/29", "Friday", "in two weeks") or
+  pick it in the calendar. ⌘F filters a long list, and Copy list gives you a table for a spreadsheet or a work-search
+  report. It's all in your `.resume` files.
+- **Interviews and offers.** "Get ready" puts your own results next to what the post asks for, with questions to expect and
+  to ask. The emails around it are written for you to look over: confirming the day, the thank-you after it, your
+  references when they ask for them, and your answer to an offer (yes, time to think, a higher salary, or a polite no), or
+  withdrawing elsewhere.
 - **Version history and compare.** See word by word what changed since an earlier version, or how two resumes differ. Bring
   back a single line you deleted last week, take over just the new certificate from your main resume, or go back to the
   whole version.
@@ -244,7 +248,9 @@ bun run test         # includes a check that every template compiles offline to 
 - **Coach:** ask about your resume and apply the edits it suggests.
 
 The rules live in `src/shared/resume/score.ts`, `checks.ts`, `slips.ts`, `alike.ts`, `ats.ts` and `jd.ts` (its words in
-`skillNames.ts`, the verbs that show them in `doing.ts`); `ownLines.ts` picks the lines worth using for a job and `readPost.ts` finds the title and the employer in a post, `askedFor.ts` what a recruiter wants to know in the email. What the Mac's
+`skillNames.ts`, the verbs that show them in `doing.ts`); `ownLines.ts` picks the lines worth using for a job and `readPost.ts` finds the title and the employer in a post, `askedFor.ts` what a recruiter wants to know in the email. The button for the browser is a bookmarklet in
+`src-tauri/src/button.html`: it opens a `resumiere://job` link with the page as simple HTML, `browser.rs` takes that in, and
+`sentPost` in `postPage.ts` finds the job in it. Any website can open such a link, so it only ever fills in a form. What the Mac's
 own model is asked is in `onMac.ts`, and what is taken from its proofreading in `grammar.ts`: only changes that put
 something right get through, never another way to say it. Page layout is measured from the
 compiled PDF in `PdfPreview.tsx`.

@@ -2,6 +2,20 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <!-- "Save to Résumière", a button for the browser, opens such a link: see browser.rs. -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.resumebuilder.app.job</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>resumiere</string>
+      </array>
+    </dict>
+  </array>
   <!-- What macOS adds to its question when the resumes are kept in one of these places. -->
   <key>NSDocumentsFolderUsageDescription</key>
   <string>Your resumes are in there. Résumière opens and saves them.</string>

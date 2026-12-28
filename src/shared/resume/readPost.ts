@@ -96,12 +96,14 @@ const LEGAL = /(?<!&),?\s+(?:\((?:india|i|p|pvt|opc)\.?\)\s*|(?:pvt|private|opc|
 const ORG =
   /\b(?:home|school|schools|academy|college|university|hospital|clinic|cent(?:re|er)|group|services|trust|council|hotel|restaurant|surgery|practice|house|store|stores|solutions|systems?|company|agency|bank|foundation|library|museum|studios?|partners|associates|consultants|architects|engineers|designers|advisors|advisers|planners|producers|solicitors|warehouse|health|healthcare|medical|staffing|technologies|industries|international|logistics|district|county|inc|llc|llp|ltd|co|corp)\.?$/i
 
-const NAME = "(?:[A-Z0-9]|[a-z]{1,2}(?=[A-Z]))[\\w&.'’-]*(?: (?:(?:&|of|the|and|for) )*[A-Z0-9][\\w&.'’-]*){0,5}"
+const NAME = "(?:[\\p{Lu}0-9]|[a-z]{1,2}(?=\\p{Lu}))[\\p{L}\\p{N}&.'’-]*(?: (?:(?:&|of|the|and|for) )*[\\p{Lu}0-9][\\p{L}\\p{N}&.'’-]*){0,5}"
 const NOT_COMPANY =
   /^(?:the(?:$| (?:team|company|role|job|position|post|ideal|successful|candidate|university|hospital|school|clinic|client|firm|store|person|department|work|right|opportunity|salary|business|organi[sz]ation|office|shift|schedule|benefits|day|next|following|first|new)\b)|this|our(?! lady)|we|you|your|it|us|he|she|they|a|an|about|role|job|position|company|team|remote|hybrid|on-?site|full|part|what|who|why|how|there|here|benefits|salary|location|share|save|apply|easy|show|new|now|posted|reposted|promoted|urgent|permanent|contract|requirements|responsibilities|qualifications|overview|description|department(?! of)|please|as|if|in|at|join|eeo|eoe|equal|applications?|applicants?|candidates?|interested|eligible|freshers?|walk-?in|venue|date|time|greetings|dear|hi|hello|regards|thanks|qualification|experience|linkedin|indeed|glassdoor|monster|ziprecruiter|reed|totaljobs|naukri|foundit|shine|internshala|seek|handshake)\b/i
 
+/** "Aéropostale" begins with an A, not with the word "a". */
+const bare = (c: string): string => c.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
 /** "Marlow Partners" and "Hart Associates" are firms, though a partner and an associate are people. */
-const isFirm = (c: string): boolean => new RegExp(`^${NAME}$`).test(c) && !NOT_COMPANY.test(c) && (!JOB_WORD.test(c.replace(/ \w+$/, (w) => (ORG.test(w) ? '' : w))) || (ORG.test(c) && /['’]/.test(c)))
+const isFirm = (c: string): boolean => new RegExp(`^${NAME}$`, 'u').test(c) && !NOT_COMPANY.test(bare(c)) && (!JOB_WORD.test(c.replace(/ \w+$/, (w) => (ORG.test(w) ? '' : w))) || (ORG.test(c) && /['’]/.test(c)))
 /** "Bankers Life", "Doctors Hospital" */
 const peopleOf = (l: string): boolean => /^[A-Z]\w+s [A-Z]/.test(l) && JOB_WORD.test(l.split(' ')[0])
 /** "Reproductive Medicine Associates (RMA Network)", "Baker Consultants LLC", "The Chefs' Warehouse": job words, but no job. */
@@ -152,7 +154,7 @@ function forWhom(l: string): string {
 
 /** A name as it stands beside a title or a place: short, begins like one, and asks and says nothing. */
 function nameIn(line: string): string {
-  let [c] = bars(forWhom(line.replace(/ logo$/i, '').trim()))
+  let [c] = bars(forWhom(line.replace(/ logo$| +\d(?:\.\d)? ?[★⭐].*$| +\d\.\d \([\d,.k+]+ reviews?\)$/i, '').trim()))
   const [first, ...rest] = dashes(c)
   c = (rest.length && rest.every(silent) ? first : c).replace(/\s*\([^)]*\)$/, '')
   // "Rosemount Lodge Care Home, Harrogate"
@@ -164,8 +166,8 @@ function nameIn(line: string): string {
   }
   const firm = LEGAL.test(c) || ORG.test(c)
   c = c.replace(LEGAL, '').replace(LEGAL, '').trim()
-  if (!c || c.length > 60 || parts(c).length > 9 || /[!?:;]$|[a-z]{3}\.$|^[\w /#]{3,25}:\s|\b20\d\d\b|['’]s .*\b(?:department|division|team|unit)$/i.test(c) || !(firm ? /^[A-Za-z0-9]/ : /^(?:[A-Z0-9]|[a-z]{1,2}[A-Z]|[a-z][\w-]{2,}$)/).test(c)) return ''
-  if (silent(c) || NOT_COMPANY.test(c) || (JOB_WORD.test(c) && !ORG.test(c) && !peopleOf(c))) return ''
+  if (!c || c.length > 60 || parts(c).length > 9 || /[!?:;]$|[a-z]{3}\.$|^[\w /#]{3,25}:\s|\b20\d\d\b|['’]s .*\b(?:department|division|team|unit)$/i.test(c) || !(firm ? /^[A-Za-z0-9]/ : /^(?:[A-Z0-9]|[a-z]{1,2}[A-Z]|[a-z][\w-]{2,}$)/).test(bare(c))) return ''
+  if (silent(c) || NOT_COMPANY.test(bare(c)) || (JOB_WORD.test(c) && !ORG.test(c) && !peopleOf(c))) return ''
   return /\b(?:you|your|we|is|are|will|this|please|must|can|has|have|looking|seeking|hiring|who|what|why|how)\b/i.test(c) ? '' : c
 }
 
@@ -185,7 +187,7 @@ function namedInText(text: string): string {
     [`\\b(?:[Jj]oin|[Ww]ork(?:ing)? (?:at|for|with)|[Cc]areers? (?:at|with)|[Pp]osition (?:at|with)|team at|benefits at) (${NAME})`, 1],
     [`(?:^|[^\\w-])(${NAME})['’]s (?:mission|team|commitment|culture|values|customers|clients|success|growth|vision)\\b`, 1]
   ] as [string, number][])
-    for (const m of text.matchAll(new RegExp(re, 'gm'))) {
+    for (const m of text.matchAll(new RegExp(re, 'gmu'))) {
       const name = m[1].replace(/(?<=[a-z]{3})\.$/, '').replace(LEGAL, '')
       if (isFirm(name) && nameIn(name)) votes.set(name, (votes.get(name) ?? 0) + worth)
     }
@@ -339,8 +341,53 @@ export function readPost(post: string): { company: string; role: string } {
   return { company: company === role ? '' : company, role }
 }
 
-/** The post alone, out of a whole page that was copied with everything around it. Anything else stays as it is. */
-export function justPost(text: string): string {
+/** The title and the employer in a page's own title, when the page shows that title too: "Office Manager | Harbor House | LinkedIn",
+ *  "Office Manager at Harbor House", "Harbor House hiring Office Manager in Boston, MA". */
+function titled(title: string, lines: string[]): { company: string; role: string; sure?: boolean } | null {
+  const there = lines.slice(0, 80).map((l) => l.toLowerCase())
+  const shows = (t: string): boolean => there.includes(t.trim().toLowerCase())
+  const head = title.replace(/^\(\d+\+?\) */, '').replace(/^job application for /i, '')
+  const [, by = '', what = ''] = head.match(/^(.{2,60}?) (?:is )?hiring (.{3,120}?) in [^|]+/i) ?? []
+  if (what && shows(what)) return { role: what, company: by, sure: true }
+  const [, who = '', at = ''] = head.match(/^(.{3,120}) (?:at|@) (.{2,60}?)(?: [|–—-] .*)?$/) ?? []
+  if (who && shows(who)) return { role: who, company: at }
+  // "Sales Associate - Nights - Harbor House - Boston, MA": the longest beginning that the page shows is the title.
+  const pieces = head.split(/( +[|–—·-] +)/)
+  for (let n = pieces.length; n > 0; n -= 2) {
+    const role = pieces.slice(0, n).join('')
+    if (role.length < 3 || !shows(role)) continue
+    // Then a town, a department, the employer, the site.
+    const rest = pieces.slice(n + 1).map((x) => x.trim()).filter((x) => /\w/.test(x) && !silent(x) && !/^(?:linkedin|indeed|glassdoor|naukri|monster|ziprecruiter|foundit|shine|dice|wellfound)\b/i.test(x))
+    return { role, company: rest.find((x) => there.some((l) => l.includes(x.toLowerCase()))) ?? rest.find(nameIn) ?? '' }
+  }
+  return null
+}
+
+/** A heading that names a job, not a part of the page. The page's `first` one does so without a word known from titles too. */
+export const isTitle = (h: string, first = false): boolean =>
+  /[-–] ?job post$/i.test(h) ||
+  (h.length > 2 && h.length < 160 && !silent(h) && !HEADING.test(h) && !TEXT_STARTS.test(h) && !/^(?:careers?|jobs?|join|about|why|welcome|how|what|similar|related|more|people|set|sign|log)\b/i.test(h) && (JOB_WORD.test(h) || TITLE_WORD.test(h) || (first && h.length < 90 && !/\b(?:jobs|results?|careers?|cookies?|linkedin|indeed|glassdoor|naukri|monster)\b|[.!?]$/i.test(h))))
+/** The same from a page. `titles` are its headings that name a job, and `links` the words that lead somewhere. */
+export function readPage({ title, lines, titles, links }: { title: string; lines: string[]; titles: string[]; links: string[] }): { company: string; role: string } {
+  const told = titled(title, lines)
+  const head = told?.role || titles.find((h) => /[-–] ?job post$/i.test(h)) || titles[0]
+  if (!head) return readPost(lines.join('\n'))
+  const role = calm(plainTitle(head.replace(/\s*[-–] ?job post$/i, '')))
+  const at = Math.max(0, lines.findIndex((l) => l === head || l.startsWith(head)))
+  // The employer's name leads to its page, right below the title or right above it.
+  const beside = [1, -1, 2, -2, 3, -3, 4, -4].map((d) => lines[at + d] ?? '').filter((l) => links.includes(l) && l !== head)
+  // "Mission Health" could be anything, but not where the text speaks of it as well. Next to the title, or to its stars, most names will do.
+  const plausible = (l: string): boolean => l.length < 60 && !AROUND.test(l) && !isPlace(l)
+  const spoken = (l: string): boolean => plausible(l) && lines.filter((x) => x.includes(l)).length > 1
+  const starred = [lines[at - 1], lines[at + 1]].map((l) => l?.match(/^(.{2,60}?) \d(?:\.\d)? ?[★⭐]/)?.[1] ?? '')
+  const next = [lines[at + 1], lines[at - 1]].filter((l) => l && beside.includes(l) && !silent(l))
+  const company = (told?.sure && told.company.replace(LEGAL, '')) || [told?.company ?? '', ...starred, ...beside].map((l) => nameIn(l) || (spoken(l) ? l.replace(LEGAL, '') : '')).find(Boolean) || [...starred, ...next].find((l) => l && plausible(l)) || readPost(lines.slice(Math.max(0, at - 3)).join('\n')).company
+  return { company: company.toLowerCase() === role.toLowerCase() ? '' : company, role }
+}
+
+/** The post alone, out of a whole page that was copied with everything around it. Anything else stays as it is.
+ *  `known` is who and what it is, for a page that says so more clearly than its text. */
+export function justPost(text: string, known?: { company: string; role: string }): string {
   const lines = text.split(/\r?\n/).map((l) => l.trim())
   let start = lines.findIndex((l) => /^(?:about the job|full job description)$/i.test(l))
   // Elsewhere "Job description" is part of the post, but not under a card with the employer, the years and the pay.
@@ -352,9 +399,11 @@ export function justPost(text: string): string {
   const after = lines.findIndex((l, i) => i > start + 3 && TEXT_ENDS.test(l))
   // Without a beginning, only what comes after most of the text is sure to be the page's.
   const end = after > (start < 0 ? lines.length * 0.6 : 0) ? after : lines.length
-  const { company, role } = readPost(text)
+  const { company, role } = known ?? readPost(text)
   // The few lines of a post copied from its title on are its own.
-  const whole = (start > 6 || (!!card && start > 0)) && !!company && !!role
+  const whole = (start > (known ? 0 : 6) || (!!card && start > 0)) && !!company && !!role
+  // Who and what it is for, where only the page around it said so.
+  if (known && !whole && role && !lines.slice(0, 12).some((l) => l.includes(role))) return [role, company, '', ...lines.slice(Math.max(0, start + 1), end)].filter((l, i) => l || i > 1).join('\n').trim()
   if (!whole && end === lines.length) return text
   if (!whole) return lines.slice(0, end).join('\n').trim()
   const facts = lines

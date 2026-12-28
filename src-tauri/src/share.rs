@@ -3,6 +3,7 @@
 use crate::compile::{last_pdf, CompileState};
 use crate::workspace::valid_name;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Runtime, State, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
@@ -39,7 +40,10 @@ async fn write_as(name: &str, kind: &str, bytes: &[u8]) -> std::io::Result<PathB
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
-    let dir = std::env::temp_dir().join(format!("resumiere-share-{}", now.as_nanos()));
+    // The clock alone may say the same twice.
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("resumiere-share-{}-{n}", now.as_nanos()));
     tokio::fs::create_dir_all(&dir).await?;
     let file = dir.join(format!("{name}.{kind}"));
     tokio::fs::write(&file, bytes).await?;
@@ -117,7 +121,7 @@ pub async fn chat_pdf<R: Runtime>(
     to: String,
     body: String,
 ) -> Result<(), String> {
-    let link = chat_link(&to, &body, mac::opens("whatsapp://send"))
+    let link = chat_link(&to, &body, opens("whatsapp://send"))
         .ok_or("That is not a whole phone number.")?;
     let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to send yet.")?;
     let file = write(&name, &pdf).await.map_err(|e| e.to_string())?;
@@ -203,6 +207,12 @@ async fn day_file(name: &str, event: &str) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
+pub use mac::opener_of;
+/// Whether an app on this Mac takes such links.
+pub fn opens(link: &str) -> bool {
+    opener_of(link).is_some()
+}
+
 fn encoded(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
@@ -257,13 +267,11 @@ mod mac {
         static SERVICE: RefCell<Option<Retained<NSSharingService>>> = const { RefCell::new(None) };
     }
 
-    /// Whether an app on this Mac takes such links.
-    pub fn opens(link: &str) -> bool {
-        NSURL::URLWithString(&NSString::from_str(link)).is_some_and(|l| {
-            NSWorkspace::sharedWorkspace()
-                .URLForApplicationToOpenURL(&l)
-                .is_some()
-        })
+    /// The app that takes such links.
+    pub fn opener_of(link: &str) -> Option<String> {
+        let link = NSURL::URLWithString(&NSString::from_str(link))?;
+        let app = NSWorkspace::sharedWorkspace().URLForApplicationToOpenURL(&link)?;
+        Some(app.path()?.to_string())
     }
 
     pub fn mail_app() -> super::MailApp {
@@ -361,7 +369,7 @@ mod tests {
             chat_link("98765 43210&text=x#/../", "", false).unwrap(),
             "https://wa.me/9876543210?text="
         );
-        assert!(mac::opens("https://example.com") && !mac::opens("no-such-scheme-0417://x"));
+        assert!(opens("https://example.com") && !opens("no-such-scheme-0417://x"));
     }
 
     #[test]

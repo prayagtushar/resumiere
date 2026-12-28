@@ -34,7 +34,7 @@ import { NewApplication, type NewApplicationInput } from './components/NewApplic
 import { POST_FILE } from './components/PostBox'
 import { isJobPost, justPost } from '../../shared/resume/readPost'
 import { CompareDialog, whenLabel, type CompareWith } from './components/CompareDialog'
-import type { Application } from '../../shared/resume/before'
+import { sameJob, type Application } from '../../shared/resume/before'
 import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, withStatus } from '../../shared/resume/job'
 import { hasAccent } from '../../shared/resume/accent'
 import { leftOut, toWebPage } from '../../shared/resume/webpage'
@@ -49,7 +49,8 @@ import { analyzeAtsText } from '../../shared/resume/ats'
 import { resumeText, texText } from '../../shared/resume/jd'
 import { addSkill } from '../../shared/resume/addSkill'
 import { useCompile, type CompileStatus } from './hooks/useCompile'
-import { Segmented, Spinner, useExit, useMenu } from './components/ui'
+import { gotJob, Segmented, Spinner, useExit, useMenu } from './components/ui'
+import { jobLink, sentPost, type PagePost } from './lib/postPage'
 import { aiOff, aiReady, chooseAi } from './lib/ai'
 import { useProofs } from './lib/proofs'
 import { useTheme } from './lib/theme'
@@ -76,6 +77,7 @@ import {
   CircleAlert,
   Info,
   ListChecks,
+  BookmarkPlus,
   MessageCircle,
   MessagesSquare,
   Download,
@@ -1054,6 +1056,7 @@ export default function App(): React.JSX.Element {
     'new-application': () => runSafe(startApplication),
     fonts: () => setDialog('fonts'),
     settings: () => setDialog('settings'),
+    'job-button': () => window.api.jobButton().then(() => notify('The three steps are in your browser.', 'hint')),
     'job-match': () => (view === 'doc' && pane === 'review' && reviewShown === 'job' ? setPane('write') : openReview('job')),
     review: () => (setView('doc'), setPane(pane === 'review' && view === 'doc' ? 'write' : 'review')),
     write: () => (setView('doc'), setPane('write')),
@@ -1215,6 +1218,27 @@ export default function App(): React.JSX.Element {
       }),
     []
   )
+
+  /** A job that “Save to Résumière” sent from the browser. It waits for the start to be over, and for a window somebody writes in. */
+  const [sentJob, setSentJob] = useState<(PagePost & { link: string }) | null>(null)
+  useEffect(() => window.api.onSentJob(({ link, page }) => (gotJob(), setSentJob({ ...sentPost(page), link: link && jobLink(link) }))), [])
+  const sentRef = useRef((_: PagePost & { link: string }): unknown => undefined)
+  sentRef.current = ({ link, ...sent }) => {
+    // Its application is open, and only the post was missing.
+    if (resume && isApplication(job) && !job.post?.trim() && sameJob(job.link, link)) {
+      setJob({ ...job, company: job.company || sent.company, role: job.role || sent.role, post: sent.post, ...(!job.closes && sent.closes && { closes: sent.closes }) })
+      openReview('job')
+      return notify('The post is in, from your browser.')
+    }
+    return resume || onlyResumes.length ? startApplication(link, sent.post, false, sent) : notify('Write or import your resume first, then apply with a copy of it.', 'hint')
+  }
+  const busyWith = dialog && !['application', 'palette', 'templates'].includes(dialog)
+  useEffect(() => {
+    if (!sentJob || !ready) return
+    if (busyWith) return notify('A job came in from your browser. It’s next, once you close this.', 'hint')
+    setSentJob(null)
+    runSafe(() => sentRef.current(sentJob))
+  }, [sentJob, ready, busyWith])
 
   // A link or words from a browser, let go of beside the boxes: the job they are about. Into a box they go by themselves.
   const wordsRef = useRef((_link: string, _text: string): unknown => undefined)
@@ -2053,11 +2077,14 @@ export default function App(): React.JSX.Element {
   /** Where the post in Job match was read from. */
   const postLink = useRef('')
   const readLink = useRef(false)
+  const sentPage = useRef<PagePost | undefined>(undefined)
+  /** Counts them: what the last one left in the dialog doesn't stay for the next. */
+  const [applying, setApplying] = useState(0)
   /** A job post that came as a file, for a new application. */
   const [posted, setPosted] = useState('')
   /** Applications are files, so the first one needs a folder. Picked here, it doesn't open its last resume over this one. */
-  /** With `read`, the post at the link is fetched right away. */
-  const startApplication = async (link: unknown = '', post = '', read = false): Promise<void> => {
+  /** With `read`, the post at the link is fetched right away. `sent` is one that came from the browser. */
+  const startApplication = async (link: unknown = '', post = '', read = false, sent?: PagePost): Promise<void> => {
     if (!ws || ws.missing) {
       const w = await chooseFolder()
       if (!w) return
@@ -2065,6 +2092,8 @@ export default function App(): React.JSX.Element {
     }
     postLink.current = typeof link === 'string' ? link : ''
     readLink.current = read === true
+    sentPage.current = sent
+    setApplying((n) => n + 1)
     setPosted(post)
     setDialog('application')
   }
@@ -2269,6 +2298,7 @@ export default function App(): React.JSX.Element {
     { id: 'paper-a4', group: 'Page', label: `Paper size: A4${resume?.page?.paper === 'a4' ? ' (current)' : ''}`, icon: <FileText size={14} />, keywords: 'europe india paper', run: () => setPage({ paper: 'a4' }) },
     { id: 'paper-letter', group: 'Page', label: `Paper size: US Letter${resume && (resume.page?.paper ?? 'letter') === 'letter' ? ' (current)' : ''}`, icon: <FileText size={14} />, keywords: 'paper', run: () => setPage({ paper: 'letter' }) },
     { id: 'new-application', group: 'File', label: 'New application: copy this resume for a job…', hint: '⇧⌘N', icon: <Briefcase size={14} />, keywords: 'job company tailor variant apply', run: startApplication },
+    { id: 'job-button', group: 'File', label: 'Save jobs from your browser…', icon: <BookmarkPlus size={14} />, keywords: 'bookmark button extension clip linkedin indeed naukri glassdoor chrome safari', run: () => actions.current['job-button']() },
     { id: 'versions', group: 'File', label: 'Version history…', icon: <HistoryIcon size={14} />, keywords: 'restore earlier previous backup', run: () => openCompare('versions') },
     { id: 'compare', group: 'File', label: 'Compare with another resume…', icon: <Columns2 size={14} />, keywords: 'diff difference side by side', run: () => openCompare('files') },
     { id: 'export-pdf', group: 'Export', label: 'Export PDF', hint: '⌘E', icon: <FileText size={14} />, run: () => actions.current['export-pdf']() },
@@ -2850,7 +2880,7 @@ export default function App(): React.JSX.Element {
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
       {dialog === 'application' && (
-        <NewApplication files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={posted || (isApplication(job) ? '' : jd)} link={postLink.current} readLink={readLink.current} general={generalResume} a4={resume?.page?.paper === 'a4'} before={applications} onOpen={(abs) => (setDialog(null), openApplication(abs))} onCreate={newApplication} onClose={() => setDialog(null)} />
+        <NewApplication key={applying} files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={posted || (isApplication(job) ? '' : jd)} link={postLink.current} sent={sentPage.current} readLink={readLink.current} general={generalResume} a4={resume?.page?.paper === 'a4'} before={applications} onOpen={(abs) => (setDialog(null), openApplication(abs))} onCreate={newApplication} onClose={() => setDialog(null)} />
       )}
       {dialog === 'compare' && doc && (
         <CompareDialog

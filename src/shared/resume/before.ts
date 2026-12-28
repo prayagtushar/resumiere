@@ -40,6 +40,12 @@ function post(link: string): { site: string; id: string } | null {
   }
 }
 
+/** Whether two links lead to one job. */
+export function sameJob(a: string, b: string): boolean {
+  const [x, y] = [post(a), post(b)]
+  return !!x && !!y && x.site === y.site && x.id === y.id
+}
+
 /** The application somebody is about to repeat, or the latest one with the same employer. */
 export function earlier(apps: Application[], now: Pick<JobInfo, 'company' | 'role' | 'link'>): Earlier | null {
   const company = plain(now.company)

@@ -279,6 +279,13 @@ const say = (e: unknown): void => void window.dispatchEvent(new CustomEvent('rb-
 /** Opens a saved job post in the browser. */
 export const openPost = (url: string): void => void window.api.openLink(url).catch(say)
 
+const SENT = 'rb-sent-job'
+/** Whether “Save to Résumière” has been clicked in the browser before. */
+export const hasButton = (): boolean => localStorage.getItem(SENT) === '1'
+export const gotJob = (): void => localStorage.setItem(SENT, '1')
+/** Opens the page in the browser that button is dragged from. */
+export const getButton = (): void => void window.api.jobButton().catch(say)
+
 /** The last day to apply, or the interview, in the calendar app of this Mac. */
 export function addDay(job: JobInfo, what: 'closes' | 'interview'): void {
   const file = dayFile(job, what)

@@ -134,6 +134,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
                 "New Application…",
                 Some("CmdOrCtrl+Shift+N"),
             )?,
+            &item("job-button", "Save Jobs from Your Browser…", None)?,
             &item("open", "Open…", Some("CmdOrCtrl+O"))?,
             &recent,
             &item("import", "Import Resume…", Some("CmdOrCtrl+Shift+I"))?,

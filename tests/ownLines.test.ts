@@ -11,7 +11,7 @@ const file = (name: string, ...of: Entry[]): { name: string; doc: ResumeDoc } =>
 const text = (d: ResumeData): string => items(d).flatMap((e) => [e.title, ...e.bullets]).join('\n')
 
 const POST = 'Office Manager\n\nRequirements\n- Payroll and invoicing in QuickBooks\n- Scheduling\n- Excel'
-const DESK = 'Run the front desk, calendars and travel for a team of 25'
+const DESK = 'Run the front desk, supplies and travel for a team of 25'
 const PAY = 'Process invoices and payroll for 40 employees in QuickBooks'
 
 describe('lines worth putting first', () => {

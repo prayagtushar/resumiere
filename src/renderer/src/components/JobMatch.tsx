@@ -118,8 +118,8 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   const address = useMemo(() => applyAddress(deferredJd), [deferredJd])
   const chat = useMemo(() => chatNumber(deferredJd), [deferredJd])
   const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy && !k.said) ?? []
-  const said = m?.keywords.filter((k) => k.said) ?? []
-  const have = m?.keywords.filter((k) => k.found || k.coveredBy) ?? []
+  const said = m?.keywords.filter((k) => k.said || implied(k)) ?? []
+  const have = m?.keywords.filter((k) => k.found || (k.coveredBy && !implied(k))) ?? []
   const tone = !m ? '' : m.score >= 75 ? 'text-success' : m.score >= 50 ? 'text-warning' : 'text-danger'
 
   const lists = ([['Missing, and required', missing.filter((k) => k.required)], ['Missing, nice to have', missing.filter((k) => !k.required)]] as [string, KeywordMatch[]][]).filter(([, items]) => items.length)
@@ -548,7 +548,10 @@ function Missing({ title, items, onAddSkill, right }: { title: string; items: Ke
   )
 }
 
-/** Shown by what they did, but not named. A person sees it; a filter that looks for the word may not. */
+/** Shown by another skill of theirs, and worth naming too: not one of a choice, nor a license below the one they hold. */
+const implied = (k: KeywordMatch): boolean => !!k.coveredBy && k.kind !== 'credential' && !k.alternatives?.includes(k.coveredBy)
+
+/** Shown by what they did or by another skill, but not named. A person sees it; a filter that looks for the word may not. */
 function Said({ items, onAddSkill }: { items: KeywordMatch[]; onAddSkill?(k: KeywordMatch): void }) {
   if (!items.length) return null
   return (
@@ -564,7 +567,7 @@ function Said({ items, onAddSkill }: { items: KeywordMatch[]; onAddSkill?(k: Key
             <span className="min-w-0 flex-1">
               <span className="text-[13px] font-medium">{skillLabel(k.name)}</span>
               <span className="block truncate text-xs text-fg-muted" title={k.said}>
-                {quoted(k.said!, 90)}
+                {k.said ? quoted(k.said, 90) : `You name ${k.coveredBy}`}
               </span>
             </span>
             {onAddSkill && (

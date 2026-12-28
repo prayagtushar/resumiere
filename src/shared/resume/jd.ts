@@ -2,6 +2,7 @@ import { doing } from './doing'
 import { JOB_WORD, readPost } from './readPost'
 import { CITIES } from './cities'
 import { FILLER, HOLLOW, NOT_ALONE } from './filler'
+import { impliedBy } from './implied'
 import { CREDENTIALS, EVERYDAY, PROGRAMS } from './skillNames'
 import type { ResumeData, ResumeDoc } from './types'
 
@@ -84,7 +85,7 @@ export const SKILLS: Skill[] = [
     ['software development', 'software engineering', 'application development'], ['web development'], ['full-stack development', 'full-stack'], ['front-end development', 'frontend', 'front-end', 'front-end developer', 'front-end engineer', 'UI development', 'UI developer'],
     ['back-end development', 'backend', 'back-end', 'back-end developer', 'back-end engineer'], ['SDLC', 'software development life cycle', 'software development lifecycle'], ['computer science'], ['design patterns'], ['scripting'], ['version control', 'source control'],
     ['debugging'], ['configuration management'], ['software architecture', 'solution architecture', 'system architecture'], ['production support', 'application support'], ['performance testing', 'load testing', 'JMeter', 'LoadRunner'], ['big data'], ['stored procedures', 'stored procedure'], ['software testing', 'test plans', 'test cases', 'manual testing', 'regression testing', 'functional testing', 'QA testing', 'UAT', 'user acceptance testing'], ['test automation', 'automated testing', 'automated tests', 'automation testing', 'QA automation'],
-    ['system administration', 'systems administration', 'system administrator', 'systems administrator', 'group policy', 'server administration'], ['network administration', 'TCP/IP', 'LAN/WAN', 'LAN', 'WAN', 'routing and switching', 'network infrastructure', 'network engineering', 'network administrator', 'computer networking', 'computer networks', 'network configuration'],
+    ['system administration', 'systems administration', 'system administrator', 'systems administrator', 'group policy', 'server administration'], ['network administration', 'TCP/IP', 'LAN/WAN', 'LAN', 'WAN', 'routing and switching', 'network infrastructure', 'network engineering', 'network administrator', 'computer networking', 'computer networks', 'network configuration', 'networking'],
     ['network security'], ['firewalls', 'firewall'], ['VPN', 'VPNs'], ['DNS'], ['DHCP'], ['virtualization'], ['operating systems'], ['Windows', 'Microsoft Windows'], ['macOS', 'Mac OS'], ['hardware troubleshooting', 'computer hardware', 'PC repair', 'hardware support'],
     ['cybersecurity', 'cyber security', 'information security'], ['penetration testing', 'pen testing'], ['vulnerability management', 'vulnerability assessment', 'vulnerability assessments'], ['SIEM'], ['identity and access management', 'IAM', 'identity management'], ['encryption'],
     ['disaster recovery', 'business continuity'], ['backups', 'backup and recovery'], ['database administration', 'database management', 'database administrator'], ['relational databases', 'relational database', 'RDBMS'], ['database design', 'schema design'],
@@ -216,6 +217,7 @@ const NOT: Record<string, [before: string, after: string]> = {
   Workday: ['(?:(?<!\\b(?:the|every|each|a|your|next|full|long|busy|typical)\\s)|(?=Workday\\s+(?:system|platform|HCM|HRIS|software|module|financ|report|tool|config)))', ''],
   // A database of equipment, and ad mediation.
   'maintain equipment': ['', '(?!\\s+(?:database|records?|logs?|lists?|inventor|files|documentation|in\\s+stock))'],
+  networking: ['(?<!\\b(?:social|professional|business|sales|peer|personal) )', '(?!\\s+(?:events?|skills|opportunit\\w+|groups?|functions?|meetings?|with|and (?:relationship|building|prospecting|sales|referral)))'],
   mediation: ['', '(?!\\s+(?:platforms?|sdk|layers?|networks?|tools?|servers?)\\b)'],
   // What a page has to work on.
   'operating systems': ['(?<!\\b(?:browsers?|devices?|platforms?|resolutions?)\\b[^.;:]{0,40})', ''],
@@ -347,6 +349,8 @@ const ONLY_BY: Record<string, RegExp> = {
   'procurement|sourcing':
     /^(?!.*(?:screening|head ?hunt|job (?:portals?|boards?)|sourcing (?:of )?(?:candidates|profiles|resumes|talent)|talent acquisition|end to end recruitment|\brecruit(?:er|ment) (?:process|life ?cycle|executive|consultant)|\bit recruit)).*(?:vendor|supplier|purchas|procure|material|merchandis|import|commodit|garment|fabric|buyer)/is,
   tele: /nurs|\bRN\b/i,
+  // Most who write it mean meeting people.
+  networking: /\bTCP\b|\bLAN\b|\bVPNs?\b|\bDNS\b|\brouters?\b|\bswitch(?:es|ing)\b|firewall|\bCisco\b|\blinux\b|active directory|windows server|kubernetes|\bAWS\b|help ?desk|desktop support|network (?:engineer|admin)|\bCCNA\b|virtuali[sz]ation/i,
   'Core Data': /\biOS\b|\bswift\b|objective-?c|xcode|iphone/i,
   MSN: /nurs|\bRN\b|\bBSN\b/i,
   PMP: /^(?!.*prescription (?:drug )?monitoring)/is,
@@ -614,56 +618,6 @@ function choices(text: string, spots: Spot[]): string[][] {
   })
   close()
   return out
-}
-
-/** Naming one of these shows the wider thing as well: a nurse who lists Epic knows electronic records. */
-const SHOWN_BY: Record<string, string[]> = {
-  JavaScript: ['TypeScript', 'React', 'Angular', 'Vue', 'Node.js'],
-  CSS: ['Tailwind', 'Sass'],
-  SQL: ['PostgreSQL', 'MySQL', 'SQL Server', 'SQLite'],
-  NoSQL: ['MongoDB', 'DynamoDB', 'Cassandra'],
-  Git: ['GitHub', 'GitLab', 'GitHub Actions'],
-  'version control': ['Git', 'GitHub', 'GitLab', 'Bitbucket'],
-  'CI/CD': ['GitHub Actions', 'Azure DevOps', 'Jenkins', 'CircleCI', 'GitLab'],
-  'Microsoft Office': ['Excel', 'Word', 'PowerPoint', 'Outlook'],
-  'Adobe Creative Suite': ['Photoshop', 'Illustrator', 'InDesign', 'Premiere Pro'],
-  'graphic design': ['Canva', 'Photoshop', 'Illustrator', 'InDesign'],
-  CRM: ['Salesforce', 'HubSpot'],
-  ERP: ['NetSuite', 'SAP', 'Oracle', 'Dynamics 365', 'JD Edwards'],
-  HRIS: ['Workday', 'ADP', 'BambooHR', 'UKG', 'Paycom', 'Paylocity', 'PeopleSoft', 'SAP SuccessFactors', 'Gusto'],
-  'learning management systems': ['Canvas LMS', 'Blackboard', 'Google Classroom', 'Schoology', 'Moodle'],
-  'help desk': ['Zendesk', 'Freshdesk', 'Intercom'],
-  'food safety': ['ServSafe', 'HACCP'],
-  GIS: ['ArcGIS'],
-  BIM: ['Revit', 'Navisworks'],
-  'content management systems': ['WordPress', 'Drupal', 'Webflow', 'Squarespace', 'Wix'],
-  'e-commerce': ['Shopify', 'Magento', 'WooCommerce', 'BigCommerce', 'Amazon Seller Central'],
-  'applicant tracking systems': ['iCIMS'],
-  'legal research': ['Westlaw', 'LexisNexis'],
-  'point of sale': ['Toast POS', 'Square POS', 'Clover POS', 'Aloha POS', 'Oracle MICROS', 'Lightspeed POS'],
-  CAD: ['AutoCAD', 'SolidWorks', 'Revit', 'CATIA', 'Creo', 'Autodesk Inventor', 'Siemens NX', 'Fusion 360', 'MicroStation', 'Civil 3D'],
-  'cost control': ['food cost', 'labor cost'],
-  'electronic health records': ['Epic', 'Cerner', 'Meditech', 'Allscripts', 'athenahealth', 'eClinicalWorks', 'NextGen Healthcare', 'PointClickCare'],
-  'workplace safety': ['OSHA'],
-  ADN: ['BSN', 'MSN'],
-  BSN: ['B.Sc Nursing', 'MSN'],
-  GNM: ['B.Sc Nursing', 'BSN'],
-  ANM: ['GNM', 'B.Sc Nursing'],
-  'B.Pharm': ['M.Pharm'],
-  'D.Pharm': ['B.Pharm', 'M.Pharm'],
-  'web services': ['REST', 'SOAP'],
-  'big data': ['Hadoop', 'Spark'],
-  LPN: ['RN'],
-  CNA: ['RN', 'LPN'],
-  EIT: ['PE license'],
-  'front-end development': ['React', 'Angular', 'Vue', 'Svelte'],
-  'web development': ['HTML', 'React', 'Angular', 'Vue', 'WordPress'],
-  'software development': ['Python', 'Java', 'JavaScript', 'TypeScript', 'C#', 'C++', 'Go', 'Ruby', 'PHP'],
-  'relational databases': ['PostgreSQL', 'MySQL', 'SQL Server', 'Oracle', 'MariaDB', 'DB2', 'SQL'],
-  'network administration': ['Cisco', 'CCNA'],
-  'digital marketing': ['SEO', 'Google Ads', 'email marketing', 'social media'],
-  'business intelligence': ['Tableau', 'Power BI', 'Looker'],
-  'data visualization': ['Tableau', 'Power BI', 'Looker']
 }
 
 type Part = 'req' | 'nice' | 'skip'
@@ -1128,9 +1082,10 @@ export function matchJob(jd: string, resume: string): JobMatch {
   })
   for (const k of keywords)
     if (!k.found) {
-      const alt = keywords.find((o) => o.found && k.alternatives?.includes(o.name))?.name ?? own(SHOWN_BY, k.name)?.find((n) => inResume.has(n) || (k.exact && new RegExp(`\\b${n}\\b`).test(resume)))
-      if (alt) k.coveredBy = alt
-      else if (k.kind !== 'term') k.said = doing(k.name, resume) ?? undefined
+      const alt = keywords.find((o) => o.found && k.alternatives?.includes(o.name))?.name
+      // What they did says more than another name does.
+      if (!alt && k.kind !== 'term') k.said = doing(k.name, resume) ?? undefined
+      if (!k.said) k.coveredBy = alt ?? impliedBy(k.name, inResume)
     }
   const total = keywords.reduce((s, k) => s + weight(k), 0)
   const got = keywords.reduce((s, k) => s + (k.found || k.coveredBy || k.said ? weight(k) : 0), 0)

@@ -1,6 +1,6 @@
 /** What a job post says about applying by email or in a chat: "Send your resume to jobs@…, with the job title in the subject line." */
 
-const ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi
+const ADDRESS = /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi
 /** "jobs [at] harbor (dot) com" */
 const spelledOut = (post: string): string => post.replace(/\s?[[(]\s?at\s?[\])]\s?/gi, '@').replace(/\s?[[(]\s?dot\s?[\])]\s?/gi, '.')
 

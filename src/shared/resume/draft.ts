@@ -149,14 +149,18 @@ const PAPERS: Record<string, string> = {
   notary: 'notary commission',
   'enrolled agent': 'enrolled agent license',
   'registered architect': 'architect license',
-  ITIL: 'ITIL certificate',
-  hazmat: 'hazmat endorsement'
+  ITIL: 'ITIL certificate'
 }
 /** "I have the RN license, BSN and ACLS you ask for." There is nothing to add to that. */
 const papersSaid = (names: string[]): string => (names.length ? `I have the ${and(names.slice(0, 4).map((n) => (Object.hasOwn(PAPERS, n) ? PAPERS[n] : inside(n))))} you ask for.` : '')
 
 /** Not held yet, or no longer: "CPA candidate", "CFA Level I", "PMP (in progress)". */
 const NOT_HELD = /\b(?:expected|anticipated|in progress|pending|candidate|pursuing|studying|eligible|working towards?|planned|exams?|expired|lapsed|inactive|level (?:[12]|I{1,2}))\b/i
+/** In a bullet others have licenses too: "Supervised 12 registered nurses", "Prepared files for the CPA". */
+const HOLDS = /^(?!(?:supervis|train|led\b|lead|manag|coach|taught|teach|precept|hir|recruit|assist|support|overs|onboard|schedul|mentor)).*\b(?:hold|held|earned|obtained|passed|renew(?:ed)?|maintain(?:ed)?|became|gained|received|certified|licensed|credentialed)\b/i
+/** People who work with or on what the title names: an "RN Recruiter" is no nurse. */
+const ABOUT_OTHERS = /recruit|schedul|staffing|\bprogram\b|tutor|\bsales\b|billing|assistant to\b/i
+const PEOPLE = /\b(?:[Rr]egistered|[Pp]ractical|[Vv]ocational) [Nn]urses\b|\b[Nn]urs(?:e|ing) (?:[Aa]ssistants|[Aa]ides|[Pp]ractitioners)\b|\b[Pp]hysician [Aa]ssistants\b|\b(?:[Ll]icensed|[Cc]ertified) (?!in\b|as\b)(?:\w+ )?\w*[a-rt-z]s\b/g
 /** What a resume says someone has, a fact at a time. */
 const holdings = (data: ResumeData, now: Date): string[] =>
   [
@@ -168,9 +172,15 @@ const holdings = (data: ResumeData, now: Date): string[] =>
           ? s.items.flatMap((r) => (r.value.trim() ? r.value : r.label).split(/[,;|](?![^(]*\))/))
           : s.kind === 'list'
             ? s.items.flatMap((l) => l.text.split(/[|;]/))
-            : s.items.flatMap((e) => [kindOf(s.title) === 'education' && schoolEnd(e, now).still ? '' : [e.title, e.subtitle, e.date].join(', '), ...e.bullets])
+            : s.items.flatMap((e) => {
+                const kind = kindOf(s.title)
+                const own = (kind === 'education' && schoolEnd(e, now).still) || (kind === 'work' && ABOUT_OTHERS.test(e.title)) ? '' : [e.title, e.subtitle, e.date].join(', ')
+                return [own, ...(kind === 'work' || kind === 'volunteer' || kind === 'projects' ? e.bullets.filter((b) => HOLDS.test(b.trim())) : e.bullets)]
+              })
     )
-  ].filter((t) => t.trim() && !NOT_HELD.test(t))
+  ]
+    .map((t) => t.replace(PEOPLE, ''))
+    .filter((t) => t.trim() && !NOT_HELD.test(t))
 
 /** The line under your name on LinkedIn, of at most 220 signs: the job, what you work with, your best result. */
 export function draftHeadline(raw: ResumeData, now = new Date()): string {

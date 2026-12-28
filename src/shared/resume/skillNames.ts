@@ -64,7 +64,7 @@ export const CREDENTIALS = `
   CISA: certified information systems auditor
   enrolled agent
   ACCA
-  Series 7: Series 63, Series 65, Series 66, Series 6, FINRA
+  Series 7: Series 63, Series 65, Series 66, Series 6, FINRA license, FINRA licenses, FINRA registration, FINRA registrations, FINRA registered
   NMLS: mortgage license
   insurance license: property and casualty license, P&C license, life and health license, life insurance license, health insurance license, licensed insurance agent
   IRDA certification: IRDAI certification, IRDAI, IRDA
@@ -94,7 +94,7 @@ export const CREDENTIALS = `
   driver's license: drivers license, driver license, driving licence, driving license, driver's licence
   clean driving record: good driving record, safe driving record, acceptable driving record, satisfactory driving record, driving record, MVR, motor vehicle record, motor vehicle report
   DOT medical card: DOT physical, medical examiner's certificate, DOT med card
-  hazmat: hazardous materials, hazmat endorsement
+  hazmat endorsement: hazmat, hazardous materials endorsement, hazardous materials * endorsement, hazardous materials * endorsements
   TWIC: TWIC card
   EPA certification: EPA 608, EPA Section 608, EPA universal, EPA Universal certification
   ASE certification: ASE certified, ASE certifications, ASE
@@ -644,7 +644,7 @@ export const EVERYDAY = `
   precision measurement: calipers, micrometers, measuring instruments, precision instruments
   calibration: calibrate, calibrating
   GD&T: geometric dimensioning and tolerancing
-  PLCs: PLC, PLC programming, programmable logic controllers, Allen-Bradley
+  PLCs: PLC, plc, PLC programming, programmable logic controllers, Allen-Bradley
   instrumentation: instrumentation and control, I&C
   SCADA: HMI
   hydraulic systems: pneumatics, pneumatic systems, hydraulics and pneumatics, hydraulic and pneumatic
@@ -654,6 +654,7 @@ export const EVERYDAY = `
   facilities maintenance: building maintenance, facility maintenance, facilities management, facility management
   work orders: work order, CMMS, maintenance requests
   OSHA: OSHA 10, OSHA 30
+  hazardous materials handling: handling * hazardous materials, handle * hazardous materials, disposal of * hazardous materials, transport * hazardous materials, transporting * hazardous materials, hazardous materials regulations, hazardous waste
   workplace safety: health and safety, safety rules, safety procedures, safety policies, safety standards, safety regulations, safety compliance, safety protocols, safety training, safe work practices, PPE, personal protective equipment
   power tools: hand tools
   blueprint reading: blueprints, read blueprints, reading blueprints

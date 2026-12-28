@@ -214,7 +214,7 @@ describe('posts for every kind of job', () => {
     sales: { need: ['Salesforce', 'prospecting', 'cold calling', 'forecasting'] },
     'admin-uk': { need: ['typing', 'answering phones', 'Microsoft Office'] },
     cook: { need: ['food safety', 'food preparation'] },
-    driver: { need: ['CDL', 'clean driving record'], nice: ['hazmat'] },
+    driver: { need: ['CDL', 'clean driving record'], nice: ['hazmat endorsement'] },
     onepara: { need: ['Python', 'SQL', 'Airflow', 'dbt'], nice: ['Spark', 'AWS'] },
     social: { need: ['LCSW', 'case management', 'crisis intervention', 'treatment planning'], nice: ['Spanish'] }
   }
@@ -249,6 +249,35 @@ describe('words that mean something else', () => {
     expect(names('Finance Rep\n\nWe are a full-stack technology services company.\nDuties:\n- Answer phones')).not.toContain('full-stack development')
     expect(names('Backend Developer\n\nRequirements:\n- Ruby\n- Rails and PostgreSQL')).toContain('Ruby')
     expect(names('Data Analyst\n\nRequirements:\n- SQL\nNice to have:\n- dbt')).toContain('dbt')
+  })
+  it('knows an abbreviation from a word with the same letters', () => {
+    const says = (line: string): string[] => extractKeywords(`Assistant Manager\nHarbor House\n\nRequirements\n- ${line}\n- Scheduling`).map((k) => k.name)
+    const pairs: [string, string, string][] = [
+      ['B.Ed', 'Two years on a 32-bed step-down unit', 'BEd or D.El.Ed and a love of teaching'],
+      ['front-end development', 'Run all Front End operations, from the registers to the service desk', 'Front-end work in React and CSS'],
+      ['Agile', 'Stay agile and adapt in a fast-paced environment', 'Two years in agile development with sprints'],
+      ['journal entries', 'Take gift cards, food stamps and WIC vouchers', 'Post vouchers and keep the ledger in order'],
+      ['call center', 'Plan inbound and outbound shipments with carriers', 'Handle inbound and outbound calls all day'],
+      ['MIS reporting', 'Degree in computer science, MIS or a related field', 'Prepare MIS and sales reports each week'],
+      ['PLCs', 'Part of Fennimore plc, a company with offices in 12 countries', 'Repair of plc and electrical equipment'],
+      ['SOAP', 'Write SOAP notes after each visit', 'Integrate REST and SOAP services'],
+      ['iOS', 'Set up Cisco IOS and IOS-XE routers', 'Publish our iOS app'],
+      ['job boards', 'With reference to your profile on job portals we have an opening', 'Post openings on job boards and call applicants'],
+      ['relational databases', 'Keep the customer database clean', 'Good knowledge of RDBMS'],
+      ['mobile development', 'Show guests online banking and mobile applications', 'Build mobile applications in Kotlin and Flutter'],
+      ['Core Data', 'Keep core data of products up to date', 'Swift, UIKit and Core Data']
+    ]
+    for (const [name, no, yes] of pairs) {
+      expect(says(no), no).not.toContain(name)
+      expect(says(yes), yes).toContain(name)
+    }
+  })
+  it('asks for nothing the post does without', () => {
+    const asks = (line: string): string[] => extractKeywords(`Delivery Driver\nHarbor House\n\nRequirements\n- ${line}\n- Clean driving record`).filter((k) => k.name !== 'clean driving record').map((k) => k.name)
+    for (const no of ['No CDL required', 'CDL not required', 'A CDL is not needed', 'You can work part time and no Commercial Drivers License is required', 'Non-CDL route', 'No cold calling!', 'No hazmat or CDL needed', 'We do not require a security clearance', 'No prior experience with Excel needed', 'Commercial driver’s license required? No'])
+      expect(asks(no), no).toEqual([])
+    for (const yes of ['CDL required', 'No nights, no weekends, CDL required', 'No experience necessary. CDL required', 'You will not only hold a CDL but keep it']) expect(asks(yes), yes).toEqual(['CDL'])
+    expect(extractKeywords('Accountant\nHarbor House\n\nRequirements\n- Excel\n- CPA not required but a plus').find((k) => k.name === 'CPA')?.required).toBe(false)
   })
   it('knows a language from a dish', () => {
     const line = (l: string): string[] => names(`Line Cook\n\nRequirements:\n- ServSafe\n- ${l}`)

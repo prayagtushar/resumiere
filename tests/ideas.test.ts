@@ -244,6 +244,15 @@ describe('a first letter', () => {
     expect(school('2024 – 2028')).toMatch(/I have the BLS you ask for\./)
   })
 
+  it('takes nobody else’s license for yours', () => {
+    const post = 'Clinic Manager\nRequirements:\n- RN license\n- CPA\n- BLS and ACLS\n- PMP certification'
+    const has = (title: string, ...bullets: string[]): string => /I have the (.*) you ask for/.exec(draftMail(resume([entry(title, 'Harbor House', '2019 – Present', bullets)]), { company: '', role: 'Clinic Manager', post }, now))?.[1] ?? ''
+    for (const other of ['Supervised 12 registered nurses on two floors', 'Prepared the year-end files for the CPA', 'Trained 40 colleagues in BLS', 'Work with an RN and two aides', 'Held a weekly call with our CPA firm']) expect(has('Office Manager', other), other).toBe('')
+    expect(has('RN Recruiter', 'Hired 40 nurses in one year')).toBe('')
+    expect(has('Registered Nurse', 'Cared for 6 patients a shift')).toBe('RN license')
+    expect(has('Office Manager', 'Earned the PMP in 2021', 'Certified in ACLS and BLS')).toBe('ACLS, BLS and PMP')
+  })
+
   it('works without a post, a company or a role', () => {
     const body = draftLetter(chef, { company: '', role: '', post: '' }, now)
     expect(body).toMatch(/the \[Role\] position at \[Company\]/)

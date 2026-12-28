@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { applicationTable, applicationName, closesWhen, closingSoon, daysSince, emptyJob, isApplication, needsFollowUp, webLink, withStatus } from '../src/shared/resume/job'
+import { applyAddress } from '../src/shared/resume/byMail'
+import { extractKeywords } from '../src/shared/resume/jd'
 import { closingDay, justPost, readPost } from '../src/shared/resume/readPost'
 import { parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { sampleFor } from '../src/shared/resume/samples'
@@ -202,5 +204,18 @@ describe('the list as a table', () => {
     }
     const quote = '"Great fit", said Dana'
     expect(read(applicationTable([job({ notes: quote })]).text.split('\n')[1].split('\t')[7])).toBe(quote)
+  })
+})
+
+describe('a post made to keep the app busy', () => {
+  it('is read at once, whatever runs on for pages in it', () => {
+    for (const sign of [' ', '*', '\u{1F525}', '-', '.', 'a ', '\n']) {
+      const post = `Driver\nHarbor House\n\nCDL${sign.repeat(60000)}x`
+      const start = performance.now()
+      readPost(post)
+      extractKeywords(post)
+      applyAddress(post)
+      expect(performance.now() - start, JSON.stringify(sign)).toBeLessThan(1500)
+    }
   })
 })

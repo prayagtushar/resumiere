@@ -236,10 +236,10 @@ export const unstarred = (post: string): string => post.replace(/(?<![\w*])\*{1,
 
 /** The company and job title a post names, each empty unless it is plain. */
 export function readPost(post: string): { company: string; role: string } {
-  post = unstarred(post)
+  post = unstarred(post.replace(/[^\S\r\n]{3,}/g, '  '))
   const whole = post
     .split(/\r?\n/)
-    .map((l) => l.replace(/#(?=[A-Za-z])/g, '').replace(/^[^\p{L}\p{N}($£€₹]+|[*\s\p{Extended_Pictographic}\uFE0F\u200D]+$/gu, ''))
+    .map((l) => l.replace(/#(?=[A-Za-z])/g, '').replace(/^[^\p{L}\p{N}($£€₹]+|(?<![*\s\p{Extended_Pictographic}\uFE0F\u200D])[*\s\p{Extended_Pictographic}\uFE0F\u200D]+$/gu, ''))
     // "(Affiliated to CBSE)" stands between a school and what it is looking for.
     .filter((l) => l && !/^\([^()]*\)$/.test(l))
   // A post that came as one paragraph says who and what at its start or in its sentences.

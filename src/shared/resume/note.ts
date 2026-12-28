@@ -38,7 +38,7 @@ export interface Note {
   body: string
 }
 
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
+const EMAIL = /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
 
 /** The number typed for a chat, whole: its country comes from the resume and the post when it isn't there. */
 export const chatWhole = (doc: ResumeDoc, said: string): string => wholeNumber(said, { own: doc.data.basics.phone, post: doc.job?.post, a4: doc.page?.paper === 'a4' })

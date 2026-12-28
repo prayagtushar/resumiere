@@ -54,7 +54,7 @@ export const SKILLS: Skill[] = [
     ['PostgreSQL', 'Postgres'], ['SQL Server', 'MSSQL', 'MS SQL'], 'MySQL', 'SQLite', ['MongoDB', 'Mongo'], 'Redis', 'Cassandra', 'DynamoDB', 'Elasticsearch', 'OpenSearch', 'Kafka',
     'RabbitMQ', ['SQS'], 'Snowflake', 'BigQuery', 'Redshift', 'Databricks', ['Spark', 'Apache Spark', 'PySpark'], 'Hadoop', 'Airflow', 'dbt', 'Flink',
     'pandas', 'NumPy', 'Polars', 'Tableau', ['Power BI', 'PowerBI'], 'Looker', ['ETL', 'ELT'], ['data pipelines', 'data pipeline'], ['data warehouse', 'data warehousing'],
-    'ClickHouse', 'Neo4j', 'Prisma', ['ORM'], ['NoSQL'], 'Excel',
+    'ClickHouse', 'Neo4j', 'Prisma', ['ORM'], ['NoSQL', 'No-SQL', 'non-relational databases', 'non-relational database'], 'Excel',
     'DB2', 'Sybase', ['TIBCO'], 'Pega', 'DataStage', ['SAP BusinessObjects', 'Business Objects', 'BusinessObjects'],
     'Teradata', 'Informatica', 'SSIS', 'SSRS', 'Crystal Reports', 'Cognos', 'Hive', 'MariaDB'
   ]),
@@ -73,10 +73,10 @@ export const SKILLS: Skill[] = [
   ]),
   ...S('practice', [
     ['microservices', 'microservice'], ['distributed systems'], ['system design'], ['API design'], ['event-driven', 'event driven'], ['TDD', 'test-driven development'],
-    ['unit testing', 'unit tests'], ['integration testing', 'integration tests'], ['code review', 'code reviews'], ['Agile'], ['Scrum'], ['Kanban'],
+    ['unit testing', 'unit tests'], ['integration testing', 'integration tests'], ['code review', 'code reviews'], ['Agile', 'agile', 'AGILE'], ['Scrum'], ['Kanban'],
     ['DevOps'], ['SRE', 'site reliability'], ['observability'], ['monitoring'], ['incident response', 'on-call'], ['security'], ['OAuth', 'OAuth2'], ['SSO'],
     ['accessibility', 'a11y', 'WCAG'], ['performance optimization', 'performance tuning'], ['caching'], ['scalability', 'scalable'], ['high availability'],
-    ['A/B testing', 'A/B tests', 'A/B test', 'experimentation'], ['data modeling'], ['design systems', 'design system'], ['responsive design', 'responsive interfaces', 'responsive layouts'], ['SEO', 'search engine optimization', 'search engine optimisation', 'on-page SEO', 'off-page SEO', 'link building'], ['mobile development', 'mobile app development', 'mobile applications'], ['web services', 'web service', 'SOAP web services', 'RESTful web services'], ['SOAP'], ['SOA', 'service-oriented architecture', 'service oriented architecture'],
+    ['A/B testing', 'A/B tests', 'A/B test', 'experimentation'], ['data modeling'], ['design systems', 'design system'], ['responsive design', 'responsive interfaces', 'responsive layouts'], ['SEO', 'search engine optimization', 'search engine optimisation', 'on-page SEO', 'off-page SEO', 'link building'], ['mobile development', 'mobile app development', 'mobile application development', 'mobile applications development', 'mobile applications'], ['web services', 'web service', 'SOAP web services', 'RESTful web services'], ['SOAP'], ['SOA', 'service-oriented architecture', 'service oriented architecture'],
     ['object-oriented programming', 'OOP', 'OOPS', 'OOPs', 'object-oriented design', 'OOAD'], ['functional programming'], ['data structures'], ['algorithms'], ['concurrency', 'multithreading'],
     ['mentoring', 'mentorship'], ['technical leadership'], ['stakeholder management'], ['cross-functional'], ['product management'], ['user research', 'usability testing', 'usability tests', 'user interviews'],
     ['UX', 'user experience'], ['UI design', 'user interface design', 'UI/UX design', 'UI/UX'], ['prototyping'], ['documentation'], ['communication'], ['state management'], ['end-to-end testing', 'end-to-end tests', 'E2E tests', 'E2E testing'],
@@ -86,7 +86,7 @@ export const SKILLS: Skill[] = [
     ['system administration', 'systems administration', 'system administrator', 'systems administrator', 'group policy', 'server administration'], ['network administration', 'TCP/IP', 'LAN/WAN', 'LAN', 'WAN', 'routing and switching', 'network infrastructure', 'network engineering', 'network administrator', 'computer networking', 'computer networks', 'network configuration'],
     ['network security'], ['firewalls', 'firewall'], ['VPN', 'VPNs'], ['DNS'], ['DHCP'], ['virtualization'], ['operating systems'], ['Windows', 'Microsoft Windows'], ['macOS', 'Mac OS'], ['hardware troubleshooting', 'computer hardware', 'PC repair', 'hardware support'],
     ['cybersecurity', 'cyber security', 'information security'], ['penetration testing', 'pen testing'], ['vulnerability management', 'vulnerability assessment', 'vulnerability assessments'], ['SIEM'], ['identity and access management', 'IAM', 'identity management'], ['encryption'],
-    ['disaster recovery', 'business continuity'], ['backups', 'backup and recovery'], ['database administration', 'database management', 'database administrator', 'relational databases', 'database design', 'RDBMS'],
+    ['disaster recovery', 'business continuity'], ['backups', 'backup and recovery'], ['database administration', 'database management', 'database administrator'], ['relational databases', 'relational database', 'RDBMS'], ['database design', 'schema design'],
     ['data science'], ['data engineering'], ['data governance', 'data quality'], ['data migration'], ['data integration'], ['data mining'], ['IoT', 'Internet of Things'], ['blockchain'], ['ITSM', 'IT service management', 'incident management', 'problem management']
   ]),
   ...named('credential', CREDENTIALS),
@@ -124,6 +124,7 @@ const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** Who does the hiring, and how an application goes: not a skill the job asks for. */
 const RECRUITERS = '(?!\\s+(?:and\\s+staffing\\s+)?(?:process|notice|notification|drive|rally|advertisement|team|partner|department|fraud|scam|firm|compan|agenc|solutions|services|incentive|bonus|fees|privacy|contact|office|assistant|relocation|at\\b|for\\s+(?:this|an?|team)\\b)|(?:,|\\s+and/or)\\s+(?:relocation|retention))'
+const FOUND_ON = '(?<!\\b(?:alternate online|one of the|published by|provided by|your\\s(?:profile|resume|cv)\\s(?:on|in|from|at)(?:\\s(?:the|a|our))?|found on|seen on)\\s)'
 /** Context that turns a name into an ordinary phrase: "Go-to-market", "Series C", "C-suite", "Phoenix, AZ", "maternity leave". */
 const NOT: Record<string, [before: string, after: string]> = {
   Go: ['', '(?![\\s-]+(?:to[\\s-]+market|the|above|beyond|live|getter|ahead|further|out|home|back)\\b)'],
@@ -142,6 +143,36 @@ const NOT: Record<string, [before: string, after: string]> = {
   Phoenix: ['', '(?!,?\\s+(?:AZ|Arizona)\\b)'],
   Spring: ['', '(?!\\s+(?:(?:19|20)\\d\\d|semester|term|internship|break|quarter|season|into)\\b)'],
   AWS: ['', '(?!\\s+D\\d)'],
+  'No-SQL': ['', '(?!\\s+(?:is|required|needed|skills?|knowledge|experience)\\b)'],
+  // Where someone worked is not what they are.
+  CPA: ['', '(?![\\s-]+(?:firms?|offices?|accredited)\\b)'],
+  CA: ['', '(?!\\s+(?:firms?|offices?|articleship|articled|intern|trainee|aspirant|dropout)\\b)'],
+  LEED: ['', '(?!\\s+certified\\s+(?:facilit|building|office|space|project))'],
+  Snowflake: ['', '(?!\\s+schemas?\\b)'],
+  Confluence: ['', '(?!\\s+of\\b)'],
+  // Prudential plc is a company.
+  plc: ['(?<![A-Z&][\\w&]*,?\\s)', ''],
+  // A degree, or the system of one office.
+  MIS: ['(?<!\\b(?:science|CIS|CS|IS|IT|engineering|technology|systems|business|finance|accounting|degree in|OR)[\\s,/(]{1,3})', '(?!,?\\s+(?:or|degree|department|supply)\\b)'],
+  // Where the recruiter found you, and where the ad stands.
+  'job boards': [FOUND_ON, ''],
+  'job portals': [FOUND_ON, ''],
+  'job portal': [FOUND_ON, ''],
+  Naukri: [FOUND_ON, ''],
+  'Naukri.com': [FOUND_ON, ''],
+  // Kinds of work as Naukri lists them, on the page of every such job.
+  'company secretary': ['(?<!\\bTax\\s?,\\s?)', ''],
+  VLSI: ['(?<!\\bEDA\\s?,\\s?)', ''],
+  // What runs a Cisco router.
+  iOS: ['(?<!\\bCisco(?:\\s\\w+)?\\s|\\bX[ER]-)', '(?![\\s-]?X[ER]\\b|\\s?[,/]\\s?(?:NX|ASA|Jun))'],
+  'joining formalities': ['(?<!\\byour\\s)', ''],
+  'import/export': ['(?<!\\b(?:data|snapshot|bulk|file|database|CSV|Excel),?\\s)', ''],
+  'industrial relations': ['(?<!\\bdepartment of )', ''],
+  // A nurse's notes, a birth, a freight load and a stock broker.
+  SOAP: ['', '(?!\\s+(?:notes?|chart\\w*|format|documentation|method)\\b)'],
+  induction: ['(?<!\\blabou?r )', '(?!\\s+of\\s+(?:pregnancy|labou?r|an?esthesia)\\b)'],
+  tendering: ['', '(?!\\s+(?:trucks?|loads?|freight|shipments?|carriers?)\\b)'],
+  dealers: ['(?<!\\bbroker[- ])', ''],
   vitals: ['(?<!Web\\s)', ''],
   'safety rules': ['(?<!food\\s)', ''],
   'safety procedures': ['(?<!food\\s)', ''],
@@ -220,10 +251,34 @@ const ONLY_BY: Record<string, RegExp> = {
   Struts: /\bjava\b|\bj2ee\b|spring|hibernate/i,
   Apex: /salesforce|\bsfdc\b|visualforce|oracle/i,
   JSF: /\bjava\b|\bj2ee\b/i,
+  // "Front end" is also where a store has its registers, and people are agile too.
+  'front-end': /developer|\bsoftware|javascript|\bcss\b|\bhtml|\breact\b|angular|programming|full[ -]?stack|\bUI\b|web (?:app|dev|design)/i,
+  'back-end': /developer|\bsoftware|javascript|\bjava\b|python|programming|full[ -]?stack|\bAPIs?\b|database/i,
+  agile: /scrum|sprint|kanban|software (?:develop|engineer)|\bdevelopers?\b|devops|product owner|user stories|agile (?:method|develop|practice|framework|process|principles|ceremon|coach|project|manifesto|transformation|certif)/i,
+  'mobile applications': /developer|software engineer|react native|\bswift\b|kotlin|flutter|xcode|objective-?c|android (?:studio|sdk)/i,
+  'production support|production support': /\bsoftware|\bjava\b|\bsql\b|deploy|\bunix\b|\blinux\b|mainframe|\bITIL\b|workday|peoplesoft|\bSAP\b/i,
+  'Core Data': /\biOS\b|\bswift\b|objective-?c|xcode|iphone/i,
+  MSN: /nurs|\bRN\b|\bBSN\b/i,
+  PMP: /^(?!.*prescription (?:drug )?monitoring)/is,
+  CSM: /scrum|agile/i,
+  RDMS: /sonogra|ultrasound|\bARDMS\b/i,
+  ACCA: /account|financ|audit/i,
+  MVR: /driv|vehicle|motor/i,
+  'MIS reporting|management information system': /\bMIS\b/,
+  vouchers: /ledger|tally|journal|\bGST\b|payable|book-?keep|accountant/i,
+  'training needs': /\bHR\b|human resources|learning (?:and|&) development|\bL&D\b|instructional|\btrainer|training (?:manager|coordinator|specialist)|talent/i,
+  'inbound and outbound': /\bcalls\b|call cent|\bBPO\b|voice process|telecall|tele-?sales/i,
+  'inbound/outbound': /\bcalls\b|call cent|\bBPO\b|voice process|telecall|tele-?sales/i,
   MVC: /\.net|\bc#|\bphp\b|\bjava\b|spring|laravel|angular|ruby|framework/i,
   'statutory compliance|EPFO': /./,
-  estimation: /\bBOQ\b|quantit|tender|construct|civil|\bcost|rate analysis|drawings/i,
-  induction: /\bHR\b|human resource|recruit|joining|onboard/i,
+  estimation: /\bBOQ\b|quantit(?:y|ies)|tender|construct|civil|cost estimat|rate analysis|drawings/i,
+  induction: /\bHR\b|human resource|joining formalit|new join|onboard/i,
+  SOAP: /\bAPIs?\b|web serv|\bREST|\bXML\b|\bWSDL\b|\bsoftware|\bjava\b/i,
+  SOA: /architect|\bAPIs?\b|web serv|microserv|\bjava\b|\bESB\b|\bsoftware/i,
+  GST: /\btax|\bTDS\b|tally|\baccount(?:s|ing|ant|ancy)?\b|invoic|returns?\b|filing/i,
+  ANM: /^(?!.*assistant nurse manager)/is,
+  'Business Objects': /\bSAP\b|crystal|tableau|\bwebi\b|\bBI\b|\bETL\b|warehous|reporting/i,
+  BDS: /^(?!.*\bSCTE\b)/is,
   dealers: /\bsales\b|distribut|channel/i,
   distributors: /\bsales\b|dealers?|channel|\bFMCG\b/i
 }
@@ -233,7 +288,7 @@ const WITH: Record<string, string[]> = { Phoenix: ['Elixir'], Julia: ['Python', 
 /** Ordinary words too, so they count only when written exactly like this. */
 const EXACT = new Set(
   (
-    'Swift Spark Excel Node Solid Bun Express Spring Phoenix Gin Remix Astro Unity Unreal Segment Rust Dart Julia Flask Rails Flutter Electron Lambda Helm Airflow ' +
+    'Agile agile AGILE BEd ADN PLC plc Swift Spark Excel Node Solid Bun Express Spring Phoenix Gin Remix Astro Unity Unreal Segment Rust Dart Julia Flask Rails Flutter Electron Lambda Helm Airflow ' +
     'Sketch Notion Maven Yarn Sentry Storybook Playwright Illustrator Intercom Workday Epic Word Outlook Teams Zoom Slack Concur Sage Polish REST RAG SAP ELK POS ' +
     'Relativity Clio Jobber Seesaw Blackboard Gusto Trimble Braze Wix JMP Resy Basecamp Schoology Pyxis Kinaxis Coupa Tekla Enscape ' +
     'Tally Bootstrap Tomcat Struts Apex Naukri JSP EJB JPA JSF MVC WCF WPF LINQ SOAP SOA AJAX LWC GST TDS PF ESI MIS BOQ CASA CS CA ANM GNM BDS NISM IRDA TET BPO ' +
@@ -438,7 +493,7 @@ const SHOWN_BY: Record<string, string[]> = {
   'front-end development': ['React', 'Angular', 'Vue', 'Svelte'],
   'web development': ['HTML', 'React', 'Angular', 'Vue', 'WordPress'],
   'software development': ['Python', 'Java', 'JavaScript', 'TypeScript', 'C#', 'C++', 'Go', 'Ruby', 'PHP'],
-  'database administration': ['PostgreSQL', 'MySQL', 'SQL Server', 'Oracle'],
+  'relational databases': ['PostgreSQL', 'MySQL', 'SQL Server', 'Oracle', 'MariaDB', 'DB2', 'SQL'],
   'network administration': ['Cisco', 'CCNA'],
   'digital marketing': ['SEO', 'Google Ads', 'email marketing', 'social media'],
   'business intelligence': ['Tableau', 'Power BI', 'Looker'],
@@ -525,6 +580,7 @@ function tagLines(jd: string, company: string): Line[] {
       // "BLS required, PALS preferred", "5+ years in marketing, ideally B2B": the hint goes with its own clause.
       return quiet
         .replace(BULLET, '')
+        .replace(/\brequired\?\s+(?=(?:no|yes)\b)/gi, 'required: ')
         // The space after a sentence gets lost on the way out of some web pages.
         .replace(/(?<=[a-z)][.;!?])(?=[A-Z][a-z])/g, ' ')
         .split(/(?<=[a-z0-9)][.;!?])\s+|,\s+(?=(?:ideally|preferably)\b)|(?<=\brequired),\s+/i)
@@ -692,6 +748,20 @@ function otherTerms(lines: (Line & { rest: string })[], company: string, title: 
   return out.sort((a, b) => Number(!!b.exact) - Number(!!a.exact) || b.mentions - a.mentions).slice(0, 12)
 }
 
+const NO_NEED = /(?<!required\W{1,3})\b(?:no|non|without|(?:don't|doesn't|do not|does not|not|never) (?:need|require)|no need for)[\s-]+(?:(?:an?|any|prior|previous|formal|specific|direct|special|additional|active|current|valid|college|state|(?:experience|knowledge|background|training) (?:with|in|of|using))\s+)*$/i
+const NOT_NEEDED =
+  /^(?:[\s-]+(?:certificat(?:e|ion)s?|licen[sc]es?|licensure|experience|degree|skills?|knowledge|background|training))*\s+(?:(?:is|are)\s+)?not\s+(?:required|needed|necessary|mandatory|a must)\b(?!.{0,25}\b(?:but|though|plus|prefer|helpful))|^\W*required\W{1,3}no\b/i
+/** "No CDL required", "non-CDL", "no cold calling or door knocking", "Excel is not needed": named, but nobody asks for it. */
+function unasked(text: string, spots: Spot[]): Set<Spot> {
+  const out = new Set<Spot>()
+  let last: Spot | undefined
+  for (const s of [...spots].sort((a, b) => a.at - b.at)) {
+    if (NO_NEED.test(text.slice(Math.max(0, s.at - 80), s.at)) || NOT_NEEDED.test(text.slice(s.end, s.end + 90)) || (last && out.has(last) && /^\s*,?\s*n?or\s+(?:an?\s+|any\s+)?$/i.test(text.slice(last.end, s.at)))) out.add(s)
+    last = s
+  }
+  return out
+}
+
 export function extractKeywords(jd: string): Keyword[] {
   const { company, role } = readPost(jd)
   const title = (role && jd.split(/\r?\n/).find((l) => l.toLowerCase().includes(role.toLowerCase()))) || ''
@@ -704,11 +774,12 @@ export function extractKeywords(jd: string): Keyword[] {
     return !!employer && (said === employer || (employer.startsWith(`${said} `) && here.startsWith(employer.split(' ').slice(0, 2).join(' ')))) && !ASKED.test(text.slice(0, at))
   }
   const found = new Map<string, Keyword>()
-  for (const l of lines)
+  for (const l of lines) {
+    const no = unasked(l.text, l.spots)
     for (const spot of l.spots) {
       const { name } = spot
       const kind = kinds.get(name)!
-      if (isTeam(l.text, spot) || theirs(l.text, spot)) continue
+      if (no.has(spot) || isTeam(l.text, spot) || theirs(l.text, spot)) continue
       // "Kitchen Manager" over a post doesn't ask for kitchen management. "Java Developer" does ask for Java.
       if (SOFT.has(name) || ((l.them || title.includes(l.text)) && kind === 'field') || (SPOKEN.has(name) && !ON_LANGUAGE.test(l.text.replace(name, '')) && !(l.text.trim().startsWith(name) && JUST_LANGUAGE.test(l.text)))) continue
       const k = found.get(name)
@@ -717,7 +788,8 @@ export function extractKeywords(jd: string): Keyword[] {
         k.required ||= !l.nice
       } else found.set(name, { name, kind, required: !l.nice, mentions: 1 })
     }
-  const technical = [...found.values()].filter(isTechnical).length
+  }
+  const technical = [...found.values()].filter(isTechnical).length + Number(/\b[CR] (?:programming|language)\b/.test(jd))
   if (technical < 2) for (const n of TECH_SENSE) found.delete(n)
   // A word such as "Go" or "Segment" needs other tools around it; one that programs needs other technology.
   const tools = [...found.values()].some((k) => k.kind === 'tool' && !isWord(k))

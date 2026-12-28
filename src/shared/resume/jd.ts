@@ -126,6 +126,10 @@ const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const RECRUITERS = '(?!\\s+(?:and\\s+staffing\\s+)?(?:process|notice|notification|drive|rally|advertisement|team|partner|department|fraud|scam|firm|compan|agenc|solutions|services|incentive|bonus|fees|privacy|contact|pvt|private|consultancy|and\\s+management\\s+consult|office|assistant|relocation|at\\b|related\\s+questions|has\\s+been\\b|engages\\b|(?:&|and)\\s+(?:solutions|consulting)\\b|for\\s+(?:this|an?|team)\\b)|(?:,|\\s+and/or)\\s+(?:relocation|retention))'
 /** A training somebody goes through, or is given, is not one they run. */
 const GIVEN = '\\b(?:our|your|paid|complet\\w*|attend\\w*|participat\\w*|graduat\\w*|receiv\\w*|undergo\\w*|enroll\\w*|accredited|approved|offers?|during|applicants?|occupying|we (?:also )?(?:provide|have|host)|benefit from|kick off|join|on-demand|award-winning|after)\\b[^.;:]{0,60}'
+/** Unless they made it: "designed our training program". */
+const MADE =
+  '(?<!\\bwith\\s)\\b(?:(?:design|develop|deliver|implement|launch|start|expand|head|build|rebuild|run|lead|oversee)(?:s|ed|n?ing)?|(?:creat|improv|manag|coordinat|updat|writ)(?:e|es|ed|ing)|built|rebuilt|led|ran|wrote|oversaw|grew)(?:\\s(?!(?:with|in|through|by|your|for|during|on)\\b)[\\w-]+){0,4}\\s'
+const NOT_GIVEN = `(?:(?<=${MADE})|(?<!${GIVEN}))`
 const FOUND_ON = '(?<!\\b(?:alternate online|one of the|published by|provided by|your\\s(?:profile|resume|cv)\\s(?:on|in|from|at)(?:\\s(?:the|a|our))?|found on|seen on)\\s)'
 /** People who are looked after rather than led. */
 const CARED_FOR = '(?!\\s+(?:(?:the|all|and\\s+\\w+)\\s+)?(?:students?(?!\\s+(?:workers?|assistants?|employees?|staff|ambassadors|interns?))|children|kids|pupils|youth|swimmers|campers|inmates|patients|clients|recess|lunch\\w*|play\\w*)\\b)'
@@ -184,7 +188,7 @@ const NOT: Record<string, [before: string, after: string]> = {
   'safety procedures': ['(?<!food\\s)', ''],
   'safety standards': ['(?<!food\\s)', ''],
   'safety regulations': ['(?<!food\\s)', ''],
-  hiring: ["(?<!\\b(?:now|are|is|currently|actively|immediately|be|urgently|urgent|mega|immediate|the|our|this|when|at|by|unique|committed to|mode of)\\s|'re\\s)", '(?!\\s+(?:(?!of\\b|and\\b|the\\b)[^\\s,;:]+\\s+){0,4}(?:professionals?|developers?|engineers?|executives?|freshers?|consultants?|candidates?)\\b)(?!\\s+(?:with\\b|in\\s+(?:top|mnc)|departments?|environment|location|ordinance|fast\\b|candidates with|agency\\b|awards?\\b|and\\s+promotion|manager|process|team|range|event|bonus|requirement|for\\b|an?\\b|now\\b|immediately|salary|pay|preference|decision|practice|polic|authority|contingent|incentive|guideline|flexibilit|compan|job|experienced|path))'],
+  hiring: ["(?<!\\b(?:now|are|is|currently|actively|immediately|be|urgently|urgent|mega|immediate|the|our|this|when|at|by|unique|committed to|mode of)\\s|'re\\s)", '(?!\\s+(?:(?!of\\b|and\\b|the\\b)[^\\s,;:]+\\s+){0,4}(?:professionals?|developers?|engineers?|executives?|freshers?|consultants?|candidates?)\\b)(?!\\s+(?:with\\b|in\\s+(?:top|mnc)|departments?|environment|location|ordinance|fast\\b|candidates with|agency\\b|awards?\\b|and\\s+promotion|manager|process|team|range|event|bonus|requirement|an?\\b|now\\b|immediately|salary|pay|preference|decision|practice|polic|authority|contingent|incentive|guideline|flexibilit|compan|job|experienced|path)|(?<!\\b(?:led|leads?|manag(?:e|es|ed|ing)|handl(?:e|es|ed|ing)|owns?|owned|ran|runs?|overs(?:aw|ees?|eeing))\\s(?:\\w+\\s){0,2}hiring|\\b(?:of|in|all|bulk|campus)\\shiring)\\s+for\\b)'],
   recruiting: ['(?<!\\b(?:is|are|now|currently|actively|our|committed to)\\s)', RECRUITERS],
   recruitment: ['(?<!\\bHR/)', RECRUITERS],
   'talent acquisition': ['(?<!\\b(?:contact|by|through an?|through the|our)\\s)', RECRUITERS],
@@ -215,12 +219,12 @@ const NOT: Record<string, [before: string, after: string]> = {
   discretion: ["(?<!\\b(?:sole|own|independent|absolute|full|the|at|their|its|our|your|company|managements?|managers?)\\s|[a-z]'s?\\s|\\bjudge?ment\\s(?:and|or)\\s)", '(?!\\s+(?:of|to|as\\s+to|is\\s+advised|judge?ment|and\\s+(?:\\w+\\s+)?judge?ment)\\b)'],
   confidential: ['', '(?!\\s+(?:conversation|consideration|inquir|discussion|chat|services\\s+you|financial\\s+disclosure|search|career|(?:client|company|employer)\\W*$)|(?<=^\\W*confidential)\\W*$)'],
   // Growing the team, not growing with it.
-  'training program': [`(?<!${GIVEN})`, '(?!\\s*:|\\s+(?:that\\s+provides|led\\s+by|required|preferred|position)\\b|(?<=^\\W*(?:(?:on-?going|advanced|leadership|management|structured?|job|formal|individual|extensive|comprehensive|company|internal)\\s){0,3}training\\sprogram)\\W*$)'],
-  'training programs': [`(?<!${GIVEN})`, '(?!\\s*:|(?<=^\\W*(?:(?:on-?going|advanced|leadership|management|structured?|job|formal|extensive|comprehensive|company|internal)\\s){0,3}training\\sprograms)\\W*$)'],
+  'training program': [NOT_GIVEN, '(?!\\s*:|\\s+(?:that\\s+provides|led\\s+by|required|preferred|position)\\b|(?<=^\\W*(?:(?:on-?going|advanced|leadership|management|structured?|job|formal|individual|extensive|comprehensive|company|internal)\\s){0,3}training\\sprogram)\\W*$)'],
+  'training programs': [NOT_GIVEN, '(?!\\s*:|(?<=^\\W*(?:(?:on-?going|advanced|leadership|management|structured?|job|formal|extensive|comprehensive|company|internal)\\s){0,3}training\\sprograms)\\W*$)'],
   'learning and development': ['(?<!\\b(?:your|our|their|own|ongoing|continuous|culture of|focus on|access to|benefits and|support)\\s)', '(?!\\s+(?:opportunit|support|funds?|budget|stipend|allowance|resources|to\\s+(?:support|grow|help))|\\s*:|\\s+by\\s+(?:supporting|providing))'],
   'staff development': ['(?<!\\b(?:participat\\w*|attend\\w*|engag\\w*)\\b[^.;:]{0,50})', ''],
   'employee development': ['(?<!\\b(?:participat\\w*|attend\\w*|engag\\w*)\\b[^.;:]{0,50})', ''],
-  mentorship: ['(?<!\\b(?:great|our|your|structured|direct|heavy|hands-on|personali[sz]ed|access to|openness to|opportunit\\w+ (?:for|to)|benefit from|backed by)\\s(?:\\w+\\s)?|\\b(?:receiv\\w*|participate in|offer you|give you|career growth)\\b[^.;:]{0,60})', "(?!\\s+(?:opportunit|and\\s+(?:CE|professional|exposure)\\b|to\\s+support\\s+you|from\\s+an?\\b|at\\s+one)|\\s*:|(?<=^\\W*(?:\\w+\\s)?mentorship)\\s+programs?\\W*$)"],
+  mentorship: [`(?:(?<=${MADE})|(?<!\\b(?:great|our|your|structured|direct|heavy|hands-on|personali[sz]ed|access to|openness to|opportunit\\w+ (?:for|to)|benefit from|backed by)\\s(?:\\w+\\s)?|\\b(?:receiv\\w*|participate in|offer you|give you|career growth)\\b[^.;:]{0,60}))`, "(?!\\s+(?:opportunit|and\\s+(?:CE|professional|exposure)\\b|to\\s+support\\s+you|from\\s+an?\\b|at\\s+one)|\\s*:|(?<=^\\W*(?:\\w+\\s)?mentorship)\\s+programs?\\W*$)"],
   mentoring: ['(?<!\\b(?:receiv\\w*|our)\\s(?:the\\s|a\\s|formal\\s)?)', ''],
   scheduling: ['(?<!\\b(?:flexible|flexibility (?:in|of|with)|self|required by)[\\s-])', '(?!\\s+(?:flexibility|preferences|options)\\b|(?<=^\\W*scheduling)\\s+requirements\\b)'],
   'work schedules': ['(?<!\\b(?:to|flexible|custom|alternat\\w+|different|various|their|your|disrupted|varied|varying|rotating|depending on|irregular|compressed|hybrid|other|shifts and)\\s)', '(?!\\s+as\\s+assigned)'],
@@ -234,7 +238,7 @@ const NOT: Record<string, [before: string, after: string]> = {
   'receive deliveries': ['', '(?!\\s+right\\s+away)'],
   warehousing: ['(?<!\\bdata\\s)', ''],
   shrink: ['', '(?![\\s-]*(?:wrap|film|sleeve|tub|fit))'],
-  tickets: ['(?<!\\b(?:parking|event|movie|season|theat(?:er|re)|picking|pick|load|loading|sales?|sale of|sells?|selling|order|delivery|receiving|comp|tray|proper|identification|sporting|concert|show|airline|air|train|lottery|raffle|discount(?:ed)?|kitchen|food|repair)\\s)', ''],
+  tickets: ['(?<!\\b(?:parking|event|movie|season|theat(?:er|re)|picking|pick|load|loading|sales?|sale of|sells?|selling|sold|order|delivery|receiving|comp|tray|proper|identification|sporting|concert|show|airline|air|train|lottery|raffle|discount(?:ed)?|kitchen|food|repair)\\s)', ''],
   ticketing: ['(?<!\\bre-|\\b(?:baggage|markdowns),?\\s|\\bpremier\\s)', '(?!,?\\s+(?:sensor|check|and\\s+(?:boarding|sponsorship)))'],
   CI: ['', '(?!\\)?\\s*-?\\s*poly|\\)?\\s+(?:parameters|activities|and\\s+Process|team\\s+(?:tools|functions)))'],
   collections: ['(?<!\\b(?:data|specimens?|samples?|site|art|library|museum|trash|waste|refuse|garbage|post|blood|fashion|product|seasonal|new|special|toll|intelligence|support to)\\s)', ''],
@@ -280,7 +284,7 @@ const ONLY: Record<string, RegExp> = {
   compounding: /pharmac|sterile|medication|prescri|\bUSP|drug|\bIVs?\b|dispens/i,
   prescription: /pharmac|refill|\bfill|medication|\bdrug|dispens|controlled|verif|transcri|\brx\b|requests?|orders?\b/i,
   discretion: /confiden|sensitiv|priva|\btact|integrity|discre(?:et|tely)|professionalism|\b(?:utmost|highest?|with)\s(?:[\w-]+\s){0,3}discretion/i,
-  tickets: /help ?desk|service ?desk|support|\bIT\b|jira|servicenow|zendesk|trouble|incident|priorit|escalat|resol|triag|queue|software|network|end[- ]users?|\bSLAs?\b|\bchat\b|services? (?:problems?|requests?|tickets)|(?:open|pending|closed?|closing) tickets|tickets are/i,
+  tickets: /help ?desk|service ?desk|support|\bIT\b|jira|servicenow|zendesk|trouble|incident|priorit|escalat|resol|triag|queue|software|network|end[- ]users?|\bSLAs?\b|\bchat\b|services? (?:problems?|requests?|tickets)|(?:open|pending|closed?|closing|repeat) tickets|tickets (?:are|(?:a|per|each) (?:day|week|month))\b|\bsolv/i,
   ticketing: /help ?desk|service ?desk|support|\bIT\b|jira|servicenow|zendesk|troubleshoot|incident|escalat|system|\btool|software|database|queue/i,
   Facebook: ON_SOCIAL,
   Instagram: ON_SOCIAL,

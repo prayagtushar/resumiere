@@ -308,6 +308,20 @@ describe('words that mean something else', () => {
       for (const l of yes) expect(says(l), l).toContain(name)
     }
   })
+  it('gives a resume its due for the same words', () => {
+    const shows = (line: string, name: string): boolean => matchJob(`Manager\nHarbor House\n\nRequirements\n- ${{ 'learning and development': 'Learning and development', mentoring: 'Mentoring', recruiting: 'Recruiting', 'team leadership': 'Team management', confidentiality: 'Confidentiality', scheduling: 'Scheduling' }[name]}`, `Harbor House\n${line}`).keywords.some((k) => k.name === name && k.found)
+    for (const [line, name] of [
+      ['Designed our training program for 40 new hires', 'learning and development'],
+      ['Built and ran the mentorship program for new nurses', 'mentoring'],
+      ['Led hiring for three stores', 'recruiting'],
+      ['Hired, trained and supervised 12 cashiers', 'team leadership'],
+      ['Handled payroll with discretion', 'confidentiality'],
+      ['Wrote weekly work schedules for 30 staff', 'scheduling']
+    ] as const)
+      expect(shows(line, name), line).toBe(true)
+    expect(shows('Completed a training program in food safety', 'learning and development')).toBe(false)
+    expect(shows('Worked under the supervision of the head chef', 'team leadership')).toBe(false)
+  })
   it('leaves a license to whoever holds it', () => {
     const asks = (line: string): string[] => extractKeywords(`Nursing Assistant\nHarbor House\n\nWhat you will do\n- ${line}\n- Bathing and feeding residents`).map((k) => k.name)
     for (const l of ['Care for residents under the direction and supervision of a registered nurse or a licensed practical nurse', 'Record weights as delegated by the RN', 'Report any change to the nurse on duty or to the RN', 'Assist the registered nurse during dressing changes', 'Work alongside registered nurses and doctors']) {

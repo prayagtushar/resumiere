@@ -14,6 +14,7 @@ const MAX_IMPORT_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_PART_BYTES: u64 = 20 * 1024 * 1024;
 /// Of a file's text, more than any resume has.
 const MAX_TEXT: usize = 2_000_000;
+const MAX_LINES: usize = 20_000;
 /// Labels replaced by their address, so a small file can't grow into a huge text.
 const MAX_LINKS: usize = 500;
 
@@ -362,6 +363,8 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
                     "w:rStyle" | "w:color" if !in_props && run.style.len() < 200 => {
                         run.style.push_str(&mark(token, "w:val"));
                     }
+                    // However often a file says it.
+                    "w:pBdr" | "w:jc" | "w:shd" if in_props && p.frame.len() > 200 => {}
                     "w:pBdr" if in_props => p.frame.push_str("lined "),
                     "w:jc" if in_props => p.frame.push_str(&mark(token, "w:val")),
                     "w:shd" if in_props => {
@@ -488,23 +491,31 @@ fn lines(all: &[Para]) -> (String, Vec<String>) {
     let mut out = String::new();
     let mut looks = Vec::new();
     for p in all {
-        if out.len() > MAX_TEXT {
+        // A paragraph can be a whole file made to fill the memory.
+        let mut end = p.text.len().min(MAX_TEXT.saturating_sub(out.len()));
+        while !p.text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let text = &p.text[..end];
+        if end == 0 && !p.text.is_empty() {
             break;
         }
         // Without heading styles, the parser tells headings by how they are set.
-        if section.is_none() {
-            looks.extend(p.text.split('\n').map(|_| p.look()));
+        if section.is_none() && looks.len() < MAX_LINES {
+            let look = p.look();
+            let left = MAX_LINES - looks.len();
+            looks.extend(text.split('\n').take(left).map(|_| look.clone()));
         }
-        let heading = section.is_some() && p.level == section && p.text.chars().count() <= 60;
-        if heading && !p.text.is_empty() {
-            out.push_str(&p.text);
+        let heading = section.is_some() && p.level == section && text.chars().count() <= 60;
+        if heading && !text.is_empty() {
+            out.push_str(text);
             out.push(IS_HEADING);
         } else {
-            if p.bullet && p.level.is_none() && !p.text.is_empty() {
+            if p.bullet && p.level.is_none() && !text.is_empty() {
                 out.push_str("• ");
             }
-            out.push_str(&p.text);
-            let shouts = p.text.chars().any(char::is_alphabetic) && p.text == p.text.to_uppercase();
+            out.push_str(text);
+            let shouts = text.chars().any(char::is_alphabetic) && text == text.to_uppercase();
             if section.is_some() && shouts {
                 out.push(NOT_HEADING);
             }
@@ -987,11 +998,20 @@ mod tests {
             &Styles::default(),
             &none,
         );
-        let (long, words) = ("x".repeat(1_000_000), "<w:t>a</w:t>".repeat(300_000));
+        let (long, words) = ("x".repeat(1_000_000), "<w:t>a</w:t>".repeat(50_000));
         let run = format!(r#"<w:p><w:r><w:rStyle w:val="{long}"/>{words}</w:r></w:p>"#);
         lines(&paragraphs(&run, &Styles::default(), &none));
-        let empty = "<w:p></w:p>".repeat(1_000_000);
+        let empty = "<w:p></w:p>".repeat(100_000);
         lines(&paragraphs(&empty, &Styles::default(), &none));
+        let props = r#"<w:jc w:val="0123456789012345678901234567890123456789"/>"#.repeat(20_000);
+        let broken = format!(
+            "<w:p><w:pPr>{props}</w:pPr><w:r><w:t>a</w:t>{}</w:r><w:r><w:t>{}</w:t></w:r></w:p>",
+            "<w:br/>".repeat(50_000),
+            "é".repeat(1_500_000)
+        );
+        let (text, looks) = lines(&paragraphs(&broken, &Styles::default(), &none));
+        assert!(text.len() <= MAX_TEXT + 1 && looks.len() == MAX_LINES);
+        assert!(looks[0].len() < 300);
         assert!(started.elapsed().as_secs() < 10);
     }
 

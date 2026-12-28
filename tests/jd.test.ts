@@ -386,6 +386,35 @@ describe('words that mean something else', () => {
     expect(terms(post('HIM Coder', 'Knowledge of AHA Coding Clinic guidelines'))).toEqual(['AHA'])
   })
 
+  it('takes people at work for no skill', () => {
+    const asks = (title: string, ...lines: string[]): string[] => extractKeywords(`${title}\nHarbor House\n\nRequirements\n${lines.map((l) => `- ${l}`).join('\n')}`).map((k) => k.name)
+    expect(asks('Frontend Developer', 'Collaborate with back-end developers and the UX team', 'React and CSS')).toEqual(expect.not.arrayContaining(['back-end development', 'UX']))
+    expect(asks('Data Analyst', 'Work closely with FP&A and marketing teams', 'SQL')).not.toContain('financial planning')
+    expect(asks('Shift Lead', 'Assist the Store Manager with deliveries', 'Tasks as delegated by the Store Manager')).not.toContain('store management')
+    // What one has been, what the job is, and a license.
+    expect(asks('Shift Lead', 'Two years of experience as a store manager')).toContain('store management')
+    expect(asks('Senior Platform Engineer', 'As a backend engineer on our team, you will write Go and Python')).toContain('back-end development')
+    expect(asks('Highway Engineer', 'Registered Professional Engineer')).toContain('PE license')
+    expect(asks('Project Manager', 'Work with cross-functional teams')).toContain('cross-functional')
+    expect(asks('Shift Lead', 'Work with the manager to train new team members')).toContain('staff training')
+  })
+
+  it('leaves pitches and descriptions of the place alone', () => {
+    const asks = (line: string, title = 'Team Member'): string[] => extractKeywords(`${title}\nHarbor House\n\n${line}\n\nRequirements\n- Typing`).map((k) => k.name)
+    expect(asks('Whether you have worked as a cashier, a cook or in retail, we would like to meet you.')).toEqual(['typing'])
+    expect(asks('Whether you’re at the counter or on the phone, you’ll deliver great customer service.')).toContain('customer service')
+    expect(asks('Key services include cardiology, critical care and orthopedics.', 'Practice Nurse')).toEqual(['typing'])
+    expect(asks('Join us at Oak Forest Health & Rehab Center.')).toEqual(['typing'])
+    expect(asks('A growing wealth management firm with offices in five towns.')).toEqual(['typing'])
+    expect(asks('We get people ready for the Workday.')).toEqual(['typing'])
+    expect(asks('Experience with the Workday HCM system')).toContain('Workday')
+    expect(asks('What is the makeup of the team? Currently four people.')).toEqual(['typing'])
+    expect(asks('The recruiting website may ask for this during any phase of the application or hiring process.')).toEqual(['typing'])
+    expect(asks('Databases: Sybase ASE and MySQL', 'Database Administrator')).toEqual(expect.not.arrayContaining(['ASE certification']))
+    // A web developer’s post is technical, however few tools it names.
+    expect(asks('Write clean, scalable code and good documentation.', 'Web Developer')).toEqual(expect.arrayContaining(['scalability', 'documentation']))
+  })
+
   it('knows who pays a contractor from payroll work', () => {
     const asks = (line: string): string[] => extractKeywords(`HR Executive\nHarbor House\n\nRequirements\n- ${line}\n- Typing`).map((k) => k.name)
     for (const line of ['You will be on the payroll of Acme Services', 'Work on our payroll at the client site', 'Name of the payroll company']) expect(asks(line), line).not.toContain('payroll')

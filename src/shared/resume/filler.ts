@@ -113,11 +113,11 @@ export const HOLLOW = new Set(
 /** Words of a job title that name a time, a place in the company or the ad itself, never something to be good at. */
 export const NOT_ALONE = new Set(
   (
-    'admin affairs amazon anywhere appearance apps armed artist association automotive-related back-up belonging billion body boom booking branch break builder caller callers capability casual channel cliente clientes club command ' +
+    'acute admin affairs amazon anywhere appearance apps armed artist association automotive-related back-up belonging billion body boom booking branch break builder caller callers capability casual channel cliente clientes club command ' +
     'complain complaint component composite computing constructive context contingent copy counsel counter compete crew dash dealer designate device diem discovery dispatches district domain door echo ecosystem enablement engine entrance entry-level ' +
     'example exempt fall fellow female figure finished freshers fresher fulfill full-service fundamental fusion game grade graph green harvest hierarchy initio install instruction intern internship internships introduction kids labs launch lens lifestyle ' +
     'male middle migrations module modules money movement nationwide numbers opening openings orchestrator overnight owner packet panel parent park party peer pick pool portal position-project powder prep press prestige profile ' +
     'ramp rank rapid rating real-time recreation regulated release rest returns ride rotating route sale scholar seasonal sections selecting seller semantic semi sent sequence servicing setup severe ship sign signing singl soft speaking ' +
-    'sport stack start-up startup stat stress studio summer supplier switcher tele temporary transactional transition traveling trial unified upgrade urgent vacancy voice volunteer volunteers walk-in wear winter workweek'
+    'sport stack start-up startup stat stress studio summer supplier switcher tele temporary transactional transition traveling trial unified upgrade urgent vacancy venture voice volunteer volunteers walk-in wear winter workweek'
   ).split(' ')
 )

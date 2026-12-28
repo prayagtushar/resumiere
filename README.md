@@ -227,7 +227,7 @@ bun run test         # includes a check that every template compiles offline to 
   The **deep review** scores against a hiring rubric with evidence, using your coding agent (Settings → AI). The
   "Software intern" rubric is adapted from HackerRank's MIT-licensed [hiring-agent](https://github.com/interviewstreet/hiring-agent).
 - **Job match:** the application this version is for, and what its job post asks for that your resume does or doesn't
-  show yet, the must-haves apart from the nice-to-haves. It knows about 1,000 skills, licenses and programs from every
+  show yet, the must-haves apart from the nice-to-haves. It knows about 1,300 skills, licenses and programs from every
   kind of work, whichever way they're written, and was measured against 5,000 real job ads from the US and 4,400 from
   India (from the public collections
   [LinkedIn job listings](https://huggingface.co/datasets/datastax/linkedin_job_listings) and

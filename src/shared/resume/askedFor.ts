@@ -158,7 +158,9 @@ export function detailsFor(post: string, data: ResumeData, answers: FormAnswer[]
   }
   return askedDetails(post).map((ask) => {
     const kind = kindOf(ask)
-    const same = answers.find((a) => a.ask.trim().toLowerCase() === ask.toLowerCase()) ?? answers.find((a) => kind && kind !== 'only you know' && kindOf(a.ask) === kind) ?? answers.find((a) => (kind === 'notice' || kind === 'start') && /^(?:notice|start)$/.test(kindOf(a.ask) ?? ''))
+    // A post can ask for anything. Of your own answers only pay, notice and place go in by themselves; an address, an ID number or a reference stays a gap.
+    const mine = kind && KEPT.has(kind) ? answers.filter((a) => KEPT.has(kindOf(a.ask)!)) : []
+    const same = mine.find((a) => a.ask.trim().toLowerCase() === ask.toLowerCase()) ?? mine.find((a) => kindOf(a.ask) === kind) ?? mine.find((a) => (kind === 'notice' || kind === 'start') && /^(?:notice|start)$/.test(kindOf(a.ask)!))
     const say = unmark((kind && known[kind]) || same?.say || '').replace(/\s+/g, ' ').trim()
     return { ask, say: say || `[${ask.replace(/\b[A-Z][a-z]+/g, (w) => w.toLowerCase())}]` }
   })

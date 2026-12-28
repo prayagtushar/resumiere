@@ -75,6 +75,17 @@ describe('the answers', () => {
       'Passport number': '[passport number]'
     })
   })
+  it('are never given away because a post asks: an ID number, an address or a reference stays a gap', () => {
+    const own: FormAnswer[] = [
+      { id: '1', ask: 'Passport number', say: 'Z1234567' },
+      { id: '2', ask: 'Street address', say: '18 Alder Lane, Pune' },
+      { id: '3', ask: 'Date of birth', say: '4 May 1996' },
+      { id: '4', ask: 'Reference', say: 'Ana Ruiz, 98765 43211' }
+    ]
+    const post = 'Send your CV with the below details:\nCurrent CTC:\nPassport number:\nStreet address:\nDate of birth:\nReference:'
+    expect(askedDetails(post)).toHaveLength(5)
+    for (const { ask, say } of detailsFor(post, data, own, now)) expect(say, ask).toMatch(/^\[.+\]$/)
+  })
   it('say nothing about years the resume doesn’t', () => {
     const loose = { ...data, sections: [{ ...data.sections[0], items: [job('Accountant', 'Marigold Motors', '2020 – 2024'), job('Clerk', 'Copperleaf Foods', '')] } as ResumeData['sections'][number]] }
     const ask = 'Send your resume with the below details:\nTotal Experience:\nCurrent Company:\nCurrent CTC:'

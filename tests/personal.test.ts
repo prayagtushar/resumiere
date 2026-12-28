@@ -131,6 +131,7 @@ describe('what is private about someone', () => {
     expect(leftOut(refs)).toBe('your phone number and your references')
     expect(leftOut({ ...refs, sections: [...refs.sections, ...data.sections] })).toBe('your phone number, your personal details and your references')
     expect(toWebPage(with_('Available on request'))).toContain('Available on request')
+    for (const t of ['Meera Shah, 91234 56780, more on request', 'References on request: Meera Shah, meera@mail.test', 'Meera Shah on request']) expect([t, toWebPage(with_(t)).includes('Meera')]).toEqual([t, false])
     // However the numbers and the heading are written.
     for (const title of ['References:', 'Professional References', 'References and Contacts', 'Two Academic Referees']) expect([title, toWebPage({ ...data, sections: [{ id: 'r', kind: 'list', title, items: [{ id: 'a', text: 'Meera Shah 9123456780' }] }] }).includes('Meera')]).toEqual([title, false])
     // In a row of details, and with a supervisor under a job. A hotline someone ran stays.

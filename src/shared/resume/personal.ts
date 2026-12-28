@@ -25,8 +25,13 @@ const linesOf = (s: Section): string[] =>
 
 /** "Permanent Address" as a heading, and the address below it. */
 const isHome = (title: string): boolean => !!title.trim() && title.trim().match(HOME)?.[0].length === title.trim().length
+export const ON_REQUEST = /^\W*(?:(?:professional |personal )?references?(?: are| is| will be)?|excellent references)\b.{0,24}\b(?:available|provided|furnished|supplied|given|on|upon)\b.{0,24}\b(?:request|demand)\b\W*$/i
+/** Under the heading "References", the rest of the sentence is enough. */
+export const REQUEST_ONLY = /^\W*(?:(?:will be |are |is |gladly )*(?:available|provided|furnished|supplied|given) )?(?:on|upon|by) request\W*$/i
+/** Names nobody. "Dana Whitfield, 404-555-0126, more on request" does. */
+const nobody = (l: string): boolean => !l.trim() || ((ON_REQUEST.test(l) || REQUEST_ONLY.test(l)) && !/\d{3}|@/.test(l))
 /** Other people, and mostly how to reach them: they never said that anyone may. */
-export const isReferees = (s: Section): boolean => /^\W*(?:[\p{L}&]+ ){0,3}(?:references?|referees?)\b/iu.test(s.title) && linesOf(s).some((l) => l.trim() && !/\b(?:up)?on request\b/i.test(l))
+export const isReferees = (s: Section): boolean => /^\W*(?:[\p{L}&]+ ){0,3}(?:references?|referees?)\b/iu.test(s.title) && linesOf(s).some((l) => !nobody(l))
 
 /** Who can tell more about the work, a line for each, also from a section that is left out of the resume. */
 export const refereesOf = (data: ResumeData): string[] =>
@@ -34,7 +39,7 @@ export const refereesOf = (data: ResumeData): string[] =>
     .filter(isReferees)
     .flatMap((s) => (s.kind === 'entries' ? s.items.map((e) => [e.title, e.subtitle, e.location, ...e.bullets].map((t) => t.trim()).filter(Boolean).join(', ')) : linesOf(s)))
     .map((l) => l.replace(/^\W*?(?=[\p{L}\d(+])/u, '').replace(/^: /, '').trim())
-    .filter((l) => l && !/\b(?:up)?on request\b/i.test(l))
+    .filter((l) => !nobody(l))
 
 /** The resume without what is only between you and an employer who asks for it. A section with nothing else in it goes too. */
 export function withoutPersonal(data: ResumeData): ResumeData {

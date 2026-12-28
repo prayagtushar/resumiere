@@ -1,7 +1,7 @@
 import { hasStreet } from './address'
 import { mixedDates, mixedStops, withDates, withStops, writeMonth, type MonthStyle } from './alike'
 import { gapsIn } from './gaps'
-import { isReferees, isSecret, privateLines } from './personal'
+import { isReferees, isSecret, ON_REQUEST, privateLines, REQUEST_ONLY } from './personal'
 import { bulletPlace, place } from './places'
 import type { LineFix } from './slips'
 import type { ResumeData, ResumeDoc, Section } from './types'
@@ -96,9 +96,6 @@ export function layoutChecks(layout: PdfLayout | null): Check[] {
 
 const SAMPLE_EMAIL = /@example\.(com|org|net)$/i
 
-const ON_REQUEST = /^\W*(?:(?:professional |personal )?references?(?: are| is| will be)?|excellent references)\b.{0,24}\b(?:available|provided|furnished|supplied|given|on|upon)\b.{0,24}\b(?:request|demand)\b\W*$/i
-/** Under the heading "References", the rest of the sentence is enough. */
-const REQUEST_ONLY = /^\W*(?:(?:will be |are |is |gladly )*(?:available|provided|furnished|supplied|given) )?(?:on|upon|by) request\W*$/i
 /** "I hereby declare that the information given above is true", as many resumes in India end. */
 const OATH = /^\W*i,? (?:do )?(?:hereby |solemnly )*(?:declare|affirm|certify) that\b/i
 

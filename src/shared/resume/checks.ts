@@ -46,8 +46,9 @@ export const SMALL_OVERFLOW_LINES = 12
 /** Below this share of the page filled, suggest adding content (Checks and Score agree). */
 export const UNDERFILL = 0.6
 
-/** What the tightest setting pulls onto page one: 13 to 18 lines in every template, and more where large text can give way. */
-export const canFit = (layout: PdfLayout, large: boolean): boolean => layout.pages === 2 && layout.lastPageFill < (large ? 0.6 : 0.42)
+/** How full page 2 may be for the tightest setting to pull it onto page 1, from roomy to tightest: the most that worked in any template. */
+const ROOM = { large: [0.9, 0.52, 0.46, 0.36, 0.25], other: [0.7, 0.4, 0.34, 0.24, 0] }
+export const canFit = (layout: PdfLayout, page: ResumeDoc['page']): boolean => layout.pages === 2 && layout.lastPageFill < ROOM[page?.size === 'large' ? 'large' : 'other'][(page?.fit ?? 0) + 1]
 
 /** A cover letter: page fill and resume layout advice do not apply. */
 const isLetter = (text = ''): boolean => /^\s*Dear\b/m.test(text) && /\b(Sincerely|Kind regards|Best regards|Regards|Yours (truly|faithfully))\b/.test(text)

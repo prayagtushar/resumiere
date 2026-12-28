@@ -1804,10 +1804,9 @@ export default function App(): React.JSX.Element {
     if (!resume || doc?.mode !== 'form') return
     const page = resume.page
     if (c.id === 'underfill' && !(page?.size === 'large' && page.fit === -1)) return [{ label: 'Larger text, more space', run: () => fillPage() }]
-    if (c.id === 'overflow' && c.level === 'warning' && canTighten) return [{ label: 'Fit to one page', run: () => fitOnePage() }]
+    if (c.id === 'overflow' && c.level === 'warning' && layout && canFit(layout, page)) return [{ label: 'Fit to one page', run: () => fitOnePage() }]
     if (c.id === 'overflow' && c.level === 'info' && !page?.numbers) return [{ label: 'Number the pages', run: () => numberPages(true) }]
   }
-  const canTighten = (resume?.page?.fit ?? 0) < 3 || resume?.page?.size === 'large'
   /** A fix from the review, on the whole resume, hidden parts too. */
   const putRight = (fix: NonNullable<ResumeCheck['fixes']>[number]): void => {
     const now = resumeRef.current
@@ -2852,7 +2851,7 @@ export default function App(): React.JSX.Element {
             onLayout={setLayout}
             onLocate={(c) => void locate(c)}
             handleRef={preview}
-            info={<PageInfo status={status} errorCount={errors.length} layout={layout} onFit={doc.mode === 'form' && resume && canTighten && layout && canFit(layout, resume.page?.size === 'large') ? fitOnePage : undefined} />}
+            info={<PageInfo status={status} errorCount={errors.length} layout={layout} onFit={doc.mode === 'form' && resume && layout && canFit(layout, resume.page) ? fitOnePage : undefined} />}
           />
           )
         }

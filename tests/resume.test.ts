@@ -230,11 +230,18 @@ describe('resume checks', () => {
 
   it('offers to fit one page only what can fit there', () => {
     const page = (pages: number, lastPageFill: number): PdfLayout => ({ pages, lastPageLines: 20, lastPageFill })
-    expect(canFit(page(2, 0.3), false)).toBe(true)
-    expect(canFit(page(2, 0.55), false)).toBe(false)
-    expect(canFit(page(2, 0.55), true)).toBe(true)
-    expect(canFit(page(5, 0.1), true)).toBe(false)
-    expect(canFit(page(1, 0.1), true)).toBe(false)
+    const set = (fit: -1 | 0 | 1 | 2 | 3, size?: 'large'): ResumeDoc['page'] => ({ paper: 'letter', fit, ...(size && { size }) })
+    expect(canFit(page(2, 0.3), undefined)).toBe(true)
+    expect(canFit(page(2, 0.5), undefined)).toBe(false)
+    expect(canFit(page(2, 0.5), set(0, 'large'))).toBe(true)
+    // Loose pages have more to give, tight ones hardly any.
+    expect(canFit(page(2, 0.8), set(-1, 'large'))).toBe(true)
+    expect(canFit(page(2, 0.6), set(-1))).toBe(true)
+    expect(canFit(page(2, 0.3), set(2))).toBe(false)
+    expect(canFit(page(2, 0.01), set(3))).toBe(false)
+    expect(canFit(page(2, 0.2), set(3, 'large'))).toBe(true)
+    expect(canFit(page(5, 0.1), set(0, 'large'))).toBe(false)
+    expect(canFit(page(1, 0.1), set(0, 'large'))).toBe(false)
   })
 
   it('notes a mostly empty single page and stays quiet for a full one', () => {

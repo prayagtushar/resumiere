@@ -428,6 +428,8 @@ const YEARS_THERE = /\b(?:19|20)\d\d\s*(?:-|–|—|to)\s*(?:(?:[a-z]{3,9}\.?\s+
 export function isJobPost(text: string): boolean {
   const plain = text.replace(/[’‘]/g, "'")
   const top = plain.split(/\r?\n/).filter((l) => l.trim()).slice(0, 8).join('\n')
-  if ((plain.match(YEARS_THERE)?.length ?? 0) > 1 || (/\S@\S+\.\w/.test(top) && /\d{3}.{0,3}\d{3,4}/.test(top))) return false
+  if ((plain.match(YEARS_THERE)?.length ?? 0) > 1 || (/\S@\S+\.\w/.test(top) && /\d{3}.{0,3}\d{3,4}|\bphone\b/i.test(top))) return false
+  // A school's template that nobody has filled in yet: "YOUR NAME", then advice on what to write.
+  if (/^\W*(?:your|first|full|firstname|first and last) ?(?:name|lastname)\b|\[[^\]\n]{0,30}\b(?:phone|e-?mail|name)\b[^\]\n]{0,30}\]/im.test(top.split('\n').slice(0, 4).join('\n'))) return false
   return EMPLOYER.filter((sign) => sign.test(plain)).length > 1
 }

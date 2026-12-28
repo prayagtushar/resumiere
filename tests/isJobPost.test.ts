@@ -20,4 +20,10 @@ describe('a file that is a job post', () => {
     expect(isJobPost(`Dana Whitfield\ndana@mail.example, (503) 555-0142\n\n${lines}`)).toBe(false)
     expect(isJobPost(`Dana Whitfield\n\nEvent Planner, 2019 – Present\n${lines}\nAssistant, 06/2016 - 08/2019`)).toBe(false)
   })
+  it('is not a template that nobody has filled in', () => {
+    const advice = 'PROFESSIONAL PROFILE\n1-2 sentences on who you are and your top qualifications for the position you are applying to.\nEXPERIENCE\nDescribe what you did. Start with a verb. Must be true.'
+    expect(isJobPost(`YOUR NAME\nCity, ST | your.email@college.example | (your) phone number\n\n${advice}`)).toBe(false)
+    expect(isJobPost(`First Name Last Name\nStreet Address\n\n${advice}`)).toBe(false)
+    expect(isJobPost(`NAME\n[Phone Number] | [College Email Address] | [City, State]\n\n${advice}`)).toBe(false)
+  })
 })

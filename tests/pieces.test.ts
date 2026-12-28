@@ -81,4 +81,29 @@ describe('pieces for online forms', () => {
     expect(group('Certifications').items[0].long).toEqual([{ label: 'Certifications', text: 'CPR (2024)' }])
     expect(formPieces(data()).map((g) => g.title)).toEqual(['Contact', 'Summary', 'Experience', 'Education', 'Skills', 'Certifications'])
   })
+  it('takes each reference apart, though the resume leaves them out', () => {
+    const d = data()
+    const lines = [
+      'Meera Shah, Store Manager, Big Basket Mart, 404-555-0126, meera@mail.test',
+      'Dr. Tom Beck – Copper Kettle – Head Chef – 98765 43210',
+      'Ana Ruiz, Cedar Clinic, Phone: (555) 010-0142',
+      'Lee Park | Professor | Physics Dept, State University | lee@uni.test'
+    ]
+    d.sections.push({ id: 'r', kind: 'list', title: 'References', hidden: true, items: lines.map((text, i) => ({ id: `r${i}`, text })) })
+    const last = formPieces(d).at(-1)!
+    expect(last.title).toBe('References')
+    expect(last.items.map((i) => Object.fromEntries(i.small.map((x) => [x.label, x.text])))).toEqual([
+      { Name: 'Meera Shah', 'Job title': 'Store Manager', Company: 'Big Basket Mart', Phone: '404-555-0126', Email: 'meera@mail.test' },
+      { Name: 'Dr. Tom Beck', 'Job title': 'Head Chef', Company: 'Copper Kettle', Phone: '98765 43210' },
+      { Name: 'Ana Ruiz', Company: 'Cedar Clinic', Phone: '(555) 010-0142' },
+      { Name: 'Lee Park', 'Job title': 'Professor', Company: 'Physics Dept, State University', Email: 'lee@uni.test' }
+    ])
+    expect(last.items[0].long).toEqual([{ label: 'Reference', text: lines[0] }])
+    // Shown on the resume, they still come once.
+    d.sections.at(-1)!.hidden = false
+    expect(formPieces(d).filter((g) => g.title === 'References')).toHaveLength(1)
+    d.sections.at(-1)!.hidden = true
+    for (const s of d.sections) if (s.id === 'r' && s.kind === 'list') s.items = [{ id: 'x', text: 'Available on request' }]
+    expect(formPieces(d).some((g) => g.title === 'References')).toBe(false)
+  })
 })

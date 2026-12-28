@@ -2,7 +2,8 @@ import { codeOf, parts } from './address'
 import { endsOf } from './dates'
 import { kindOf, unmark } from './exports'
 import { plainName } from './name'
-import { eachPhone } from './redact'
+import { isReferees, refereesOf } from './personal'
+import { eachPhone, EMAIL } from './redact'
 import { COUNTRIES, STATES } from './regions'
 import { clean, visible } from './templates/common'
 import { linkTo, prettyUrl } from './tex'
@@ -73,12 +74,34 @@ function entryPieces(e: Entry, title: string): PieceGroup['items'][number] {
   }
 }
 
+const LEADS = /\b(?:manager|director|supervisor|lead(?:er)?|head|chief|officer|president|owner|founder|professor|teacher|lecturer|principal|dean|nurse|doctor|physician|engineer|coordinator|administrator|consultant|partner|chef|foreman|superintendent|captain|editor|analyst|specialist|assistant|associate|colleague|mentor|coach|[CV][EFTOP]O?|HR|HOD)\b/i
+/** "Meera Shah, Store Manager, Big Basket Mart, 404-555-0126" in the boxes a form has for each reference. */
+function personPieces(line: string): PieceGroup['items'][number] {
+  const mail = line.match(EMAIL)?.[0] ?? ''
+  const phone = line.replace(mail, '').match(/\+?\(?\d[\d\s().-]{6,}\d/)?.[0] ?? ''
+  const [who = '', ...more] = line
+    .replace(mail, '')
+    .replace(phone, '')
+    .split(/\s*[,;|•·\t\n]\s*|\s+[–—-]\s+/)
+    .map((t) => t.replace(/\b(?:tele)?(?:phone|ph|tel|mob(?:ile)?|cell|e-?mail|contact)\b\.?\s*:?\s*$/i, '').replace(/^\W+|[^\p{L}\p{N}.)]+$/gu, ''))
+    .filter(Boolean)
+  const job = more.findIndex((t) => LEADS.test(t))
+  const as = job >= 0 ? job : more.length > 1 ? 0 : -1
+  return {
+    small: [...piece('Name', who), ...piece('Job title', more[as] ?? ''), ...piece('Company', more.filter((_, i) => i !== as).join(', ')), ...piece('Phone', phone), ...piece('Email', mail)],
+    long: piece('Reference', line)
+  }
+}
+
 export function formPieces(raw: ResumeData): PieceGroup[] {
   const data = clean(raw)
   const b = data.basics
   const contact = [...nameParts(b.name), ...piece('Email', b.email), ...eachPhone(b.phone).flatMap((p, i) => piece(i ? 'Second phone' : 'Phone', p)), ...placeParts(b.location), ...b.links.flatMap((l) => piece(l.label.trim() || siteName(l.url), linkTo(l.url) ?? l.url))]
   const out: PieceGroup[] = contact.length ? [{ title: 'Contact', items: [{ small: contact, long: [] }] }] : []
+  // Forms ask for references even where the resume, rightly, has none.
+  const people = refereesOf(raw)
   for (const s of visible(data.sections)) {
+    if (isReferees(s)) continue
     if (s.kind === 'text') out.push({ title: s.title, items: [{ small: [], long: piece(s.title || 'Text', unmark(s.body)) }] })
     else if (s.kind === 'entries') out.push({ title: s.title, items: s.items.map((e) => entryPieces(e, s.title)) })
     else if (s.kind === 'list') out.push({ title: s.title, items: [{ small: [], long: s.items.flatMap((l) => piece(s.title, unmark(l.text))) }] })
@@ -88,5 +111,6 @@ export function formPieces(raw: ResumeData): PieceGroup[] {
       out.push({ title: s.title, items: [{ small: skills.map((text) => ({ label: 'Skill', text })), long: [] }], all: skills.join(', ') })
     }
   }
+  if (people.length) out.push({ title: 'References', items: people.map(personPieces) })
   return out
 }

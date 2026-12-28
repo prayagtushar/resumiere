@@ -46,6 +46,9 @@ export const SMALL_OVERFLOW_LINES = 12
 /** Below this share of the page filled, suggest adding content (Checks and Score agree). */
 export const UNDERFILL = 0.6
 
+/** What the tightest setting pulls onto page one: 13 to 18 lines in every template, and more where large text can give way. */
+export const canFit = (layout: PdfLayout, large: boolean): boolean => layout.pages === 2 && layout.lastPageFill < (large ? 0.6 : 0.42)
+
 /** A cover letter: page fill and resume layout advice do not apply. */
 const isLetter = (text = ''): boolean => /^\s*Dear\b/m.test(text) && /\b(Sincerely|Kind regards|Best regards|Regards|Yours (truly|faithfully))\b/.test(text)
 
@@ -81,7 +84,9 @@ export function layoutChecks(layout: PdfLayout | null): Check[] {
       detail:
         spill
           ? `Only about ${lines} line${lines === 1 ? '' : 's'} spill over. Trim a bullet or two, or pick a more compact template or font.`
-          : 'Fine for a long career. For a one-page resume, cut older entries or try the Compact template.'
+          : over === 1
+            ? 'Fine for a long career. For a one-page resume, cut older entries or try the Compact template.'
+            : 'Two pages are enough for most jobs, and few people read further. Start with jobs from more than ten years ago: a line or two each will do. An academic CV can be longer.'
     })
   } else if (layout.lastPageFill > 0 && layout.lastPageFill < UNDERFILL) {
     out.push({

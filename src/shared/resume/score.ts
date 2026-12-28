@@ -73,7 +73,7 @@ const isAction = (w: string): boolean =>
 const said = (t: string): string => t.replace(/^[*\s]+/, '')
 /** The word a bullet leads with, as typed: "Successfully negotiated" leads with its verb. */
 const opener = (t: string): string => {
-  const [first = '', second = ''] = said(t).split(/\s+/).map((w) => w.replace(/[^\p{L}-]/gu, ''))
+  const [first = '', second = ''] = said(t).split(/[\s…]+/).map((w) => w.replace(/[^\p{L}-]/gu, ''))
   return /.{3}ly$/i.test(first) && !isAction(first.toLowerCase()) ? second : first
 }
 /** "Motivated campers" and "Dedicated 25 hours" are deeds; "Motivated professional" is not. */
@@ -109,7 +109,7 @@ export const hasNumber = (t: string): boolean => NUMBER.test(t.replace(DATED, ''
 /** Not the I of "Phase I", "Accounting I" or "Level I trauma centre". */
 const FIRST_PERSON = /(?:^|[.,;:(]\s?|\b(?:that|when|where|which|as|and|but|while|what|because|if|so|before|after|since) )I\b(?! (?:and|or|to)\b)|\bI['’](?:m|ve|d|ll)\b|\bmy\b/
 /** The start of a bullet, to quote. */
-const quote = (t: string): string => `“${said(t).split(/\s+/).slice(0, 4).join(' ').replace(/[.,;:]$/, '')}…”`
+const quote = (t: string): string => `“${said(t).split(/\s+/).slice(0, 4).join(' ').replace(/[.,;:…]+$/, '')}…”`
 
 const clamp = (n: number, max: number): number => Math.max(0, Math.min(max, Math.round(n)))
 const pct = (a: number, b: number): number => (b ? a / b : 0)
@@ -315,7 +315,8 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
 
   const spill = !!layout && layout.pages === 2 && layout.lastPageLines <= SMALL_OVERFLOW_LINES
   // A page that isn't drawn yet has nothing wrong with it so far.
-  const fit = !layout ? 15 : layout.pages > 1 ? (spill ? 8 : 12) : layout.lastPageFill >= UNDERFILL ? 15 : 7
+  const lengthy = !!layout && layout.pages > 2 && !academic
+  const fit = !layout ? 15 : lengthy ? (layout.pages === 3 ? 8 : 4) : layout.pages > 1 ? (spill ? 8 : 12) : layout.lastPageFill >= UNDERFILL ? 15 : 7
   cats.push({
     key: 'length',
     where,
@@ -327,7 +328,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
       : spill
         ? [`About ${layout.lastPageLines} lines spill onto page 2. Trim a little or use Fit to one page.`]
         : layout.pages > 1
-          ? ['Two pages suit a long career; early-career resumes usually fit on one.']
+          ? [lengthy ? `It runs to ${layout.pages} pages. Two are enough for most jobs.` : 'Two pages suit a long career; early-career resumes usually fit on one.']
           : layout.lastPageFill < UNDERFILL
           ? [`The page is about ${Math.round(layout.lastPageFill * 100)}% full; there is room for another project or result.`]
           : []

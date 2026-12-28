@@ -117,7 +117,7 @@ import { FIT_STEPS, renderResume, renderers, TEXT_SIZES, withTemplate } from '..
 import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyResumeEdit, applyTextEdit, type EditResult } from '../../shared/resume/applyEdit'
 import { linesPrinting, movedPlace } from '../../shared/resume/places'
-import { SMALL_OVERFLOW_LINES, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
+import { SMALL_OVERFLOW_LINES, canFit, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
 import { resumeFileName, sampleFor } from '../../shared/resume/samples'
 import { mainFontLine, replaceMainFont } from '../../shared/resume/fonts'
 import { askToSave, confirm } from './lib/confirm'
@@ -2852,7 +2852,7 @@ export default function App(): React.JSX.Element {
             onLayout={setLayout}
             onLocate={(c) => void locate(c)}
             handleRef={preview}
-            info={<PageInfo status={status} errorCount={errors.length} layout={layout} onFit={doc.mode === 'form' && resume && canTighten ? fitOnePage : undefined} />}
+            info={<PageInfo status={status} errorCount={errors.length} layout={layout} onFit={doc.mode === 'form' && resume && canTighten && layout && canFit(layout, resume.page?.size === 'large') ? fitOnePage : undefined} />}
           />
           )
         }
@@ -3072,7 +3072,7 @@ function PageInfo({ status, errorCount, layout, onFit }: { status: CompileStatus
       <span className={spill ? 'font-medium text-warning' : 'text-fg-muted'} data-testid={layout.pages > 1 ? 'overflow-badge' : undefined}>
         {layout.pages === 1 ? '1 page' : spill ? `${layout.lastPageLines} line${layout.lastPageLines === 1 ? '' : 's'} over` : `${layout.pages} pages`}
       </span>
-      {layout.pages > 1 && onFit && (
+      {onFit && (
         <button className={spill ? 'rounded-md bg-warning px-2 py-0.5 text-[11.5px] font-semibold text-warning-fg hover:opacity-90' : 'rounded-md px-1.5 py-0.5 text-[11.5px] font-medium text-fg hover:bg-surface-2'} onClick={onFit} data-testid="fit-page">
           Fit to one page
         </button>

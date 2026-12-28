@@ -201,7 +201,7 @@ describe('loading .resume files safely', () => {
   })
 })
 
-import { contentChecks, layoutChecks } from '../src/shared/resume/checks'
+import { canFit, contentChecks, layoutChecks, type PdfLayout } from '../src/shared/resume/checks'
 
 describe('resume checks', () => {
   it('flags placeholders left in, and gives a cover letter letter advice, not resume advice', () => {
@@ -222,7 +222,19 @@ describe('resume checks', () => {
     expect(c.id).toBe('overflow')
     expect(c.level).toBe('warning')
     expect(c.detail).toContain('about 3 lines')
-    expect(layoutChecks({ pages: 3, lastPageLines: 40, lastPageFill: 0.9 })[0].title).toBe('Runs onto 3 pages')
+    expect(layoutChecks({ pages: 2, lastPageLines: 40, lastPageFill: 0.9 })[0].detail).toContain('Fine for a long career')
+    const [long] = layoutChecks({ pages: 3, lastPageLines: 40, lastPageFill: 0.9 })
+    expect(long.title).toBe('Runs onto 3 pages')
+    expect(long.detail).toContain('Two pages are enough')
+  })
+
+  it('offers to fit one page only what can fit there', () => {
+    const page = (pages: number, lastPageFill: number): PdfLayout => ({ pages, lastPageLines: 20, lastPageFill })
+    expect(canFit(page(2, 0.3), false)).toBe(true)
+    expect(canFit(page(2, 0.55), false)).toBe(false)
+    expect(canFit(page(2, 0.55), true)).toBe(true)
+    expect(canFit(page(5, 0.1), true)).toBe(false)
+    expect(canFit(page(1, 0.1), true)).toBe(false)
   })
 
   it('notes a mostly empty single page and stays quiet for a full one', () => {

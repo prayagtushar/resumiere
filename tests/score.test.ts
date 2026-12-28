@@ -72,6 +72,9 @@ describe('offline score', () => {
   it('treats a full second page as a choice and a small spill as a fix', () => {
     const spill = offlineScore(doc(), { pages: 2, lastPageLines: 4, lastPageFill: 0.05 })
     const two = offlineScore(doc(), { pages: 2, lastPageLines: 50, lastPageFill: 0.9 })
+    const five = offlineScore(doc(), { pages: 5, lastPageLines: 50, lastPageFill: 0.9 })
+    expect(five.total).toBeLessThan(two.total)
+    expect(five.categories.find((c) => c.key === 'length')?.tips[0]).toMatch(/runs to 5 pages/)
     const len = (x: typeof spill) => x.categories.find((c) => c.key === 'length')!.score
     expect(len(two)).toBeGreaterThan(len(spill))
   })

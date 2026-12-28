@@ -1,6 +1,6 @@
 import { townOnly } from './address'
 import { clean, visible } from './templates/common'
-import { withoutPersonal } from './personal'
+import { isReferees, withoutPersonal } from './personal'
 import { eachPhone, PHONE } from './redact'
 import { linkTo, prettyUrl } from './tex'
 import type { ResumeData, Section } from './types'
@@ -118,7 +118,7 @@ function without(number: RegExp, text: string): string {
 }
 
 /** The resume without a phone number: your own wherever it was typed, and any at all in the
- *  headline and the paragraphs, where one is always a way to reach you. */
+ *  headline, the paragraphs and the lists, where one is always a way to reach someone. */
 function withoutPhone(data: ResumeData): ResumeData {
   const spaced = (d: string): string => [...d].join('[\\s().~-]*')
   const own = eachPhone(data.basics.phone)
@@ -132,15 +132,20 @@ function withoutPhone(data: ResumeData): ResumeData {
   const { basics, sections } = strip(data)
   return {
     basics: { ...basics, phone: '', headline: without(PHONE, basics.headline), links: basics.links.filter((l) => !/^tel:/i.test(l.url.trim())) },
-    sections: sections.map((s) => (s.kind === 'text' ? { ...s, body: without(PHONE, s.body) } : s))
+    sections: sections.map((s) => {
+      if (s.kind === 'text') return { ...s, body: without(PHONE, s.body) }
+      return s.kind === 'list' ? { ...s, items: s.items.map((l) => ({ ...l, text: without(PHONE, l.text) })).filter((l) => l.text.trim()) } : s
+    })
   }
 }
 
 /** What the web page has less than the resume, for the message after making one. */
 export function leftOut(raw: ResumeData): string {
   const data = clean(raw)
-  const own = JSON.stringify(withoutPersonal(data).sections) !== JSON.stringify(data.sections)
-  return [data.basics.phone.trim() && 'your phone number', own && 'your personal details'].filter(Boolean).join(' and ')
+  const others = data.sections.filter((s) => !isReferees(s))
+  const own = JSON.stringify(withoutPersonal({ ...data, sections: others }).sections) !== JSON.stringify(others)
+  const gone = [data.basics.phone.trim() && 'your phone number', own && 'your personal details', others.length < data.sections.length && 'your references'].filter(Boolean)
+  return gone.join(', ').replace(/, ([^,]*)$/, ' and $1')
 }
 
 /** The resume as one HTML file: no scripts, no fonts or files to load, ready to

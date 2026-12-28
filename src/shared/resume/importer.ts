@@ -1182,7 +1182,10 @@ function findSplit(page: readonly Row[]): Split | null {
         const [lefts, rights] = [heads.filter((c) => left.includes(c)), heads.filter((c) => right.includes(c))]
         // Labels in a table ("Languages" beside "Spanish") have nothing of their own under them.
         const lead = (own: Cell[], h: Cell): boolean => own.some((c) => !heads.includes(c) && c.y < h.y && h.y - c.y < h.size * 3.5 && c.x < h.end + 20)
-        if (held.length > (best?.rows ?? 0) && lefts.some((l) => lead(left, l) && rights.some((r) => alike(l, r) && lead(right, r)))) best = { at: -most(right, (c) => -c.x) - 1, top, bottom, rows: held.length }
+        // A name set in the middle above the columns is no reason to draw the line further left.
+        const first = most([...lefts, ...rights], (c) => c.y)
+        const below = held.filter((c) => c.y <= first).length
+        if (below > (best?.rows ?? 0) && lefts.some((l) => lead(left, l) && rights.some((r) => alike(l, r) && lead(right, r)))) best = { at: -most(right, (c) => -c.x) - 1, top, bottom, rows: below }
       }
     reach = Math.max(reach, h.end)
   }
@@ -1248,6 +1251,7 @@ function likeHeadings(all: Row[]): Row[] {
 }
 
 const ONLY_DATE = new RegExp(`^${DATE.source}$`, 'i')
+const ENDS_IN_MONTH = new RegExp(`${MONTH}$`, 'i')
 
 /** What stands in a narrow column on the left may take a few lines: "August 2022 –" over "Present", or
  *  "Programming" over "Languages". Put together, and beside the text it is set next to, nothing else can take it. */
@@ -1595,6 +1599,8 @@ function shapeOf(column: readonly Row[]): { wraps(p: Row, r: Row): boolean; reac
   const wraps = (p: Row, r: Row): boolean => {
     // An address, or a phone number, cut at the end of the line.
     if (cutAddress(p, r) || (/\d-$/.test(p.text) && /^\d/.test(r.text))) return true
+    // "Employee of the Month, March" over "2019".
+    if (ENDS_IN_MONTH.test(unmarked(p.text)) && /^(?:19|20)\d{2}\b/.test(r.text)) return true
     const { end, full } = edge(p)
     if (startsLow(r) && p.end - p.x > (end - p.x) / 2 && !/\S[@/]\S+$/.test(p.text)) return true
     // "… | Mar 2017 – Feb 2019" is whole, and so is a header or a sentence over a line that says what was done.
@@ -1655,17 +1661,24 @@ function markBullets(all: Row[], before?: Row): Row[] {
   /** Set in the middle: a line next to it has the same middle and starts somewhere else, or it has the middle of the column and nothing else starts there. */
   const amid = (i: number): boolean => {
     const r = all[i]
-    if ([all[i - 1], all[i + 1]].some((o) => o?.page === r.page && Math.abs(o.x + o.end - r.x - r.end) < 2 && Math.abs(o.x - r.x) > 3)) return true
+    // "High School Diploma" over "Lincoln High School" may start at one point by chance: the line after them tells.
+    for (const step of [-1, 1]) for (let k = i + step; all[k]?.page === r.page && Math.abs(all[k].x + all[k].end - r.x - r.end) < 2; k += step) if (Math.abs(all[k].x - r.x) > 3) return true
     return r.x > left + 3 && Math.abs((r.x + r.end) / 2 - middle) < 3 && !all.some((o) => o !== r && near(o.x, r.x))
   }
   let indent: number | null = before && before.words - before.x < 1 && (BULLET.test(before.text) || before.goesOn) ? before.x : null
   const last = indent === null ? undefined : before
+  /** Where the lists above started. */
+  let used = indent
+  const dated = (r: Row): boolean => r.cells.length > 1 && ONLY_DATE.test(unmarked(r.cells[r.cells.length - 1].text))
   return all.map((r, i) => {
     const prev = all[i - 1] ?? last
+    used = indent ?? used
     // A heading set in the middle of its column stands further in than the text above it.
-    const whole = isHeading(r) || (!(indent !== null && near(r.x, indent)) && (ONLY_DATE.test(unmarked(r.cells[0]?.text ?? r.text)) || isPlace(unmarked(r.text))))
+    const whole = isHeading(r) || (!(indent !== null && near(r.x, indent)) && (ONLY_DATE.test(unmarked(r.cells[0]?.text ?? r.text)) || isPlace(unmarked(r.text)) || (indent !== null && r.x > indent && dated(r))))
     if (whole) indent = null
     if (!prev || whole) return r
+    // A job set in the middle, further in than the list under it.
+    if (indent === null && used !== null && dated(prev) && prev.x > used && near(r.x, used) && !dated(r)) indent = used
     if (indent !== null && near(r.x, indent)) return items.has(r) || fresh(prev, r) ? { ...r, text: `• ${r.text}` } : { ...r, goesOn: true }
     // Under a header set in the middle, a list is indented from the edge of the column.
     const step = r.x - (centred(prev) && !centred(r) ? left : prev.x)
@@ -1689,10 +1702,10 @@ function pairBlocks(part: Row[]): Row[] {
   /** The lines from here on that stand right under one another. */
   const under = (from: number): Row[] => {
     const lines = [part[from]]
-    for (let i = from + 1; i < part.length && lines.length < 3; i++) {
+    for (let i = from + 1; i < part.length && lines.length < 4; i++) {
       const [p, r] = [part[i - 1], part[i]]
       const gap = (p.y - r.y) / r.size
-      if (r.cells.length > 1 || isHeading(r) || (BULLET.test(r.text) && !DASHED_REST.test(r.text)) || r.page !== p.page || gap < 0.5 || gap > 1.9 || Math.abs(r.size - p.size) > 0.3 || (Math.abs(r.x - p.x) > 2 && Math.abs(r.end - p.end) > 2)) break
+      if (r.cells.length > 1 || isHeading(r) || (BULLET.test(r.text) && !DASHED_REST.test(r.text)) || r.page !== p.page || gap < 0.5 || gap > 1.9 || Math.abs(r.size - p.size) > 0.3 || (Math.abs(r.x - p.x) > 2 && Math.abs(r.end - p.end) > 2 && Math.abs(r.x + r.end - p.x - p.end) > 4)) break
       lines.push(r)
     }
     return lines
@@ -2037,7 +2050,7 @@ const ROLES_IN = /volunteer|leadership|involvement|activit|organi[sz]ation|membe
 /** A date that stops half way, and the rest of it. */
 const OPEN_DATE = new RegExp(`(?:[-–—]|\\b(?:to|through|until)|\\b${MONTH})\\s*$`, 'i')
 /** "… from July" or "… 2022 to 22nd", whatever stands before it. */
-const CUT_DATE = new RegExp(`(?:\\b(?:from|since|in|to|till|until|[-–])\\s+(?:${NTH}\\s+)?${MONTH}|${YEAR}\\s+(?:to|till|until|[-–])(?:\\s+${NTH})?)\\s*$`, 'i')
+const CUT_DATE = new RegExp(`(?:\\b(?:from|since|in|to|till|until|[-–])\\s+(?:${NTH}\\s+)?${MONTH}|${YEAR}(?:\\s+(?:to|till|until)|\\s*[-–])(?:\\s+${NTH})?)\\s*$`, 'i')
 const REST_OF_DATE = new RegExp(`^(?:${WHEN}|${SHORT}|${NOW})`, 'i')
 const ENDS_IN_DATE = new RegExp(`${WHEN}$`, 'i')
 const DASHED_REST = new RegExp(`^[-–—]\\s*${REST_OF_DATE.source.slice(1)}`, 'i')

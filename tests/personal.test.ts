@@ -68,6 +68,72 @@ describe('what is private about someone', () => {
     for (const t of ['Address customer complaints within 24 hours, by phone or email', 'Issued 12,000 passports a year', 'Born to lead: ran 3 teams', 'Pan-India team of 1200']) expect(redactContacts(t).text).toBe(t)
   })
 
+  it('is hidden however the number is called, and both sides agree on what one is', () => {
+    const numbers = [
+      'Passport #12345678',
+      'Passport # Z1234567',
+      '\\textbf{Passport \\#:} Z1234567',
+      'Passport: 123456789',
+      'Passport No. K-1234567',
+      'Aadhaar#1234 5678 9012',
+      'Aadhar (UID): 1234-5678-9012',
+      'Aadhaar Card (UIDAI) No. - 1234 5678 9012',
+      'pan no. - abcde1234f',
+      'Pan Card Number is ABCDE1234F',
+      'SSN 123-45-6789',
+      'Driver’s license D1234567',
+      'Driving Licence: MORGA657054SM9IJ',
+      'Voter ID: ABC1234567',
+      'Driving Licence No. MH 12 20110012345',
+      'Emirates ID: 784-1990-1234567-1',
+      'CNIC: 35202-1234567-1'
+    ]
+    for (const t of numbers) expect([t, isSecret(t), redactContacts(t).text.match(/\d{4}|657054/)?.[0]]).toEqual([t, true, undefined])
+    const none = ['Passport 2015 – 2025', 'Passport office clerk, 2019', 'SSN College of Engineering, 2015-2019', 'B.E. Civil, 2015 - 2019', 'Flew with Emirates 2016-2019', 'Processed 12,000 passports', 'Pan-India team of 1200', 'National ID cards for 40000 people', 'Passport to 12000 readers']
+    for (const t of none) expect([t, isSecret(t), redactContacts(t).text]).toEqual([t, false, t])
+    for (const t of ['Date of Birth (DD/MM/YYYY): 14/08/1996', 'Indian, born 14 August 1996', 'D.O.B. : 14.08.1996']) expect([t, isPersonal(t), redactContacts(t).text.includes('1996')]).toEqual([t, true, false])
+  })
+
+  it('follows an address down to its end', () => {
+    const others = 'Languages Known: English, Hindi'
+    const written = [
+      'Permanent Address: Flat 7, Green Meadows,\nAmbala Road,\nKarnal, Haryana',
+      'Permanent Address:\nFlat 7 Green Meadows\nAmbala Road\nKarnal - 132001',
+      'Address for communication\nVillage: Ambala Road\nPost: Green Meadows\nDistrict: Karnal\nPin: 132001',
+      'Address: Flat 7, Green Meadows, Ambala Road, Karnal',
+      'Home address – Flat 7, Green Meadows, Ambala Road, Karnal 132001'
+    ]
+    for (const t of written) {
+      const list: ResumeData = { ...data, sections: [{ id: 'p', kind: 'list', title: 'Personal Details', items: [...t.split('\n'), others].map((x, i) => ({ id: `${i}`, text: x })) }] }
+      expect([t, withoutPersonal(list).sections[0]]).toMatchObject([t, { items: [{ text: others }] }])
+      const body: ResumeData = { ...data, sections: [{ id: 'p', kind: 'text', title: 'Personal Details', body: `${t}\n${others}` }] }
+      expect([t, withoutPersonal(body).sections[0]]).toMatchObject([t, { body: others }])
+      const sent = redactContacts(`${t}\n${others}`)
+      expect([t, sent.text.match(/Flat|Green|Ambala|132001/)?.[0], sent.text.endsWith(others)]).toEqual([t, undefined, true])
+      expect(sent.restore(sent.text)).toBe(`${t}\n${others}`)
+    }
+    // The heading says it, the lines below don't.
+    expect(withoutPersonal({ ...data, sections: [{ id: 'p', kind: 'text', title: 'Permanent Address', body: 'Green Meadows\nKarnal' }] }).sections).toEqual([])
+    // A line of its own among personal details, without a word to say what it is.
+    expect(withoutPersonal({ ...data, sections: [{ id: 'p', kind: 'text', title: 'Contact', body: '18 Alder Lane, Reno, NV\nOpen to travel' }] }).sections[0]).toMatchObject({ body: 'Open to travel' })
+    // Where the work was, as a federal resume says, and what happens to have no title.
+    const job: ResumeData = { ...data, sections: [{ id: 'e', kind: 'entries', title: 'Experience', items: [{ id: 'x', title: 'Clerk', subtitle: 'City Hall', date: '', location: '', url: '', urlLabel: '', bullets: ['Address: 18 Alder Lane, Reno, NV 89501', 'Home address: 4 Mill Road, Reno'] }] }] }
+    expect(withoutPersonal(job).sections[0]).toMatchObject({ items: [{ bullets: ['Address: 18 Alder Lane, Reno, NV 89501'] }] })
+    expect(withoutPersonal({ ...data, sections: [{ id: 'p', kind: 'text', title: '', body: 'Date of birth: 14/08/1996\nOpen to travel' }] }).sections[0]).toMatchObject({ body: 'Open to travel' })
+  })
+
+  it('keeps other people’s phone numbers off a public page', () => {
+    const with_ = (text: string): ResumeData => ({ ...data, sections: [{ id: 's', kind: 'text', title: 'Summary', body: 'Cashier.' }, { id: 'r', kind: 'list', title: 'References', items: [{ id: 'a', text }] }] })
+    const refs = with_('Meera Shah, Store Manager, Big Basket Mart, 91234 56780')
+    expect(toWebPage(refs)).not.toMatch(/Meera|91234/)
+    expect(aiText(refs)).not.toMatch(/Meera|91234/)
+    expect(leftOut(refs)).toBe('your phone number and your references')
+    expect(leftOut({ ...refs, sections: [...refs.sections, ...data.sections] })).toBe('your phone number, your personal details and your references')
+    expect(toWebPage(with_('Available on request'))).toContain('Available on request')
+    // A second number of your own, in a list.
+    expect(toWebPage({ ...data, sections: [{ id: 'c', kind: 'list', title: 'More', items: [{ id: 'a', text: 'Phone: 91234 56781' }, { id: 'b', text: 'Open to travel' }] }] })).not.toMatch(/91234|<li><\/li>/)
+  })
+
   it('is told from what only sounds like it', () => {
     for (const t of ['Passport No: Z1234567', 'Aadhaar: 1234 5678 9012', 'PAN: ABCDE1234F', 'Driving Licence No: MH12 20110012345']) expect([t, isSecret(t)]).toEqual([t, true])
     for (const t of ['Passport office clerk, 2019', 'Pan-India sales', 'Driving licence: LMV']) expect([t, isSecret(t)]).toEqual([t, false])

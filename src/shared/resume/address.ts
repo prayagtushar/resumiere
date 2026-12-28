@@ -14,7 +14,7 @@ const UNIT = /^(?:flat|apt|apartment|unit|suite|floor|room|p\.? ?o\.? box|#)(?![
 
 /** The parts of an address, and whether each could lead to someone's door. */
 export const parts = (location: string): { text: string; home: boolean }[] => {
-  const whole = location.slice(0, 200).replace(/\s+/g, ' ').trim()
+  const whole = location.slice(0, 400).replace(/\s+/g, ' ').trim()
   const street = whole.match(STREET)?.[0]
   const all = whole
     .replace(STREET, '')
@@ -63,10 +63,11 @@ export const townOnly = (location: string): string =>
 
 /** The parts of an address that `townOnly` leaves out, as they were typed. */
 export function streetOf(location: string): string[] {
-  const kept = parts(location).flatMap((p) => (p.text && !p.home ? [p.text] : []))
+  // Over more lines, each says one thing or more. LaTeX ends them with two strokes.
+  const kept = parts(location.slice(0, 400).replace(/[\s\\]*\n\s*/g, ', ')).flatMap((p) => (p.text && !p.home ? [p.text] : []))
   return location
-    .slice(0, 200)
-    .split(/[,|•·\n]/)
+    .slice(0, 400)
+    .split(/[,|•·\n]|\\\\/)
     .map((p) => p.trim())
     .filter((p) => p && !kept.includes(p.replace(/\s+/g, ' ')))
 }

@@ -1,10 +1,10 @@
 import { hasStreet } from './address'
 import { mixedDates, mixedStops, withDates, withStops, writeMonth, type MonthStyle } from './alike'
 import { gapsIn } from './gaps'
-import { isPersonal, isSecret } from './personal'
+import { isSecret, privateLines } from './personal'
 import { bulletPlace, place } from './places'
 import type { LineFix } from './slips'
-import type { ResumeData, ResumeDoc } from './types'
+import type { ResumeData, ResumeDoc, Section } from './types'
 
 export type CheckLevel = 'warning' | 'info'
 
@@ -102,17 +102,24 @@ const REQUEST_ONLY = /^\W*(?:(?:will be |are |is |gladly )*(?:available|provided
 /** "I hereby declare that the information given above is true", as many resumes in India end. */
 const OATH = /^\W*i,? (?:do )?(?:hereby |solemnly )*(?:declare|affirm|certify) that\b/i
 
+interface Line {
+  text: string
+  at: string
+  under: string
+  of: Section
+  without(d: ResumeData): ResumeData
+}
 /** Every line of the resume with its place in the form. */
-function lines(data: ResumeData): { text: string; at: string; under: string; without(d: ResumeData): ResumeData }[] {
-  const change = (id: string, edit: (s: ResumeData['sections'][number]) => ResumeData['sections'][number] | null) => (d: ResumeData): ResumeData => ({ ...d, sections: d.sections.flatMap((s) => (s.id === id ? (edit(s) ?? []) : s)) })
-  return data.sections.flatMap((s) => {
+function lines(data: ResumeData): Line[] {
+  const change = (id: string, edit: (s: Section) => Section | null) => (d: ResumeData): ResumeData => ({ ...d, sections: d.sections.flatMap((s) => (s.id === id ? (edit(s) ?? []) : s)) })
+  return data.sections.flatMap((s): Line[] => {
     if (s.kind === 'text')
-      return s.body.split('\n').filter((l) => l.trim()).map((text, _i, all) => ({ text, at: place(s.id, 'body'), under: s.title, without: change(s.id, (x) => (all.length > 1 && x.kind === 'text' ? { ...x, body: x.body.split('\n').filter((l) => l !== text).join('\n').trim() } : null)) }))
+      return s.body.split('\n').filter((l) => l.trim()).map((text, _i, all) => ({ text, at: place(s.id, 'body'), under: s.title, of: s, without: change(s.id, (x) => (all.length > 1 && x.kind === 'text' ? { ...x, body: x.body.split('\n').filter((l) => l !== text).join('\n').trim() } : null)) }))
     if (s.kind === 'list')
-      return s.items.map((l, i) => ({ text: l.text, at: bulletPlace(s.id, i), under: s.title, without: change(s.id, (x) => (x.kind === 'list' && x.items.filter((y) => y.text.trim()).length > 1 ? { ...x, items: x.items.filter((y) => y.id !== l.id) } : null)) }))
+      return s.items.map((l, i) => ({ text: l.text, at: bulletPlace(s.id, i), under: s.title, of: s, without: change(s.id, (x) => (x.kind === 'list' && x.items.filter((y) => y.text.trim()).length > 1 ? { ...x, items: x.items.filter((y) => y.id !== l.id) } : null)) }))
     if (s.kind === 'skills')
-      return s.items.map((r) => ({ text: [r.label, r.value].filter((x) => x.trim()).join(': '), at: place(r.id, 'label'), under: s.title, without: change(s.id, (x) => (x.kind === 'skills' && x.items.length > 1 ? { ...x, items: x.items.filter((y) => y.id !== r.id) } : null)) }))
-    return s.items.flatMap((e) => e.bullets.map((text, i) => ({ text, at: bulletPlace(e.id, i), under: s.title, without: change(s.id, (x) => (x.kind === 'entries' ? { ...x, items: x.items.map((y) => (y.id === e.id ? { ...y, bullets: y.bullets.filter((_b, n) => n !== i) } : y)) } : x)) })))
+      return s.items.map((r) => ({ text: [r.label, r.value].filter((x) => x.trim()).join(': '), at: place(r.id, 'label'), under: s.title, of: s, without: change(s.id, (x) => (x.kind === 'skills' && x.items.length > 1 ? { ...x, items: x.items.filter((y) => y.id !== r.id) } : null)) }))
+    return s.items.flatMap((e) => e.bullets.map((text, i) => ({ text, at: bulletPlace(e.id, i), under: s.title, of: s, without: change(s.id, (x) => (x.kind === 'entries' ? { ...x, items: x.items.map((y) => (y.id === e.id ? { ...y, bullets: y.bullets.filter((_b, n) => n !== i) } : y)) } : x)) })))
   })
 }
 
@@ -176,7 +183,11 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
     { label: some.length > 1 ? 'Take them out' : 'Take it out', done: some.length > 1 ? `Took ${some.length} lines out.` : 'Took the line out.', apply: (d) => withoutEmpty(d, some.reduceRight((x, l) => l.without(x), d)) }
   ]
   const secret = all.filter((l) => isSecret(l.text))
-  const personal = all.filter((l) => isPersonal(l.text) && !secret.includes(l))
+  const personal = doc.data.sections.flatMap((s) => {
+    const own = all.filter((l) => l.of === s)
+    const said = privateLines(own.map((l) => l.text), s.title, s.kind === 'entries')
+    return own.filter((l, i) => said.has(i) && !secret.includes(l))
+  })
   if (secret.length)
     out.push({
       id: 'personal',
@@ -191,7 +202,7 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
       id: 'personal',
       level: 'info',
       title: 'Leave out personal details',
-      detail: 'Age, gender, marital status or your parents’ names say nothing about the work, and employers in the US, UK, Canada and Australia would rather not see them. Keep them only where an employer asks.',
+      detail: 'Age, gender, marital status, your parents’ names or a home address say nothing about the work, and employers in the US, UK, Canada and Australia would rather not see them. Keep them only where an employer asks.',
       at: personal.map((l) => l.at),
       fixes: takeOut(personal)
     })

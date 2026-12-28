@@ -79,7 +79,7 @@ export const aiText = (data: ResumeData): string => {
 }
 /** Goes with aiText, so nothing is marked down for what was held back. */
 export const aiNote = (now = new Date()): string =>
-  `Today is ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}. The email address, phone number, street and personal details such as a date of birth were left out for privacy; do not mention them as missing.`
+  `Today is ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}. The email address, phone number, street, personal details such as a date of birth and the contact details of references were left out for privacy; do not mention them as missing.`
 
 // JSON Resume (jsonresume.org): the common format other resume tools read and write.
 

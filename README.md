@@ -93,7 +93,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   File → Save Jobs from Your Browser puts a button in its bookmarks bar. One click on the page of a job, and the app comes
   up with the title, the employer and the post filled in, also when the job is open beside a list of others. It is a
   bookmark, not an extension: it does nothing until you click it, and what it reads goes to the app on your Mac and nowhere
-  else. Without it, copy the whole page with ⌘A and paste that; everything around the post is left out.
+  else. Without it, copy the whole page with ⌘A and paste that; everything around the post is left out. For a post in an
+  email or a PDF, select it there and choose Services → Save Job to Résumière, with a right-click or in that app's menu.
 - **Apply by email or WhatsApp.** A post that asks for the resume by email gets one: the address and the subject line they
   want come from the post, the message is your letter or a few lines from your resume, and the PDF is attached in Mail, or
   shown ready to drag in if your email is a web page. One that takes resumes on WhatsApp gets a chat with a short message,
@@ -250,7 +251,8 @@ bun run test         # includes a check that every template compiles offline to 
 The rules live in `src/shared/resume/score.ts`, `checks.ts`, `slips.ts`, `alike.ts`, `ats.ts` and `jd.ts` (its words in
 `skillNames.ts`, the verbs that show them in `doing.ts`); `ownLines.ts` picks the lines worth using for a job and `readPost.ts` finds the title and the employer in a post, `askedFor.ts` what a recruiter wants to know in the email. The button for the browser is a bookmarklet in
 `src-tauri/src/button.html`: it opens a `resumiere://job` link with the page as simple HTML, `browser.rs` takes that in, and
-`sentPost` in `postPage.ts` finds the job in it. Any website can open such a link, so it only ever fills in a form. What the Mac's
+`sentPost` in `postPage.ts` finds the job in it. Any website can open such a link, so it only ever fills in a form.
+Text selected in any other app takes the same way in: `services.rs` answers its Services menu. What the Mac's
 own model is asked is in `onMac.ts`, and what is taken from its proofreading in `grammar.ts`: only changes that put
 something right get through, never another way to say it. Page layout is measured from the
 compiled PDF in `PdfPreview.tsx`.

@@ -47,9 +47,33 @@ fn job_in(url: &Url) -> Option<SentJob> {
     (!page.trim().is_empty() && page.len() <= MOST).then_some(SentJob { link, page })
 }
 
+/// A post that somebody selected themselves, as the button sends one.
+fn picked(text: &str) -> Option<SentJob> {
+    let text = text.trim();
+    let safe = text
+        .replace("\r\n", "\n")
+        .replace('&', "&#38;")
+        .replace('<', "&#60;")
+        .replace('>', "&#62;")
+        .replace(['\n', '\r', '\u{2028}', '\u{2029}'], "<br>");
+    (!text.is_empty() && safe.len() <= MOST).then(|| SentJob {
+        link: String::new(),
+        page: format!("<main data-picked>{safe}</main>"),
+    })
+}
+
 pub fn received<R: Runtime>(app: &AppHandle<R>, url: &Url) {
+    hand_over(app, job_in(url));
+}
+
+/// From the Services menu of another app: see services.rs.
+pub fn selected<R: Runtime>(app: &AppHandle<R>, text: &str) {
+    hand_over(app, picked(text));
+}
+
+fn hand_over<R: Runtime>(app: &AppHandle<R>, job: Option<SentJob>) {
     crate::bring_up(app);
-    let Some(job) = job_in(url) else { return };
+    let Some(job) = job else { return };
     *app.state::<Sent>().0.lock().unwrap() = Some(job);
     let _ = app.emit_to("main", "job-sent", ());
 }
@@ -139,6 +163,18 @@ mod tests {
             None
         );
         assert!(sent(&format!("resumiere://job?page={}", "a".repeat(600_000))).is_some());
+    }
+
+    #[test]
+    fn a_selected_post_is_only_text() {
+        let job = picked(" Cook & Baker\r\n<b>The Alder Room</b>\nPortland \n").unwrap();
+        assert_eq!(job.link, "");
+        assert_eq!(
+            job.page,
+            "<main data-picked>Cook &#38; Baker<br>&#60;b&#62;The Alder Room&#60;/b&#62;<br>Portland</main>"
+        );
+        assert_eq!(picked(" \n "), None);
+        assert_eq!(picked(&"a".repeat(MOST + 1)), None);
     }
 
     #[test]

@@ -16,6 +16,28 @@
       </array>
     </dict>
   </array>
+  <!-- In the Services menu of every app, for text that is selected there: see services.rs. -->
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key>
+      <dict>
+        <key>default</key>
+        <string>Save Job to Résumière</string>
+      </dict>
+      <key>NSMessage</key>
+      <string>saveJob</string>
+      <key>NSPortName</key>
+      <string>resumiere</string>
+      <key>NSSendTypes</key>
+      <array>
+        <string>public.utf8-plain-text</string>
+        <string>NSStringPboardType</string>
+      </array>
+      <key>NSRequiredContext</key>
+      <dict/>
+    </dict>
+  </array>
   <!-- What macOS adds to its question when the resumes are kept in one of these places. -->
   <key>NSDocumentsFolderUsageDescription</key>
   <string>Your resumes are in there. Résumière opens and saves them.</string>

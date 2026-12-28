@@ -22,6 +22,7 @@ mod paths;
 mod pdf_text;
 mod print;
 mod quit;
+mod services;
 mod settings;
 mod share;
 mod spell;
@@ -276,6 +277,7 @@ pub fn run() {
         .menu(menu::build)
         .on_menu_event(|app, event| menu::forward(app, event.id().as_ref()))
         .setup(|app| {
+            services::offer(app.handle());
             // The window is there before its page, so it opens in the colors the page will have.
             if let Some(theme) = settings::theme(&settings::stored(app.handle())) {
                 app.set_theme(Some(theme));

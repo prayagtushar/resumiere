@@ -103,7 +103,7 @@ describe('a page the button in the browser sent', () => {
     expect(sentPost(told('Night Manager'))).toMatchObject({ role: 'Night Manager', company: 'Mapleway Coffee' })
   })
   test('is what they picked, and never nothing', () => {
-    expect(sentPost('<main data-picked>Shift Supervisor<br>Mapleway Coffee<br>Austin, TX<br><br>Open and close the shop.</main>')).toEqual({ role: 'Shift Supervisor', company: 'Mapleway Coffee', post: 'Shift Supervisor\nMapleway Coffee\nAustin, TX\nOpen and close the shop.' })
+    expect(sentPost('<main data-picked>Shift Supervisor<br>Mapleway Coffee<br>Austin, TX<br><br>Open and close the shop.</main>')).toEqual({ role: 'Shift Supervisor', company: 'Mapleway Coffee', post: 'Shift Supervisor\nMapleway Coffee\nAustin, TX\n\nOpen and close the shop.' })
     expect(sentPost(`<form><table><tr><td><h1>Shift Supervisor</h1>${says}</td></tr></table></form>`)).toMatchObject({ role: 'Shift Supervisor', post: expect.stringContaining('Open and close') })
     expect(sentPost('<p>Just a moment…</p>')).toEqual({ role: '', company: '', post: 'Just a moment…', doubt: true })
     expect(sentPost('')).toEqual({ role: '', company: '', post: '', doubt: true })

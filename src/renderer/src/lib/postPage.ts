@@ -245,9 +245,11 @@ export function sentPost(html: string): PagePost {
   const doc = new DOMParser().parseFromString(html.slice(0, 400_000), 'text/html')
   showAddresses(doc)
   const { body } = doc
-  // They picked the post themselves.
+  // They picked the post themselves, there or in another app (services.rs): plain text, and its blank lines are theirs.
   if (body.querySelector('[data-picked]')) {
-    const post = textOf(body.innerHTML)
+    body.querySelectorAll('br').forEach((b) => b.replaceWith('\n'))
+    const lines = body.textContent!.split('\n').map((l) => l.replace(/[^\S\t]+/g, ' ').trim())
+    const post = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
     return { ...readPost(post), post }
   }
   const job = forSearch(doc)

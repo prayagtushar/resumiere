@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseResumeText, pdfResumeText } from '../src/shared/resume/importer'
+import { parseResumeText, pdfResumeText, wordHeadings } from '../src/shared/resume/importer'
 
 const read = (text: string) => parseResumeText(text, false)
 const outline = (text: string) =>
@@ -154,4 +154,6 @@ it('keeps the second line of a circle bullet with the first, in a PDF made by Wo
 it('is done quickly with a file made to stall it', { timeout: 20_000 }, () => {
   const odd = ['a.'.repeat(20000), 'a'.repeat(20000), `x${' ,'.repeat(20000)}cont`, `${'abc '.repeat(14)}\n`.repeat(2000), 'EXPERIENCE\tx\n'.repeat(2000)]
   for (const text of odd) for (const wrapped of [true, false]) parseResumeText(`Ana Ruiz\n${text}\nEDUCATION\n${text}\nEXPERIENCE\nCook\t2020\n${text}`, wrapped)
+  // A Word file with every line set the same way, and one with a line that has no end.
+  for (const text of [...odd, 'Experience\n'.repeat(200_000), 'x\n'.repeat(400_000), `Skills\n${'A (b'.repeat(200_000)}`]) wordHeadings(text, text.split('\n').map(() => '28|||1|'))
 })

@@ -1591,7 +1591,7 @@ const PAGE_BUTTON =
  *  Here they are set out as in `fromLinkedIn`. Any other text comes back as it was. */
 export function fromLinkedInPage(text: string): string {
   const isDated = (l: string): boolean => l.length < 80 && PAGE_DATED.test(l) && DATE.test(l)
-  const all = text.slice(0, 500_000).split(/\r?\n/).map((l) => l.trim())
+  const all = text.slice(0, LONGEST_TEXT).split(/\r?\n/).map((l) => l.trim())
   if (!all.some(isDated)) return text
   const isName = (l = ''): boolean => l.length > 0 && l.length < 60 && !BULLET.test(l) && !/[.!?:]$|^skills:/i.test(l) && !isArea(l.replace(PAGE_PLACE, ''))
   const bullet = (l: string): string => (BULLET.test(l) ? l : `• ${l}`)
@@ -1874,6 +1874,7 @@ function listItems(ls: string[], wrapped: boolean): string[] {
 }
 
 const LONGEST = 3000
+const LONGEST_TEXT = 500_000
 
 /** Text files and old Word resumes break lines by hand at the edge of the page: puts those back together. */
 function unwrap(lines: string[]): string[] {
@@ -2006,7 +2007,7 @@ const PLACE_LABEL = /(^|[|•·∙●▪◆⋅\t]\s*)(?:(?:current |home |mailin
 /** `wrapped`: long lines are broken to fit a page, as in a PDF. Word text has whole paragraphs. */
 export function parseResumeText(input: string, wrapped = true): ResumeData {
   // No resume runs this long, nor does a line in one; a file made to stall the import might.
-  const given = joinLoneBullets(input.slice(0, 500_000).split(/\r?\n/).flatMap((l) => (l.length > LONGEST ? l.match(new RegExp(`.{1,${LONGEST}}`, 'gsu'))! : [l])))
+  const given = joinLoneBullets(input.slice(0, LONGEST_TEXT).split(/\r?\n/).flatMap((l) => (l.length > LONGEST ? l.match(new RegExp(`.{1,${LONGEST}}`, 'gsu'))! : [l])))
   const tidied = joinWrappedDates((wrapped ? given : unwrap(given)).map(tidy).filter((l) => /[\p{L}\p{N}]/u.test(l) && !RULE.test(l)))
   const lines = (wrapped ? tidied.flatMap((l, i) => (i ? splitHeading(l) : [l])) : sideHeadings(tidied)).map((l, i) => (i ? withoutNote(l) : l))
   const found = lines.findIndex((l, i) => i > 0 && headingKind(l, false))
@@ -2134,10 +2135,16 @@ export function parseResumeText(input: string, wrapped = true): ResumeData {
 /** The text of a Word file with its headings marked, where they have no style of their own: lines set like the ones known by name are headings too,
  *  and one in capitals that is set another way isn't. `looks` says how each line is set (importer.rs). */
 export function wordHeadings(text: string, looks: readonly string[] = []): string {
-  const lines = text.split('\n')
-  const said = lines.map((l) => withoutNote(tidy(l)))
+  // A file made to stall the import might be endless, or one endless line. No heading is.
+  const lines = text.slice(0, LONGEST_TEXT).split('\n')
+  const said = lines.map((l) => withoutNote(tidy(l.slice(0, 200))))
   const sets = new Map<string, number[]>()
-  for (const [i, look] of looks.entries()) if (look && said[i]) sets.set(look, [...(sets.get(look) ?? []), i])
+  for (const [i, l] of said.entries()) {
+    if (!looks[i] || !l) continue
+    const set = sets.get(looks[i])
+    if (set) set.push(i)
+    else sets.set(looks[i], [i])
+  }
   const headings = new Set<number>()
   const others = new Set<number>()
   // The lines with words next to each.
@@ -2147,7 +2154,7 @@ export function wordHeadings(text: string, looks: readonly string[] = []): strin
   // Most of the words are in the size of the text.
   const words = new Map<number, number>()
   const sizeOf = (look: string): number => parseInt(look) || 0
-  for (const [i, look] of looks.entries()) words.set(sizeOf(look), (words.get(sizeOf(look)) ?? 0) + said[i].length)
+  for (const [look, set] of sets) words.set(sizeOf(look), (words.get(sizeOf(look)) ?? 0) + set.reduce((n, i) => n + lines[i].length, 0))
   const body = [...words].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0])[0]
   for (const [look, set] of sets) {
     const plain = set.every((i) => said[i].length <= 60 && !/[\t@]|[.,;]$/.test(said[i]) && !DATE.test(said[i]) && !BULLET.test(said[i]))

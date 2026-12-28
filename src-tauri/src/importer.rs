@@ -12,6 +12,8 @@ use tauri_plugin_dialog::DialogExt;
 const MAX_IMPORT_BYTES: u64 = 20 * 1024 * 1024;
 /// Per part of a Word file, unzipped.
 const MAX_PART_BYTES: u64 = 20 * 1024 * 1024;
+/// Of a file's text, more than any resume has.
+const MAX_TEXT: usize = 2_000_000;
 /// Labels replaced by their address, so a small file can't grow into a huge text.
 const MAX_LINKS: usize = 500;
 
@@ -71,6 +73,15 @@ fn attr(tag: &str, name: &str) -> Option<String> {
     ATTR.captures_iter(tag)
         .find(|c| &c[1] == name)
         .map(|c| unescape(&c[2]))
+}
+
+/// A name or a color out of the file, short enough to compare on every line.
+fn mark(tag: &str, name: &str) -> String {
+    attr(tag, name)
+        .unwrap_or_default()
+        .chars()
+        .take(40)
+        .collect()
 }
 
 /// What styles.xml says about each paragraph style.
@@ -254,9 +265,9 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
                     run.flags | flag
                 };
             }
-            ("span", _) if html => run.style = attr(token, "class").unwrap_or_default(),
+            ("span", _) if html => run.style = mark(token, "class"),
             ("w:p" | "p" | "div", false) if !empty => open.push(Para {
-                style: attr(token, "class").unwrap_or_default(),
+                style: mark(token, "class"),
                 ..Para::default()
             }),
             ("w:p" | "p" | "div", false) => {}
@@ -348,23 +359,20 @@ fn paragraphs(xml: &str, styles: &Styles, links: &HashMap<String, String>) -> Ve
                             .and_then(|v| v.parse().ok())
                             .unwrap_or(0)
                     }
-                    "w:rStyle" | "w:color" if !in_props => {
-                        run.style
-                            .push_str(&attr(token, "w:val").unwrap_or_default());
+                    "w:rStyle" | "w:color" if !in_props && run.style.len() < 200 => {
+                        run.style.push_str(&mark(token, "w:val"));
                     }
-                    "w:pBdr" | "w:jc" if in_props => {
-                        p.frame
-                            .push_str(&attr(token, "w:val").unwrap_or_else(|| "lined ".into()));
-                    }
+                    "w:pBdr" if in_props => p.frame.push_str("lined "),
+                    "w:jc" if in_props => p.frame.push_str(&mark(token, "w:val")),
                     "w:shd" if in_props => {
-                        let fill = attr(token, "w:fill").unwrap_or_default();
+                        let fill = mark(token, "w:fill");
                         if fill != "auto" && fill != "FFFFFF" {
                             p.frame.push_str(&fill);
                         }
                     }
                     "w:pStyle" => {
                         let id = attr(token, "w:val").unwrap_or_default();
-                        p.style = id.clone();
+                        p.style = mark(token, "w:val");
                         p.level = styles.headings.get(&id).copied();
                         p.bullet = styles.bullets.contains(&id) || id.starts_with("ListBullet");
                     }
@@ -480,6 +488,9 @@ fn lines(all: &[Para]) -> (String, Vec<String>) {
     let mut out = String::new();
     let mut looks = Vec::new();
     for p in all {
+        if out.len() > MAX_TEXT {
+            break;
+        }
         // Without heading styles, the parser tells headings by how they are set.
         if section.is_none() {
             looks.extend(p.text.split('\n').map(|_| p.look()));
@@ -976,6 +987,11 @@ mod tests {
             &Styles::default(),
             &none,
         );
+        let (long, words) = ("x".repeat(1_000_000), "<w:t>a</w:t>".repeat(300_000));
+        let run = format!(r#"<w:p><w:r><w:rStyle w:val="{long}"/>{words}</w:r></w:p>"#);
+        lines(&paragraphs(&run, &Styles::default(), &none));
+        let empty = "<w:p></w:p>".repeat(1_000_000);
+        lines(&paragraphs(&empty, &Styles::default(), &none));
         assert!(started.elapsed().as_secs() < 10);
     }
 

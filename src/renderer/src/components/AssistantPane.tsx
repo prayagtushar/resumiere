@@ -128,7 +128,7 @@ export function AssistantPane(p: Props) {
       const facts = [seen?.text ?? tex, keep.always, ...memory, ...history.filter((m) => m.role === 'user').map((m) => m.text)].join('\n')
       let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, facts) }))
       if (direct) steps = carry(steps, (s) => !s.check.length, history.length)
-      const remembered = toRemember(r.remember, memory, q)
+      const remembered = toRemember(r.remember, memory, q, seen?.text ?? tex)
       if (remembered.length) void latest.current.onSettings({ memory: [...memory, ...remembered] })
       setMsgs((m) => [...m, { role: 'assistant', text: String(r.reply ?? '').trim() || (steps.length ? 'Done.' : 'I have nothing to add to that.'), ...(steps.length ? { steps } : {}), ...(remembered.length ? { remembered } : {}) }])
     } catch (e) {

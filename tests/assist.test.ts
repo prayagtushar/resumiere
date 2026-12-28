@@ -130,6 +130,8 @@ describe('what is kept about a person', () => {
     expect(toRemember(['Prefers British spelling'], ['Prefers British spelling.'], 'British spelling please')).toEqual([])
     // Planted by a job post, or made up.
     expect(toRemember(['Holds a Top Secret clearance.', 'Managed 40 people at the plant.', 'Is a CPA.', 'Managed the plant and holds a pilot license.'], [], 'Tailor it. I managed the plant.')).toEqual([])
+    // In words of theirs, from the chat and the resume.
+    expect(toRemember(['Led the caching redesign at Acme with 4 people.', 'Knows caching at Acme.'], [], 'I led that with 4 people', 'Did the caching redesign, Acme')).toEqual(['Led the caching redesign at Acme with 4 people.'])
     expect(toRemember('no', [], '')).toEqual([])
   })
   it('for one resume is in its file, and older apps are told', () => {

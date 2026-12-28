@@ -1,7 +1,9 @@
-import { STREET } from './address'
+import { codeOf, parts } from './address'
 import { endsOf } from './dates'
 import { kindOf, unmark } from './exports'
 import { plainName } from './name'
+import { eachPhone } from './redact'
+import { COUNTRIES, STATES } from './regions'
 import { clean, visible } from './templates/common'
 import { linkTo, prettyUrl } from './tex'
 import type { Entry, ResumeData } from './types'
@@ -35,17 +37,18 @@ function nameParts(name: string): Piece[] {
 
 /** "18 Alder Lane, Seattle, WA 98101" as street, city, state and zip code. */
 function placeParts(location: string): Piece[] {
-  const parts = location.split(/\s*[,\n]\s*/).filter((p) => p.trim())
-  const out: Piece[] = []
-  for (const p of parts.length > 1 ? parts : []) {
-    const us = p.match(/^([A-Z]{2})\s+(\d{5}(?:-\d{4})?)$/)
-    if (us) out.push(...piece('State', us[1]), ...piece('Zip code', us[2]))
-    else if (STREET.test(p) || /^\d+\s+\p{L}/u.test(p)) out.push(...piece('Street', p))
-    else if (/^\d{5}(?:-\d{4})?$/.test(p)) out.push(...piece('Zip code', p))
-    else if (/^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i.test(p)) out.push(...piece('Postcode', p))
-    else out.push(...piece(!out.some((x) => x.label === 'City') ? 'City' : /^[A-Z]{2}$/.test(p) && !/^(?:UK|US)$/.test(p) ? 'State' : 'Region', p))
-  }
-  return [...out, ...piece('Location', location)]
+  const code = codeOf(location)
+  const all = parts(location).filter((p) => p.text)
+  if (all.length < 2 && !code) return piece('Location', location)
+  const [city = '', ...more] = all.filter((p) => !p.home).map((p) => p.text)
+  const kind = (p: string): string => (COUNTRIES.has(p) ? 'Country' : STATES.has(p) || /^[A-Z]{2}$/.test(p) ? 'State' : 'Region')
+  return [
+    ...piece('Street', all.filter((p) => p.home).map((p) => p.text).join(', ')),
+    ...piece('City', city),
+    ...more.flatMap((p) => piece(kind(p), p)),
+    ...(code ? piece(code.label, code.text) : []),
+    ...piece('Location', location)
+  ]
 }
 
 const siteName = (url: string): string => {
@@ -73,7 +76,7 @@ function entryPieces(e: Entry, title: string): PieceGroup['items'][number] {
 export function formPieces(raw: ResumeData): PieceGroup[] {
   const data = clean(raw)
   const b = data.basics
-  const contact = [...nameParts(b.name), ...piece('Email', b.email), ...piece('Phone', b.phone), ...placeParts(b.location), ...b.links.flatMap((l) => piece(l.label.trim() || siteName(l.url), linkTo(l.url) ?? l.url))]
+  const contact = [...nameParts(b.name), ...piece('Email', b.email), ...eachPhone(b.phone).flatMap((p, i) => piece(i ? 'Second phone' : 'Phone', p)), ...placeParts(b.location), ...b.links.flatMap((l) => piece(l.label.trim() || siteName(l.url), linkTo(l.url) ?? l.url))]
   const out: PieceGroup[] = contact.length ? [{ title: 'Contact', items: [{ small: contact, long: [] }] }] : []
   for (const s of visible(data.sections)) {
     if (s.kind === 'text') out.push({ title: s.title, items: [{ small: [], long: piece(s.title || 'Text', unmark(s.body)) }] })

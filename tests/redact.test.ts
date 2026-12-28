@@ -31,6 +31,11 @@ describe('contact details before the AI', () => {
     // And the ones that plainly are one, without being told.
     for (const t of ['404 · 555 · 0126', '404∙555∙0126', '404/555-0126']) expect([t, redactContacts(`Call ${t}, or write`).text]).toEqual([t, 'Call <phone>, or write'])
   })
+  it('hides each of two phone numbers that stand in one field', () => {
+    const both = '98765 43210 / 9123456780'
+    for (const t of ['98765 43210', '9876543210', '91234 56780', both]) expect([t, /\d/.test(redactContacts(`Call ${t}`, [both]).text)]).toEqual([t, false])
+  })
+
   it('hides an email whole, though it has the phone number in it', () => {
     const t = 'karen4045550126@mail.test, 404-555-0126, karen.404-555-0126@mail.test'
     for (const known of [[], ['404-555-0126'], ['karen4045550126@mail.test', '404-555-0126']]) {

@@ -1,6 +1,6 @@
 import { townOnly } from './address'
 import { clean, visible } from './templates/common'
-import { PHONE } from './redact'
+import { eachPhone, PHONE } from './redact'
 import { linkTo, prettyUrl } from './tex'
 import type { ResumeData, Section } from './types'
 
@@ -119,11 +119,15 @@ function without(number: RegExp, text: string): string {
 /** The resume without a phone number: your own wherever it was typed, and any at all in the
  *  headline and the paragraphs, where one is always a way to reach you. */
 function withoutPhone(data: ResumeData): ResumeData {
-  const digits = data.basics.phone.replace(/\D/g, '')
   const spaced = (d: string): string => [...d].join('[\\s().~-]*')
-  const own = digits.length < 7 ? null : new RegExp(`\\+?\\(?(?:${spaced(digits)}${digits.length > 10 ? `|${spaced(digits.slice(-10))}` : ''})(?!\\d)`, 'g')
+  const own = eachPhone(data.basics.phone)
+    .map((p) => p.replace(/\D/g, ''))
+    .filter((d) => d.length > 6)
+    .flatMap((d) => (d.length > 10 ? [d, d.slice(-10)] : [d]))
+    .map(spaced)
+  const mine = own.length ? new RegExp(`\\+?\\(?(?:${own.join('|')})(?!\\d)`, 'g') : null
   const strip = <T>(v: T): T =>
-    (typeof v === 'string' ? (own ? without(own, v) : v) : Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'id' || k === 'url' ? x : strip(x)])) : v) as T
+    (typeof v === 'string' ? (mine ? without(mine, v) : v) : Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'id' || k === 'url' ? x : strip(x)])) : v) as T
   const { basics, sections } = strip(data)
   return {
     basics: { ...basics, phone: '', headline: without(PHONE, basics.headline), links: basics.links.filter((l) => !/^tel:/i.test(l.url.trim())) },

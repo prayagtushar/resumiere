@@ -14,6 +14,12 @@ const EMAIL = new RegExp(`(?:[\\p{L}\\p{N}._%+&#-]${TEX})+@(?:${TEX}[\\p{L}\\p{N
 // runs are left alone, since resumes are full of dates and amounts.
 export const PHONE = /(?<=tel:)[+\d][\d().\s-]{5,}\d|\+\d[\d().\s~-]{6,}\d|\(\d{2,4}\)[\s~-]*\d{3,4}[\s.~-]*\d{3,5}|(?<!\d|\d[.-])(?:\d{3}(?:[-.\s~/]|\s?[·•∙]\s?)\d{3,4}(?:[-.\s~]|\s?[·•∙]\s?)\d{4}|\d{5}[-\s~]\d{5,6})(?!\d|[.-]\d)/g
 
+/** "98765 43210 / 91234 56780": some give two numbers. */
+export const eachPhone = (phone: string): string[] => {
+  const all = phone.split(/\s*(?:[/,;|]|\b(?:or|and)\b)\s*/i).filter((p) => p.replace(/\D/g, '').length > 6)
+  return all.length > 1 ? all : [phone]
+}
+
 /** A phone number by its digits: what is saved as "404-555-0126" may stand in the text as "404 · 555 · 0126" or "+1 (404) 555 0126". */
 function anyWritten(phone: string): RegExp | null {
   const digits = phone.replace(/\D/g, '')
@@ -38,7 +44,7 @@ export function redactContacts(text: string, known: string[] = [], address: stri
   const swap = (list: string[], kind: string): void => {
     for (const k of list.map((x) => x.trim()).filter((x) => x.length > 4)) for (const form of new Set([k, esc(k)])) out = out.replaceAll(form, () => hide(kind)(form))
   }
-  const phones = known.filter((k) => !k.includes('@'))
+  const phones = known.filter((k) => !k.includes('@')).flatMap((k) => [...new Set([k, ...eachPhone(k)])])
   // Emails first: one can have the phone number in it.
   swap(known.filter((k) => k.includes('@')), 'email')
   out = out.replace(EMAIL, hide('email'))

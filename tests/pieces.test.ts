@@ -27,6 +27,17 @@ describe('pieces for online forms', () => {
     expect(words('Contact')).toEqual(['Jane', 'Doe', 'Jane Doe', 'jane@example.com', '(555) 010-0199', 'Seattle', 'WA', '98101', 'Seattle, WA 98101', 'https://linkedin.com/in/jane', 'https://jane.example'])
     expect(group('Contact').items[0].small.map((p) => p.label)).toEqual(['First name', 'Last name', 'Full name', 'Email', 'Phone', 'City', 'State', 'Zip code', 'Location', 'LinkedIn', 'Site'])
   })
+  it('tells the street, the town and the code of an address apart', () => {
+    const at = (location: string): string[] => group('Contact', data({ name: '', location, links: [], email: '', phone: '' })).items[0].small.slice(0, -1).map((p) => `${p.label}: ${p.text}`)
+    expect(at('B-204, Sai Residency, Sector 21, Gurugram, Haryana – 122016')).toEqual(['Street: B-204, Sai Residency, Sector 21', 'City: Gurugram', 'State: Haryana', 'PIN code: 122016'])
+    expect(at('Kochi, Kerala, India')).toEqual(['City: Kochi', 'State: Kerala', 'Country: India'])
+    expect(at('18 Alder Lane, Reno, NV 89501')).toEqual(['Street: 18 Alder Lane', 'City: Reno', 'State: NV', 'Zip code: 89501'])
+    expect(at('Flat 2, 18 Mill Road, Leeds LS1 4AP')).toEqual(['Street: Flat 2, 18 Mill Road', 'City: Leeds', 'Postcode: LS1 4AP'])
+  })
+  it('offers two phone numbers one by one', () => {
+    const contact = group('Contact', data({ phone: '98765 43210 / +91 91234 56780' })).items[0].small
+    expect(contact.filter((p) => /phone/i.test(p.label))).toEqual([{ label: 'Phone', text: '98765 43210' }, { label: 'Second phone', text: '+91 91234 56780' }])
+  })
   it('splits names people really have', () => {
     const name = (n: string): string[] => group('Contact', data({ name: n, location: '', links: [], email: '', phone: '' })).items[0].small.map((p) => p.text)
     expect(name('Mary Ann Smith')).toEqual(['Mary', 'Ann', 'Smith', 'Mary Ann Smith'])

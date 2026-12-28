@@ -29,6 +29,9 @@ describe('web page', () => {
   })
   it('leaves the phone number out, wherever it was typed', () => {
     expect(toWebPage(data())).not.toContain('555')
+    // Two in one field: each of them.
+    const two = data({ phone: '98765 43210 / 91234 56780' }, ['Reach me on 9876543210 or +91 91234 56780'])
+    expect(toWebPage(two)).not.toMatch(/98765|91234/)
     const page = (headline: string, summary: string, bullet = 'x'): string => {
       const d = data({ phone: '+1 (555) 010-0199', headline }, [bullet])
       d.sections[0] = { id: 's', kind: 'text', title: 'Summary', body: summary }

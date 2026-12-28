@@ -76,6 +76,7 @@ import {
   CircleAlert,
   Info,
   ListChecks,
+  MessageCircle,
   MessagesSquare,
   Download,
   FileCode2,
@@ -108,7 +109,7 @@ import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/re
 import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
 import { putIn } from '../../shared/resume/ownLines'
 import { isFinished, isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
-import { formPieces } from '../../shared/resume/pieces'
+import { formPieces, PROFILE, profilePieces } from '../../shared/resume/pieces'
 import { LetterPane, type EarlierLetter } from './components/LetterPane'
 import { FIT_STEPS, renderResume, renderers, TEXT_SIZES, withTemplate } from '../../shared/resume/templates'
 import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
@@ -823,13 +824,14 @@ export default function App(): React.JSX.Element {
     meantIt.current.add(meant)
     return true
   }
-  /** The application as an email, for employers who ask for one. */
-  const applyByMail = async (): Promise<void> => {
+  /** The application as an email, or in a WhatsApp chat, for employers who ask for that. */
+  const applyBy = async (kind: 'apply' | 'chat'): Promise<void> => {
     if (!resume) return notify('This needs a resume made with the form.', 'hint')
-    if (!(await resumeReady()) || (isFinished(resume.letter) && !(await letterReady()))) return
-    setNote({ kind: 'apply', doc: { ...resume, job }, sent: () => undefined })
+    if (!(await resumeReady()) || (kind === 'apply' && isFinished(resume.letter) && !(await letterReady()))) return
+    setNote({ kind, doc: { ...resume, job }, sent: () => undefined })
     setDialog('note')
   }
+  const applyByMail = (): Promise<void> => applyBy('apply')
   const askSent = (told: string): void =>
     setToast({ msg: `${told} Did you send ${told || !job.company.trim() ? 'it' : `your application to ${job.company.trim()}`}?`.trim(), kind: 'hint', action: { label: 'Mark as sent', run: markSent }, other: { label: 'Not yet', run: () => undefined } })
   /** The PDF that goes with it. */
@@ -843,6 +845,14 @@ export default function App(): React.JSX.Element {
         if (!(await drawnNow(finishPdf, 'Share'))) return false
         const attached = await window.api.mailPdf(docId, called, to, subject, body)
         const msg = attached ? 'Your email is open, with the PDF attached.' : 'Your email is open. Drag the PDF from Finder into it.'
+        if (isApplication(job) && job.status === 'preparing') askSent(msg)
+        else notify(msg)
+        return true
+      },
+      chat: async (to, body) => {
+        if (!(await drawnNow(finishPdf, 'Share'))) return false
+        await window.api.chatPdf(docId, called, to, body)
+        const msg = 'Your chat is open. Drag the PDF from Finder into it.'
         if (isApplication(job) && job.status === 'preparing') askSent(msg)
         else notify(msg)
         return true
@@ -863,7 +873,7 @@ export default function App(): React.JSX.Element {
     const letter = isFinished(from.letter) ? letterText(from).trim() : ''
     return {
       name,
-      groups: [...formPieces(from.data), ...(letter ? [{ title: 'Cover letter', items: [{ small: [], long: [{ label: 'Cover letter', text: letter }] }] }] : [])],
+      groups: [...formPieces(from.data), ...(letter ? [{ title: 'Cover letter', items: [{ small: [], long: [{ label: 'Cover letter', text: letter }] }] }] : []), ...profilePieces(from.data)],
       text: toPlainText(from.data),
       files: doc && pdf ? [{ docId: doc.key, name: sentAs('Resume') }] : []
     }
@@ -873,14 +883,14 @@ export default function App(): React.JSX.Element {
   /** The letter that window has as a PDF. */
   const letterSent = useRef('')
   /** Fills that window. The letter goes with it as a PDF too, drawn here as its own page may never have been open. */
-  const fillForms = async (open: boolean): Promise<void> => {
+  const fillForms = async (open: boolean, first?: string): Promise<void> => {
     const content = pieces()
     if (!content) return
     const run = ++filling.current
     const letter = doc && printed && isFinished(printed.letter) ? { docId: `${doc.key}-to-send`, name: sentAs('Cover Letter') } : null
     const show = async (how: boolean): Promise<void> => {
       const files = letter && letterSent.current === letter.docId ? [...content.files, letter] : content.files
-      formsOpen.current = await window.api.showPieces({ ...content, files }, how)
+      formsOpen.current = await window.api.showPieces({ ...content, files, first: how ? first : undefined }, how)
     }
     // The text doesn't wait for the drawing. Until it is done the letter stays as it was.
     await show(open)
@@ -2244,7 +2254,7 @@ export default function App(): React.JSX.Element {
     { id: 'review-job', group: 'Go to', label: 'Match a job description', hint: '⌘J', icon: <Target size={14} />, keywords: 'jd keywords', run: () => openReview('job') },
     { id: 'review-ats', group: 'Go to', label: 'ATS view', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking parse', run: () => openReview('ats') },
     ...(aiOff(settings) ? [] : [{ id: 'ask', group: 'Go to', label: 'Ask the resume coach', icon: <MessageSquareText size={14} />, keywords: 'chat ai assistant question help coach', run: () => openReview('ask') }]),
-    ...(resume ? [{ id: 'email', group: 'File', label: 'Apply by email…', icon: <Mail size={14} />, keywords: 'send mail message attach address recruiter hr', run: applyByMail }] : []),
+    ...(resume ? [{ id: 'email', group: 'File', label: 'Apply by email…', icon: <Mail size={14} />, keywords: 'send mail message attach address recruiter hr', run: applyByMail }, { id: 'chat', group: 'File', label: 'Apply on WhatsApp…', icon: <MessageCircle size={14} />, keywords: 'send chat message phone number recruiter hr', run: () => applyBy('chat') }] : []),
     ...(resume && isApplication(job) ? [{ id: 'interview', group: 'Go to', label: 'Get ready for the interview', icon: <MessagesSquare size={14} />, keywords: 'prepare questions answers', run: () => getReady({ ...resume, job }, setJob) }] : []),
     { id: 'underline', group: 'Edit', label: underline ? 'Don’t underline mistakes while writing' : 'Underline mistakes while writing', icon: <ListChecks size={14} />, keywords: 'spell check spelling typo dictionary grammar red', run: () => setUnderline((v) => !v) },
     { id: 'spell-reset', group: 'Edit', label: `Forget ignored spellings (${learned.length})`, icon: <ListChecks size={14} />, keywords: 'spell dictionary', run: () => { setLearned([]); try { localStorage.removeItem('rb-spell-ignore') } catch {} } },
@@ -2268,6 +2278,7 @@ export default function App(): React.JSX.Element {
     { id: 'export-pdf-as', group: 'Export', label: 'Export PDF to another folder…', icon: <FolderOutput size={14} />, keywords: 'save as name', run: () => actions.current['export-pdf-as']() },
     ...(finished ? [{ id: 'export-both', group: 'Export', label: 'Export letter and resume in one PDF…', icon: <Files size={14} />, keywords: 'cover letter combined together merge single file', run: exportBoth }] : []),
     { id: 'forms', group: 'Export', label: 'Copy for online forms', icon: <ClipboardList size={14} />, keywords: 'workday greenhouse portal application fields paste text', run: () => actions.current.forms() },
+    { id: 'profile', group: 'Export', label: 'Copy a headline and “About” for LinkedIn', icon: <ClipboardList size={14} />, keywords: 'linkedin naukri profile summary bio social', run: () => (pieces() ? fillForms(true, PROFILE) : notify('This needs a resume made with the form.', 'hint')) },
     { id: 'export-txt', group: 'Export', label: 'Export plain text (.txt)', icon: <FileText size={14} />, keywords: 'txt portal', run: () => actions.current['export-txt']() },
     { id: 'copy-letter', group: 'Export', label: 'Copy the cover letter as text', icon: <FileText size={14} />, keywords: 'letter application', run: copyLetter },
     { id: 'export-html', group: 'Export', label: 'Export a web page', icon: <Globe size={14} />, keywords: 'html website portfolio site online', run: () => actions.current['export-html']() },
@@ -2731,6 +2742,7 @@ export default function App(): React.JSX.Element {
                   onCopyForJob={startApplication}
                   onForms={() => runSafe(() => actions.current.forms())}
                   onEmail={() => runSafe(applyByMail)}
+                  onChat={() => runSafe(() => applyBy('chat'))}
                   data={doc.mode === 'form' ? resume?.data : undefined}
                   others={otherDocs}
                   onPutIn={(tip) => {
@@ -2829,7 +2841,7 @@ export default function App(): React.JSX.Element {
       {dialog === 'fonts' && (
         <FontPanel current={doc?.mode === 'form' ? (resume?.font ?? null) : null} sample={[person || 'Alex Morgan', (resume ?? formBackup?.resume)?.data.basics.headline || 'Office Manager', '2019 – 2026'].join('  ·  ')} onUse={useFontLatest} onClose={() => setDialog(null)} />
       )}
-      {dialog === 'note' && note && <NoteDialog kind={note.kind} doc={note.doc} attach={note.kind === 'apply' && doc ? attachment(doc.key) : undefined} onSent={(kind) => (note.sent(kind), kind === 'accept' && onAccepted(note.doc.job))} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />}
+      {dialog === 'note' && note && <NoteDialog kind={note.kind} doc={note.doc} attach={(note.kind === 'apply' || note.kind === 'chat') && doc ? attachment(doc.key) : undefined} onSent={(kind) => (note.sent(kind), kind === 'accept' && onAccepted(note.doc.job))} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />}
       {dialog === 'interview' && interview && (
         <Suspense fallback={null}>
           <InterviewDialog doc={interview.doc} onJob={interview.keep} onWrite={(kind, j) => writeNote(kind, { ...interview.doc, job: j }, (sent) => interview.keep(afterNote(j, sent)))} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />

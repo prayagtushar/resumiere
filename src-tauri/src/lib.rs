@@ -325,6 +325,7 @@ pub fn run() {
             share::write_mail,
             share::mail_app,
             share::mail_pdf,
+            share::chat_pdf,
             share::show_pdf,
             share::drag_pdf,
             share::open_link,

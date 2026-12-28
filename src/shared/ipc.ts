@@ -203,6 +203,8 @@ export interface FormsContent {
   text: string
   /** What a form takes as a file, called what it arrives as: the resume, and the letter once it is finished. */
   files: { docId: string; name: string }[]
+  /** The title of the group to begin at. */
+  first?: string
 }
 
 /** One of the user's own answers to what forms ask every time. */
@@ -285,6 +287,8 @@ export interface RendererApi {
   mailApp(): Promise<{ name: string; attaches: boolean }>
   /** The same with the finished PDF, called `name`. True when it is attached; otherwise Finder shows it, to be dragged in. */
   mailPdf(docId: string, name: string, to: string, subject: string, body: string): Promise<boolean>
+  /** A WhatsApp chat with that number and the message typed; Finder shows the PDF, to be dragged in. */
+  chatPdf(docId: string, name: string, to: string, body: string): Promise<void>
   showPdf(docId: string, name: string): Promise<void>
   /** Takes the PDF to another window with the pointer, whose button is down. */
   dragPdf(docId: string, name: string): Promise<void>

@@ -106,6 +106,28 @@ pub async fn mail_pdf<R: Runtime>(
     Ok(false)
 }
 
+/// A chat in WhatsApp with the message typed but not sent: in its app where there is one, otherwise on its page.
+/// Finder shows the PDF, to be dragged into the chat.
+#[tauri::command]
+pub async fn chat_pdf<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, CompileState>,
+    doc_id: String,
+    name: String,
+    to: String,
+    body: String,
+) -> Result<(), String> {
+    let link = chat_link(&to, &body, mac::opens("whatsapp://send"))
+        .ok_or("That is not a whole phone number.")?;
+    let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to send yet.")?;
+    let file = write(&name, &pdf).await.map_err(|e| e.to_string())?;
+    app.opener()
+        .open_url(link, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    in_finder(&file)
+}
+
 /// The finished PDF in Finder, called what it is sent as.
 #[tauri::command]
 pub async fn show_pdf<R: Runtime>(
@@ -181,16 +203,31 @@ async fn day_file(name: &str, event: &str) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
+fn encoded(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b if b.is_ascii_alphanumeric() || b"-_.~@".contains(&b) => (b as char).to_string(),
+            b => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// The number has its country in front, as WhatsApp wants it. None when it can't be a whole one.
+fn chat_link(to: &str, body: &str, app: bool) -> Option<String> {
+    let number: String = to.chars().filter(char::is_ascii_digit).collect();
+    if !(8..=15).contains(&number.len()) {
+        return None;
+    }
+    let text = encoded(body);
+    Some(if app {
+        format!("whatsapp://send?phone={number}&text={text}")
+    } else {
+        format!("https://wa.me/{number}?text={text}")
+    })
+}
+
 fn mail_link(to: &str, subject: &str, body: &str) -> String {
-    let part = |s: &str| -> String {
-        s.replace('\n', "\r\n")
-            .bytes()
-            .map(|b| match b {
-                b if b.is_ascii_alphanumeric() || b"-_.~@".contains(&b) => (b as char).to_string(),
-                b => format!("%{b:02X}"),
-            })
-            .collect()
-    };
+    let part = |s: &str| encoded(&s.replace('\n', "\r\n"));
     format!(
         "mailto:{}?subject={}&body={}",
         part(to),
@@ -218,6 +255,15 @@ mod mac {
         static PICKER: RefCell<Option<Retained<NSSharingServicePicker>>> = const { RefCell::new(None) };
         /// Kept while it hands over a message.
         static SERVICE: RefCell<Option<Retained<NSSharingService>>> = const { RefCell::new(None) };
+    }
+
+    /// Whether an app on this Mac takes such links.
+    pub fn opens(link: &str) -> bool {
+        NSURL::URLWithString(&NSString::from_str(link)).is_some_and(|l| {
+            NSWorkspace::sharedWorkspace()
+                .URLForApplicationToOpenURL(&l)
+                .is_some()
+        })
     }
 
     pub fn mail_app() -> super::MailApp {
@@ -295,6 +341,27 @@ mod tests {
             mail_link("ana@example.com", "Hi & bye?", "One\n\nTwo – 50% + more"),
             "mailto:ana@example.com?subject=Hi%20%26%20bye%3F&body=One%0D%0A%0D%0ATwo%20%E2%80%93%2050%25%20%2B%20more"
         );
+    }
+
+    #[test]
+    fn a_chat_goes_to_a_whole_number_and_nowhere_else() {
+        assert_eq!(
+            chat_link("+91 98765 43210", "Hi & bye?\nTwo", false).unwrap(),
+            "https://wa.me/919876543210?text=Hi%20%26%20bye%3F%0ATwo"
+        );
+        assert_eq!(
+            chat_link("919876543210", "Hi", true).unwrap(),
+            "whatsapp://send?phone=919876543210&text=Hi"
+        );
+        for no in ["", "12345", "ana@example.com", "1234567890123456"] {
+            assert!(chat_link(no, "Hi", false).is_none(), "{no}");
+        }
+        // Whatever else is typed there, only its digits get out.
+        assert_eq!(
+            chat_link("98765 43210&text=x#/../", "", false).unwrap(),
+            "https://wa.me/9876543210?text="
+        );
+        assert!(mac::opens("https://example.com") && !mac::opens("no-such-scheme-0417://x"));
     }
 
     #[test]

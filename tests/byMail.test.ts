@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyAddress, askedReference, askedSubject } from '../src/shared/resume/byMail'
+import { applyAddress, askedReference, askedSubject, chatNumber, shownNumber, wholeNumber } from '../src/shared/resume/byMail'
 
 describe('the address to apply at', () => {
   const at = (post: string): string | null => applyAddress(post)
@@ -38,5 +38,56 @@ describe('what the subject has to say', () => {
     expect(askedReference('Please quote reference HR/204 when applying.')).toBe('HR/204')
     expect(askedReference('Quoting ref: AB-1207')).toBe('AB-1207')
     expect(askedReference('Ask for a quote. Reference checks are required.')).toBe('')
+  })
+})
+
+describe('the number to apply at on WhatsApp', () => {
+  it('is found beside the word or after it', () => {
+    for (const [post, number] of [
+      ['Interested candidates can WhatsApp their CV to 98765 43210.', '98765 43210'],
+      ['WhatsApp your resume on +91-9876543210', '+91-9876543210'],
+      ['Contact: Priya - 9876543210 (WhatsApp)', '9876543210'],
+      ['98765 43210 (WhatsApp only). Office: 0120 456 7890', '98765 43210'],
+      ['Call 011-71227122 Whats App number- 98765 43210, 91234 56780 Send CV and photos', '98765 43210'],
+      ['WhatsApp 98765 43210 91234 56780', '98765 43210'],
+      ['WhatsApp us @ 09789004777DIAL - 09952996611', '09789004777'],
+      ['WhatsApp (10 AM to 6 PM) your CV before 28.12.2026 to 98765-43210', '98765-43210'],
+      ['For queries WhatsApp 91234 56780. Send your resume on WhatsApp to 98765 43210', '98765 43210'],
+      ['WhatsApp your CV.\n\nHR Team\n98765 43210', '98765 43210'],
+      ['Apply here: https://wa.me/919876543210?text=Hi', '+919876543210'],
+      ['https://api.whatsapp.com/send?text=Hello&phone=919876543210', '+919876543210'],
+      // As it comes off the clipboard of a phone.
+      ['WhatsApp – \u202a+91\u00a098765\u00a043210\u202c', '+91 98765 43210']
+    ])
+      expect(chatNumber(post), post).toBe(number)
+  })
+  it('is not any number near the word', () => {
+    for (const post of [
+      'Join our WhatsApp group for job updates. Tel 022 2345 6789',
+      'https://chat.whatsapp.com/Kj8sTy2Lq',
+      'Experience with the WhatsApp Business API, 3 years',
+      'WhatsApp us. Salary 25000 - 35000',
+      'We never contact applicants on WhatsApp. Report fake offers at 98765 43210',
+      'WhatsApp your CV. Freephone (800) 555-0142',
+      'WhatsApp your CV.\n\nHR Team\n98765 43210\n91234 56780',
+      'Call 98765 43210 to apply.'
+    ])
+      expect(chatNumber(post), post).toBeNull()
+  })
+  it('gets its country from the post, the resume or the paper', () => {
+    expect(wholeNumber('+44 (0)7911 123456')).toBe('447911123456')
+    expect(wholeNumber('0091 98765 43210')).toBe('919876543210')
+    expect(wholeNumber('98765 43210')).toBe('919876543210')
+    expect(wholeNumber('09876543210', { a4: true })).toBe('919876543210')
+    expect(wholeNumber('(312) 555-0142')).toBe('13125550142')
+    expect(wholeNumber('07911 123456', { a4: true })).toBe('447911123456')
+    expect(wholeNumber('07738 766644', { a4: true, post: 'Pay: INR 25,000' })).toBe('917738766644')
+    expect(wholeNumber('050 123 4567', { a4: true, own: '+971 52 765 4321' })).toBe('971501234567')
+    expect(wholeNumber('98765 43210', { a4: true, own: '+44 7911 123456' })).toBe('919876543210')
+    // Nobody can tell, so you are asked.
+    for (const said of ['050 123 4567', '12345', '', 'priya']) expect(wholeNumber(said, { a4: true }), said).toBe('')
+  })
+  it('is shown in the way people read it', () => {
+    expect(['919876543210', '13125550142', '447911123456', '971501234567', ''].map(shownNumber)).toEqual(['+91 98765 43210', '+1 (312) 555-0142', '+44 7911 123456', '+971501234567', ''])
   })
 })

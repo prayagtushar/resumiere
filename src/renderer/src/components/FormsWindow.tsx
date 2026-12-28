@@ -30,6 +30,12 @@ export function FormsWindow() {
     load()
     return window.api.onPieces(load)
   }, [])
+  // Asked for one part, it opens there.
+  useEffect(() => {
+    if (!content?.first) return
+    setView('resume')
+    requestAnimationFrame(() => [...document.querySelectorAll('[data-group]')].find((e) => e.getAttribute('data-group') === content.first)?.scrollIntoView({ block: 'start' }))
+  }, [content])
   // Another resume, another form.
   useEffect(() => {
     setCopied(new Set())
@@ -58,8 +64,9 @@ export function FormsWindow() {
       {tick(at)}
     </button>
   )
-  const block = (p: Piece, at: string): React.ReactNode => (
-    <button key={at} className="piece w-full" title={`Copy: ${p.label}`} aria-label={`Copy ${p.label}: ${p.text}`} onClick={() => void copy(`the ${p.label.toLowerCase()}`, p.text, at)}>
+  const block = (p: Piece, at: string, named = false): React.ReactNode => (
+    <button key={at} className="piece w-full" title={`Copy: ${p.label}`} aria-label={`Copy ${p.label}: ${p.text}`} onClick={() => void copy(p.label === 'About' ? 'the text about you' : `the ${p.label.toLowerCase()}`, p.text, at)}>
+      {named && <span className="block truncate text-[11.5px] text-fg-muted">{p.label}</span>}
       <span className="line-clamp-4 whitespace-pre-line [overflow-wrap:anywhere]">{p.text}</span>
       {tick(at)}
     </button>
@@ -108,7 +115,7 @@ export function FormsWindow() {
         )}
         {!content.groups.length && <p className="py-10 text-center text-[12.5px] text-fg-muted">There is nothing in this resume yet.</p>}
         {content.groups.map((g, n) => (
-          <section key={n}>
+          <section key={n} data-group={g.title} className="scroll-mt-3">
             <div className="mb-1.5 flex min-h-6 items-center gap-2">
               <h2 className="min-w-0 flex-1 truncate text-[12px] font-semibold text-fg-muted">{g.title}</h2>
               {g.all && g.items[0].small.length > 1 && (
@@ -121,7 +128,7 @@ export function FormsWindow() {
               {g.items.map((x, i) => (
                 <div key={i} className={g.items.length > 1 || (x.small.length > 0 && x.long.length > 0) ? 'panel space-y-2 p-2.5' : 'space-y-2'}>
                   {x.small.length > 0 && <div className="flex flex-wrap gap-2">{x.small.map((p) => chip(p, `${n}/${i}/${p.label}/${p.text}`))}</div>}
-                  {x.long.map((p) => block(p, `${n}/${i}/${p.text}`))}
+                  {x.long.map((p) => block(p, `${n}/${i}/${p.text}`, x.long.some((o) => o.label !== p.label)))}
                 </div>
               ))}
             </div>

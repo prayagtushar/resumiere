@@ -39,7 +39,7 @@ const kindOf = (label: string): Kind | null => KINDS.find(([, re]) => re.test(pl
 /** "please share your CV with the below details" */
 const CALLS =
   /\b(?:following|below|mentioned|these|mandatory|required|your|ctc)\b[^\n:]{0,50}\b(?:details?|information|info)\b|\bdetails?\b[^\n:]{0,25}\b(?:below|required|needed)\b|\b(?:share|send|mention|provide|confirm|fill|revert|reply)\b[^\n:]{0,60}\b(?:following|below)\b/i
-const REQUEST = /\b(?:mention|share|send|provide|includ(?:e|ing)|specify|stat(?:e|ing)|indicat(?:e|ing)|confirm|furnish|quot(?:e|ing)|reply|revert|e-?mail|appl(?:y|ying)|along with)\b/i
+const REQUEST = /\b(?:mention|share|send|forward|submit|drop|what[’']?s ?app|provide|includ(?:e|ing)|specify|stat(?:e|ing)|indicat(?:e|ing)|confirm|furnish|quot(?:e|ing)|reply|revert|e-?mail|appl(?:y|ying)|along with)\b/i
 const PAYS = 'ctc|salary|compensation|package'
 /** The same inside a sentence. */
 const SAID = new RegExp(

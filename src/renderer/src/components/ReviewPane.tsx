@@ -52,6 +52,7 @@ interface Props {
   onCopyForJob?(link: string): void
   onForms?(): void
   onEmail?(): void
+  onChat?(): void
   /** All of the resume, what was set aside too, and the other ones in the folder. */
   data?: ResumeData
   others?: { name: string; doc: ResumeDoc }[]
@@ -117,7 +118,7 @@ export function ReviewPane(p: Props) {
           )}
           {visited.has('job') && (
             <div hidden={p.tab !== 'job'}>
-              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onWrite={p.onWrite} onTailor={aiReady(p.settings) ? () => (setAsk({ text: TAILOR, n: (ask?.n ?? 0) + 1 }), p.onTab('ask')) : undefined} ai={aiLabel(p.settings)} a4={p.resume?.page?.paper === 'a4'} />
+              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} onChat={p.onChat} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onWrite={p.onWrite} onTailor={aiReady(p.settings) ? () => (setAsk({ text: TAILOR, n: (ask?.n ?? 0) + 1 }), p.onTab('ask')) : undefined} ai={aiLabel(p.settings)} a4={p.resume?.page?.paper === 'a4'} />
             </div>
           )}
         </div>

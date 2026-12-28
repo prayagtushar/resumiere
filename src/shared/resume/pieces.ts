@@ -1,5 +1,6 @@
 import { codeOf, parts } from './address'
 import { endsOf } from './dates'
+import { draftAbout, draftHeadline } from './draft'
 import { kindOf, unmark } from './exports'
 import { plainName } from './name'
 import { isReferees, refereesOf } from './personal'
@@ -91,6 +92,15 @@ function personPieces(line: string): PieceGroup['items'][number] {
     small: [...piece('Name', who), ...piece('Job title', more[as] ?? ''), ...piece('Company', more.filter((_, i) => i !== as).join(', ')), ...piece('Phone', phone), ...piece('Email', mail)],
     long: piece('Reference', line)
   }
+}
+
+/** What to paste into LinkedIn, or Naukri, so that the profile says what the resume says. */
+export const PROFILE = 'For your LinkedIn profile'
+export function profilePieces(raw: ResumeData): PieceGroup[] {
+  const about = draftAbout(raw)
+  // One sentence is what the headline already says.
+  const long = [...piece('Headline', draftHeadline(raw)), ...(about.includes('\n') ? piece('About', about) : [])]
+  return long.length ? [{ title: PROFILE, items: [{ small: [], long }] }] : []
 }
 
 export function formPieces(raw: ResumeData): PieceGroup[] {

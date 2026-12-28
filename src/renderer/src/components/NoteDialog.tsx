@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, CircleAlert, Copy, Mail } from 'lucide-react'
+import { Check, CircleAlert, Copy, Mail, MessageCircle } from 'lucide-react'
 import { answersKept, asksAgain } from '../../../shared/resume/askedFor'
 import { letterGaps } from '../../../shared/resume/letter'
-import { firstGap, note, noteKinds, NOTES, type Note, type NoteKind } from '../../../shared/resume/note'
+import { chatWhole, firstGap, note, noteKinds, NOTES, type Note, type NoteKind } from '../../../shared/resume/note'
 import { refereesOf } from '../../../shared/resume/personal'
 import { newId, type ResumeDoc } from '../../../shared/resume/types'
 import { Dialog, PdfChip, Segmented, Spinner, Switch } from './ui'
@@ -13,6 +13,8 @@ export interface Attachment {
   name: string
   /** Opens the message with it. False when it didn't come to that. */
   mail(to: string, subject: string, body: string): Promise<boolean>
+  /** Opens a WhatsApp chat instead, with the file ready to drag in. */
+  chat(to: string, body: string): Promise<boolean>
   /** In Finder. */
   show(): Promise<void>
   /** To another window, with the pointer. */
@@ -21,6 +23,7 @@ export interface Attachment {
 
 const TITLES: Record<NoteKind, string> = {
   apply: 'Apply by email',
+  chat: 'Apply on WhatsApp',
   'follow-up': 'Follow up',
   confirm: 'Confirm the interview',
   thanks: 'Thank-you note',
@@ -59,7 +62,8 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   const to = useRef<HTMLInputElement>(null)
   const text = useRef<HTMLTextAreaElement>(null)
   // "Send your resume with your current CTC and notice period": what you answered before is filled in.
-  const post = (first === 'apply' && doc.job?.post) || ''
+  const applying = first === 'apply' || first === 'chat'
+  const post = (applying && doc.job?.post) || ''
   const again = asksAgain(post)
   const [keep, setKeep] = useState(true)
   const [mine, setMine] = useState(false)
@@ -68,7 +72,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
     const plain = v.body
     void window.api.answers().then((answers) => {
       if (!answers.length) return
-      setWritten((w) => (w.apply?.body === plain ? { ...w, apply: { ...w.apply, body: note('apply', doc, answers).body } } : w))
+      setWritten((w) => (w[first]?.body === plain ? { ...w, [first]: { ...w[first], body: note(first, doc, answers).body } } : w))
       setMine(true)
     }, () => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -81,6 +85,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mine])
   const gaps = letterGaps(v.body)
+  const whole = kind === 'chat' ? chatWhole(doc, v.to) : ''
   const nextGap = (): void => {
     const el = text.current!
     const gap = gaps.find((g) => g.at >= el.selectionEnd) ?? gaps[0]
@@ -88,7 +93,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
     el.setSelectionRange(gap.at, gap.at + gap.text.length)
   }
   const keepAnswers = (): void => {
-    if (!again || !keep || kind !== 'apply') return
+    if (!again || !keep || kind !== first) return
     void window.api.answers().then((answers) => {
       const next = answersKept(answers, post, v.body, newId)
       return next === answers ? undefined : window.api.keepAnswers(next)
@@ -105,8 +110,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
     keepAnswers()
     if (!attach) return send(window.api.writeMail(v.to, v.subject, v.body))
     setBusy(true)
-    void attach
-      .mail(v.to, v.subject, v.body)
+    void (kind === 'chat' ? attach.chat(whole, v.body) : attach.mail(v.to, v.subject, v.body))
       .then((ok) => ok && onClose(), onError)
       .finally(() => setBusy(false))
   }
@@ -135,8 +139,8 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
           <button className="btn btn-outline ml-auto" onClick={copy}>
             {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy'}
           </button>
-          <button className="btn btn-primary" disabled={busy} onClick={open}>
-            {busy ? <Spinner size={11} /> : <Mail size={13} />} Open in {app.name || 'Mail'}
+          <button className="btn btn-primary" disabled={busy || (kind === 'chat' && !whole)} onClick={open}>
+            {busy ? <Spinner size={11} /> : kind === 'chat' ? <MessageCircle size={13} /> : <Mail size={13} />} Open {kind === 'chat' ? 'WhatsApp' : `in ${app.name || 'Mail'}`}
           </button>
         </>
       }
@@ -145,19 +149,35 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
         {kinds.length > 1 && <Segmented<NoteKind> label="What to write" value={kind} onChange={go} options={kinds.map((k) => ({ value: k, label: NOTES[k] }))} />}
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="label">To</span>
-            <input ref={to} type="email" className="field" value={v.to} placeholder="name@company.com" onChange={(e) => setV({ ...v, to: e.target.value })} />
+            <span className="label">{kind === 'chat' ? 'WhatsApp number' : 'To'}</span>
+            <input
+              ref={to}
+              type={kind === 'chat' ? 'tel' : 'email'}
+              className="field"
+              value={v.to}
+              placeholder={kind === 'chat' ? '+91 98765 43210' : 'name@company.com'}
+              aria-describedby={kind === 'chat' && !whole ? 'chat-country' : undefined}
+              onChange={(e) => setV({ ...v, to: e.target.value })}
+            />
           </label>
-          <label className="block">
-            <span className="label">Subject</span>
-            <input className="field" value={v.subject} title={v.subject} onChange={(e) => setV({ ...v, subject: e.target.value })} />
-          </label>
+          {kind === 'chat' ? (
+            !whole && (
+              <p id="chat-country" className="self-end pb-2.5 text-xs leading-snug text-fg-muted">
+                {v.to.trim() ? 'Put the country in front, like +91 or +44.' : 'The number they want resumes at.'}
+              </p>
+            )
+          ) : (
+            <label className="block">
+              <span className="label">Subject</span>
+              <input className="field" value={v.subject} title={v.subject} onChange={(e) => setV({ ...v, subject: e.target.value })} />
+            </label>
+          )}
         </div>
         <label className="block">
           <span className="label">Message</span>
           <textarea ref={text} className="field block max-h-[max(9rem,calc(100vh-22.5rem))]" rows={12} value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} />
         </label>
-        {(gaps.length > 0 || (again && kind === 'apply')) && (
+        {(gaps.length > 0 || (again && kind === first)) && (
           <div className="-mt-1 flex min-h-6 items-center gap-3">
             {gaps.length > 0 && (
               <button className="flex min-w-0 items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-[12px] text-warning hover:underline" title="Go to the next [gap] in the message" onClick={nextGap}>
@@ -165,7 +185,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
                 <span className="truncate">{gaps.length === 1 ? '1 gap to fill in' : `${gaps.length} gaps to fill in`}</span>
               </button>
             )}
-            {again && kind === 'apply' && (
+            {again && kind === first && (
               <label className="ml-auto flex shrink-0 items-center gap-2 text-[12.5px] text-fg-muted" title="Pay, notice period and place. They stay on this Mac, under “Your answers” in the window for online forms.">
                 Keep my answers for next time
                 <Switch on={keep} onChange={setKeep} label="Keep my answers for next time" />
@@ -176,7 +196,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
         {attach && (
           <div className="flex items-center gap-3">
             <PdfChip name={attach.name} className="max-w-[60%] shrink-0" onDrag={attach.drag} onShow={attach.show} onError={onError} />
-            <p className="min-w-0 flex-1 text-xs leading-snug text-fg-muted">{app.attaches ? 'Attached when Mail opens.' : 'Finder shows it with your email. Drag it into the message there.'}</p>
+            <p className="min-w-0 flex-1 text-xs leading-snug text-fg-muted">{kind === 'chat' ? 'Finder opens with it. Drag it into the chat.' : app.attaches ? 'Attached when Mail opens.' : 'Finder shows it with your email. Drag it into the message there.'}</p>
           </div>
         )}
         {kind === 'follow-up' && <p className="text-xs text-fg-muted">{company || 'It'} then goes back to “{doc.job?.status === 'interview' ? 'Interviewing' : 'Waiting to hear'}”, and you’re reminded again in a week.</p>}

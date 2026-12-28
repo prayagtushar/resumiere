@@ -123,6 +123,7 @@ export const api: RendererApi = {
   writeMail: (to, subject, body) => invoke('write_mail', { to, subject, body }),
   mailApp: () => invoke('mail_app'),
   mailPdf: (docId, name, to, subject, body) => invoke('mail_pdf', { docId, name, to, subject, body }),
+  chatPdf: (docId, name, to, body) => invoke('chat_pdf', { docId, name, to, body }),
   showPdf: (docId, name) => invoke('show_pdf', { docId, name }),
   dragPdf: (docId, name) => invoke('drag_pdf', { docId, name }),
   pasteboardFiles: () => invoke('pasteboard_files'),

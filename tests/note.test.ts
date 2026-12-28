@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyJob, needsFollowUp } from '../src/shared/resume/job'
-import { afterNote, firstGap, note, noteKinds, type NoteKind } from '../src/shared/resume/note'
+import { afterNote, chatWhole, firstGap, note, noteKinds, type NoteKind } from '../src/shared/resume/note'
 import { parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { blankData } from '../src/shared/resume/blank'
 import type { JobInfo, ResumeDoc } from '../src/shared/resume/types'
@@ -131,6 +131,26 @@ describe('applying by email', () => {
   it('is where the follow-up goes too, unless somebody there has a name', () => {
     expect(note('follow-up', doc({ post })).to).toBe('jobs@northwind.example')
     expect(note('follow-up', doc({ post, notes: 'ana.ruiz@northwind.example' })).to).toBe('ana.ruiz@northwind.example')
+  })
+})
+
+describe('applying on WhatsApp', () => {
+  const post = 'Copperleaf Foods is hiring.\nWhatsApp your CV to 98765 43210 with your current CTC and notice period.\n\nRegards,\nPriya N'
+  it('is a few lines to the number in the post, with what they ask for', () => {
+    const { to, subject, body } = note('chat', doc({ status: 'preparing', role: 'Accountant', company: 'Copperleaf Foods', post }), [{ id: 'a', ask: 'Notice period', say: '30 days' }])
+    expect([to, subject]).toEqual(['+91 98765 43210', ''])
+    expect(body).toBe('Hello Priya N,\n\nI would like to apply for the Accountant position at Copperleaf Foods. My resume is attached.\n\nThe details you asked for:\n- Current CTC: [current CTC]\n- Notice period: 30 days\n\nThank you,\nDana Whitfield')
+  })
+  it('asks for the country only where nothing tells it', () => {
+    const uae = (phone: string): ResumeDoc => {
+      const d = doc({ post: 'WhatsApp your CV to 050 123 4567' }, { page: { paper: 'a4', fit: 0 } })
+      return { ...d, data: { ...d.data, basics: { ...d.data.basics, phone } } }
+    }
+    expect([note('chat', uae('')).to, chatWhole(uae(''), '050 123 4567')]).toEqual(['050 123 4567', ''])
+    expect(note('chat', uae('+971 52 765 4321')).to).toBe('+971501234567')
+  })
+  it('starts without a number when the post has none', () => {
+    expect(note('chat', doc({ role: '', company: '', post: '' }))).toEqual({ to: '', subject: '', body: 'Hello,\n\nI would like to apply for the position you posted. My resume is attached.\n\nThank you,\nDana Whitfield' })
   })
 })
 

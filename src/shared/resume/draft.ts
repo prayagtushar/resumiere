@@ -33,14 +33,14 @@ const EVERYDAY = new Set(SKILLS.map((s) => s.name).filter((n) => !/\p{Lu}/u.test
 export const inside = (skill: string): string =>
   EVERYDAY.has(skill.toLowerCase()) || /^\p{Lu}\p{Ll}+(?:ing|tion|sion|ment|ance|ence)$|^\p{Lu}\p{Ll}+(?: (?:and |or )?\p{Ll}+)+$/u.test(skill) ? skill[0].toLowerCase() + skill.slice(1) : skill
 
-/** Three skills, one from each group while there are groups to take from. */
-function topSkills(sections: Section[]): string[] {
+/** Three skills, or as many as asked for, one from each group while there are groups to take from. */
+function topSkills(sections: Section[], most = 3): string[] {
   const rows = sections
     .flatMap((s) => (s.kind === 'skills' && !NOT_SKILLS.test(s.title) ? s.items.filter((r) => !NOT_SKILLS.test(r.label)) : []))
     .map((r) => unmark(r.value.trim() ? r.value : r.label).split(/[,;•·|]\s*(?![^(]*\))/).map((x) => x.replace(/\s*\([^)]*\)/g, '').replace(LEVEL, '').trim()).filter((x) => x && x.length < 32 && !SPOKEN.test(x)))
   const out: string[] = []
-  for (let n = 0; n < 3; n++) for (const r of rows) if (r[n] && !out.includes(r[n])) out.push(r[n])
-  return out.slice(0, 3)
+  for (let n = 0; n < most; n++) for (const r of rows) if (r[n] && !out.includes(r[n])) out.push(r[n])
+  return out.slice(0, most)
 }
 
 export const and = (list: string[]): string => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : (list[0] ?? ''))
@@ -172,6 +172,38 @@ const holdings = (data: ResumeData, now: Date): string[] =>
     )
   ].filter((t) => t.trim() && !NOT_HELD.test(t))
 
+/** The line under your name on LinkedIn, of at most 220 signs: the job, what you work with, your best result. */
+export function draftHeadline(raw: ResumeData, now = new Date()): string {
+  const data = clean(raw)
+  const sections = visible(data.sections)
+  const [job] = jobsIn(sections, 'work')
+  const title = job ? calmWords(plainTitle(job.title)) : ''
+  const where = job && goesOn(job.date) ? calmWords(unmark(job.subtitle).trim().replace(/\.$/, '')) : ''
+  const who = title && where ? `${title} at ${where}` : unmark(data.basics.headline).trim() || title || (personIn(sections, now)?.short ?? '')
+  // Beside the job of today stands what was achieved in it, and older results only when it has none. "Lead a team of 5" is a duty.
+  const here = sections.flatMap((s): Section[] => (job && s.kind === 'entries' && s.items.includes(job) ? [{ ...s, items: [job] }] : []))
+  const short = [here, sections].flatMap((from) => bestFor(from, '', 8).map((r) => r.t).filter((t) => t.length <= 90 && hasNumber(t) && DID.test(t)))
+  const done = short[0]
+  let out = who
+  for (const more of [topSkills(sections).join(', '), done ?? '']) if (more && out.length + more.length + 3 <= 220) out = out ? `${out} | ${more}` : more
+  return out
+}
+
+/** The "About" of a profile, in your own voice. At most 1,000 signs, which is what Naukri takes; LinkedIn has room for more. */
+export function draftAbout(raw: ResumeData, now = new Date()): string {
+  const sections = visible(clean(raw).sections)
+  const summary = sections.find((s) => s.kind === 'text' && /summary|profile|about|objective/i.test(s.title))
+  const person = personIn(sections, now)
+  const first = (summary?.kind === 'text' && !gapsIn(summary.body).length && unmark(summary.body).trim()) || (person ? `${person.said}.` : '')
+  const skills = topSkills(sections, 10)
+  const text = (done: string[]): string =>
+    [first, done.length ? `Some of what I have done:\n${done.map((t) => `• ${t}`).join('\n')}` : '', skills.length > 1 ? `What I work with: ${skills.join(', ')}` : ''].filter(Boolean).join('\n\n')
+  // What the summary already says needs no second telling.
+  const done = bestFor(sections, '', 3).map((r) => r.t).filter((t) => !first.includes(t))
+  while (done.length && text(done).length > 1000) done.pop()
+  return text(done)
+}
+
 /** What the post asks for and the resume has: the papers someone holds, and the skills. */
 function askedOf(raw: ResumeData, post: string, now: Date): { papers: string[]; skills: string[] } {
   const got = matchJob(post, aiText(raw)).keywords.filter((k) => (k.found || k.said) && k.kind !== 'term')
@@ -196,6 +228,13 @@ export function draftMail(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role'
     ...(details ? [details] : []),
     'I would be glad to tell you more. Thank you for your time.'
   ].join('\n\n')
+}
+
+/** The same for a chat, in two sentences. */
+export function draftChat(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role'>, now = new Date()): string {
+  const person = personIn(visible(clean(raw).sections), now)
+  const [role, company] = [job.role.trim(), job.company.trim()]
+  return `I would like to apply for ${role ? `the ${role} position` : 'the position you posted'}${company ? ` at ${company}` : ''}.${person ? ` ${person.said}.` : ''} My resume is attached.`
 }
 
 /** A letter with everything in it that the resume and the job post can say. What only the person knows is a [gap]. */

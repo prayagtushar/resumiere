@@ -1,7 +1,7 @@
 import type { FormAnswer } from '../ipc'
 import { detailLines, detailsFor } from './askedFor'
-import { applyAddress, askedReference, askedSubject, signedBy } from './byMail'
-import { draftMail } from './draft'
+import { applyAddress, askedReference, askedSubject, chatNumber, shownNumber, signedBy, wholeNumber } from './byMail'
+import { draftChat, draftMail } from './draft'
 import { daysSince, hasFollowed, interviewed, today, withStatus } from './job'
 import { greetingFor, letterGaps, letterText } from './letter'
 import { isFinished } from './letterReuse'
@@ -10,11 +10,11 @@ import { refereesOf } from './personal'
 import type { JobInfo, ResumeDoc } from './types'
 import { clock } from './when'
 
-/** What to write to them: the application itself, after a week of silence, before and after an interview, who can tell
+/** What to write to them: the application itself, by email or in a chat, after a week of silence, before and after an interview, who can tell
  *  more, the four answers to an offer, and to step back. */
-export type NoteKind = 'apply' | 'follow-up' | 'confirm' | 'thanks' | 'references' | 'accept' | 'time' | 'more' | 'decline' | 'withdraw'
+export type NoteKind = 'apply' | 'chat' | 'follow-up' | 'confirm' | 'thanks' | 'references' | 'accept' | 'time' | 'more' | 'decline' | 'withdraw'
 /** On a button. */
-export const NOTES: Record<NoteKind, string> = { apply: 'Apply', 'follow-up': 'Ask for news', confirm: 'Confirm', thanks: 'Say thanks', references: 'References', accept: 'Accept', time: 'Ask for time', more: 'Ask for more', decline: 'Decline', withdraw: 'Withdraw' }
+export const NOTES: Record<NoteKind, string> = { apply: 'Apply', chat: 'Apply', 'follow-up': 'Ask for news', confirm: 'Confirm', thanks: 'Say thanks', references: 'References', accept: 'Accept', time: 'Ask for time', more: 'Ask for more', decline: 'Decline', withdraw: 'Withdraw' }
 
 /** What there is to write at this point, the likeliest first. */
 export function noteKinds(job: JobInfo, now = new Date()): NoteKind[] {
@@ -40,6 +40,13 @@ export interface Note {
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
 
+/** The number typed for a chat, whole: its country comes from the resume and the post when it isn't there. */
+export const chatWhole = (doc: ResumeDoc, said: string): string => wholeNumber(said, { own: doc.data.basics.phone, post: doc.job?.post, a4: doc.page?.paper === 'a4' })
+function chatTo(doc: ResumeDoc): string {
+  const said = chatNumber(doc.job?.post ?? '') ?? ''
+  return said.startsWith('+') ? said : shownNumber(chatWhole(doc, said)) || said
+}
+
 /** A short email about an application, ready to send but for its [gaps]. `answers` are your own to what forms ask. */
 export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = []): Note {
   const { job, letter, data } = doc
@@ -59,11 +66,18 @@ export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = [])
   const sign = ['Kind regards,', name, phone].filter(Boolean).join('\n')
   // What somebody wrote to a person there goes before an address for everybody.
   const to = `${job?.notes ?? ''} ${letter?.to ?? ''}`.match(EMAIL)?.[0].replace(/\.$/, '') ?? ''
-  if (kind === 'apply') {
+  if (kind === 'apply' || kind === 'chat') {
     const ref = askedReference(job?.post ?? '')
     const from = signedBy(job?.post ?? '')
     const asked = detailsFor(job?.post ?? '', data, answers)
     const details = asked.length ? `The details you asked for:\n${detailLines(asked)}` : ''
+    // A chat is read on a phone: who, for what, and the file.
+    if (kind === 'chat')
+      return {
+        to: chatTo(doc),
+        subject: '',
+        body: [`Hello${from ? ` ${from}` : ''},`, draftChat(data, { company, role }), details, ['Thank you,', name].filter(Boolean).join('\n')].filter(Boolean).join('\n\n')
+      }
     return {
       to: applyAddress(job?.post ?? '') ?? to,
       subject: askedSubject(job?.post ?? '') || `${role ? `Application for ${role}` : 'Job application'}${ref ? ` (${ref})` : ''}${name ? `: ${name}` : ''}`,

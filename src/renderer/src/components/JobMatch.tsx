@@ -1,11 +1,11 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronDown, ClipboardCopy, ClipboardList, Clock, ExternalLink, Mail, MessagesSquare, Pencil, Plus, Sparkles, TrendingUp, Undo2, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronDown, ClipboardCopy, ClipboardList, Clock, ExternalLink, Mail, MessageCircle, MessagesSquare, Pencil, Plus, Sparkles, TrendingUp, Undo2, X } from 'lucide-react'
 import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField } from './DayField'
 import { addDay, OpenLink, openPost, quoted, Ring, useStartIn } from './ui'
-import { applyAddress } from '../../../shared/resume/byMail'
+import { applyAddress, chatNumber } from '../../../shared/resume/byMail'
 import { unmark } from '../../../shared/resume/exports'
 import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
 import { STATUSES, ahead, closesWhen, interviewWhen, isApplication, needsFollowUp, sentLabel, today, webLink, withStatus } from '../../../shared/resume/job'
@@ -42,6 +42,8 @@ interface Props {
   onForms?(): void
   /** An email to apply with, for a post that gives an address. */
   onEmail?(): void
+  /** Applies in a WhatsApp chat. */
+  onChat?(): void
   /** The resume with all it holds, and the other ones: they have the lines worth using here. */
   data?: ResumeData
   others?: { name: string; doc: ResumeDoc }[]
@@ -60,7 +62,7 @@ interface Props {
 /** Something to compare with. A link alone says where the post is, not what it asks for. */
 const isPost = (text: string): boolean => !!text.trim() && !onlyLink(text)
 
-export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, data, others, onPutIn, onSent, onInterview, onWrite, onTailor, ai, a4 }: Props) {
+export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, onChat, data, others, onPutIn, onSent, onInterview, onWrite, onTailor, ai, a4 }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (isPost(deferredJd) ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
@@ -111,6 +113,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
     return [had, fitFirst(deferredData, deferredJd).filter((t) => !had.some((h) => h.entry === t.entry && (h.line === t.line || h.first)))]
   }, [mine, gone, deferredData, deferredJd, m, others])
   const address = useMemo(() => applyAddress(deferredJd), [deferredJd])
+  const chat = useMemo(() => chatNumber(deferredJd), [deferredJd])
   const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy && !k.said) ?? []
   const said = m?.keywords.filter((k) => k.said) ?? []
   const have = m?.keywords.filter((k) => k.found || k.coveredBy) ?? []
@@ -164,6 +167,11 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                 {onEmail && address && (
                   <button className="btn h-7 px-2" onClick={onEmail} title={`They ask for resumes at ${address}. Opens an email with yours`}>
                     <Mail size={13} /> Email it
+                  </button>
+                )}
+                {onChat && chat && (
+                  <button className="btn h-7 px-2" onClick={onChat} title={`They take resumes on WhatsApp at ${chat}. Opens a chat with a few lines from you`}>
+                    <MessageCircle size={13} /> WhatsApp it
                   </button>
                 )}
                 <button className="btn h-7 px-2" onClick={onForms} title="Copy for online forms: a small window over your browser with this resume in pieces, one click to copy each">

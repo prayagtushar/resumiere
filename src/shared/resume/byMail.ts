@@ -1,4 +1,4 @@
-/** What a job post says about applying by email: "Send your resume to jobs@…, with the job title in the subject line." */
+/** What a job post says about applying by email or in a chat: "Send your resume to jobs@…, with the job title in the subject line." */
 
 const ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi
 /** "jobs [at] harbor (dot) com" */
@@ -33,6 +33,86 @@ export function askedSubject(post: string): string {
   const m = post.match(new RegExp(`\\bsubject(?: line| of (?:the|your) e-?mail)?\\b(?! matter)[^.\\n"“‘]{0,30}${quoted}`, 'i')) ?? post.match(new RegExp(`${quoted}[^.\\n"“‘]{0,30}\\b(?:in|as|for) (?:the |your )?(?:e-?mail )?subject\\b`, 'i'))
   return m?.[1].replace(/[.,;]$/, '').trim() ?? ''
 }
+
+/** What could be a phone number, or a few of them in a row. */
+const DIGITS = /(?:\+\s?|\b00)?\(?\d[\d() .-]*\d/g
+/** The first phone number in it, as it is written there. A date and "25000 - 35000" are none. */
+function firstNumber(text: string): { said: string; at: number; end: number } | null {
+  for (const m of text.matchAll(DIGITS)) {
+    if (/^\d{1,2}([.-])\d{1,2}\1\d{2,4}$|^\d+00 ?- ?\d+00$/.test(m[0])) continue
+    // "98765 43210 91234 56780" are two.
+    let [end, count] = [0, 0]
+    for (const g of m[0].matchAll(/\d+/g)) {
+      if (count >= 10) break
+      count += g[0].length
+      end = g.index + g[0].length
+    }
+    if (count >= 8 && count <= 15) return { said: m[0].slice(0, end).trim(), at: m.index, end: m.index + end }
+  }
+  return null
+}
+
+const CHAT = /what[’']?s ?app(?:\d(?=\s))?(?![a-z])/gi
+const TOLL_FREE = /^\(?(?:1[ -]?)?\(?8(?:00|33|44|55|66|77|88)\b|^18[06]0/
+const CHAT_LINK = /\b(?:wa\.me\/|(?:api|web)\.whatsapp\.com\/send\/?\?(?:[^\s"]{0,200}&)?phone=)(?:\+|%2B)?(\d{8,15})(?!\d)/i
+/** The number a post takes resumes at on WhatsApp, as it is written there: "WhatsApp your CV to 98765 43210". */
+export function chatNumber(text: string): string | null {
+  // Copied from a phone, a number has signs around it that nobody sees.
+  const post = text.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069]/g, '').replace(/[\u00a0\u2000-\u200a\u202f]/g, ' ').replace(/[\u2010\u2011]/g, '-')
+  const link = post.match(CHAT_LINK)
+  if (link) return `+${link[1]}`
+  let found: { said: string; worth: number } | null = null
+  let wanted = false
+  for (const m of post.matchAll(CHAT)) {
+    const end = m.index + m[0].length
+    const after = post.slice(end, end + 100).split(/\n\s*\n/)[0]
+    const before = post.slice(Math.max(0, m.index - 120), m.index).split('\n').at(-1)!
+    // A group is there to read job posts in.
+    if (/^\s*(?:group|channel|communit)/i.test(after)) continue
+    const sentence = `${before.split(/(?<=[a-z)][.!?])\s+(?=[A-Z])/).at(-1)!} ${after.split(/(?<=[a-z\d][.!?])\s+(?=[A-Z])|\n/)[0]}`
+    const asks = ASKS.test(sentence)
+    if (/\b(?:never|beware|fake|fraud|scams?)\b/i.test(sentence) || (!asks && (OTHER.test(sentence) || /\b(?:not|report|n[’']t)\b/i.test(sentence)))) continue
+    wanted ||= asks
+    const last = [...before.matchAll(DIGITS)].at(-1)
+    const near = last && before.length - last.index < 45 ? firstNumber(before.slice(last.index)) : null
+    const next = firstNumber(after)
+    // Side by side with the word, or else in the words after it: "98765 43210 (WhatsApp only), or call 0120 …".
+    const beside = near && /^[\s([/:–—-]*$/.test(before.slice(last!.index + near.end))
+    const said = (next && /^(?:[\s:@.–—-]|\b(?:us|me|no|number|at|on|to)\b)*$/i.test(after.slice(0, next.at)) ? next : beside ? near : (next ?? near))?.said
+    if (said && !TOLL_FREE.test(said) && (!found || (asks && found.worth < 2))) found = { said, worth: asks ? 2 : 1 }
+  }
+  if (found || !wanted) return found?.said ?? null
+  // "WhatsApp your CV", and the only number is on another line.
+  const all = post.split('\n').flatMap((l) => firstNumber(l)?.said ?? []).filter((n) => !TOLL_FREE.test(n))
+  return new Set(all.map((n) => n.replace(/\D/g, '').slice(-10))).size === 1 ? all[0] : null
+}
+
+const COUNTRY = /^(?:1|7|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58]|\d{3})/
+const INDIA = /\b(?:india|lpa|ctc|lakhs?|lacs?|inr|pvt)\b|₹/i
+/** Its digits with the country in front, as WhatsApp needs them, or '' when nobody can tell which country. Where it isn't
+ *  written, `own` helps, the number on the resume: most people apply where they live. So do the post and the paper. */
+export function wholeNumber(said: string, { own = '', post = '', a4 = false } = {}): string {
+  const all = said.replace(/\(0\)/, '').replace(/\D/g, '')
+  if (/^\s*(?:\+|00)/.test(said)) {
+    const digits = all.replace(/^00/, '')
+    return digits.length >= 8 && digits.length <= 15 ? digits : ''
+  }
+  if (/^91[6-9]\d{9}$|^1[2-9]\d\d[2-9]\d{6}$|^447\d{9}$|^9715\d{8}$/.test(all)) return all
+  const local = all.replace(/^0/, '')
+  const mine = own && wholeNumber(own, { post, a4 })
+  const code = mine && mine.match(COUNTRY)![0]
+  const alike = !!code && mine.length - code.length === local.length
+  if (alike && mine[code.length] === local[0]) return code + local
+  const indian = /^0?[6-9]\d{9}$/.test(all)
+  if (indian && (INDIA.test(post) || /^\s*\d{5}[ -]\d{5}\s*$/.test(said))) return `91${local}`
+  if (/^07\d{9}$/.test(all)) return `44${local}`
+  if (indian && a4) return `91${local}`
+  if (/^[2-9]\d\d[2-9]\d{6}$/.test(all) && !a4) return `1${all}`
+  return alike ? code + local : ''
+}
+/** "+91 98765 43210" */
+export const shownNumber = (digits: string): string =>
+  /^91\d{10}$/.test(digits) ? `+91 ${digits.slice(2, 7)} ${digits.slice(7)}` : /^1\d{10}$/.test(digits) ? `+1 (${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}` : /^44\d{10}$/.test(digits) ? `+44 ${digits.slice(2, 6)} ${digits.slice(6)}` : digits && `+${digits}`
 
 /** Who wrote the post, where a recruiter's mail is signed: "Regards,\nPriya N". A team, a company and an address are nobody. */
 export function signedBy(post: string): string {

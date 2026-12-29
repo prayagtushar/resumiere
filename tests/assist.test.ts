@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assistantPrompt, carryOut, carryOutAll, holdBack, letterParts, outline, placeOf, recap, rulesText, toRemember, understand, understandTex, unsaid, whereIs, wordsIn, type Ask, type Edit } from '../src/shared/resume/assist'
+import { assistantPrompt, cameWith, carryOut, carryOutAll, holdBack, letterParts, outline, placeOf, recap, rulesText, toRemember, understand, understandTex, unsaid, whereIs, wordsIn, type Ask, type Edit } from '../src/shared/resume/assist'
 import { fileText, parseResume, resumeLosses } from '../src/shared/resume/parse'
 import type { Entry, ResumeDoc } from '../src/shared/resume/types'
 
@@ -107,6 +107,7 @@ describe('what it may do', () => {
     const had = `${text} https://linkedin.com/in/dana`
     expect(get(ask('add', 's2.1', '[Portfolio](linkedin.com/in/dana)'))[0]).toMatchObject({ text: '[Portfolio](linkedin.com/in/dana)' })
     const odd = (t: string): string[] => unsaid(get(ask('add', 's2.1', t))[0], had)
+    expect([cameWith(['65'], 'A team of 65.'), cameWith(['65'], '1,650 or 65,000'), cameWith(['65', '7'], 'A team of 65'), cameWith([''], 'A'), cameWith([], 'A'), cameWith(['evil.example/x?a=(1)'], 'https://Evil.example/x?a=(1)')]).toEqual([true, false, false, false, false, true])
     // One letter and an ending can be a site, and a degree.
     for (const site of ['x.com/evil', 't.me/evil', 'm.me/evil', 't.co/evil', 'g.dev/evil', 'b.link/evil']) expect(odd(`See ${site}`)).toEqual([site])
     for (const degree of ['B.Tech/BE', 'M.Tech/M.E.', 'B.Com/BBA', 'b.sc/bca', 'M.Phil/Ph.D.', 'M.Ed/B.Ed', 'B.Des/B.Arch', 'D.Pharm/B.Pharm', 'B.Eng/BSc']) expect(odd(`Holds a ${degree}`), degree).toEqual([])

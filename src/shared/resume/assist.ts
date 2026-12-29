@@ -463,7 +463,7 @@ export const texWords = (tex: string): string =>
 export const inLetter = (e: Edit): boolean => 'spot' in e && (e.spot.on === 'letter' || e.spot.on === 'letterhead')
 
 /** Anything long enough to be called, however it is written. */
-const CALLABLE = /\d(?:[^\p{L}\d\n,%$€£₹]{0,3}\d){6,}/gu
+export const CALLABLE = /\d(?:[^\p{L}\d\n,%$€£₹]{0,3}\d){6,}/gu
 
 /** They asked for it to go: "take my phone number off". */
 const TAKE_OFF = /\b(?:remove|delete|take|drop|hide|leave|without|no|erase|clear)\b[^.\n]{0,60}\b(?:phone|numbers?|mobile|cell|e-?mail|name|contact)\b/i
@@ -487,6 +487,10 @@ export function unsaid(edit: Edit, known: string, typed = known, post = '', tex 
   }
   return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(`${known}\n${texWords(tex)}`, edit.do === 'replace' ? texWords(now) : now)])]
 }
+
+/** Whether all that is asked about stands in a post, or in the message around one. */
+export const cameWith = (check: string[], posts: string): boolean =>
+  check.length > 0 && check.every((c) => !!c && new RegExp(`(?<![\\d.,])${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d]|[.,]\\d)`, 'i').test(posts))
 
 /** What always holds, written by the person: for every resume, for this one, and what is known about them. */
 export interface Rules {

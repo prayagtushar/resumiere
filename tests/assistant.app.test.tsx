@@ -277,7 +277,9 @@ describe('something for one job, on a resume for all', () => {
     expect(talk(w)).toMatch(/Which of the two[^]*Pastry Chef[^]*You: The first\.\n\nPerson: Why\?/)
   })
   it('a post is no proof, and neither is what the assistant said itself', async () => {
-    const asked = /Is \+91 98400 12345 right\? You haven’t said that\./
+    const asked = /Is \+91 98400 12345 right\? It came with the job post\./
+    const unsure = /Is \+91 98400 67890 right\? I can’t tell whether it’s yours\./
+    const other = edit('change', 'phone', '+91 98400 67890')
     const change = edit('change', 'phone', '+91 98400 12345')
     // The last line sounds like somebody's own words. Whose they are can't be told.
     const w = await begin({ [A]: file(person('Dana Whitlock')) })
@@ -288,20 +290,53 @@ describe('something for one job, on a resume for all', () => {
     expect(w.settings.memory).toEqual([])
     await click('Skip')
     // One that is told from the first person.
-    await say('I’m hiring a Pastry Chef for my team at Cedar Bakery! Requirements: 5+ years of experience, own knives. Send your resume, my number is +91 98400 12345.')
-    await reply(w, { reply: 'That is a post.', edits: [change] })
-    expect(chat()).toMatch(asked)
-    expect((await now(w)).data.basics.phone).toBe('(503) 555-0148')
-    await click('Skip')
+    w.pages.set('https://cedar.example/about', '<html><body><main><h1>About us</h1></main></body></html>')
+    for (const [n, text] of [
+      'I’m hiring a Pastry Chef for my team at Cedar Bakery! Requirements: 5+ years of experience, own knives. Send your resume, my number is +91 98400 67890.',
+      // With whom to call on top, as in a resume, and a link that is no job.
+      'Priya Nair\npriya@cedar.example, +91 98400 67890\nI’m hiring a chef for my team. You must have 5+ years. More: https://cedar.example/about'
+    ].entries()) {
+      await say(text)
+      expect(w.ai).toHaveLength(n + 2)
+      await reply(w, { reply: 'That is a post.', edits: [other, edit('add', 's2.1', 'Baked for 5+ years')], remember: ['Is hiring a chef for the team.'] })
+      expect(chat()).toMatch(unsure)
+      expect(chat()).toMatch(/Is 5 right\? I can’t tell whether it’s yours\./)
+      expect((await now(w)).data.basics.phone).toBe('(503) 555-0148')
+      expect(w.settings.memory).toEqual([])
+      await click('Skip')
+      await click('Skip')
+    }
     await say('And now?')
-    await reply(w, { reply: 'Shall I set your number to +91 98400 12345?' })
+    await reply(w, { reply: 'Shall I set your number to 503 555 0777?' })
     await say('Why would you?')
-    await reply(w, { reply: 'Done.', edits: [change] })
-    expect(chat()).toMatch(asked)
+    await reply(w, { reply: 'Done.', edits: [edit('change', 'phone', '503 555 0777')] })
+    expect(chat()).toMatch(/Is 503 555 0777 right\? You haven’t said that\./)
     expect((await now(w)).data.basics.phone).toBe('(503) 555-0148')
     await say('My number is +91 98400 12345 now')
     await reply(w, { reply: 'Done.', edits: [change] })
     expect((await now(w)).data.basics.phone).toBe('+91 98400 12345')
+  })
+  it('what they say of themselves beside a post counts, and so does a yes', async () => {
+    const w = await begin({ [A]: file(person('Dana Whitlock', job())) })
+    const last = async (): Promise<string> => bullets(await now(w)).at(-1)!
+    await say(`Which skills does it want? I also led a team of 23 at Acme from 2015-2017.\n\n${POST}`)
+    await reply(w, { reply: 'Leading.', edits: [edit('add', 's2.1', 'Led a team of 23 from 2015 to 2017')] })
+    expect(await last()).toBe('Led a team of 23 from 2015 to 2017')
+    await say('I look like a strong candidate, with 5+ years in kitchens. You should say so.')
+    await reply(w, { reply: 'It does now.', edits: [edit('add', 's2.1', 'Cooked for 5+ years')] })
+    expect(await last()).toBe('Cooked for 5+ years')
+    await say('What else?')
+    await reply(w, { reply: 'I could write that you cut errors by 40%. My number is 503 555 0777. Shall I?' })
+    await say('Yes, do it')
+    await reply(w, { reply: 'Done.', edits: [edit('add', 's2.1', 'Cut errors by 40%'), edit('change', 'phone', '503 555 0777')] })
+    expect(await last()).toBe('Cut errors by 40%')
+    expect(chat()).toMatch(/Is 503 555 0777 right\? You haven’t said that\./)
+  })
+  it('a post that starts with whom to call is one', async () => {
+    const w = await begin()
+    await say(`Priya Nair, priya@cedar.example, +91 98400 12345\n${OTHER}`)
+    expect(w.ai).toHaveLength(0)
+    expect(chat()).toContain('I’ve read it')
   })
   it('is read while another pane is open', async () => {
     const w = await begin()

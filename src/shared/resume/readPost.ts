@@ -481,5 +481,10 @@ export function isJobPost(text: string): boolean {
   if ((plain.match(YEARS_THERE)?.length ?? 0) > 1 || (/\S@\S+\.\w/.test(top) && /\d{3}.{0,3}\d{3,4}|\bphone\b/i.test(top))) return false
   // A school's template that nobody has filled in yet: "YOUR NAME", then advice on what to write.
   if (/^\W*(?:your|first|full|firstname|first and last) ?(?:name|lastname)\b|\[[^\]\n]{0,30}\b(?:phone|e-?mail|name)\b[^\]\n]{0,30}\]/im.test(top.split('\n').slice(0, 4).join('\n'))) return false
-  return EMPLOYER.filter((sign) => sign.test(plain)).length > 1
+  return employerSigns(plain) > 1
+}
+/** How many of the things only an employer writes are in it, whatever else it looks like. */
+export const employerSigns = (text: string): number => {
+  const plain = text.replace(/[’‘]/g, "'")
+  return EMPLOYER.filter((sign) => sign.test(plain)).length
 }

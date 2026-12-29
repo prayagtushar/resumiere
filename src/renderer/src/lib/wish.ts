@@ -1,4 +1,5 @@
-import { isJobPost } from '../../../shared/resume/readPost'
+import { CALLABLE } from '../../../shared/resume/assist'
+import { employerSigns, isJobPost } from '../../../shared/resume/readPost'
 
 /** Something that would make the resume, or a letter, one for a certain job. */
 const TAILOR = /\b(?:tailor|customi[sz]e|personali[sz]e)\b/i
@@ -19,21 +20,40 @@ export const saysCopy = (text: string): boolean =>
 export const saysHere = (text: string): boolean => text.length < 80 && !text.includes('?') && HERE.test(text)
 
 const linesOf = (text: string): string[] => text.split('\n').map((l) => l.trim()).filter(Boolean)
-const MINE = /\b(?:i|i['’](?:m|ve|d|ll)|my|me|mine|myself)\b/gi
+/** "I" with something said of it: not the one in "Form I-9", "I/O", "i.e." or "Coder I". */
+const MINE = /(?<![\p{L}\d&./-])(?:i(?=['’](?:m|ve|d|ll)\b|[ \t]+\p{L}{2})|my|me|mine|myself)(?![\p{L}\d/-]|\.\p{L})/giu
 
 /** A message that is a job post, maybe with words of theirs above or below it. What they say of themselves can sound
- *  like one too: "I look like a strong candidate, with 5+ years…" */
+ *  like one too: "I look like a strong candidate, with 5+ years…" Whom to call may come first, as in a resume; a
+ *  resume has one of the signs at most. */
 export function isPost(text: string): boolean {
-  if (!isJobPost(text)) return false
+  if (!isJobPost(text) && employerSigns(text) < 3) return false
   const lines = linesOf(text)
   const body = lines.length > 3 ? lines.slice(1, -1).join(' ') : text
   const mine = body.match(MINE)?.length ?? 0
   return !mine || (body.length > 300 && mine < body.length / 200)
 }
 
-/** What of a message is their word: for a figure, a way to reach them, a fact to remember. None of it, when it looks like
- *  a post: whose line "Message me on 555 0148" is can't be told, and asking costs a click. */
-export const vouched = (text: string): string => (isJobPost(text) ? '' : text)
+const WAYS = /\S*@\S+|(?:https?:\/\/|www\.)\S+|\S+\.\p{L}{2,}\/\S*/gu
+const withoutWays = (text: string): string => text.replace(WAYS, ' ').replace(CALLABLE, (c) => (/^(?:(?:19|20)\d\d\D*)+$/.test(c) ? c : ' '))
+/** Said by an employer in the first person: "I'm hiring", "my team needs", "message me". */
+const HIRING = /\b(?:hiring|recruit\w*|openings?|vacanc\w*|looking for|seeking|needs?|(?:ideal|right|perfect|successful) candidate|candidates|applicants|apply|join|interested|send|share|forward|message|call|text|ping|dm|e-?mail|contact|reach|whats ?app)\b/i
+
+/** What of a message is their own word: `said` for a figure, `reach` for a link or a way to reach them, and `post` when
+ *  some of it may be an employer's. Whose line "Message me on 555 0148" is can't be told then, and asking costs a click.
+ *  A long message without such signs can still be somebody's letter. */
+export function vouched(text: string): { said: string; reach: string; post: boolean } {
+  const post = employerSigns(text) > 1
+  const about = (s: string): boolean => s.search(MINE) >= 0 && !HIRING.test(s)
+  return {
+    post,
+    said: withoutWays(post ? text.split(/\n|(?<=[.!?])\s+/).filter(about).join('\n') : text),
+    reach: post ? '' : text.length < 400 ? text : linesOf(text).filter((l) => /\b(?:my|mine|change|set|update|add)\b/i.test(l)).join('\n')
+  }
+}
+/** "Yes, do that": what the assistant had just said is their word too, but for where they can be reached. */
+export const agreed = (text: string, to: string): string =>
+  /^(?:yes|yeah|yep|yup|ok|okay|sure|right|correct|exactly|please do|go ahead|do (?:it|that|so)|sounds good|that['’]?s (?:right|correct|good|fine))\b[^?]{0,60}$/i.test(text) ? withoutWays(to) : ''
 
 /** Such a message in its parts: what they ask for, all they say themselves, and the post. Lines of the post are no wish
  *  of theirs: "Adapt your resume to this job", "Write to jobs@example.com for this position". */

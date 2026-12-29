@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apart, isForOneJob, isPost, needsAJob, saysCopy, saysHere } from '../src/renderer/src/lib/wish'
+import { agreed, apart, isForOneJob, isPost, needsAJob, saysCopy, saysHere, vouched } from '../src/renderer/src/lib/wish'
 
 const wishAround = (t: string): string => apart(t).wish
 const post = 'Clinical Nurse Leader\nSilver Birch Medical Center\n\nWe are looking for a nurse leader.\n\nRequirements\n- Active RN license\n- 5+ years of experience\n- Telemetry'
@@ -84,5 +84,28 @@ describe('a request for one job', () => {
       'Rewrite my summary: I am a strong candidate with 5+ years of experience, and what you’ll see is that our customers liked me'
     ])
       expect(isPost(t), t).toBe(false)
+  })
+})
+
+describe('whose word it is', () => {
+  it('theirs in a short message, with their number and links', () => {
+    expect(vouched('My number is 98400 12345, and my work is at github.com/dana/jobs')).toMatchObject({ post: false, reach: 'My number is 98400 12345, and my work is at github.com/dana/jobs' })
+    expect(vouched('98400 12345').reach).toBe('98400 12345')
+  })
+  it('somebody else’s, maybe, in a long one: only a line that says so gives a number', () => {
+    const long = `Hello Dana, this is Priya. ${'We spoke about the bakery last week. '.repeat(12)}\nCall me: 98400 12345`
+    expect(vouched(long)).toMatchObject({ post: false, reach: '' })
+    expect(vouched(`${long}\nMy new number is 503 555 0199`).reach).toBe('My new number is 503 555 0199')
+    // The figures are still good.
+    expect(vouched(`${long}\nLed 12 people, 2015-2017`).said).toContain('Led 12 people, 2015-2017')
+    expect(vouched(long).said).not.toContain('12345')
+  })
+  it('an employer’s in a post, but for what they say of themselves beside it', () => {
+    expect(vouched(`I led 23 people. My number is 98400 12345.\n${post}\nInterested? Message me on 98400 12345`)).toMatchObject({ post: true, said: expect.stringMatching(/^I led 23 people\.\nMy number is +\.$/), reach: '' })
+    for (const l of ['I’m hiring 5 chefs for my kitchen.', 'I have 3 openings.', 'Form I-9 and 4 more forms', 'L&I has 12 offices', 'Coder I - 40 hours', 'Optimize I/O by 30%, i.e. a lot']) expect(vouched(`${l}\n${post}`).said, l).toBe('')
+  })
+  it('what the assistant said too, once they say yes', () => {
+    expect(agreed('Yes, do that', 'Cut errors by 40%, call 503 555 0199')).toMatch(/^Cut errors by 40%, call\s*$/)
+    for (const no of ['No', 'Yes, but make it shorter and say that it was in the second year of the two', 'What about 30%?', 'Yes?']) expect(agreed(no, 'By 40%'), no).toBe('')
   })
 })

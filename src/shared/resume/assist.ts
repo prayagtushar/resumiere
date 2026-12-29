@@ -1,7 +1,7 @@
 import { newNumbers } from './applyEdit'
 import { aiNote } from './exports'
 import { GREETING, newLetter } from './letter'
-import { withoutPersonal } from './personal'
+import { privateLines, withoutPersonal } from './personal'
 import { townOnly } from './address'
 import { bulletPlace, place } from './places'
 import { linkTo } from './tex'
@@ -406,13 +406,18 @@ export function letterParts(text: string): { greeting: string; body: string } {
 /** An answer as the AI reads it later on, with what stood there before: "put the old one back" has to work. */
 export function recap(text: string, steps: { edit: Edit; where: string; state?: string }[]): string {
   if (!steps.length) return text
-  const cut = (t: string): string => (t.length > 500 ? `${t.slice(0, 500)} […cut here, so never put this back]` : t)
+  const cut = (t: string, title: string): string => {
+    const lines = t.split('\n')
+    const gone = privateLines(lines, title)
+    const open = lines.filter((_, i) => !gone.has(i)).join('\n')
+    return open.length > 500 || gone.size ? `${open.slice(0, 500)} […cut here, so never put this back]` : open
+  }
   const state = (s?: string): string => (s === 'done' ? 'made' : s === 'undone' ? 'taken back' : s === 'skipped' ? 'turned down by the person' : s === 'missing' ? 'not possible' : 'not answered yet')
   const lines = steps.slice(0, 40).map(({ edit, where, state: s }) => {
     const now = 'text' in edit ? edit.text : edit.do === 'addSection' ? edit.title : edit.do === 'addEntry' ? edit.entry.title : edit.do === 'design' ? `${edit.what}: ${edit.to}` : ''
-    // Names, numbers and links are never shown to it.
-    if (('spot' in edit && edit.spot.on === 'contact') || ('to' in edit && typeof edit.to === 'object' && edit.to.on === 'links')) return `- ${state(s)}: ${edit.do}, ${where}`
-    return `- ${state(s)}: ${edit.do}, ${where}${'was' in edit && edit.was ? `\n  before: ${cut(edit.was)}` : ''}${now ? `\n  after: ${cut(now)}` : ''}`
+    // Names, numbers, links and streets are never shown to it, nor what `outline` leaves out.
+    if (('spot' in edit && (edit.spot.on === 'contact' || edit.spot.on === 'location')) || ('to' in edit && typeof edit.to === 'object' && edit.to.on === 'links')) return `- ${state(s)}: ${edit.do}, ${where}`
+    return `- ${state(s)}: ${edit.do}, ${where}${'was' in edit && edit.was ? `\n  before: ${cut(edit.was, where)}` : ''}${now ? `\n  after: ${cut(now, where)}` : ''}`
   })
   return `${text.slice(0, 2500)}\n(Your edits with that answer:\n${lines.join('\n')})`
 }
@@ -426,14 +431,15 @@ export const texWords = (tex: string): string =>
     .replace(/[\d.]*\d(?:(?:pt|in|em|ex|cm|mm|bp)\b|\\(?:text|line|column)width)/g, ' ')
 
 /** Figures in it that neither the resume nor the person ever gave, and ways to reach them that they didn't type: a job
- *  post must not be able to send their calls elsewhere. A letter may speak of the figures in the post. */
+ *  post must not be able to send their calls elsewhere. A letter may speak of the figures in the post, but not
+ *  of a phone number there. */
 export function unsaid(edit: Edit, known: string, typed = known, post = ''): string[] {
   const reach = (edit.do === 'change' && edit.spot.on === 'contact') || (edit.do === 'add' && edit.to.on === 'links')
   if (reach) return edit.text && typed.toLowerCase().includes(edit.text.toLowerCase()) ? [] : [edit.text || 'leaving it empty']
   const now = edit.do === 'change' || edit.do === 'add' || edit.do === 'replace' ? edit.text : edit.do === 'addSection' ? [edit.title, ...edit.lines].join('\n') : edit.do === 'addEntry' ? [edit.entry.title, edit.entry.subtitle, edit.entry.date, edit.entry.location, ...edit.entry.bullets].join('\n') : ''
   const had = new Set(ways(known))
   const said = edit.do === 'replace' ? texWords : (t: string): string => t
-  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(said(edit.do === 'change' && edit.spot.on === 'letter' ? `${known}\n${post}` : known), said(now))])]
+  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(said(edit.do === 'change' && edit.spot.on === 'letter' ? `${known}\n${redactContacts(post).text}` : known), said(now))])]
 }
 
 /** What always holds, written by the person: for every resume, for this one, and what is known about them. */

@@ -126,6 +126,8 @@ describe('what it may do', () => {
     const [letter, line] = get(ask('change', 'letter', 'You lead a team of 65.'), ask('add', 's2.1', 'Led 65 people'))
     expect(unsaid(letter, text, 'Write it', 'A team of 65')).toEqual([])
     expect(unsaid(line, text, 'Write it', 'A team of 65')).toEqual(['65'])
+    const [call] = get(ask('change', 'letter', 'Call me at (900) 555-0666.'))
+    expect(unsaid(call, text, 'Write it', 'Call (900) 555-0666')).not.toEqual([])
   })
   it('knows later on what it changed, without what it is not to see', () => {
     const [line, phone] = get(ask('change', 's2.1.1', 'Led 14'), ask('change', 'phone', '503 555 0199'))
@@ -133,6 +135,10 @@ describe('what it may do', () => {
     expect(told).toContain('- made: change, Picker\n  before: Lead 14 pickers\n  after: Led 14')
     expect(told).toContain('- taken back: change, Phone')
     expect(told).not.toContain('0199')
+    const [town, about] = get(ask('change', 'location', '12 Elm Street, Salem, OR'), ask('change', 's1.text', 'Runs a floor.\nDate of birth: 4 May 1990'))
+    const more = recap('Done.', [{ edit: town, where: 'Location', state: 'done' }, { edit: about, where: 'Summary', state: 'done' }])
+    expect(more).toContain('Runs a floor.')
+    expect(more).not.toMatch(/Elm|1990/)
   })
   it('carries out every one of many edits', () => {
     const many = Array.from({ length: 200 }, (_, i) => ask('add', 's2.1', `Line ${i}`))

@@ -50,6 +50,7 @@ const WITHOUT_JOB = ['Make my three weakest bullets stronger', 'Tighten my summa
 const IN_TEX = ['Make my three weakest bullets stronger', 'Fix spelling and grammar', 'Ask me questions about my last job, then add what’s missing']
 
 const KEEP = 40
+const inLetter = (e: Edit): boolean => 'spot' in e && e.spot.on === 'letter'
 const UNDO = /^(?:please |no,? |ok,? )*(?:undo|revert|go back|take (?:it|that|this|them) back|put (?:it|that) back)(?: (?:that|it|this|them|all|please|the last (?:change|changes|one|edit)|those(?: changes)?))*[.!]*$/i
 const MEND = 'The page can’t be made since that change. Find out why and fix it, and keep what I asked for.'
 const CHANGED_SINCE = 'You changed something since. Press ⌘Z to go back step by step, or use File → Version History.'
@@ -150,11 +151,13 @@ export function AssistantPane(p: Props) {
       // Nor is a job post they pasted: those aren't their words.
       const typed = history.filter((m) => m.role === 'user' && !isJobPost(m.text)).map((m) => m.text).join('\n')
       // What it took out was theirs too, and may come back.
-      const before = history.flatMap((m) => m.steps ?? []).flatMap((s) => (s.state === 'done' && 'was' in s.edit ? [s.edit.was] : []))
-      const facts = [seen?.text ?? tex, ...contact, keep.always, ...memory, typed, ...before].join('\n')
-      let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, facts, typed, jd) }))
+      const before = history.flatMap((m) => m.steps ?? []).flatMap(({ state, edit }) => (state === 'done' && 'was' in edit && !inLetter(edit) ? [edit.was] : []))
+      // A letter can speak of the figures in the post, so it is no proof for the resume.
+      const written = doc ? outline({ ...doc, letter: undefined }).text : tex
+      const facts = [written, ...contact, keep.always, ...memory, typed, ...before].join('\n')
+      let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, inLetter(edit) ? `${facts}\n${doc?.letter?.body ?? ''}` : facts, typed, jd) }))
       if (direct) steps = carry(steps, (s) => !s.check.length, history.length)
-      const remembered = toRemember(r.remember, memory, isJobPost(q) ? '' : q, seen?.text ?? texWords(tex))
+      const remembered = toRemember(r.remember, memory, isJobPost(q) ? '' : q, doc ? written : texWords(tex))
       if (remembered.length) void latest.current.onSettings({ memory: [...memory, ...remembered] })
       setMsgs((m) => [...m, { role: 'assistant', text: restore(String(r.reply ?? '')).trim() || (steps.length ? 'Done.' : 'I have nothing to add to that.'), ...(steps.length ? { steps } : {}), ...(remembered.length ? { remembered } : {}) }])
     } catch (e) {

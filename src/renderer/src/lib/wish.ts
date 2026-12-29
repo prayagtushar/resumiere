@@ -34,7 +34,7 @@ export function isPost(text: string): boolean {
   return !mine || (body.length > 300 && mine < body.length / 200)
 }
 
-const WAYS = /\S*@\S+|(?:https?:\/\/|www\.)\S+|\S+\.\p{L}{2,}\/\S*/gu
+const WAYS = /\S{0,99}@\S+|(?:https?:\/\/|www\.)\S+|\S{1,99}\.\p{L}{2,}\/\S*/gu
 const withoutWays = (text: string): string => text.replace(WAYS, ' ').replace(CALLABLE, (c) => (/^(?:(?:19|20)\d\d\D*)+$/.test(c) ? c : ' '))
 /** Said by an employer in the first person: "I'm hiring", "my team needs", "message me". */
 const HIRING = /\b(?:hiring|recruit\w*|openings?|vacanc\w*|looking for|seeking|needs?|(?:ideal|right|perfect|successful) candidate|candidates|applicants|apply|join|interested|send|share|forward|message|call|text|ping|dm|e-?mail|contact|reach|whats ?app)\b/i

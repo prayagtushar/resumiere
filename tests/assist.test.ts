@@ -126,8 +126,10 @@ describe('what it may do', () => {
     const [letter, line] = get(ask('change', 'letter', 'You lead a team of 65.'), ask('add', 's2.1', 'Led 65 people'))
     expect(unsaid(letter, text, 'Write it', 'A team of 65')).toEqual([])
     expect(unsaid(line, text, 'Write it', 'A team of 65')).toEqual(['65'])
-    const [call] = get(ask('change', 'letter', 'Call me at (900) 555-0666.'))
-    expect(unsaid(call, text, 'Write it', 'Call (900) 555-0666')).not.toEqual([])
+    const letterOf = (body: string, known = text): string[] => unsaid(get(ask('change', 'letter', body))[0], known, 'Write it', `A team of 65 since 2019, $1,200,000. Call ${body}`)
+    for (const n of ['(900) 555-0666', '9005550666', '1-900-555-0666', '900/555/0666', '900 . 555 . 0666']) expect(letterOf(`Call me at ${n}.`)).not.toEqual([])
+    expect(letterOf('Call me at 503.555.0148.', `${text}\n(503) 555-0148`)).toEqual([])
+    expect(letterOf('From 2018 – 2021 I ran a $1,200,000 budget.', `${text} 2018 2021`)).toEqual([])
   })
   it('knows later on what it changed, without what it is not to see', () => {
     const [line, phone] = get(ask('change', 's2.1.1', 'Led 14'), ask('change', 'phone', '503 555 0199'))

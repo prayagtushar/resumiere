@@ -430,6 +430,9 @@ export const texWords = (tex: string): string =>
     .replace(/\{[0-9a-f]{6}\}/gi, '{}')
     .replace(/[\d.]*\d(?:(?:pt|in|em|ex|cm|mm|bp)\b|\\(?:text|line|column)width)/g, ' ')
 
+/** Anything long enough to be called, however it is written. */
+const CALLABLE = /\d(?:[^\p{L}\d\n,%$€£₹]{0,3}\d){6,}/gu
+
 /** Figures in it that neither the resume nor the person ever gave, and ways to reach them that they didn't type: a job
  *  post must not be able to send their calls elsewhere. A letter may speak of the figures in the post, but not
  *  of a phone number there. */
@@ -438,8 +441,15 @@ export function unsaid(edit: Edit, known: string, typed = known, post = ''): str
   if (reach) return edit.text && typed.toLowerCase().includes(edit.text.toLowerCase()) ? [] : [edit.text || 'leaving it empty']
   const now = edit.do === 'change' || edit.do === 'add' || edit.do === 'replace' ? edit.text : edit.do === 'addSection' ? [edit.title, ...edit.lines].join('\n') : edit.do === 'addEntry' ? [edit.entry.title, edit.entry.subtitle, edit.entry.date, edit.entry.location, ...edit.entry.bullets].join('\n') : ''
   const had = new Set(ways(known))
+  if (edit.do === 'change' && edit.spot.on === 'letter') {
+    const digits = (t: string): string => t.replace(/\D/g, '')
+    const theirs = (known.match(CALLABLE) ?? []).map(digits)
+    const years = (t: string): boolean => /^(?:(?:19|20)\d\d\D*)+$/.test(t)
+    const calls = (now.match(CALLABLE) ?? []).filter((c) => !years(c) && !theirs.some((k) => k.endsWith(digits(c)) || digits(c).endsWith(k)))
+    return [...new Set([...ways(now).filter((w) => !had.has(w)), ...calls, ...newNumbers(`${known}\n${post.replace(CALLABLE, ' ')}`, now.replace(CALLABLE, (c) => (years(c) ? c : ' ')))])]
+  }
   const said = edit.do === 'replace' ? texWords : (t: string): string => t
-  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(said(edit.do === 'change' && edit.spot.on === 'letter' ? `${known}\n${redactContacts(post).text}` : known), said(now))])]
+  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(said(known), said(now))])]
 }
 
 /** What always holds, written by the person: for every resume, for this one, and what is known about them. */

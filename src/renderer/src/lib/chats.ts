@@ -1,3 +1,5 @@
+import { FORMER } from './former'
+
 /** Chats with the assistant, one for each resume. They share their room with the copy of unsaved work, which matters
  *  more: each one is kept short, and those that nobody has opened for long go first. */
 const PREFIX = 'rb-assistant:'
@@ -54,8 +56,8 @@ export function readChat(key: string): unknown[] {
   }
 }
 
-/** What is kept by the path of a file: its chat, and the job post of one in LaTeX. */
-const BY_PATH = [PREFIX, 'rb-jd:']
+/** What is kept by the path of a file: its chat, the job post of one in LaTeX, and the jobs it was for before. */
+const BY_PATH = [PREFIX, 'rb-jd:', FORMER]
 
 /** A file or a folder got another name or place, and what is kept for it goes along. */
 export function keptMoves(moved: (path: string) => string): void {

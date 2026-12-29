@@ -34,7 +34,7 @@ import { afterNote, type NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { POST_FILE } from './components/PostBox'
 import { closingDay, isJobPost, justPost, readPost } from '../../shared/resume/readPost'
-import { mentions } from '../../shared/resume/company'
+import { mentions, short } from '../../shared/resume/company'
 import { CompareDialog, whenLabel, type CompareWith } from './components/CompareDialog'
 import { sameJob, type Application } from '../../shared/resume/before'
 import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, jobChange, whenIs, withStatus } from '../../shared/resume/job'
@@ -56,6 +56,7 @@ import { gotJob, quoted, Segmented, Spinner, useExit, useMenu } from './componen
 import { jobLink, sentPost, withPost, type PagePost } from './lib/postPage'
 import { aiOff, aiReady, chooseAi, keepRules } from './lib/ai'
 import { keptMoves, newAt } from './lib/chats'
+import { formerJobs, keepFormer, type Former } from './lib/former'
 import { useProofs } from './lib/proofs'
 import { useTheme } from './lib/theme'
 import {
@@ -955,7 +956,8 @@ export default function App(): React.JSX.Element {
     if (gaps.length && !(await confirm(`The letter still has ${gaps.length === 1 ? 'a gap' : `${gaps.length} gaps`} to fill in.\n\n${gaps.slice(0, 3).join('\n')}`, 'Use it anyway'))) return false
     const meant = `${docKeyRef.current} ${stray}`
     if (!stray || meantIt.current.has(meant)) return true
-    if (!(await confirm(`The letter names ${stray}.\n\nThat is another application${job.company.trim() ? `; this one is for ${job.company.trim()}` : ''}.`, 'Use it anyway'))) return false
+    const now = job.company.trim()
+    if (!(await confirm(`The letter names ${stray}.\n\n${former.some((j) => short(j.company) === stray) ? `This one is for ${now || 'another company'} now` : `That is another application${now ? `; this one is for ${now}` : ''}`}.`, 'Use it anyway'))) return false
     meantIt.current.add(meant)
     return true
   }
@@ -1562,6 +1564,27 @@ export default function App(): React.JSX.Element {
     return () => window.clearInterval(t)
   }, [doc?.path, dirty, person, renamingPath])
 
+  // Who it was for before: a letter or a summary that still names them was written for that job.
+  const [former, setFormer] = useState<Former[]>([])
+  const forNow = useRef<Former & { key?: string }>({ company: '', role: '' })
+  useEffect(() => {
+    const now = { key: doc?.key, company: job.company.trim(), role: job.role.trim() }
+    if (forNow.current.key !== now.key) {
+      forNow.current = now
+      return setFormer(doc?.path ? formerJobs(doc.path) : [])
+    }
+    // Once it is typed.
+    const t = window.setTimeout(() => {
+      const { company, role } = forNow.current
+      forNow.current = now
+      if (!company || company === now.company) return
+      const next = [{ company, role }, ...former.filter((j) => j.company !== company)].slice(0, 5)
+      setFormer(next)
+      if (doc?.path) keepFormer(doc.path, next)
+    }, 1200)
+    return () => window.clearTimeout(t)
+  }, [doc?.key, job.company, job.role])
+
   // The file of an application, and its PDF, are called after the job. With another job they get that name, until it is sent or
   // somebody gives them one.
   const jobName = resume && isApplication(job) ? applicationName(job.company, job.role) : ''
@@ -2154,7 +2177,8 @@ export default function App(): React.JSX.Element {
     ...atsWarnings
   ]
   // A name from another application: in the letter, or in a summary that came along with a copy.
-  const others = useMemo(() => [...(docs ?? [])].flatMap(([abs, d]) => (abs !== doc?.path && d.job?.company.trim() ? [d.job.company] : [])), [docs, doc?.path])
+  const otherJobs = useMemo((): Former[] => [...former, ...[...(docs ?? [])].flatMap(([abs, d]) => (abs !== doc?.path && d.job?.company.trim() ? [d.job] : []))], [docs, doc?.path, former])
+  const others = useMemo(() => otherJobs.map((j) => j.company), [otherJobs])
   const stray = useMemo(() => (resume?.letter ? strayCompany(resume.letter, job, others, resume.data) : null), [resume?.letter, resume?.data, job.company, job.role, job.post, others])
   const strayHere = useMemo(() => (printed ? strayInResume(printed.data, job, others) : null), [printed, job.company, job.role, job.post, others])
   // A phone number or an address that was changed in the others and is still the old one here.
@@ -2188,7 +2212,7 @@ export default function App(): React.JSX.Element {
     allChecks.unshift({
       id: 'stray',
       level: 'warning',
-      title: `It names ${strayHere.company}, which is another application`,
+      title: `It names ${strayHere.company}, which ${former.some((j) => short(j.company) === strayHere.company) ? 'this one was for before' : 'is another application'}`,
       detail: job.company.trim() ? `This one is for ${job.company.trim()}. Change the name before you send it.` : 'Take the name out, or change it to the company this one is for.',
       at: [strayHere.at]
     })
@@ -3052,7 +3076,7 @@ export default function App(): React.JSX.Element {
                   key={doc.key}
                   doc={resume}
                   earlier={letters}
-                  stray={stray}
+                  stray={stray === null ? null : { ...(otherJobs.find((j) => short(j.company) === stray) ?? { company: stray, role: '' }), before: former.some((j) => short(j.company) === stray) }}
                   gone={goneInLetter}
                   onBringUp={bringUp}
                   onForget={forgetOld}

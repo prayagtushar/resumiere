@@ -7,8 +7,9 @@ import { newNumbers } from '../../../shared/resume/applyEdit'
 import { letterParts } from '../../../shared/resume/assist'
 import { aiText, canDraft } from '../../../shared/resume/exports'
 import { replaceAll } from '../../../shared/resume/find'
+import { short } from '../../../shared/resume/company'
 import { gapsIn, greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
-import { sentOn } from '../../../shared/resume/job'
+import { emptyJob, sentOn } from '../../../shared/resume/job'
 import { employersOf, reuseLetter } from '../../../shared/resume/letterReuse'
 import { calledDetails, type Detail } from '../../../shared/resume/details'
 import type { JobInfo, Letter, ResumeDoc } from '../../../shared/resume/types'
@@ -35,8 +36,8 @@ interface Props {
   doc: ResumeDoc
   /** Letters to start from, the latest first. */
   earlier: EarlierLetter[]
-  /** The company of another application this letter still names. */
-  stray: string | null
+  /** Another job this letter still names the company of: that of another application, or the one this was for `before`. */
+  stray: (Pick<JobInfo, 'company' | 'role'> & { before: boolean }) | null
   /** Phone numbers and addresses in it that were changed since. */
   gone: Detail[]
   /** Puts the ones that count now in. */
@@ -74,7 +75,8 @@ export function LetterPane(p: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [drafted, setDrafted] = useState<string | null>(null)
-  const [reused, setReused] = useState<{ from: string; check: string[] } | null>(null)
+  /** The letter has other names in it now: it was started `from` another one, or this one was changed. */
+  const [reused, setReused] = useState<{ from?: string; check: string[] } | null>(null)
   const [all, setAll] = useState(false)
   const request = useRef<string | null>(null)
   const latest = useRef(p)
@@ -254,8 +256,21 @@ export function LetterPane(p: Props) {
   }
   const check = reused?.check.filter((s) => letter.body.includes(s)) ?? []
   const mend = (f: LineFix): void => p.onChange({ ...letter, body: letter.body.split('\n').map((t) => (t === f.was ? f.now : t)).join('\n') }, true)
+  /** The names of this job in place of the other one's. */
+  const rename = (was: Pick<JobInfo, 'company' | 'role'>): void => {
+    const { letter: made, check } = reuseLetter(letter, { ...emptyJob(), ...was }, job, aiText(doc.data), employersOf(doc.data))
+    p.onChange(made, true)
+    setReused({ check })
+  }
   const tips: { text: string; mended?: LineFix; actions?: { label: string; run(): void }[] }[] = [
-    ...(p.stray ? [{ text: `It still names ${p.stray}, which is another application.`, actions: [{ label: 'Show', run: () => show(p.stray!) }] }] : []),
+    ...(p.stray
+      ? [
+          {
+            text: `It still names ${p.stray.company.trim()}, which ${p.stray.before ? 'this one was for before' : 'is another application'}.`,
+            actions: [...(company ? [{ label: 'Change it', run: () => rename(p.stray!) }] : []), { label: 'Show', run: () => show(short(p.stray!.company)) }]
+          }
+        ]
+      : []),
     ...(p.gone.length
       ? [{ text: `It has your old ${calledDetails(p.gone)}.`, actions: [{ label: p.gone.length > 1 ? 'Put the new ones in' : 'Put the new one in', run: () => p.onBringUp(p.gone) }, { label: 'Ignore', run: () => p.onForget(p.gone) }] }]
       : []),
@@ -312,7 +327,7 @@ export function LetterPane(p: Props) {
           {reused && (
             <div className="anim-rise relative rounded-xl bg-accent-soft py-3 pl-3.5 pr-10 text-[12.5px] leading-relaxed" data-testid="letter-reused" role="status">
               <p>
-                Started from your letter to {reused.from}, with the names changed. {check.length ? `Is this true of ${company} too?` : 'Read it through for anything that was only true there.'}
+                {reused.from ? `Started from your letter to ${reused.from}, with the names changed.` : 'The names are changed.'} {check.length ? `Is this true of ${company} too?` : 'Read it through for anything that was only true there.'}
               </p>
               {check.length > 0 && (
                 <ul className="mt-1.5 space-y-1">

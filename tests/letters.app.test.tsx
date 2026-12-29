@@ -2,7 +2,7 @@ import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyJob } from '../src/shared/resume/job'
 import { newLetter } from '../src/shared/resume/letter'
-import { click, file, person, ROOT, saved, start, stop, type, wait, type World } from './helpers/app'
+import { click, file, launch, person, ROOT, saved, start, stop, type, wait, type World } from './helpers/app'
 
 vi.mock('../src/renderer/src/components/PdfPreview', () => ({ PdfPreview: ({ info }: { info?: unknown }) => info ?? null }))
 const asked = vi.hoisted((): string[] => [])
@@ -69,6 +69,77 @@ describe('a letter the AI drafts', () => {
     const w = await draft({ text: 'I lead 14 pickers.' })
     expect(saved(w, path).letter).toBeUndefined()
     expect(page()).toContain('The AI sent back an empty letter. Try again.')
+  })
+})
+
+describe('a letter in an application that is for another job now', () => {
+  const path = `${ROOT}/Job applications/Cedar Clinic – Receptionist.resume`
+  const HARBOR = 'Office Manager\nHarbor Dental\n\nHarbor Dental is looking for an Office Manager.\n\nYou know Excel and scheduling.'
+  const letter = { ...newLetter('I am applying for the Receptionist position at Cedar Clinic. Cedar Clinic is known for its calm front desk.\n\nAt Alder & Finch I lead 14 pickers.'), to: 'Ana Ruiz\nCedar Clinic', greeting: 'Dear Ms. Ruiz,' }
+  const open = (files?: Record<string, string>, where = path): Promise<World> => start(files ?? { [where]: file(person('Dana Whitlock', { letter, job: { ...emptyJob(), company: 'Cedar Clinic', role: 'Receptionist', post: POST } })) }, where)
+  const pane = (): string => document.querySelector('[data-testid="letter-pane"]')!.textContent!
+  const replaced = async (w: World): Promise<string> => {
+    await w.menu('job-match')
+    await wait(50)
+    await click(/Show the job post/)
+    await type(document.querySelector<HTMLTextAreaElement>('[data-testid="jd-input"]')!, HARBOR)
+    // The name of the file follows.
+    await wait(3200)
+    await w.menu('letter')
+    await wait(300)
+    return [...w.files.keys()][0]
+  }
+
+  it('says that it names the one it was for, also the next time, and puts the new names in', async () => {
+    const w = await open()
+    expect(await replaced(w)).toContain('Harbor Dental – Office Manager')
+    expect(pane()).toContain('It still names Cedar Clinic, which this one was for before.')
+    const files = Object.fromEntries(w.files)
+    const store = { ...localStorage } as Record<string, string>
+    await stop()
+    const again = await launch(files, Object.keys(files)[0], { store })
+    await again.menu('letter')
+    await wait(80)
+    expect(pane()).toContain('It still names Cedar Clinic, which this one was for before.')
+    await click('Change it')
+    expect(pane()).not.toContain('It still names')
+    expect(pane()).toMatch(/The names are changed\. Is this true of Harbor Dental too\?“Harbor Dental is known for its calm front desk\.”/)
+    await again.menu('save')
+    await wait(80)
+    expect(saved(again, Object.keys(files)[0]).letter).toEqual({ ...letter, to: '', greeting: 'Dear Hiring Manager,', body: letter.body.replaceAll('Cedar Clinic', 'Harbor Dental').replace('the Receptionist', 'the Office Manager') })
+  })
+  it('asks before such a letter goes out', async () => {
+    const w = await open()
+    await replaced(w)
+    asked.length = 0
+    await w.menu('export-pdf')
+    await wait(80)
+    expect(asked).toEqual(['This one is for Harbor Dental now.'])
+    asked.length = 0
+  })
+  it('knows it from another application', async () => {
+    const other = `${ROOT}/Job applications/Harbor Dental – Office Manager.resume`
+    const w = await open({ [path]: file(person('Dana Whitlock', { letter: { ...letter, body: 'I am applying for the Office Manager position at Harbor Dental.' }, job: { ...emptyJob(), company: 'Cedar Clinic', role: 'Receptionist', post: POST } })), [other]: file(person('Dana Whitlock', { job: { ...emptyJob(), company: 'Harbor Dental', role: 'Office Manager' } })) })
+    await w.menu('letter')
+    await wait(200)
+    expect(pane()).toContain('It still names Harbor Dental, which is another application.')
+    await click('Change it')
+    await w.menu('save')
+    await wait(80)
+    expect(saved(w, path).letter!.body).toBe('I am applying for the Receptionist position at Cedar Clinic.')
+  })
+  it('says so in the review of the resume itself', async () => {
+    const w = await open()
+    const r = saved(w, path)
+    r.data.basics.headline = 'Receptionist for Cedar Clinic'
+    w.files.set(path, JSON.stringify(r))
+    await stop()
+    const v = await open(Object.fromEntries(w.files))
+    await replaced(v)
+    await v.menu('review')
+    await wait(200)
+    await click('Overview')
+    expect(page()).toContain('It names Cedar Clinic, which this one was for before')
   })
 })
 

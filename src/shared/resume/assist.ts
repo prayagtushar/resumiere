@@ -419,7 +419,7 @@ export function whereIs(edit: Edit, doc: Pick<ResumeDoc, 'data'>): string {
  *  makes one of (`inline` in tex.ts), odd characters and all. Each kind is looked for by itself: an address in the words
  *  of a link must not hide where it goes. */
 const ways = (text: string): string[] =>
-  [/\]\(([^)\s]+)\)/g, /\\(?:href|url|nolinkurl)\s*(?:\[[^\]]*\]\s*)?\{((?:[^{}]|\{[^{}]*\})+)\}/g, /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g, /(https?:\/\/[^\s<>()]+|\bwww\.[^\s<>()]+)/gi, /(?<![\w@.])((?!asp\.net\/|\w\.\w+\/)(?:[\w-]+\.)+(?!js\/)[a-z]{2,}\/[^\s{}<>)"]+)/gi].flatMap((re) => [...text.matchAll(re)]).map((m) => bare(m[1]))
+  [/\]\(([^)\s]+)\)/g, /\\(?:href|url|nolinkurl)\s*(?:\[[^\]]*\]\s*)?\{((?:[^{}]|\{[^{}]*\})+)\}/g, /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g, /(https?:\/\/[^\s<>()]+|\bwww\.[^\s<>()]+)/gi, /(?<![\w@.])((?!asp\.net\/|[abdm]\.(?:tech|sc|com|comm|ed|arch|pharm|phil|des|eng|lib|plan|voc|math|res|soc|stat|bus|admin|ag|agri|optom|nurs|surg|div|mus|jur)\/)(?:[\w-]+\.)+(?!js\/)[a-z]{2,}\/[^\s{}<>)"]+)/gi].flatMap((re) => [...text.matchAll(re)]).map((m) => bare(m[1]))
 /** One way to write an address, for comparing. */
 const bare = (way: string): string => way.toLowerCase().replace(/^(?:mailto:|https?:\/\/)?(?:www\.)?|[/.,;:!?'"\\{}\]*]+$/g, '')
 

@@ -8,7 +8,7 @@ import type { ResumeDoc } from '../../../shared/resume/types'
 import { aiLabel, aiReady } from '../lib/ai'
 import { readChat, saveChat } from '../lib/chats'
 import { against, closedSite, hostOf, isJobSite, jobLinkIn, namedJobLink, onlyLink, postOf } from '../lib/postPage'
-import { apart, isForOneJob, isPost, needsAJob, saysCopy, saysHere } from '../lib/wish'
+import { apart, isForOneJob, isPost, needsAJob, saysCopy, saysHere, vouched } from '../lib/wish'
 import { POST_FILE } from './PostBox'
 import { openPost, Segmented, Spinner, useStartIn } from './ui'
 
@@ -261,11 +261,14 @@ export function AssistantPane(p: Props) {
     const from = taken && link ? link : latest.current.jdLink
     /** What each message comes to: a post in it is the employer's words, not theirs. */
     const talk = history.map((m) => {
-      if (m.steps) return { text: recap(m.text, m.steps), own: '', post: '' }
-      if (m.role !== 'user' || m.asIs) return { text: m.text, own: m.text, post: '' }
-      if (!isPost(m.text)) return { text: namedJobLink(m.text, (l) => l === from || !!m.post), own: m.text, post: m.post ?? '' }
-      const { own, post } = apart(m.text)
-      return against(jd, justPost(post)) ? { text: `${own}\n(They pasted the job post here. You have it above.)`.trim(), own, post: '' } : { text: own || 'Here is another job post.', own, post }
+      // What the assistant said itself is no proof of anything.
+      if (m.role !== 'user') return { text: m.steps ? recap(m.text, m.steps) : m.text, own: '', post: '' }
+      if (m.asIs) return { text: m.text, own: m.text, post: '' }
+      if (!isPost(m.text)) return { text: namedJobLink(m.text, (l) => l === from || !!m.post), own: vouched(m.text), post: m.post ?? '' }
+      const { wish, own, post } = apart(m.text)
+      const kept = against(jd, justPost(post))
+      const said = own === wish ? own : `${own}\n(Above or below a job post they pasted. If it sounds like the employer, it is part of the post and no request.)`
+      return { text: [said, kept && '(They pasted the job post here. You have it above.)'].filter(Boolean).join('\n') || 'Here is another job post.', own: '', post: kept ? '' : post }
     })
     const n = history.length
     const { parts, restore } = holdBack([seen?.text ?? tex, jd, broken, rulesText(known), job, ...talk.map((x) => x.text), ...talk.map((x) => x.post), ...history.map((m) => m.quote ?? '')], contact, doc ? streetOf(doc.data.basics.location) : [])

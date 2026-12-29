@@ -34,10 +34,15 @@ export function aiLabel(s: Settings | null): string {
   return AGENT_NAMES[s.aiProvider] + (s.agentModel ? ` · ${s.agentModel}` : '')
 }
 
-/** What goes behind every request that has something written: see rulesText. */
+/** What goes behind every request that has something written, see rulesText, and what is held back from each. */
 let rules = ''
-export const keepRules = (text: string): void => void (rules = text)
+let held: { contact: string[]; street: string[] } = { contact: [], street: [] }
+export const keepRules = (text: string, contact: string[], street: string[]): void => {
+  rules = text
+  held = { contact, street }
+}
 export const rulesNow = (): string => rules
+export const heldNow = (): typeof held => held
 
 /** For someone who hasn't chosen: the first AI app they are signed in to, or else the model on this Mac. */
 export async function chooseAi(): Promise<Settings | null> {

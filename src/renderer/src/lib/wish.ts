@@ -31,6 +31,10 @@ export function isPost(text: string): boolean {
   return !mine || (body.length > 300 && mine < body.length / 200)
 }
 
+/** What of a message is their word: for a figure, a way to reach them, a fact to remember. None of it, when it looks like
+ *  a post: whose line "Message me on 555 0148" is can't be told, and asking costs a click. */
+export const vouched = (text: string): string => (isJobPost(text) ? '' : text)
+
 /** Such a message in its parts: what they ask for, all they say themselves, and the post. Lines of the post are no wish
  *  of theirs: "Adapt your resume to this job", "Write to jobs@example.com for this position". */
 export function apart(text: string): { wish: string; own: string; post: string } {

@@ -40,6 +40,7 @@ import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, w
 import { hasAccent } from '../../shared/resume/accent'
 import { leftOut, toWebPage } from '../../shared/resume/webpage'
 import { redactContacts } from '../../shared/resume/redact'
+import { streetOf } from '../../shared/resume/address'
 import { aiText, toJsonResume, toMarkdown, toPlainText } from '../../shared/resume/exports'
 import { flushSync } from 'react-dom'
 import { keepCaret } from './lib/undoFocus'
@@ -405,7 +406,7 @@ export default function App(): React.JSX.Element {
   }
   const plainResume = useMemo(() => (printed ? resumeText(printed) : texText(tex)), [printed, tex])
   const contact = useMemo(() => (jobDoc ? [jobDoc.data.basics.email, jobDoc.data.basics.phone] : []), [jobDoc])
-  keepRules(rulesText({ always: settings?.instructions ?? '', here: resume?.instructions ?? '', memory: settings?.memory ?? [] }))
+  keepRules(rulesText({ always: settings?.instructions ?? '', here: resume?.instructions ?? '', memory: settings?.memory ?? [] }), contact, streetOf(jobDoc?.data.basics.location ?? ''))
   const aiResume = useMemo(() => (printed ? aiText(printed.data) : redactContacts(plainResume, contact).text), [printed, plainResume, contact])
   useEffect(() => setLayout(null), [doc?.key])
 

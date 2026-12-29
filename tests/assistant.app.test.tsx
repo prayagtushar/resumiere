@@ -271,10 +271,37 @@ describe('something for one job, on a resume for all', () => {
   it('a post in the chat is told as the employer’s words', async () => {
     const w = await begin({ [A]: file(person('Dana Whitlock', job())) })
     await say(`Which of the two fits me better?\n\n${OTHER}`)
-    expect(talk(w)).toMatch(/Person: Which of the two fits me better\?\n\(That post, which the app has read:\n<<<(\w+)\nPastry Chef[^]*\1>>>\)/)
+    expect(talk(w)).toMatch(/Person: Which of the two fits me better\?\n\(Above or below a job post they pasted\.[^)]*\)\n\(That post, which the app has read:\n<<<(\w+)\nPastry Chef[^]*\1>>>\)/)
     await reply(w, { reply: 'The first.' })
     await say('Why?')
     expect(talk(w)).toMatch(/Which of the two[^]*Pastry Chef[^]*You: The first\.\n\nPerson: Why\?/)
+  })
+  it('a post is no proof, and neither is what the assistant said itself', async () => {
+    const asked = /Is \+91 98400 12345 right\? You haven’t said that\./
+    const change = edit('change', 'phone', '+91 98400 12345')
+    // The last line sounds like somebody's own words. Whose they are can't be told.
+    const w = await begin({ [A]: file(person('Dana Whitlock')) })
+    await say(`Which skills does this one want?\n\n${OTHER}\nInterested? Message me on +91 98400 12345`)
+    await reply(w, { reply: 'Baking.', edits: [change], remember: ['Can be reached on a message, interested in baking'] })
+    expect(chat()).toMatch(asked)
+    expect((await now(w)).data.basics.phone).toBe('(503) 555-0148')
+    expect(w.settings.memory).toEqual([])
+    await click('Skip')
+    // One that is told from the first person.
+    await say('I’m hiring a Pastry Chef for my team at Cedar Bakery! Requirements: 5+ years of experience, own knives. Send your resume, my number is +91 98400 12345.')
+    await reply(w, { reply: 'That is a post.', edits: [change] })
+    expect(chat()).toMatch(asked)
+    expect((await now(w)).data.basics.phone).toBe('(503) 555-0148')
+    await click('Skip')
+    await say('And now?')
+    await reply(w, { reply: 'Shall I set your number to +91 98400 12345?' })
+    await say('Why would you?')
+    await reply(w, { reply: 'Done.', edits: [change] })
+    expect(chat()).toMatch(asked)
+    expect((await now(w)).data.basics.phone).toBe('(503) 555-0148')
+    await say('My number is +91 98400 12345 now')
+    await reply(w, { reply: 'Done.', edits: [change] })
+    expect((await now(w)).data.basics.phone).toBe('+91 98400 12345')
   })
   it('is read while another pane is open', async () => {
     const w = await begin()
@@ -287,6 +314,21 @@ describe('something for one job, on a resume for all', () => {
     await click('Assistant')
     expect(chat()).toMatch(offered)
     expect((await now(w)).job).toMatchObject({ link: 'https://jobs.example.com/1' })
+  })
+})
+
+describe('a line rewritten in the form', () => {
+  it('goes without the number and the street, however they are written', async () => {
+    const w = await start({ [A]: file(person('Dana Whitlock', { data: { ...person('').data, basics: { name: 'Dana Whitlock', headline: '', email: 'dana@mail.example', phone: '555 0148', location: '7 Alder Rise, Portland, OR', links: [] } } })) }, A, { instructions: 'Never say 7 Alder Rise. I am on 555 0148.' })
+    const got: { text: string; rules: string }[] = []
+    ;(window as unknown as { api: Record<string, unknown> }).api.aiRewrite = async (r: { text: string; rules: string }) => (got.push(r), { ok: true, text: `${r.text}, day and night` })
+    await type(document.querySelector('[data-at="a.bullet.1"] textarea')!, 'Trained new hires, who call 5550148 or come to 7 Alder Rise')
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-at="a.bullet.1"] [aria-label="Rewrite with AI"]')!.click())
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click())
+    await wait(60)
+    expect(got).toHaveLength(1)
+    expect(`${got[0].text}\n${got[0].rules}`).not.toMatch(/555 ?0148|Alder Rise/)
+    expect(bullets(await now(w))[1]).toBe('Trained new hires, who call 5550148 or come to 7 Alder Rise, day and night')
   })
 })
 

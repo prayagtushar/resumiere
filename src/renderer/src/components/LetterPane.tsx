@@ -96,8 +96,8 @@ export function LetterPane(p: Props) {
     setBusy(true)
     setError(null)
     try {
-      const { system, prompt, restore } = letterPrompt(doc, job)
-      const r = await window.api.aiJson<{ body: string }>(system, `${rulesNow()}\n\n${prompt}`.trim(), LETTER_SCHEMA, rid)
+      const { system, prompt, restore } = letterPrompt(doc, job, rulesNow())
+      const r = await window.api.aiJson<{ body: string }>(system, prompt, LETTER_SCHEMA, rid)
       if (request.current !== rid) return
       const body = restore(String(r.body ?? '')).trim()
       if (!body) throw 'The AI sent back an empty letter. Try again.'

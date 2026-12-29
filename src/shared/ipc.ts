@@ -43,6 +43,8 @@ export interface Settings {
   /** What the AI is always to keep to, and what it has been told about the person. */
   instructions: string
   memory: string[]
+  /** What they ask of the assistant again and again. */
+  requests: string[]
   /** The assistant's edits go in at once. */
   directEdits: boolean
   workspace: string | null

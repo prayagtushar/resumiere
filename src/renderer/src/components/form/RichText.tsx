@@ -123,8 +123,8 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
   const rewritten = async (action: AiAction): Promise<{ text: string } | { why: string }> => {
     if (onMac) return rewriteOnMac(window.api.askMac, action as MacAction, value, prose)
     // What goes to an AI app goes without the email address and phone number.
-    const { parts, restore } = holdBack([value, action === 'tailor' ? jd.slice(0, 6000) : ''], [])
-    const r = await window.api.aiRewrite({ action, text: parts[0], target: parts[1] || target, rules: rulesNow() })
+    const { parts, restore } = holdBack([value, action === 'tailor' ? jd.slice(0, 6000) : '', rulesNow()], [])
+    const r = await window.api.aiRewrite({ action, text: parts[0], target: parts[1] || target, rules: parts[2] })
     if (!r.ok) throw r.error
     return { text: restore(r.text) }
   }

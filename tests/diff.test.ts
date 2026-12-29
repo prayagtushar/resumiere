@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diffLines, diffResumes, wordDiff } from '../src/shared/resume/diff'
+import { changesFor, diffLines, diffResumes, wordDiff } from '../src/shared/resume/diff'
 import { samples, sampleFor } from '../src/shared/resume/samples'
 import { shownResume } from '../src/shared/resume/shown'
 import type { ResumeDoc, Section } from '../src/shared/resume/types'
@@ -162,5 +162,24 @@ describe('diffLines', () => {
       { where: 'Line 5', what: '', before: 'd', after: null }
     ])
     expect(diffLines('same', 'same')).toEqual([])
+  })
+})
+
+describe('changesFor', () => {
+  it('turns one text into the other, and touches nothing else', () => {
+    const texts = ['', 'a', 'a\nb\nc\nd\ne', 'a\nB\nB2\nc\ne', 'x\na\nb\nc\nd\ne', 'a\nb\nc\nd\ne\nf\ng', 'c\nd', 'a\nb!\nc\nd!\ne', '\n\n', 'a\nb\nc\nd\ne\n']
+    for (const a of texts)
+      for (const b of texts) {
+        const changes = changesFor(a, b)
+        let [out, at] = ['', 0]
+        for (const { from, to, insert } of changes) {
+          expect(from, JSON.stringify([a, b])).toBeGreaterThanOrEqual(at)
+          out += a.slice(at, from) + insert
+          at = to
+        }
+        expect(out + a.slice(at), JSON.stringify([a, b])).toBe(b)
+        if (a === b) expect(changes).toEqual([])
+      }
+    expect(changesFor('one\nLed 12 people\nthree', 'one\nLed 14 people\nthree')).toEqual([{ from: 9, to: 10, insert: '4' }])
   })
 })

@@ -1,3 +1,4 @@
+import { streetOf } from './address'
 import { aiNote, aiText, unmark } from './exports'
 import { redactContacts } from './redact'
 import { renderResume, TEXT_SIZES, withFallback } from './templates'
@@ -124,7 +125,8 @@ export const letterHead = (doc: ResumeDoc, now = new Date()): { name: string; he
 
 export const LETTER_SCHEMA = { type: 'object', properties: { body: { type: 'string' } }, required: ['body'] }
 
-export function letterPrompt(doc: ResumeDoc, job: JobInfo): { system: string; prompt: string; restore(t: string): string } {
+/** `rules` are the person's own, from `rulesText`. */
+export function letterPrompt(doc: ResumeDoc, job: JobInfo, rules = ''): { system: string; prompt: string; restore(t: string): string } {
   const system = `You write the body of a cover letter for the person whose resume you are given, in the first person.
 
 Rules:
@@ -136,6 +138,7 @@ Rules:
 - Return only the body: no address, date, greeting, sign-off or name.`
   const draft = doc.letter?.body.trim()
   const prompt = [
+    rules.trim(),
     aiNote(),
     `RESUME:\n<<<\n${aiText(doc.data).slice(0, 30000)}\n>>>`,
     job.post.trim() ? `JOB POST:\n<<<\n${job.post.slice(0, 12000)}\n>>>` : '',
@@ -144,6 +147,6 @@ Rules:
     'Write the letter body.'
   ]
   // In one pass, so a detail typed into the draft or the post is hidden like the rest.
-  const { text, restore } = redactContacts(prompt.filter(Boolean).join('\n\n'), [doc.data.basics.email, doc.data.basics.phone])
+  const { text, restore } = redactContacts(prompt.filter(Boolean).join('\n\n'), [doc.data.basics.email, doc.data.basics.phone], streetOf(doc.data.basics.location), true)
   return { system, prompt: text, restore }
 }

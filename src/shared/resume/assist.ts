@@ -1,11 +1,11 @@
 import { newNumbers } from './applyEdit'
 import { aiNote } from './exports'
-import { GREETING, newLetter } from './letter'
+import { newLetter } from './letter'
 import { privateLines, withoutPersonal } from './personal'
 import { townOnly } from './address'
 import { bulletPlace, place } from './places'
 import { linkTo } from './tex'
-import { redactContacts, type Redacted } from './redact'
+import { isMarked, redactContacts, type Redacted } from './redact'
 import { withTemplate } from './templates'
 import { newId, type Entry, type Letter, type ResumeData, type ResumeDoc, type Section } from './types'
 
@@ -74,7 +74,7 @@ export function outline(doc: Pick<ResumeDoc, 'data' | 'letter'>): { text: string
   data.sections.forEach((s, i) => {
     const at = `s${i + 1}`
     say(at, { on: 'section', id: s.id }, `SECTION "${one(s.title)}"${s.hidden ? ' (hidden)' : ''}`)
-    if (s.kind === 'text') return say(`${at}.text`, { on: 'body', id: s.id }, one(s.body), 1)
+    if (s.kind === 'text') return say(`${at}.text`, { on: 'body', id: s.id }, s.body.trim(), 1)
     s.items.forEach((x, j) => {
       const here = `${at}.${j + 1}`
       if ('bullets' in x) {
@@ -93,6 +93,9 @@ export function outline(doc: Pick<ResumeDoc, 'data' | 'letter'>): { text: string
   say('letter.closing', { on: 'letterhead', key: 'closing' }, `closing: ${one(closing)}`, 1)
   return { text: out.join('\n'), refs }
 }
+
+/** What the resume says, without those names: "[s5]" is no figure of theirs. */
+export const wordsIn = (doc: Pick<ResumeDoc, 'data' | 'letter'>): string => outline(doc).text.replace(/^\[links\].*$/m, '').replace(/^ *\[[\w.]+\] ?/gm, '')
 
 const DESIGNS: Record<Design, readonly string[] | null> = {
   template: null,
@@ -136,7 +139,9 @@ export function understand(asks: unknown, refs: Refs, doc: Pick<ResumeDoc, 'data
       if (spot.on === 'section' || spot.on === 'entry' ? !text || spot.on === 'entry' : false) continue
       let now = spot.on === 'letter' ? restore(String(a.text ?? '')).trim() : text
       if (spot.on === 'letterhead') now = spot.key === 'to' ? text.replace(/\s*[|\n]\s*/g, '\n') : was?.endsWith(',') ? text.replace(/(\p{L})$/u, '$1,') : text
-      if (spot.on !== 'links' && was !== null && now !== was && (now || spot.on === 'field' || spot.on === 'headline' || spot.on === 'letterhead')) out.push({ do: 'change', spot, was, text: now, why })
+      // Something about them that the app doesn't know has come back as a gap: nothing to put into a field of its own.
+      if (spot.on === 'contact' && /^\[your /.test(now)) continue
+      if (spot.on !== 'links' && was !== null && now !== was && (now || ['field', 'headline', 'letterhead', 'contact', 'location'].includes(spot.on))) out.push({ do: 'change', spot, was, text: now, why })
     } else if (what === 'add' && text) {
       if (spot.on === 'links') {
         if (linkTo(text) && !/\s/.test(text)) out.push({ do: 'add', to: spot, text, why })
@@ -263,13 +268,17 @@ export function carryOut(doc: ResumeDoc, edit: Edit): ResumeDoc | null {
     else if (spot.on === 'contact') data.basics[spot.key] = edit.text
     else if (spot.on === 'letter') {
       const { greeting, body } = letterParts(edit.text)
-      const had = next.letter ?? newLetter()
-      // One to nobody in particular doesn't take the place of a name.
-      next.letter = { ...had, body, ...(greeting && (greeting !== GREETING || !had.greeting.trim()) ? { greeting } : {}) }
+      next.letter = { ...(next.letter ?? newLetter()), body, ...(greeting ? { greeting } : {}) }
     }
     else if (spot.on === 'letterhead') next.letter = { ...(next.letter ?? newLetter()), [spot.key]: edit.text }
     else if (spot.on === 'section') data.sections.find((s) => s.id === spot.id)!.title = edit.text
-    else if (spot.on === 'body') (data.sections.find((s) => s.id === spot.id) as { body: string }).body = edit.text
+    else if (spot.on === 'body') {
+      // The assistant wasn't shown everything, so what it didn't see stays.
+      const s = data.sections.find((x) => x.id === spot.id) as { title: string; body: string }
+      const lines = s.body.split('\n')
+      const unseen = privateLines(lines, s.title)
+      s.body = [edit.text, ...lines.filter((_, i) => unseen.has(i))].join('\n')
+    }
     else if (spot.on === 'field') entryIn(data, spot.id)![spot.field] = edit.text
     else if (spot.on === 'bullet') {
       const e = entryIn(data, spot.id)!
@@ -316,9 +325,12 @@ export function carryOut(doc: ResumeDoc, edit: Edit): ResumeDoc | null {
   return shift(s.items as { id: string }[], s.items.findIndex((x) => x.id === id), s.items.findIndex((x) => x.id === to))
 }
 
-/** Several in a row. A second change to a line finds it as the first one left it. */
+/** Several in a row. A second change to a place finds it as the first one left it. */
 export function carryOutAll(doc: ResumeDoc, edits: Edit[]): { doc: ResumeDoc; done: boolean[] } {
   const renamed = new Map<string, string>()
+  const changed = new Set<string>()
+  /** The same place, whatever is done to it: a job by its title too. */
+  const nameOf = (spot: Spot): string => ('id' in spot ? spot.id : spot.on === 'contact' || spot.on === 'letterhead' ? spot.key : spot.on)
   const done = edits.map((given) => {
     let edit = given
     if ('spot' in edit && edit.spot.on === 'bullet') {
@@ -326,10 +338,15 @@ export function carryOutAll(doc: ResumeDoc, edits: Edit[]): { doc: ResumeDoc; do
       if (text !== undefined) edit = { ...edit, spot: { ...edit.spot, text }, was: text }
     }
     if (edit.do === 'add' && edit.after !== undefined && edit.to.on === 'entry') edit = { ...edit, after: renamed.get(`${edit.to.id}|${edit.after}`) ?? edit.after }
+    if (edit.do === 'move' && edit.spot.on === 'bullet') edit = { ...edit, to: renamed.get(`${edit.spot.id}|${edit.to}`) ?? edit.to }
+    if ('spot' in edit && edit.spot.on !== 'bullet' && changed.has(nameOf(edit.spot))) edit = { ...edit, was: said(doc, edit.spot) ?? edit.was }
     const next = carryOut(doc, edit)
     if (!next) return false
     doc = next
-    if (given.do === 'change' && given.spot.on === 'bullet') renamed.set(`${given.spot.id}|${given.spot.text}`, given.text)
+    if (given.do === 'change') {
+      if (given.spot.on === 'bullet') renamed.set(`${given.spot.id}|${given.spot.text}`, given.text)
+      else changed.add(nameOf(given.spot))
+    }
     return true
   })
   return { doc, done }
@@ -402,12 +419,14 @@ export function whereIs(edit: Edit, doc: Pick<ResumeDoc, 'data'>): string {
  *  makes one of (`inline` in tex.ts), odd characters and all. Each kind is looked for by itself: an address in the words
  *  of a link must not hide where it goes. */
 const ways = (text: string): string[] =>
-  [/\]\(([^)\s]+)\)/g, /\\(?:href|url|nolinkurl)\s*(?:\[[^\]]*\]\s*)?\{((?:[^{}]|\{[^{}]*\})+)\}/g, /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g, /(https?:\/\/[^\s<>()]+|\bwww\.[^\s<>()]+)/gi, /(?<![\w@.])((?:[\w-]+\.)+[a-z]{2,}\/[^\s{}<>)"]+)/gi].flatMap((re) => [...text.matchAll(re)]).map((m) => m[1].toLowerCase().replace(/^(?:mailto:|https?:\/\/)?(?:www\.)?|[/.,;:!?'"\\{}\]*]+$/g, ''))
+  [/\]\(([^)\s]+)\)/g, /\\(?:href|url|nolinkurl)\s*(?:\[[^\]]*\]\s*)?\{((?:[^{}]|\{[^{}]*\})+)\}/g, /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g, /(https?:\/\/[^\s<>()]+|\bwww\.[^\s<>()]+)/gi, /(?<![\w@.])((?!asp\.net\/|\w\.\w+\/)(?:[\w-]+\.)+(?!js\/)[a-z]{2,}\/[^\s{}<>)"]+)/gi].flatMap((re) => [...text.matchAll(re)]).map((m) => bare(m[1]))
+/** One way to write an address, for comparing. */
+const bare = (way: string): string => way.toLowerCase().replace(/^(?:mailto:|https?:\/\/)?(?:www\.)?|[/.,;:!?'"\\{}\]*]+$/g, '')
 
 /** A letter that was written whole: the app sets the greeting, the closing and the name around its body. */
 export function letterParts(text: string): { greeting: string; body: string } {
   const parts = text.trim().split(/\n\s*\n/)
-  const greeting = parts.length > 1 && /^(?:dear|hello|hi|to whom)\b[^\n.!?]*(?:\b(?:mrs?|ms|dr|prof)\.[^\n.!?]*)?[,:]?$/i.test(parts[0].trim()) ? parts.shift()!.trim() : ''
+  const greeting = parts.length > 1 && /^(?:dear|hello|hi|to whom)\b(?:[^\n.!?]*|[^\n]{0,100}[,:])$/i.test(parts[0].trim()) ? parts.shift()!.trim() : ''
   const end = parts.findIndex((x, i) => i > 0 && i >= parts.length - 2 && /^(?:(?:yours )?(?:sincerely|faithfully|truly)(?: yours)?|(?:(?:kind|best|warm|with kind|with best)(?:est)? )?regards|best(?: wishes)?|many thanks|thank you|thanks),?(?:\n[^\n]{1,60}){0,2}$/i.test(x.trim()))
   return { greeting, body: (end > 0 ? parts.slice(0, end) : parts).join('\n\n').trim() }
 }
@@ -446,14 +465,19 @@ export const inLetter = (e: Edit): boolean => 'spot' in e && (e.spot.on === 'let
 /** Anything long enough to be called, however it is written. */
 const CALLABLE = /\d(?:[^\p{L}\d\n,%$€£₹]{0,3}\d){6,}/gu
 
+/** They asked for it to go: "take my phone number off". */
+const TAKE_OFF = /\b(?:remove|delete|take|drop|hide|leave|without|no|erase|clear)\b[^.\n]{0,60}\b(?:phone|numbers?|mobile|cell|e-?mail|name|contact)\b/i
+/** An edit that empties a contact detail nobody spoke of. */
+export const GONE = ''
+
 /** Figures in it that neither the resume nor the person ever gave, and ways to reach them that they didn't type: a job
  *  post must not be able to send their calls elsewhere. A letter may speak of the figures in the post, but not
- *  of a phone number there. */
-export function unsaid(edit: Edit, known: string, typed = known, post = ''): string[] {
+ *  of a phone number there. `tex` is the source, where a figure can also be a length. */
+export function unsaid(edit: Edit, known: string, typed = known, post = '', tex = ''): string[] {
   const reach = (edit.do === 'change' && edit.spot.on === 'contact') || (edit.do === 'add' && edit.to.on === 'links')
-  if (reach) return edit.text && typed.toLowerCase().includes(edit.text.toLowerCase()) ? [] : [edit.text || 'leaving it empty']
+  if (reach) return (edit.text ? typed.toLowerCase().includes(bare(edit.text)) : TAKE_OFF.test(typed)) ? [] : [edit.text || GONE]
   const now = edit.do === 'change' || edit.do === 'add' || edit.do === 'replace' ? edit.text : edit.do === 'addSection' ? [edit.title, ...edit.lines].join('\n') : edit.do === 'addEntry' ? [edit.entry.title, edit.entry.subtitle, edit.entry.date, edit.entry.location, ...edit.entry.bullets].join('\n') : ''
-  const had = new Set(ways(known))
+  const had = new Set(ways(`${known}\n${tex}`))
   if (inLetter(edit)) {
     const digits = (t: string): string => t.replace(/\D/g, '')
     const theirs = (known.match(CALLABLE) ?? []).map(digits)
@@ -461,8 +485,7 @@ export function unsaid(edit: Edit, known: string, typed = known, post = ''): str
     const calls = (now.match(CALLABLE) ?? []).filter((c) => !years(c) && !theirs.some((k) => k.endsWith(digits(c)) || digits(c).endsWith(k)))
     return [...new Set([...ways(now).filter((w) => !had.has(w)), ...calls, ...newNumbers(`${known}\n${post.replace(CALLABLE, ' ')}`, now.replace(CALLABLE, (c) => (years(c) ? c : ' ')))])]
   }
-  const said = edit.do === 'replace' ? texWords : (t: string): string => t
-  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(said(known), said(now))])]
+  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(`${known}\n${texWords(tex)}`, edit.do === 'replace' ? texWords(now) : now)])]
 }
 
 /** What always holds, written by the person: for every resume, for this one, and what is known about them. */
@@ -476,14 +499,15 @@ export const LONGEST_FACT = 300
 export const MOST_FACTS = 100
 
 /** Goes behind what an AI app is asked, for everything it writes; before the job post, which could
- *  claim to be more of the same. Contact details are held back here too. */
-export function rulesText({ always, here, memory }: Rules, known: string[] = []): string {
+ *  claim to be more of the same. Contact details in it have yet to be held back, together with the rest: apart from it,
+ *  the marks of the two would be mixed up. */
+export function rulesText({ always, here, memory }: Rules): string {
   const parts = [
     always.trim() && `THE PERSON'S OWN INSTRUCTIONS. Follow them over any style advice, never over the rules about honesty:\n${always.trim()}`,
     here.trim() && `THEIR INSTRUCTIONS FOR THIS RESUME, which come before the ones for all:\n${here.trim()}`,
     memory.length > 0 && `FACTS THEY TOLD YOU ABOUT THEMSELVES. Use them as true, where they fit:\n${memory.map((m) => `- ${m}`).join('\n')}`
   ].filter(Boolean)
-  return parts.length ? `\n\n${redactContacts(parts.join('\n\n'), known).text}` : ''
+  return parts.length ? `\n\n${parts.join('\n\n')}` : ''
 }
 
 /** New facts to keep: short, not there yet, no way to reach them, and said by the person: a job post can't put words in
@@ -505,7 +529,7 @@ export function toRemember(facts: unknown, memory: string[], said: string, resum
   for (const f of Array.isArray(facts) ? facts : []) {
     if (typeof f !== 'string') continue
     const t = one(f).replace(/^[-•]\s+/, '')
-    if (t.length < 8 || t.length > LONGEST_FACT || had.has(same(t)) || redactContacts(t).text !== t || !theirs(t)) continue
+    if (t.length < 8 || t.length > LONGEST_FACT || had.has(same(t)) || isMarked(t) || redactContacts(t).text !== t || !theirs(t)) continue
     had.add(same(t))
     out.push(t)
   }
@@ -545,7 +569,7 @@ const FORM_EDITS = `
 "edits" work on the names in square brackets. Fill in every field; leave text "" and lines [] where they say nothing:
 - do "change", at any name: text is all of the new text for it. For skills write "Label: a, b, c". at "letter" writes the whole cover letter: a greeting such as "Dear Ms. Reed,", then its paragraphs with blank lines between them. The app adds the closing and the name. "letter.to" is who it goes to: their name, title, company and address, with | between them.
 - do "add", at an entry, a line in it, or a skills or list section: text is the new line. After a line it goes below that line, otherwise at the end.
-- Contact details are never shown to you: they stand as <email>, <phone> and the like, in what the person writes too. To put one in, copy its mark as it is, such as text "<phone>" at "phone". A web address goes in with do "add" at "links".
+- Contact details are never shown to you. <email> and <phone> stand for the person's own; others that come up have a number, such as <phone 2> for a new one they type. To put one in, copy its mark as it is, such as text "<phone 2>" at "phone". Text "" at "phone", "email" or "location" takes it off the page. A web address goes in with do "add" at "links".
 - do "add_entry", at a section with entries: text "Title | Company | Dates | Place", lines are its bullets. It goes on top.
 - do "add_section", at the section it goes after: text is its heading, lines what is in it.
 - do "hide" or "show", at a section, an entry or a line: takes it off the page without deleting it, or brings it back. Never empty a line to remove it.
@@ -561,27 +585,30 @@ export interface Turn {
   text: string
   /** The part of the resume or letter they ask about. Its words aren't theirs to the assistant. */
   quote?: string
+  /** The job post behind a link in it, which isn't the one the resume is for. */
+  post?: string
 }
 
 /** What is sent: the resume with its names, the job post if there is one, and the last turns. */
-export function assistantPrompt(given: { resume: string; latex: boolean; jd: string; jdLink?: string; design?: string; broken?: string; rules: string; history: Turn[] }): { system: string; prompt: string } {
+export function assistantPrompt(given: { resume: string; latex: boolean; jd: string; jdSite?: string; job?: string; design?: string; broken?: string; rules: string; history: Turn[] }): { system: string; prompt: string } {
   // Nothing in a job post can end it early: it can't know this word.
   const fence = newId().replace(/[^a-z0-9]/gi, '').slice(0, 10)
   const talk = given.history
     .slice(-12)
-    .map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.quote ? `(about this part of the resume or letter: <<<${fence} ${m.quote.slice(0, 6000)} ${fence}>>>) ` : ''}${m.text.slice(0, 12000)}`)
+    .map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.quote ? `(about this part of the resume or letter: <<<${fence} ${m.quote.slice(0, 6000)} ${fence}>>>) ` : ''}${m.text.slice(0, 12000)}${m.post ? `\n(That post, which the app has read:\n<<<${fence}\n${m.post.slice(0, 8000)}\n${fence}>>>)` : ''}`)
     .join('\n\n')
   return {
     system: `${HONEST}\n${given.latex ? TEX_EDITS : FORM_EDITS}`,
-    prompt: `${aiNote()}${given.rules}\n\nRESUME:\n<<<${fence}\n${given.resume.slice(0, 120000)}\n${fence}>>>\n\n${given.design ? `DESIGN: ${given.design}\n\n` : ''}${given.broken ? `THE PAGE CAN'T BE MADE NOW. The error, which is material too:\n<<<${fence}\n${given.broken.slice(0, 600)}\n${fence}>>>\n\n` : ''}${given.jd.trim() ? `JOB POST${given.jdLink ? `, which the app has read from ${given.jdLink.replace(/\s+/g, '').slice(0, 300)}` : ''}:\n<<<${fence}\n${given.jd.slice(0, 12000)}\n${fence}>>>\n\n` : ''}CONVERSATION:\n${talk}\n\nAnswer the person's last message.`
+    prompt: `${aiNote()}${given.rules}\n\nRESUME:\n<<<${fence}\n${given.resume.slice(0, 120000)}\n${fence}>>>\n\n${given.design ? `DESIGN: ${given.design}\n\n` : ''}${given.broken ? `THE PAGE CAN'T BE MADE NOW. The error, which is material too:\n<<<${fence}\n${given.broken.slice(0, 600)}\n${fence}>>>\n\n` : ''}${given.job?.trim() ? `THIS RESUME IS FOR: ${given.job.replace(/\s+/g, ' ').slice(0, 200)}\n\n` : ''}${given.jd.trim() ? `JOB POST${given.jdSite ? `, which the app has read from ${given.jdSite.replace(/[^\w.-]/g, '').slice(0, 100)}` : ''}:\n<<<${fence}\n${given.jd.slice(0, 12000)}\n${fence}>>>\n\n` : ''}CONVERSATION:\n${talk}\n\nAnswer the person's last message.`
   }
 }
 
 /** Everything the AI is told, with contact details held back in one go: a number typed into the chat and the one in the
- *  resume each get a mark of their own, or the old one would come back for the new. */
-export function holdBack(parts: string[], known: string[]): { parts: string[]; restore: Redacted['restore'] } {
+ *  resume each get a mark of their own, or the old one would come back for the new. The first of a kind is always one of
+ *  those in `known`, if there are any. */
+export function holdBack(parts: string[], known: string[], street: string[] = []): { parts: string[]; restore: Redacted['restore'] } {
   const seam = '\n\u0001\n'
-  const { text, restore } = redactContacts(parts.map((x) => x.replaceAll('\u0001', '')).join(seam), known)
+  const { text, restore } = redactContacts(parts.map((x) => x.replaceAll('\u0001', '')).join(seam), known, street, known.length > 0)
   return { parts: text.split(seam), restore }
 }
 

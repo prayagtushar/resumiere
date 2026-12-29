@@ -13,6 +13,8 @@ pub struct Stored {
     pub instructions: String,
     /// What it has been told about them, to use again.
     pub memory: Vec<String>,
+    /// What they ask of the assistant again and again.
+    pub requests: Vec<String>,
     /// The assistant's edits go in at once, instead of being asked about one by one.
     pub direct_edits: bool,
 
@@ -40,6 +42,7 @@ impl Default for Stored {
             agent_model: String::new(),
             instructions: String::new(),
             memory: Vec::new(),
+            requests: Vec::new(),
             direct_edits: true,
             workspace: None,
             autosave: true,
@@ -63,6 +66,7 @@ pub struct Patch {
     agent_model: Option<String>,
     instructions: Option<String>,
     memory: Option<Vec<String>>,
+    requests: Option<Vec<String>>,
     direct_edits: Option<bool>,
     autosave: Option<bool>,
     check_updates: Option<bool>,
@@ -102,6 +106,36 @@ pub fn get_settings<R: Runtime>(app: AppHandle<R>) -> Settings {
     with_paper(stored(&app))
 }
 
+/// Those that say something, each of them and all of them within bounds.
+fn lines(all: Vec<String>, most: usize, longest: usize) -> Vec<String> {
+    all.into_iter()
+        .map(|t| t.trim().chars().take(longest).collect::<String>())
+        .filter(|t| !t.is_empty())
+        .take(most)
+        .collect()
+}
+
+/// Whole or not at all: it holds what people wrote.
+fn keep(path: &std::path::Path, s: &Stored) -> Result<(), String> {
+    let part = path.with_extension("part");
+    std::fs::write(&part, serde_json::to_string_pretty(s).unwrap())
+        .and_then(|()| std::fs::rename(&part, path))
+        .map_err(|e| e.to_string())
+}
+
+/// One at a time, as each change reads the file and writes it back.
+fn update<R: Runtime>(
+    app: &AppHandle<R>,
+    with: impl FnOnce(&mut Stored),
+) -> Result<Stored, String> {
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _mine = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut s = stored(app);
+    with(&mut s);
+    keep(&file(app), &s)?;
+    Ok(s)
+}
+
 fn change(s: &mut Stored, patch: Patch) {
     if let Some(p) = patch.ai_provider {
         if p.is_empty() || known(&p) {
@@ -128,13 +162,10 @@ fn change(s: &mut Stored, patch: Patch) {
         s.instructions = t.chars().take(4000).collect();
     }
     if let Some(all) = patch.memory {
-        let short = |f: String| f.trim().chars().take(300).collect::<String>();
-        s.memory = all
-            .into_iter()
-            .map(short)
-            .filter(|f| !f.is_empty())
-            .take(100)
-            .collect();
+        s.memory = lines(all, 100, 300);
+    }
+    if let Some(all) = patch.requests {
+        s.requests = lines(all, 20, 600);
     }
     if let Some(d) = patch.direct_edits {
         s.direct_edits = d;
@@ -149,20 +180,20 @@ fn change(s: &mut Stored, patch: Patch) {
 
 #[tauri::command]
 pub fn set_settings<R: Runtime>(app: AppHandle<R>, patch: Patch) -> Result<Settings, String> {
-    let mut s = stored(&app);
-    change(&mut s, patch);
-    std::fs::write(file(&app), serde_json::to_string_pretty(&s).unwrap())
-        .map_err(|e| e.to_string())?;
-    Ok(with_paper(s))
+    update(&app, |s| change(s, patch)).map(with_paper)
 }
 
-/// The theme that was picked, for a window that opens before its page can say.
-pub fn theme(s: &Stored) -> Option<Theme> {
-    match s.theme.as_str() {
+fn named(theme: &str) -> Option<Theme> {
+    match theme {
         "light" => Some(Theme::Light),
         "dark" => Some(Theme::Dark),
         _ => None,
     }
+}
+
+/// The theme that was picked, for a window that opens before its page can say.
+pub fn theme(s: &Stored) -> Option<Theme> {
+    named(&s.theme)
 }
 
 /// What a window shows until its page is drawn, and at its edges while it is resized: `--bg` of main.css.
@@ -175,19 +206,15 @@ pub fn ground(theme: Option<Theme>) -> Color {
 
 #[tauri::command]
 pub fn set_theme<R: Runtime>(app: AppHandle<R>, theme: &str) {
-    let mut s = stored(&app);
     let picked = if theme == "system" { "" } else { theme };
-    if s.theme != picked {
-        s.theme = picked.into();
-        let _ = std::fs::write(file(&app), serde_json::to_string_pretty(&s).unwrap());
+    if stored(&app).theme != picked {
+        let _ = update(&app, |s| s.theme = picked.into());
     }
-    app.set_theme(self::theme(&s));
+    app.set_theme(named(picked));
 }
 
 pub fn set_workspace<R: Runtime>(app: &AppHandle<R>, root: Option<String>) -> Result<(), String> {
-    let mut s = stored(app);
-    s.workspace = root;
-    std::fs::write(file(app), serde_json::to_string_pretty(&s).unwrap()).map_err(|e| e.to_string())
+    update(app, |s| s.workspace = root).map(drop)
 }
 
 #[cfg(test)]
@@ -212,6 +239,32 @@ mod tests {
         assert_eq!(after("none", r#"{"aiProvider":""}"#), "");
         assert_eq!(after("none", r#"{"aiProvider":"something"}"#), "none");
         assert_eq!(after("", r#"{"aiIfUnset":"something"}"#), "");
+    }
+
+    #[test]
+    fn what_people_wrote_is_kept_whole() {
+        let mut s = Stored::default();
+        let patch = serde_json::json!({ "requests": [" Tailor it ", "", "x".repeat(700)], "memory": vec!["a"; 120] });
+        change(&mut s, serde_json::from_value(patch).unwrap());
+        assert_eq!(s.requests[0], "Tailor it");
+        assert_eq!(
+            (s.requests.len(), s.requests[1].len(), s.memory.len()),
+            (2, 600, 100)
+        );
+
+        let dir = std::env::temp_dir().join(format!("rb-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        keep(&path, &s).unwrap();
+        let read =
+            |p| serde_json::from_str::<Stored>(&std::fs::read_to_string(p).unwrap()).unwrap();
+        assert_eq!(read(&path).requests, s.requests);
+        // Where it can't be written, the last one stays as it was.
+        std::fs::create_dir(path.with_extension("part")).unwrap();
+        s.requests.clear();
+        assert!(keep(&path, &s).is_err());
+        assert_eq!(read(&path).requests.len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

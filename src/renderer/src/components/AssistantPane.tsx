@@ -1,27 +1,44 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, BookText, Check, ExternalLink, Plus, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { ArrowUp, Bookmark, BookText, Check, ExternalLink, Plus, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
-import { ASSISTANT_SCHEMA, assistantPrompt, holdBack, inLetter, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, recap, rulesText, texWords, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
-import { isJobPost, justPost } from '../../../shared/resume/readPost'
+import { streetOf } from '../../../shared/resume/address'
+import { ASSISTANT_SCHEMA, assistantPrompt, GONE, holdBack, inLetter, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, recap, rulesText, texWords, toRemember, understand, understandTex, unsaid, whereIs, wordsIn, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
+import { justPost, readPost } from '../../../shared/resume/readPost'
 import type { ResumeDoc } from '../../../shared/resume/types'
 import { aiLabel, aiReady } from '../lib/ai'
 import { readChat, saveChat } from '../lib/chats'
-import { closedSite, hostOf, jobLinkIn, postOf, samePost } from '../lib/postPage'
+import { against, closedSite, hostOf, isJobSite, jobLinkIn, namedJobLink, onlyLink, postOf } from '../lib/postPage'
+import { apart, isForOneJob, isPost, needsAJob, saysCopy, saysHere } from '../lib/wish'
+import { POST_FILE } from './PostBox'
 import { openPost, Segmented, Spinner, useStartIn } from './ui'
 
 /** `check` names figures nobody gave: such an edit is always asked about. */
+/** What they asked for one job, and the post when it isn't the one this resume has. */
+interface Choice {
+  wish: string
+  post?: string
+  link?: string
+}
 type Step = { edit: Edit; where: string; check: string[]; state?: 'done' | 'missing' | 'skipped' | 'undone' }
 interface Msg {
   role: 'user' | 'assistant'
   text: string
   /** The part of the resume or letter they ask about. */
   quote?: string
+  /** What a link in it leads to, for a question about another job than the one the resume is for. */
+  post?: string
+  /** A link in it turned out to be no job. */
+  asIs?: boolean
   steps?: Step[]
   remembered?: string[]
   /** A job post that has to be opened in the browser. */
   link?: string
-  /** What they asked for one job, until they say whether that goes into a copy. */
-  choose?: string
+  /** What they asked, which goes on once the post is there. */
+  open?: string
+  /** Waits for them to say whether it goes into a copy. */
+  choose?: Choice
+  /** It asks what to do, and has some answers ready. */
+  offer?: boolean
 }
 
 interface Props {
@@ -36,6 +53,10 @@ interface Props {
   broken: string
   jd: string
   jdLink: string
+  /** Who and what this resume is for, as far as that is known apart from the post. */
+  job: string
+  /** It isn't for one job already, so the next post can be for this one. */
+  main: boolean
   settings: Settings | null
   chatKey: string
   /** Asked from elsewhere. With a `quote`, they say what about it, or pick one of the `ideas`. */
@@ -45,7 +66,7 @@ interface Props {
   /** Does them in one step. `undo` takes that step back, as long as nothing came after it. */
   onEdits(edits: Edit[]): { done: boolean[]; undo(): boolean }
   onInstructions?(text: string): void
-  onSettings(patch: { instructions?: string; memory?: string[]; directEdits?: boolean }): Promise<void>
+  onSettings(patch: Partial<Pick<Settings, 'instructions' | 'memory' | 'requests' | 'directEdits'>>): Promise<void>
   onOpenSettings(): void
   /** Goes to where a change can be seen. */
   onShow(edit: Edit): void
@@ -53,8 +74,8 @@ interface Props {
   onJobPost(text: string, link?: string): void
   /** Goes to Job match. */
   onMatch(): void
-  /** Makes a copy for the kept job post and goes on there. Only for a resume that isn't for one job already. */
-  onCopy?(text: string): void
+  /** Makes a copy for the kept job post, or for another one, and goes on there. Not for LaTeX. */
+  onCopy?(wish: string, other?: { post: string; link: string }): void
   /** What the resume is called. */
   name: string
 }
@@ -64,15 +85,31 @@ const WITHOUT_JOB = ['Make my three weakest bullets stronger', 'Tighten my summa
 const IN_TEX = ['Make my three weakest bullets stronger', 'Fix spelling and grammar', 'Ask me questions about my last job, then add what’s missing']
 
 const UNDO = /^(?:please |no,? |ok,? )*(?:undo|revert|go back|take (?:it|that|this|them) back|put (?:it|that) back)(?: (?:that|it|this|them|all|please|the last (?:change|changes|one|edit)|those(?: changes)?))*[.!]*$/i
-/** Something that would make the resume, or a letter, one for a certain job. */
-const FOR_ONE_JOB =
-  /\b(?:tailor|customi[sz]e|personali[sz]e)\b|\b(?:adapt|adjust|optimi[sz]e|rewrite|rework|change|update|edit|align|gear|write|draft|create|make|do)\b[^.?!\n]{0,60}\b(?:to|for|with|fits?|match(?:es)?)\b[^.?!\n]{0,30}\b(?:this|that|the|these)\s+(?:\w+\s+)?(?:job|role|post(?:ing)?|position|company|vacancy|opening|advert?|jd|description)\b/i
-const YES_A_COPY = /^(?:yes|yep|ok|sure|please|(?:make |do |create )?(?:me )?(?:a|the|in a|in the) copy|copy)\b[^?]{0,30}$/i
+type Kind = 'post' | 'link' | 'request' | ''
+/** What a message of theirs is: a job post, one with the link to it, or a request that could be used again, which a line
+ *  that is asked about or an "undo" isn't. */
+const kindOf = (m: Msg): Kind => {
+  if (m.role !== 'user') return ''
+  if (isPost(m.text)) return 'post'
+  if (jobLinkIn(m.text)) return 'link'
+  return !m.quote && m.text.length >= 12 && m.text.length <= LONGEST_REQUEST && !UNDO.test(m.text) && !Object.values(ANSWER).includes(m.text) ? 'request' : ''
+}
+const LONGEST_REQUEST = 600
+const MOST_REQUESTS = 20
+/** "Tailor it to this job", for the copy that has the post behind the link. */
+const withoutLink = (text: string): string => namedJobLink(text, () => true).replace(/\bthe job post on \S+?(?=[\s.,;:!?…]*(?:\s|$))/, 'this job')
+/** What the buttons under a question say, as their words in the chat. */
+const ANSWER = { here: 'Change this one', use: 'Use it for this one' }
 const MEND = 'The page can’t be made since that change. Find out why and fix it, and keep what I asked for.'
 const CHANGED_SINCE = 'You changed something since. Press ⌘Z to go back step by step, or use File → Version History.'
 const load = (key: string): Msg[] =>
-  (readChat(key) as Msg[]).filter((m) => m && typeof m.text === 'string').map((m) => ({ ...m, quote: typeof m.quote === 'string' ? m.quote : undefined, link: typeof m.link === 'string' ? m.link : undefined, choose: typeof m.choose === 'string' ? m.choose : undefined, steps: Array.isArray(m.steps) ? m.steps : undefined }))
+  (readChat(key) as Msg[]).filter((m) => m && typeof m.text === 'string').map((m) => ({ ...m, quote: typeof m.quote === 'string' ? m.quote : undefined, link: typeof m.link === 'string' ? m.link : undefined, post: typeof m.post === 'string' ? m.post : undefined, open: typeof m.open === 'string' ? m.open : undefined, choose: typeof m.choose?.wish === 'string' ? m.choose : undefined, steps: Array.isArray(m.steps) ? m.steps : undefined }))
 
+/** "I've read it: Shift Supervisor at Mapleway Coffee" */
+function heard(post: string): string {
+  const { role, company } = readPost(post)
+  return role || company ? `I’ve read it: ${[role, company].filter(Boolean).join(' at ')}` : 'I’ve read the post'
+}
 const PASTE_IT = 'Open the post, copy all of it (⌘A, then ⌘C) and paste it here. Then I can go on.'
 /** The job post behind a link, or what to do instead. */
 async function readJob(link: string): Promise<{ post: string } | { why: string }> {
@@ -98,13 +135,15 @@ export function AssistantPane(p: Props) {
   const [readFrom, setReadFrom] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [rules, setRules] = useState(false)
+  /** The message that was just saved as a request. */
+  const [savedAt, setSavedAt] = useState(-1)
   const box = useRef<HTMLTextAreaElement>(null)
   const end = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const run = useRef(0)
   const request = useRef<string | null>(null)
   /** Only while the app is open: after that, the version history has it. */
-  const undos = useRef(new Map<number, () => boolean>())
+  const undos = useRef<{ at: number; which: boolean[]; undo(): boolean }[]>([])
   const wasBroken = useRef(false)
   const latest = useRef(p)
   latest.current = p
@@ -124,6 +163,8 @@ export function AssistantPane(p: Props) {
 
   useEffect(() => {
     if (rules) return
+    // Ideas and saved requests can be longer than the pane too.
+    if (!msgs.length) return void scroller.current?.scrollTo(0, 0)
     // An answer longer than the pane is read from its first line.
     const last = end.current?.previousElementSibling
     const long = !busy && msgs.at(-1)?.role === 'assistant' && last && last.clientHeight > (scroller.current?.clientHeight ?? Infinity) - 40
@@ -133,93 +174,132 @@ export function AssistantPane(p: Props) {
 
   const direct = p.settings?.directEdits ?? true
   const memory = p.settings?.memory ?? []
+  const requests = p.settings?.requests ?? []
   const known = Number(!!p.settings?.instructions.trim()) + Number(!!p.doc?.instructions?.trim()) + memory.length
 
-  const send = async (text: string, instead = false): Promise<void> => {
+  const copy = ({ wish, post, link = '' }: Choice): void => p.onCopy?.(wish, post ? { post, link } : undefined)
+  /** `quote` is the line they ask about, `post` one that was just kept and may not be known here yet. */
+  const send = async (text: string, { quote = '', post = '', instead = false }: { quote?: string; post?: string; instead?: boolean } = {}): Promise<void> => {
     const q = text.trim()
     if (!q || (busy && !instead)) return
     if (busy) stop()
     const id = ++run.current
-    const history: Msg[] = [...msgs, { role: 'user', text: q, ...(quote ? { quote } : {}) }]
-    // "Undo that" needs nobody to think about it.
-    const last = [...undos.current.keys()].at(-1)
-    if (last !== undefined && UNDO.test(q)) {
-      setDraft('')
-      const back = undo(last)
-      return setMsgs((m) => [...m, { role: 'user', text: q }, { role: 'assistant', text: back ? 'That’s taken back.' : CHANGED_SINCE }])
+    let history: Msg[] = [...msgs, { role: 'user', text: q, ...(quote ? { quote } : {}) }]
+    /** An answer that needs no AI. */
+    const say = (text: string, more: Partial<Msg> = {}): void => {
+      setBusy(false)
+      setMsgs((m) => [...m, { role: 'assistant', text, ...more }])
     }
-    const choice = msgs.at(-1)?.choose
-    if (choice && p.onCopy && YES_A_COPY.test(q)) {
-      setDraft('')
-      return p.onCopy(choice)
+    // What was typed and has yet to be sent stays, when a button sends something else.
+    setDraft((d) => (d.trim() === q ? '' : d))
+    setError(null)
+    const last = undos.current.at(-1)
+    if (last && UNDO.test(q)) {
+      const back = undo(last.at)
+      setMsgs((m) => [...m, { role: 'user', text: q }])
+      return say(back ? 'That’s taken back.' : CHANGED_SINCE)
     }
+    const before = msgs.at(-1)
+    if (before?.choose && p.onCopy && saysCopy(q)) return copy(before.choose)
     setMsgs(history)
-    setDraft('')
-    setQuote('')
+    if (quote) setQuote('')
     setRules(false)
     setBusy(true)
-    setError(null)
     box.current?.focus({ preventScroll: true })
-    let jd = p.jd
-    // A resume that isn't for one job can take on the next post. The AI can't open a link to one, but the app can.
-    const free = !jd.trim() || !!p.onCopy
-    const pasted = isJobPost(q)
-    const inText = pasted ? null : jobLinkIn(q)
-    const wish = pasted ? (q.split('\n').find((l) => l.length < 200 && FOR_ONE_JOB.test(l)) ?? '') : FOR_ONE_JOB.test(inText ? q.replace(/\S+\.\S+\/\S*/g, 'this job') : q) ? q : ''
-    const link = free && inText !== p.jdLink ? inText : null
-    if (pasted && wish && free) {
-      jd = q.replace(wish, '').trim()
-      p.onJobPost(jd)
-    }
-    if (link) {
+
+    let jd = post || p.jd
+    const had = !!jd.trim()
+    const pasted = isPost(q) ? apart(q) : null
+    const alone = pasted ? null : onlyLink(q)
+    const link = pasted ? null : (jobLinkIn(q) ?? (alone && !closedSite(alone) ? alone : null))
+    let wish = quote ? '' : pasted ? pasted.wish : isForOneJob(link ? q.replace(/\S+\.\S+\/\S*/g, 'this job') : q) ? q : ''
+    // They asked before the post was there: now it can be done.
+    const open = (pasted ? !pasted.own : alone && alone === link) ? before?.open : undefined
+    if (open && isForOneJob(open)) wish = open
+    /** Nothing but the post: what to do with it is asked right away. */
+    const bare = !quote && !open && (pasted ? !pasted.own : !!alone && alone === link)
+    if (wish && !had && !pasted && !link && p.main && !p.job && needsAJob(wish)) return say('Which job is it? Paste its post here, or the link to it.', { open: wish })
+
+    /** The post in this message. */
+    let next = pasted ? justPost(pasted.post) : ''
+    const is = pasted ? against(jd, next) : had && link === p.jdLink ? 'text' : null
+    const same = is === 'text'
+    // The AI can't open a link, but the app can.
+    if (link && !same) {
       setReading(hostOf(link))
       const got = await readJob(link)
       if (id !== run.current) return
       setReading('')
-      if ('why' in got) {
-        setBusy(false)
-        return setMsgs((m) => [...m, { role: 'assistant', text: got.why, link }])
+      if ('post' in got) next = got.post
+      else if (isJobSite(link) || wish) return say(got.why, { link, open: open ?? (alone ? undefined : withoutLink(q)) })
+      // Not a job after all, as far as anybody can tell: the words are taken as they stand.
+      else {
+        history = [...msgs, { ...history.at(-1)!, asIs: true }]
+        setMsgs(history)
       }
-      jd = got.post
-      setReadFrom(link)
-      latest.current.onJobPost(jd, link)
     }
-    // Asked for once, unless they want it here: what is made for one job belongs in a copy, and this one stays as it is.
-    const here = msgs.some((m, i) => m.choose && msgs[i + 1]?.role === 'user' && !FOR_ONE_JOB.test(msgs[i + 1].text))
-    if (wish && jd.trim() && !here && latest.current.onCopy) {
-      setBusy(false)
-      return setMsgs((m) => [...m, { role: 'assistant', text: `Shall I do that in a copy made for this job? “${p.name}” then stays as it is, for the next one.`, choose: wish }])
+    /** It is the job from here on, and not just a question about another one. */
+    const taken = !same && !!next && (!had || !!wish || bare || !!open)
+    if (taken && had && !is && !p.main && p.onCopy) return say(`“${p.name}” is for another job. Shall I make a copy for this one?`, { choose: { wish, post: next, link: link ?? '' } })
+    if (taken) {
+      jd = next
+      setReadFrom(link ?? '')
+      latest.current.onJobPost(next, link ?? '')
+    } else if (link && next) {
+      history = [...msgs, { ...history.at(-1)!, post: next }]
+      setMsgs(history)
     }
-    const { doc, tex, contact, settings, design, broken } = latest.current
+    if (bare && (same || taken)) return say(`${same ? 'I have that post already' : heard(next)}. What should I do?`, { offer: true })
+    // Asked for each post, unless they want it here: what is made for one job belongs in a copy.
+    const since = taken ? [] : msgs.slice(Math.max(0, lastPost))
+    const here = since.some((m, i) => m.choose && since[i + 1]?.role === 'user' && saysHere(since[i + 1].text))
+    if (wish && jd.trim() && !here && p.main && p.onCopy) return say(`${pasted?.wish ? `“${wish.replace(/[\s:.–-]+$/, '')}”: shall` : 'Shall'} I do that in a copy made for this job? “${p.name}” then stays as it is, for the next one.`, { choose: { wish: withoutLink(wish) } })
+
+    const { doc, tex, contact, settings, design, broken, job } = latest.current
     const seen = doc ? outline(doc) : null
-    const keep = { always: settings?.instructions ?? '', here: doc?.instructions ?? '', memory }
-    const talk = history.map((m) => (m.steps ? recap(m.text, m.steps) : m.text))
-    const { parts, restore } = holdBack([seen?.text ?? tex, jd, broken, ...talk, ...history.map((m) => m.quote ?? '')], contact)
-    const turns: Turn[] = history.map((m, i) => ({ role: m.role, text: parts[i + 3], quote: parts[i + 3 + history.length] }))
+    const known = { always: settings?.instructions ?? '', here: doc?.instructions ?? '', memory: settings?.memory ?? [] }
+    const from = taken && link ? link : latest.current.jdLink
+    /** What each message comes to: a post in it is the employer's words, not theirs. */
+    const talk = history.map((m) => {
+      if (m.steps) return { text: recap(m.text, m.steps), own: '', post: '' }
+      if (m.role !== 'user' || m.asIs) return { text: m.text, own: m.text, post: '' }
+      if (!isPost(m.text)) return { text: namedJobLink(m.text, (l) => l === from || !!m.post), own: m.text, post: m.post ?? '' }
+      const { own, post } = apart(m.text)
+      return against(jd, justPost(post)) ? { text: `${own}\n(They pasted the job post here. You have it above.)`.trim(), own, post: '' } : { text: own || 'Here is another job post.', own, post }
+    })
+    const n = history.length
+    const { parts, restore } = holdBack([seen?.text ?? tex, jd, broken, rulesText(known), job, ...talk.map((x) => x.text), ...talk.map((x) => x.post), ...history.map((m) => m.quote ?? '')], contact, doc ? streetOf(doc.data.basics.location) : [])
+    const turns: Turn[] = history.map((m, i) => ({ role: m.role, text: parts[5 + i], post: parts[5 + n + i], quote: parts[5 + 2 * n + i] }))
     try {
       const rid = crypto.randomUUID()
       request.current = rid
-      const { system, prompt } = assistantPrompt({ resume: parts[0], latex: !doc, jd: parts[1], jdLink: link ?? latest.current.jdLink, broken: parts[2], design, rules: rulesText(keep, contact), history: turns })
+      const { system, prompt } = assistantPrompt({ resume: parts[0], latex: !doc, jd: parts[1], jdSite: hostOf(from), job: parts[4], broken: parts[2], design, rules: parts[3], history: turns })
       const r = await window.api.aiJson<{ reply?: string; edits?: Ask[]; remember?: string[] }>(system, prompt, ASSISTANT_SCHEMA, rid)
       if (id !== run.current) return
       const edits = doc && seen ? understand(r.edits, seen.refs, doc, p.templates.map((t) => t.id), restore) : understandTex(r.edits, restore)
-      // A file may come from somebody else: a figure in its instructions is no proof.
-      // Nor is a job post they pasted: those aren't their words.
-      const typed = history.filter((m) => m.role === 'user' && !isJobPost(m.text)).map((m) => m.text).join('\n')
+      // Only their own words are proof. A file may come from somebody else, and so do its instructions; a post always does.
+      const typed = talk.map((x) => x.own).join('\n')
       // What it took out was theirs too, and may come back.
-      const before = history.flatMap((m) => m.steps ?? []).flatMap(({ state, edit }) => (state === 'done' && 'was' in edit && !inLetter(edit) ? [edit.was] : []))
+      const was = history.flatMap((m) => m.steps ?? []).flatMap(({ state, edit }) => (state === 'done' && 'was' in edit && !inLetter(edit) ? [edit.was] : []))
+      // They may have changed what it keeps to, or asked for something else, while it was working.
+      const now = latest.current.settings
+      const memory = now?.memory ?? []
       // A letter can speak of the figures in the post, so it is no proof for the resume.
-      const written = doc ? outline({ ...doc, letter: undefined }).text : tex
-      const facts = [written, ...contact, keep.always, ...memory, typed, ...before].join('\n')
-      let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, inLetter(edit) ? `${facts}\n${doc?.letter?.body ?? ''}` : facts, typed, jd) }))
-      if (direct) steps = carry(steps, (s) => !s.check.length, history.length)
-      const remembered = toRemember(r.remember, memory, isJobPost(q) ? '' : q, doc ? written : texWords(tex))
+      const written = doc ? wordsIn({ ...doc, letter: undefined }) : ''
+      const facts = [written, ...contact, known.always, ...memory, typed, ...(doc ? was : [])].join('\n')
+      const source = doc ? '' : [tex, ...was].join('\n')
+      let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, inLetter(edit) ? `${facts}\n${doc?.letter?.body ?? ''}` : facts, typed, jd, source) }))
+      if (now?.directEdits ?? true) steps = carry(steps, (s) => !s.check.length, n)
+      const remembered = toRemember(r.remember, memory, talk.at(-1)!.own, doc ? written : texWords(tex))
       if (remembered.length) void latest.current.onSettings({ memory: [...memory, ...remembered] })
-      setMsgs((m) => [...m, { role: 'assistant', text: restore(String(r.reply ?? '')).trim() || (steps.length ? 'Done.' : 'I have nothing to add to that.'), ...(steps.length ? { steps } : {}), ...(remembered.length ? { remembered } : {}) }])
+      say(restore(String(r.reply ?? '')).trim() || (steps.length ? 'Done.' : 'I have nothing to add to that.'), { ...(steps.length ? { steps } : {}), ...(remembered.length ? { remembered } : {}) })
     } catch (e) {
       if (id === run.current) setError(String(e).replace(/^Error: /, ''))
     } finally {
-      if (id === run.current) setBusy(false)
+      if (id === run.current) {
+        request.current = null
+        setBusy(false)
+      }
     }
   }
 
@@ -228,9 +308,10 @@ export function AssistantPane(p: Props) {
     const todo = steps.map((s, i) => (!s.state || s.state === 'undone') && which(s, i))
     if (!todo.some(Boolean)) return steps
     const { done, undo } = latest.current.onEdits(steps.filter((_, i) => todo[i]).map((s) => s.edit))
-    undos.current.clear()
-    wasBroken.current = !!p.broken
-    if (done.some(Boolean)) undos.current.set(at, undo)
+    if (done.some(Boolean)) {
+      undos.current.push({ at, which: todo, undo })
+      wasBroken.current = !!latest.current.broken
+    }
     let n = 0
     return steps.map((s, i) => (todo[i] ? { ...s, state: done[n++] ? ('done' as const) : ('missing' as const) } : s))
   }
@@ -239,20 +320,55 @@ export function AssistantPane(p: Props) {
     const steps = next(msgs[at].steps ?? [])
     setMsgs((m) => m.map((x, i) => (i === at ? { ...x, steps } : x)))
   }
+  const canUndo = (at: number): boolean => undos.current.at(-1)?.at === at
+  /** Takes back what an answer did, also when it was done in more than one go. The answer before it can be next. */
   const undo = (at: number): boolean => {
-    if (!undos.current.get(at)?.()) return false
-    undos.current.delete(at)
-    setError(null)
-    change(at, (steps) => steps.map((s) => (s.state === 'done' ? { ...s, state: 'undone' } : s)))
+    const back = new Set<number>()
+    while (canUndo(at) && undos.current.at(-1)!.undo()) undos.current.pop()!.which.forEach((did, i) => did && back.add(i))
+    if (!back.size) return false
+    setError(canUndo(at) ? CHANGED_SINCE : null)
+    change(at, (steps) => steps.map((s, i) => (back.has(i) && s.state === 'done' ? { ...s, state: 'undone' } : s)))
     return true
   }
+
+  /** The other answer to "Shall I make a copy?" */
+  const stayHere = ({ wish, post, link = '' }: Choice): void => {
+    if (!post) return void send(ANSWER.here)
+    p.onJobPost(post, link)
+    setReadFrom(link)
+    if (wish) return void send(ANSWER.use, { post })
+    setMsgs((m) => [...m, { role: 'user', text: ANSWER.use }, { role: 'assistant', text: 'It’s kept. What should I do?', offer: true }])
+    box.current?.focus()
+  }
+  const saveRequest = (text: string, at: number): void => {
+    if (requests.includes(text)) return void p.onSettings({ requests: requests.filter((r) => r !== text) })
+    if (requests.length >= MOST_REQUESTS) return setError(`You have ${MOST_REQUESTS} saved requests. Delete one under Instructions first.`)
+    setSavedAt(at)
+    void p.onSettings({ requests: [...requests, text] })
+  }
+
+  // A job post that is dropped as a file, while the chat is what they look at.
+  const sendNow = useRef(send)
+  sendNow.current = send
+  useEffect(() => {
+    if (!ready) return
+    const take = (e: Event): void => {
+      if (e.defaultPrevented || !box.current?.getClientRects().length || document.querySelector('[role="dialog"]')) return
+      e.preventDefault()
+      const text = (e as CustomEvent<string>).detail
+      const post = justPost(text)
+      void sendNow.current(isPost(post) ? post : text, { instead: true })
+    }
+    window.addEventListener(POST_FILE, take)
+    return () => window.removeEventListener(POST_FILE, take)
+  }, [ready])
 
   useEffect(() => {
     const { ask } = p
     if (!ask || !ready) return
     const t = window.setTimeout(() => {
       latest.current.onAsked()
-      if (!ask.quote) return void send(ask.text, true)
+      if (!ask.quote) return void send(ask.text, { instead: true })
       setRules(false)
       setQuote(ask.quote)
       setIdeas(ask.ideas ?? [])
@@ -261,9 +377,12 @@ export function AssistantPane(p: Props) {
     return () => window.clearTimeout(t)
   }, [p.ask, ready])
 
-  const lastPost = msgs.findLastIndex((m) => m.role === 'user' && (isJobPost(m.text) || !!jobLinkIn(m.text)))
+  const kinds = useMemo(() => msgs.map(kindOf), [msgs])
+  const lastPost = kinds.findLastIndex((k) => k === 'post' || k === 'link')
   const told = msgs[lastPost]?.text ?? ''
-  const kept = !!p.jd.trim() && !!told && (isJobPost(told) ? samePost(p.jd, told) || samePost(p.jd, justPost(told)) : jobLinkIn(told) === (p.jdLink || readFrom))
+  const ideasNow = p.jd.trim() ? (p.doc ? WITH_JOB : WITH_JOB.filter((x) => !/letter/.test(x))) : p.doc ? WITHOUT_JOB : IN_TEX
+  const offers = <Offers own={requests} ideas={ideasNow} onPick={(t) => void send(t)} />
+  const kept = useMemo(() => !!p.jd.trim() && !!told && (kinds[lastPost] === 'post' ? !!against(p.jd, justPost(apart(told).post)) : jobLinkIn(told) === (p.jdLink || readFrom)), [p.jd, p.jdLink, readFrom, told])
   if (!ready)
     return (
       <div className="flex flex-col items-center gap-3 px-6 py-16 text-center" data-testid="assistant">
@@ -281,7 +400,19 @@ export function AssistantPane(p: Props) {
     )
 
   return (
-    <div className="flex h-full flex-col bg-bg" data-testid="assistant">
+    <div
+      className="flex h-full flex-col bg-bg"
+      data-testid="assistant"
+      // Many of the buttons go once they are pressed. What comes next is typed.
+      onClick={(e) => (e.target as Element).closest('button') && requestAnimationFrame(() => document.activeElement === document.body && box.current?.focus({ preventScroll: true }))}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !busy) return
+        e.preventDefault()
+        e.stopPropagation()
+        stop()
+        box.current?.focus()
+      }}
+    >
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface px-4">
         <span className="min-w-0 truncate text-[11.5px] text-fg-muted">
           {aiLabel(p.settings)} · knows this resume{p.jd.trim() ? ' and the job post' : ''}
@@ -295,7 +426,7 @@ export function AssistantPane(p: Props) {
                 setMsgs([])
                 setQuote('')
                 setError(null)
-                undos.current.clear()
+                undos.current = []
               }}
             >
               New chat
@@ -311,32 +442,45 @@ export function AssistantPane(p: Props) {
         <Knows settings={p.settings} here={p.doc ? (p.doc.instructions ?? '') : null} onHere={p.onInstructions} onSettings={p.onSettings} onDone={() => setRules(false)} />
       ) : (
         <div ref={scroller} className="min-h-0 flex-1 select-text overflow-auto">
-          <div className="mx-auto max-w-2xl space-y-3 p-4">
+          <div className="mx-auto max-w-2xl space-y-3 p-4" role="log" aria-label="Chat">
             {msgs.length === 0 && (
               <div className="anim-rise space-y-3 pt-2">
                 <div>
                   <h2 className="text-[15px] font-semibold">What should I change?</h2>
                   <p className="mt-0.5 text-[12.5px] leading-relaxed text-fg-muted">{direct ? 'Say it in your own words. I edit the resume, you see each change here and on the page, and one press takes it back.' : 'Say it in your own words. I suggest the changes, and you pick the ones you like.'}</p>
                 </div>
-                {!quote && (
-                  <div className="space-y-1.5">
-                    {(!p.doc ? IN_TEX : p.jd.trim() ? WITH_JOB : WITHOUT_JOB).map((s) => (
-                      <button key={s} className="block w-full rounded-lg border border-line bg-surface px-3 py-2 text-left text-[12.5px] text-fg-muted transition-[background-color,color,transform] duration-150 ease-out hover:bg-surface-2 hover:text-fg active:scale-[0.98]" onClick={() => void send(s)}>
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                {!quote && offers}
               </div>
             )}
             {msgs.map((m, at) =>
               m.role === 'user' ? (
                 <div key={at} className="anim-rise">
-                  <div className={`ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3 py-2 text-[12.5px] leading-relaxed text-accent-fg [overflow-wrap:anywhere] ${m.text.length > 700 ? 'max-h-44 overflow-auto' : ''}`} tabIndex={m.text.length > 700 ? 0 : undefined}>
-                    {m.quote && <div className="mb-1 line-clamp-2 whitespace-normal border-l-2 border-current pl-2 opacity-80">{m.quote}</div>}
-                    {m.text}
+                  <div className="group flex items-center justify-end gap-1">
+                    {kinds[at] === 'request' && (
+                      <button
+                        className={`btn btn-icon h-6 w-6 shrink-0 ${requests.includes(m.text) ? 'text-accent' : 'text-fg-muted opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100'}`}
+                        aria-pressed={requests.includes(m.text)}
+                        aria-label="Keep this request, to use it again"
+                        title={requests.includes(m.text) ? 'Kept: it’s ready in every new chat' : 'Keep this request, to use it again'}
+                        onClick={() => saveRequest(m.text, at)}
+                      >
+                        <Bookmark size={13} fill={requests.includes(m.text) ? 'currentColor' : 'none'} />
+                      </button>
+                    )}
+                    <div className={`w-fit min-w-0 max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3 py-2 text-[12.5px] leading-relaxed text-accent-fg [overflow-wrap:anywhere] ${kinds[at] === 'post' ? 'max-h-32 overflow-auto' : m.text.length > 700 ? 'max-h-44 overflow-auto' : ''}`} tabIndex={kinds[at] === 'post' || m.text.length > 700 ? 0 : undefined}>
+                      {m.quote && <div className="mb-1 line-clamp-2 whitespace-normal border-l-2 border-current pl-2 opacity-80">{m.quote}</div>}
+                      {m.text}
+                    </div>
                   </div>
-                  {at === lastPost && (kept || !p.jd.trim() || (p.onCopy && isJobPost(m.text))) && (
+                  {at === savedAt && requests.includes(m.text) && (
+                    <div className="anim-rise mt-1.5 flex items-center justify-end gap-2 text-[11.5px] text-fg-muted" role="status">
+                      <Check size={12} strokeWidth={2.5} className="shrink-0 text-success" /> Ready in every new chat
+                      <button className="rounded px-1 text-accent hover:underline" onClick={() => setRules(true)}>
+                        Edit
+                      </button>
+                    </div>
+                  )}
+                  {at === lastPost && (kept || ((p.main || !p.jd.trim()) && (!!m.post || kinds[at] === 'post'))) && (
                     <div className="mt-1.5 flex items-center justify-end gap-2 text-[11.5px] text-fg-muted">
                       {kept ? (
                         <>
@@ -345,14 +489,14 @@ export function AssistantPane(p: Props) {
                             Show
                           </button>
                         </>
-                      ) : isJobPost(m.text) ? (
+                      ) : (
                         <>
                           Is that the job you’re applying for?
-                          <button className="btn btn-outline h-6 px-2 text-[11.5px]" onClick={() => p.onJobPost(m.text)}>
+                          <button className="btn btn-outline h-6 px-2 text-[11.5px]" onClick={() => (m.post ? p.onJobPost(m.post, jobLinkIn(m.text) ?? '') : p.onJobPost(apart(m.text).post))}>
                             Keep it for Job match
                           </button>
                         </>
-                      ) : null}
+                      )}
                     </div>
                   )}
                 </div>
@@ -363,14 +507,14 @@ export function AssistantPane(p: Props) {
                     <Steps
                       steps={m.steps}
                       templates={p.templates}
-                      canUndo={undos.current.has(at)}
+                      canUndo={canUndo(at)}
                       onDo={(which) => change(at, (steps) => carry(steps, which, at))}
                       onSkip={(n) => change(at, (steps) => steps.map((s, i) => (i === n ? { ...s, state: 'skipped' } : s)))}
                       onUndo={() => !undo(at) && setError(CHANGED_SINCE)}
                       onShow={p.onShow}
                     />
                   )}
-                  {p.broken && !wasBroken.current && !busy && undos.current.has(at) && (
+                  {p.broken && !wasBroken.current && !busy && canUndo(at) && (
                     <div className="anim-rise rounded-xl bg-danger-soft px-3 py-2 text-[12px]" role="alert">
                       <p className="[overflow-wrap:anywhere]">The page can’t be made since this change.</p>
                       <div className="mt-2 flex gap-1.5">
@@ -385,14 +529,15 @@ export function AssistantPane(p: Props) {
                   )}
                   {m.choose && p.onCopy && at === msgs.length - 1 && !busy && (
                     <div className="flex gap-1.5">
-                      <button className="btn btn-primary h-7 px-2.5 text-[12px]" onClick={() => p.onCopy!(m.choose!)}>
+                      <button className="btn btn-primary h-7 px-2.5 text-[12px]" onClick={() => copy(m.choose!)}>
                         Make a copy…
                       </button>
-                      <button className="btn btn-outline h-7 px-2.5 text-[12px]" onClick={() => void send('Change this one')}>
-                        Change this one
+                      <button className="btn btn-outline h-7 px-2.5 text-[12px]" onClick={() => stayHere(m.choose!)}>
+                        {m.choose.post ? ANSWER.use : ANSWER.here}
                       </button>
                     </div>
                   )}
+                  {m.offer && at === msgs.length - 1 && !busy && offers}
                   {m.link && (
                     <button className="btn btn-outline h-7 px-2.5 text-[12px]" onClick={() => openPost(m.link!)}>
                       <ExternalLink size={13} /> Open the post
@@ -434,7 +579,7 @@ export function AssistantPane(p: Props) {
         className="@container shrink-0 border-t border-line bg-surface p-3"
         onSubmit={(e) => {
           e.preventDefault()
-          void send(draft)
+          void send(draft, { quote })
         }}
       >
         <div className="mx-auto max-w-2xl">
@@ -452,7 +597,7 @@ export function AssistantPane(p: Props) {
           {quote && ideas.length > 0 && !draft.trim() && (
             <div className="anim-rise mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Ideas">
               {ideas.map((x) => (
-                <button key={x} type="button" className="btn btn-outline h-6 px-2 text-[11.5px]" disabled={busy} onClick={() => void send(x)}>
+                <button key={x} type="button" className="btn btn-outline h-6 px-2 text-[11.5px]" disabled={busy} onClick={() => void send(x, { quote })}>
                   {x}
                 </button>
               ))}
@@ -467,13 +612,9 @@ export function AssistantPane(p: Props) {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape' && busy) {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
-                  e.stopPropagation()
-                  stop()
-                } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  void send(draft)
+                  void send(draft, { quote })
                 }
               }}
             />
@@ -611,7 +752,7 @@ function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShow }: { st
             {s.edit.why && <p className="mt-1 text-[11px] text-fg-muted [overflow-wrap:anywhere]">{s.edit.why}</p>}
             {!s.state && (
               <>
-                {s.check.length > 0 && <p className="mt-1 text-[11px] text-warning">Is {s.check.join(', ')} right? You haven’t said that.</p>}
+                {s.check.length > 0 && <p className="mt-1 text-[11px] text-warning">{s.check[0] === GONE ? 'Shall that come off? You haven’t asked for it.' : `Is ${s.check.join(', ')} right? You haven’t said that.`}</p>}
                 <div className="mt-2 flex gap-1.5">
                   <button className="btn btn-primary h-6 px-2 text-[11.5px]" onClick={() => onDo((_, n) => n === i)}>
                     <Check size={12} /> Apply
@@ -635,11 +776,85 @@ function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShow }: { st
   )
 }
 
-/** A box that keeps what is in it a moment after the last key, and when it is left. */
-function Kept({ label, hint, placeholder, value, onKeep }: { label: string; hint: string; placeholder: string; value: string; onKeep(t: string): void }) {
+/** Things to ask for, theirs first. */
+function Offers({ own, ideas, onPick }: { own: string[]; ideas: string[]; onPick(text: string): void }) {
+  return (
+    <div className="space-y-1.5" role="group" aria-label="Things to ask for">
+      {[...own, ...ideas.filter((x) => !own.includes(x))].map((s, i) => (
+        <button key={s} className="flex w-full items-start gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-[12.5px] text-fg-muted transition-[background-color,color,transform] duration-150 ease-out hover:bg-surface-2 hover:text-fg active:scale-[0.98]" onClick={() => onPick(s)}>
+          {i < own.length && <Bookmark size={12} className="mt-[3px] shrink-0 text-accent" aria-label="Yours: " />}
+          <span className="line-clamp-3 min-w-0 [overflow-wrap:anywhere]">{s}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Short texts, one to a line, to change, delete and add to. */
+function Texts({ name, verb, items, most, longest, placeholder, onChange }: { name: string; verb: string; items: string[]; most: number; longest: number; placeholder: string; onChange(items: string[]): void }) {
+  const [draft, setDraft] = useState('')
+  const next = useRef<HTMLTextAreaElement>(null)
+  const rows = (t: string): number => Math.min(6, Math.ceil(t.length / 60) || 1)
+  const add = (): void => {
+    const t = draft.replace(/\s+/g, ' ').trim()
+    if (!t || items.length >= most) return
+    if (!items.includes(t)) onChange([...items, t])
+    setDraft('')
+    next.current?.focus()
+  }
+  const enter = (then: () => void) => (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    then()
+  }
+  return (
+    <ul className="mt-2 space-y-1.5">
+      {items.map((m, i) => (
+        <li key={`${i}|${m}`} className="flex items-start gap-1.5">
+          <textarea
+            className="field min-w-0 flex-1 resize-none text-[12.5px]"
+            aria-label={`${name} ${i + 1}`}
+            rows={rows(m)}
+            defaultValue={m}
+            maxLength={longest}
+            onKeyDown={(e) => enter(() => e.currentTarget.blur())(e)}
+            onBlur={(e) => {
+              if (e.currentTarget.value === m) return
+              const t = e.currentTarget.value.replace(/\s+/g, ' ').trim()
+              if (t !== m) onChange(t ? items.map((x, n) => (n === i ? t : x)) : items.filter((_, n) => n !== i))
+            }}
+          />
+          <button
+            className="btn btn-icon mt-px"
+            aria-label={`${verb} “${m}”`}
+            title={verb}
+            onClick={() => {
+              onChange(items.filter((_, n) => n !== i))
+              next.current?.focus()
+            }}
+          >
+            <Trash2 size={13} />
+          </button>
+        </li>
+      ))}
+      {items.length < most && (
+        <li className="flex items-start gap-1.5">
+          <textarea ref={next} className="field min-w-0 flex-1 resize-none text-[12.5px]" aria-label={`Add a ${name.toLowerCase()}`} rows={rows(draft)} placeholder={placeholder} value={draft} maxLength={longest} onChange={(e) => setDraft(e.target.value)} onKeyDown={enter(add)} />
+          <button className="btn btn-icon mt-px" aria-label={`Add ${name.toLowerCase()}`} title="Add" disabled={!draft.trim()} onClick={add}>
+            <Plus size={14} />
+          </button>
+        </li>
+      )}
+    </ul>
+  )
+}
+
+/** A box that keeps what is in it a moment after the last key, and when it is left. With `now` it is kept at once: a
+ *  moment later, another file can be open. */
+function Kept({ label, hint, placeholder, value, now, onKeep }: { label: string; hint: string; placeholder: string; value: string; now?: boolean; onKeep(t: string): void }) {
   const [text, setText] = useState(value)
   const keep = useRef(() => {})
-  keep.current = () => text !== value && onKeep(text)
+  keep.current = () => !now && text !== value && onKeep(text)
   useEffect(() => {
     const t = window.setTimeout(() => keep.current(), 700)
     return () => window.clearTimeout(t)
@@ -649,66 +864,26 @@ function Kept({ label, hint, placeholder, value, onKeep }: { label: string; hint
     <label className="block">
       <span className="text-[13px] font-semibold">{label}</span>
       <span className="mt-0.5 block text-[12px] text-fg-muted">{hint}</span>
-      <textarea className="field mt-2 block min-h-[84px] resize-y text-[12.5px]" placeholder={placeholder} value={text} maxLength={LONGEST_RULES} onChange={(e) => setText(e.target.value)} onBlur={() => keep.current()} />
+      <textarea className="field mt-2 block min-h-[84px] resize-y text-[12.5px]" placeholder={placeholder} value={text} maxLength={LONGEST_RULES} onChange={(e) => (setText(e.target.value), now && onKeep(e.target.value))} onBlur={() => keep.current()} />
     </label>
   )
 }
 
 function Knows({ settings, here, onHere, onSettings, onDone }: { settings: Settings | null; here: string | null; onHere?(t: string): void; onSettings: Props['onSettings']; onDone(): void }) {
-  const memory = settings?.memory ?? []
-  const [fact, setFact] = useState('')
-  const add = (): void => {
-    const t = fact.trim()
-    if (!t || memory.length >= MOST_FACTS) return
-    if (!memory.includes(t)) void onSettings({ memory: [...memory, t] })
-    setFact('')
-  }
   return (
     <div className="min-h-0 flex-1 overflow-auto" data-testid="assistant-rules">
       <div className="mx-auto max-w-2xl space-y-6 p-4">
         <Kept label="Instructions for all resumes" hint="The assistant keeps to these every time, and so do AI cover letters and rewrites." placeholder={'British spelling. No buzzwords.\nKeep bullets under two lines.'} value={settings?.instructions ?? ''} onKeep={(t) => void onSettings({ instructions: t })} />
-        {here !== null && onHere && <Kept label="Only for this resume" hint="Saved in its file. These come before the ones above." placeholder="Two pages are fine here. Stress the night shifts." value={here} onKeep={onHere} />}
+        {here !== null && onHere && <Kept now label="Only for this resume" hint="Saved in its file. These come before the ones above." placeholder="Two pages are fine here. Stress the night shifts." value={here} onKeep={onHere} />}
         <section>
           <h3 className="text-[13px] font-semibold">What it remembers about you</h3>
           <p className="mt-0.5 text-[12px] text-fg-muted">Facts you mention in a chat are kept here, on this Mac, so you say them once. Change or delete any of them.</p>
-          <ul className="mt-2 space-y-1.5">
-            {memory.map((m, i) => (
-              <li key={`${i}|${m}`} className="flex items-center gap-1.5">
-                <input
-                  className="field min-w-0 flex-1 text-[12.5px]"
-                  aria-label={`Fact ${i + 1}`}
-                  defaultValue={m}
-                  maxLength={LONGEST_FACT}
-                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                  onBlur={(e) => {
-                    const t = e.currentTarget.value.trim()
-                    if (t !== m) void onSettings({ memory: t ? memory.map((x, n) => (n === i ? t : x)) : memory.filter((_, n) => n !== i) })
-                  }}
-                />
-                <button className="btn btn-icon" aria-label={`Forget “${m}”`} title="Forget" onClick={() => void onSettings({ memory: memory.filter((_, n) => n !== i) })}>
-                  <Trash2 size={13} />
-                </button>
-              </li>
-            ))}
-            <li className="flex items-center gap-1.5">
-              <input
-                className="field min-w-0 flex-1 text-[12.5px]"
-                aria-label="Add a fact"
-                placeholder="I led the move to a new warehouse in 2023"
-                value={fact}
-                maxLength={LONGEST_FACT}
-                onChange={(e) => setFact(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter') return
-                  e.preventDefault()
-                  add()
-                }}
-              />
-              <button className="btn btn-icon" aria-label="Add" title="Add" disabled={!fact.trim()} onClick={add}>
-                <Plus size={14} />
-              </button>
-            </li>
-          </ul>
+          <Texts name="Fact" verb="Forget" items={settings?.memory ?? []} most={MOST_FACTS} longest={LONGEST_FACT} placeholder="I led the move to a new warehouse in 2023" onChange={(memory) => void onSettings({ memory })} />
+        </section>
+        <section>
+          <h3 className="text-[13px] font-semibold">Requests to use again</h3>
+          <p className="mt-0.5 text-[12px] text-fg-muted">They are ready in every new chat. You can also keep one from a chat, with the bookmark next to it.</p>
+          <Texts name="Request" verb="Delete" items={settings?.requests ?? []} most={MOST_REQUESTS} longest={LONGEST_REQUEST} placeholder="Tailor it to this job, on one page" onChange={(requests) => void onSettings({ requests })} />
         </section>
         <button className="btn btn-outline" onClick={onDone}>
           Back to the chat

@@ -1,0 +1,343 @@
+import { act } from 'react'
+import { EditorView } from '@codemirror/view'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Entry, JobInfo, ResumeDoc } from '../src/shared/resume/types'
+import { again, box, button, chat, click, edit, file, key, later, pane, person, reply, ROOT, saved, say, start, stop, titled, type, wait, type World } from './helpers/app'
+
+vi.mock('../src/renderer/src/components/PdfPreview', () => ({ PdfPreview: ({ info }: { info?: unknown }) => info ?? null }))
+vi.mock('@tauri-apps/plugin-dialog', () => ({ ask: async () => true, message: async () => 'Save' }))
+afterEach(stop)
+
+const A = `${ROOT}/Dana.resume`
+const B = `${ROOT}/Ben.resume`
+const POST = 'Night Shift Supervisor\nHarbor Point Logistics\nSalem, OR\n\nAbout the role\nHarbor Point Logistics is looking for a Night Shift Supervisor to run our Salem warehouse.\n\nResponsibilities\n• Lead a team of 20 pickers\n• Align marketing campaigns with the company’s goals\n\nRequirements\n• 3+ years of experience in a warehouse\n• Forklift license\n\nHow to apply\nSend your resume to jobs@harborpoint.example'
+const OTHER = POST.replace('Night Shift Supervisor\nHarbor Point Logistics', 'Pastry Chef\nCedar Bakery').replace(/Harbor Point Logistics/g, 'Cedar Bakery')
+const PAGE = (title: string, by: string): string => `<html><head><script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', title, hiringOrganization: { name: by }, description: `<p>${by} is looking for a ${title}.</p><p>Responsibilities: run the night shift and keep the yard safe.</p><p>Requirements: 3+ years of experience, a forklift license.</p>` })}</script></head><body></body></html>`
+const job = (post = POST, more: Partial<JobInfo> = {}): Partial<ResumeDoc> => ({ job: { company: '', role: '', link: '', status: 'preparing', sent: '', notes: '', post, ...more } })
+const bullets = (d: ResumeDoc): string[] => (d.data.sections[1] as { items: Entry[] }).items[0].bullets
+const steps = (): string => [...pane().querySelectorAll('[data-testid="assistant-steps"] header')].at(-1)?.textContent ?? ''
+const error = (): string | undefined => pane().querySelector('p[role=alert]')?.textContent ?? undefined
+const dialog = (): Element | null => document.querySelector('[role=dialog]')
+const talk = (w: World, n = w.ai.length - 1): string => w.ai[n].prompt.split('CONVERSATION:')[1]
+const row = (path: string): HTMLElement => document.querySelector<HTMLElement>(`[data-path="${path}"]`)!
+const open = async (path: string): Promise<void> => (await act(async () => void row(path).click()), wait(80))
+/** What the file says once it is saved. */
+const now = async (w: World, path = A): Promise<ResumeDoc> => (await w.menu('save'), saved(w, path))
+const rename = async (path: string, to: string): Promise<void> => {
+  await key(row(path), 'Enter')
+  const input = document.querySelector<HTMLInputElement>('[data-testid="rename-input"]')!
+  await act(async () => void (input.value = to))
+  await key(input, 'Enter')
+  await wait(80)
+}
+const begin = async (files: Record<string, string> = { [A]: file(person('Dana Whitlock')) }, settings = {}, at = A): Promise<World> => {
+  const w = await start(files, at, settings)
+  await click('Assistant')
+  return w
+}
+
+describe('what is sent, and when', () => {
+  it('nothing, when only the switch is pressed', async () => {
+    const w = await begin()
+    await type(box(), 'Rewrite my summary, it is')
+    await click('Ask first')
+    expect(w.ai).toHaveLength(0)
+    expect(w.settings.directEdits).toBe(false)
+    expect(box().value).toBe('Rewrite my summary, it is')
+  })
+  it('a line they asked about goes with their words only, and a draft stays', async () => {
+    const w = await start({ [A]: file(person('Dana Whitlock', job(POST, { company: 'Harbor Point', role: 'Shift Lead' }))) }, A)
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-at="a.bullet.1"] [aria-label="Rewrite with AI"]')!.click())
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((x) => /Ask for a change/.test(x.textContent!))!.click())
+    await wait(60)
+    await type(box(), 'And mention the merger, which')
+    await w.menu('job-match')
+    await click(/Tailor with AI/)
+    await wait(60)
+    expect(w.ai).toHaveLength(1)
+    expect(talk(w)).not.toContain('about this part')
+    expect(box().value).toBe('And mention the merger, which')
+    await key(box(), 'Escape')
+    await type(box(), 'Shorter')
+    await key(box(), 'Enter')
+    expect(talk(w)).toMatch(/\(about this part[^)]*Trained new hires[^)]*\) Shorter/)
+  })
+  it('their own link reaches the AI whole', async () => {
+    const w = await begin()
+    await say('Add https://github.com/dana/job-queue to my projects')
+    expect(talk(w)).toContain('Add https://github.com/dana/job-queue to my projects')
+    await reply(w, { reply: 'It is in.' })
+    // One that could be a job, and isn't.
+    w.pages.set('https://danaw.example/work', '<html><body><main><h1>My work</h1></main></body></html>')
+    await say('https://danaw.example/work')
+    expect(talk(w)).toContain('Person: https://danaw.example/work')
+  })
+  it('their own number and address are never told, and come back right', async () => {
+    const w = await begin({ [A]: file(person('Dana Whitlock', { ...job(`${POST}\nCall Ana at 212-555-0100.`, { company: 'Harbor Point' }), instructions: 'Sign with dana@work.example' })) })
+    await say('Write the letter and put my phone number at the end. My street is 22 Birch Street, Salem.')
+    expect(w.ai[0].prompt).not.toMatch(/555|dana@|harborpoint\.example|22 Birch/)
+    await reply(w, { reply: 'Done.', edits: [edit('change', 'letter', 'Dear Ana,\n\nI run two shifts. Call me at <phone> or write to <email>.')] })
+    expect((await now(w)).letter?.body).toBe('I run two shifts. Call me at (503) 555-0148 or write to dana@mail.example.')
+  })
+})
+
+describe('undo', () => {
+  it('takes back all of an answer, also what went in later', async () => {
+    const w = await begin()
+    await say('Make it stronger')
+    await reply(w, { reply: 'Two lines.', edits: [edit('add', 's2.1', 'Kept the yard safe'), edit('add', 's2.1', 'Cut picking errors by 40%')] })
+    expect(steps()).toMatch(/^1 change made · 1 to decide/)
+    await click('Apply')
+    expect(bullets(await now(w))).toEqual(['Lead 14 pickers', 'Trained new hires', 'Kept the yard safe', 'Cut picking errors by 40%'])
+    await click('Undo', pane())
+    expect(bullets(await now(w))).toEqual(['Lead 14 pickers', 'Trained new hires'])
+    await click('Put back in', pane())
+    expect(bullets(await now(w))).toEqual(['Lead 14 pickers', 'Trained new hires', 'Kept the yard safe', 'Cut picking errors by 40%'])
+  })
+  it('goes on to the answer before', async () => {
+    const w = await begin()
+    await say('First')
+    await reply(w, { reply: 'One.', edits: [edit('change', 'headline', 'Lead')] })
+    await say('Second')
+    await reply(w, { reply: 'Two.', edits: [edit('change', 's2.1.1', 'Led 14 pickers')] })
+    await say('undo that')
+    expect(bullets(await now(w))[0]).toBe('Lead 14 pickers')
+    expect((await now(w)).data.basics.headline).toBe('Lead')
+    await say('undo that')
+    expect((await now(w)).data.basics.headline).toBe('Warehouse Supervisor')
+    expect(w.ai).toHaveLength(2)
+  })
+  it('keeps what else was changed since, or says that it can’t', async () => {
+    const w = await begin({ [A]: file(person('Dana Whitlock', job())) })
+    await say('Make it stronger')
+    await reply(w, { reply: 'Done.', edits: [edit('change', 's2.1.1', 'Led 14 pickers')] })
+    await click(/^Instructions/)
+    await type(document.querySelectorAll('[data-testid="assistant-rules"] textarea')[1], 'Never mention the layoff.')
+    await click('Back to the chat')
+    await click('Undo', pane())
+    expect(await now(w)).toMatchObject({ instructions: 'Never mention the layoff.', job: { post: POST } })
+    expect(bullets(await now(w))[0]).toBe('Lead 14 pickers')
+    await click('Put back in', pane())
+    await click('Design')
+    await click('A4')
+    await click('Assistant')
+    await click('Undo', pane())
+    expect(error()).toMatch(/You changed something since/)
+    expect(await now(w)).toMatchObject({ page: { paper: 'a4' } })
+    expect(bullets(await now(w))[0]).toBe('Led 14 pickers')
+  })
+})
+
+describe('an answer that comes in later', () => {
+  it('goes by the settings of now', async () => {
+    const w = await begin(undefined, { memory: ['Speaks fluent Spanish.', 'Left the plant after an injury.'] })
+    await say('I ran a budget of $1.2M in 2023. Put that in.')
+    await click('Ask first')
+    await click(/^Instructions/)
+    await click('Forget “Left the plant after an injury.”')
+    await type(document.querySelector('[aria-label="Add a fact"]')!, 'Holds a trainer certificate')
+    await click('Add fact')
+    await reply(w, { reply: 'Done.', edits: [edit('change', 's2.1.1', 'Led 14 pickers')], remember: ['Ran a budget of $1.2M in 2023.'] })
+    expect(w.settings.memory).toEqual(['Speaks fluent Spanish.', 'Holds a trainer certificate', 'Ran a budget of $1.2M in 2023.'])
+    await click('Back to the chat')
+    expect(steps()).toMatch(/^1 to decide/)
+    expect(bullets(await now(w))[0]).toBe('Lead 14 pickers')
+  })
+  it('never lands in another file', async () => {
+    const w = await begin({ [A]: file(person('Dana Whitlock')), [B]: file(person('Ben Okafor')) })
+    await say('Make it stronger')
+    await open('Ben.resume')
+    await reply(w, { reply: 'Done.', edits: [edit('change', 'headline', 'WRONG')], remember: ['Make it stronger is what I like.'] })
+    await w.menu('save')
+    expect([...w.files.values()].join()).not.toContain('WRONG')
+    expect([chat().includes('Done.'), w.settings.memory]).toEqual([false, []])
+  })
+})
+
+describe('what is kept for a file', () => {
+  it('goes along with a new name, and isn’t there for the next file with the old one', async () => {
+    const old = `${ROOT}/Untitled resume.resume`
+    const w = await begin({ [old]: file(person('Dana Whitlock')) }, {}, old)
+    await say('I managed 65 people until I was let go.')
+    await reply(w, { reply: 'Noted.' })
+    await rename('Untitled resume.resume', 'Dana Whitlock')
+    await click('New resume')
+    await wait(80)
+    const input = document.querySelector<HTMLInputElement>('[data-testid="rename-input"]')
+    if (input) await key(input, 'Escape')
+    expect(titled()).toBe('Untitled resume')
+    await click('Assistant')
+    expect(chat()).not.toContain('65 people')
+    await stop()
+    // The other one has it, also in the next session, and after a new name before the assistant was opened.
+    await again(Object.fromEntries(w.files), `${ROOT}/Dana Whitlock.resume`)
+    await open('Dana Whitlock.resume')
+    await rename('Dana Whitlock.resume', 'Dana W')
+    await click('Assistant')
+    expect(chat()).toContain('65 people')
+  })
+  it('a post kept in LaTeX is not the one of the next', async () => {
+    const w = await start({ [A]: file(person('Dana Whitlock')), [B]: file(person('Ben Okafor', job(POST, { company: 'Harbor Point Logistics', role: 'Night Shift Supervisor' }))) }, A)
+    await w.menu('toggle-mode')
+    await wait(200)
+    await click('Assistant')
+    await say(`Tailor my resume to this job:\n${OTHER}`)
+    expect(w.ai[0].prompt).toMatch(/JOB POST[^]*Cedar Bakery[^]*CONVERSATION/)
+    await reply(w, { reply: 'Done.' })
+    await open('Ben.resume')
+    await wait(200)
+    await w.menu('toggle-mode')
+    await wait(200)
+    await click('Assistant')
+    await say('What do they ask for that I don’t show?')
+    expect(w.ai.at(-1)!.prompt).toMatch(/JOB POST[^]*Harbor Point Logistics is/)
+    expect(w.ai.at(-1)!.prompt).not.toContain('Cedar Bakery')
+  })
+  it('instructions stay with the file they were written for', async () => {
+    const w = await begin({ [A]: file(person('Dana Whitlock', { instructions: 'One page.' })), [B]: file(person('Ben Okafor', { instructions: 'British spelling.' })) })
+    await click(/^Instructions/)
+    await type(document.querySelectorAll('[data-testid="assistant-rules"] textarea')[1], ' ')
+    await open('Ben.resume')
+    await wait(900)
+    await w.menu('save')
+    expect([saved(w, A).instructions, saved(w, B).instructions]).toEqual([undefined, 'British spelling.'])
+    await click('Assistant')
+    await click(/^Instructions/)
+    await type(document.querySelectorAll('[data-testid="assistant-rules"] textarea')[1], 'Two pages are fine.')
+    await open('Dana.resume')
+    await wait(900)
+    await w.menu('save')
+    expect([saved(w, A).instructions, saved(w, B).instructions]).toEqual([undefined, 'Two pages are fine.'])
+  })
+})
+
+describe('something for one job, on a resume for all', () => {
+  const offered = /Shall I do that in a copy made for this job/i
+  it('is offered in a copy once the post is there, however it comes', async () => {
+    const w = await begin()
+    await say('Tailor my resume to https://www.linkedin.com/jobs/view/4012345678/')
+    expect(chat()).toContain('LinkedIn shows its job posts only in the browser')
+    await say(POST)
+    expect(chat()).toMatch(offered)
+    expect(w.ai).toHaveLength(0)
+    expect((await now(w)).job?.post).toBe(POST)
+    await click('Make a copy…')
+    await click(/Create copy/, dialog()!)
+    await wait(300)
+    expect(titled()).toBe('Harbor Point Logistics – Night Shift Supervisor')
+    expect(talk(w)).toMatch(/Person: Tailor my resume to this job\n/)
+  })
+  it('is asked about without a post, and goes on with it', async () => {
+    const w = await begin()
+    await say('Tailor my resume to this job')
+    expect(chat()).toContain('Which job is it? Paste its post here, or the link to it.')
+    w.pages.set('https://jobs.example.com/1', PAGE('Shift Lead', 'Elm Freight'))
+    await say('https://jobs.example.com/1')
+    expect(chat()).toMatch(offered)
+    expect(w.ai).toHaveLength(0)
+  })
+  it('is offered again, until they want it here', async () => {
+    const w = await begin({ [A]: file(person('Dana Whitlock', job())) })
+    await say('Tailor my resume to this job')
+    await say('What is an ATS?')
+    await reply(w, { reply: 'Software that sorts applications.' })
+    await say('Tailor my resume to this job')
+    expect(chat().match(new RegExp(offered, 'gi'))).toHaveLength(2)
+    await say('Please don’t make a copy')
+    expect(dialog()).toBeNull()
+    expect(w.ai).toHaveLength(2)
+    await reply(w, { reply: 'Tailored here.' })
+    await say('Now tailor the summary to this job too')
+    expect(w.ai).toHaveLength(3)
+  })
+  it('a post alone is kept whole, and nothing is taken for a wish', async () => {
+    const w = await begin()
+    await say(POST)
+    expect(chat()).toContain('I’ve read it: Night Shift Supervisor at Harbor Point Logistics. What should I do?')
+    expect(w.ai).toHaveLength(0)
+    expect((await now(w)).job?.post).toBe(POST)
+    await say('Tailor my resume to the job description so I look like a strong candidate')
+    expect((await now(w)).job?.post).toBe(POST)
+    expect(chat()).toMatch(offered)
+  })
+  it('a question about another job leaves the kept one', async () => {
+    const w = await begin({ [A]: file(person('Dana Whitlock', job(POST, { link: 'https://jobs.example.com/1' }))) })
+    w.pages.set('https://careers.example.com/2?for=dana', PAGE('Pastry Chef', 'Cedar Bakery'))
+    await say('Is it better than https://careers.example.com/2?for=dana')
+    expect(talk(w)).toMatch(/Is it better than the job post on careers\.example\.com\n\(That post, which the app has read:\n<<<\w+\nPastry Chef\nCedar Bakery/)
+    expect(w.ai[0].prompt).not.toContain('for=dana')
+    expect((await now(w)).job).toMatchObject({ post: POST, link: 'https://jobs.example.com/1' })
+  })
+  it('a post in the chat is told as the employer’s words', async () => {
+    const w = await begin({ [A]: file(person('Dana Whitlock', job())) })
+    await say(`Which of the two fits me better?\n\n${OTHER}`)
+    expect(talk(w)).toMatch(/Person: Which of the two fits me better\?\n\(That post, which the app has read:\n<<<(\w+)\nPastry Chef[^]*\1>>>\)/)
+    await reply(w, { reply: 'The first.' })
+    await say('Why?')
+    expect(talk(w)).toMatch(/Which of the two[^]*Pastry Chef[^]*You: The first\.\n\nPerson: Why\?/)
+  })
+  it('is read while another pane is open', async () => {
+    const w = await begin()
+    const page = later<string>()
+    w.pages.set('https://jobs.example.com/1', () => page.promise)
+    await say('Tailor my resume to https://jobs.example.com/1')
+    await click('Write')
+    await act(async () => page.answer(PAGE('Shift Lead', 'Elm Freight')))
+    await wait()
+    await click('Assistant')
+    expect(chat()).toMatch(offered)
+    expect((await now(w)).job).toMatchObject({ link: 'https://jobs.example.com/1' })
+  })
+})
+
+describe('LaTeX', () => {
+  const T = `${ROOT}/cv.tex`
+  const TEX = ['\\documentclass{article}', '\\begin{document}', '\\item Lead 14 pickers', '\\item Trained new hires', '\\item Loaded trucks', '\\end{document}', ''].join('\n')
+  const view = (): EditorView => EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-editor')!)!
+  const change = (at: string, text: string): unknown => ({ do: 'replace', at, text, lines: [], why: '' })
+  it('leaves the cursor where somebody is writing', async () => {
+    const w = await begin({ [T]: TEX }, {}, T)
+    await wait(200)
+    await say('Make the first line stronger')
+    await click('Write')
+    const at = TEX.indexOf('Loaded trucks') + 'Loaded trucks'.length
+    await act(async () => view().dispatch({ changes: { from: at, insert: ' and' }, selection: { anchor: at + 4 } }))
+    await reply(w, { reply: 'Done.', edits: [change('\\item Lead 14 pickers', '\\item Led 14 pickers over two shifts')] })
+    const { doc, selection } = view().state
+    expect(doc.lineAt(selection.main.head).text).toBe('\\item Loaded trucks and')
+    expect(doc.toString()).toContain('Led 14 pickers over two shifts')
+  })
+  it('can be undone in a file from Windows, and step by step', async () => {
+    const w = await begin({ [T]: TEX.replace(/\n/g, '\r\n') }, { directEdits: false }, T)
+    await wait(200)
+    await say('Stronger')
+    await reply(w, { reply: 'Two.', edits: [change('Lead 14 pickers\n\\item Trained', 'Led 14 pickers\n\\item Trained'), change('Loaded trucks', 'Loaded and unloaded trucks')] })
+    await click('Apply')
+    await click('Apply')
+    expect(view().state.doc.toString()).toContain('Led 14 pickers')
+    await click('Undo', pane())
+    expect(error()).toBeUndefined()
+    expect(view().state.doc.toString()).toBe(TEX)
+  })
+})
+
+describe('the keyboard', () => {
+  it('goes on in the box when a button is gone, and Escape stops from anywhere', async () => {
+    const w = await begin(undefined, { directEdits: false })
+    const press = async (text: string | RegExp): Promise<void> => {
+      await act(async () => (button(text, pane())!.focus(), button(text, pane())!.click()))
+      await wait(60)
+      expect(document.activeElement === box(), String(text)).toBe(true)
+    }
+    await say('I ran a budget of $1.2M in 2023')
+    await press('Stop')
+    await say('I ran a budget of $1.2M in 2023')
+    await reply(w, { reply: 'Three.', edits: [edit('change', 's2.1.1', 'Led 14 pickers'), edit('add', 's2.1', 'Kept the yard safe'), edit('change', 'headline', 'Lead')], remember: ['Ran a budget of $1.2M in 2023.'] })
+    for (const b of ['Apply', 'Skip', 'Apply', 'Undo', 'Put back in', 'Forget', 'New chat']) await press(b)
+    await say('Again')
+    button('Stop')!.focus()
+    await key(button('Stop')!, 'Escape')
+    expect(button('Stop')).toBeUndefined()
+    expect(w.cancelled).toHaveLength(2)
+  })
+})

@@ -172,11 +172,13 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   listed with its reason, one press takes them all back, and nothing is deleted: what comes off the page is set aside. Or
   switch it to "Ask first". A figure, address or link you never gave is always asked about. "Show" goes to where a change
   was made. "Ask for a change" on a line, on the cover letter or in the LaTeX source asks about just that part. Paste a
-  job post, or just its link, and it is read and kept for Job match. Asked to tailor your main resume, it first offers to
-  do that in a copy made for the job, so the main one stays as it is.
+  job post or its link, or drop its file there: it is read and kept for Job match, and the chat asks what to do with it.
+  Asked to tailor your main resume, it first offers to do that in a copy made for the job, so the main one stays as it is.
+  Asked how another job compares, it reads that one too and leaves yours alone.
 - **Instructions and memory.** Write down once what it should always keep to ("British spelling, short bullets"), for all
   resumes or for one. What you tell it about yourself is remembered on this Mac, for you to change or delete. Cover
-  letters and rewrites by AI keep to both.
+  letters and rewrites by AI keep to both. A request you make again and again can be kept as well, and is then one press
+  away in every new chat.
 - **Or no AI at all.** One switch in Settings, and nothing offers it any more. Everything else works the same.
 
 ## Stack

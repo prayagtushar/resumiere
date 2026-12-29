@@ -304,10 +304,8 @@ export function diffResumes(a: ResumeDoc, b: ResumeDoc, templateName = (id: stri
   return out
 }
 
-/** Changed runs of lines between two LaTeX sources. */
-export function diffLines(before: string, after: string): Change[] {
-  const a = before.split('\n')
-  const b = after.split('\n')
+/** The runs of lines that differ: lines `i` to `p` of the one, and `j` to `q` of the other. */
+function runs(a: string[], b: string[]): { i: number; p: number; j: number; q: number }[] {
   let head = 0
   while (head < a.length && head < b.length && a[head] === b[head]) head++
   let tail = 0
@@ -316,13 +314,39 @@ export function diffLines(before: string, after: string): Change[] {
   const y = b.slice(head, b.length - tail)
   if (!x.length && !y.length) return []
   const kept = x.length * y.length > 4_000_000 ? [] : common(x, y, (p, q) => p === q)
-  const out: Change[] = []
+  const out: { i: number; p: number; j: number; q: number }[] = []
   let i = 0
   let j = 0
   for (const [p, q] of [...kept, [x.length, y.length]]) {
-    if (p > i || q > j) out.push({ where: `Line ${head + j + 1}`, what: '', before: p > i ? x.slice(i, p).join('\n') : null, after: q > j ? y.slice(j, q).join('\n') : null })
+    if (p > i || q > j) out.push({ i: head + i, p: head + p, j: head + j, q: head + q })
     i = p + 1
     j = q + 1
   }
   return out
+}
+
+/** Changed runs of lines between two LaTeX sources. */
+export function diffLines(before: string, after: string): Change[] {
+  const a = before.split('\n')
+  const b = after.split('\n')
+  return runs(a, b).map(({ i, p, j, q }) => ({ where: `Line ${j + 1}`, what: '', before: p > i ? a.slice(i, p).join('\n') : null, after: q > j ? b.slice(j, q).join('\n') : null }))
+}
+
+/** The same for an editor: what to put where, so that everything else, and the cursor in it, stays. */
+export function changesFor(before: string, after: string): { from: number; to: number; insert: string }[] {
+  const a = before.split('\n')
+  const b = after.split('\n')
+  const starts = [0]
+  for (const l of a) starts.push(starts.at(-1)! + l.length + 1)
+  return runs(a, b).map(({ i, p, j, q }) => {
+    const text = b.slice(j, q).join('\n')
+    // At the very end there is no line break behind the last line, but one before it.
+    const last = p === a.length
+    if (p === i) return last ? { from: before.length, to: before.length, insert: `\n${text}` } : { from: starts[i], to: starts[i], insert: `${text}\n` }
+    if (q === j) return last ? { from: Math.max(0, starts[i] - 1), to: before.length, insert: '' } : { from: starts[i], to: starts[p], insert: '' }
+    let [from, to, insert] = [starts[i], starts[p] - 1, text]
+    while (from < to && insert && before[from] === insert[0]) (from++, (insert = insert.slice(1)))
+    while (from < to && insert && before[to - 1] === insert.at(-1)) (to--, (insert = insert.slice(0, -1)))
+    return { from, to, insert }
+  })
 }

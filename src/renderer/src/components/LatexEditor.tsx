@@ -9,6 +9,7 @@ import { stex } from '@codemirror/legacy-modes/mode/stex'
 import { lintGutter, setDiagnostics, type Diagnostic as CmDiagnostic } from '@codemirror/lint'
 import { findNext, findPrevious, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import type { Diagnostic } from '../../../shared/ipc'
+import { changesFor } from '../../../shared/resume/diff'
 import { texCompletions } from '../lib/texComplete'
 import type { FindStep } from './form/FindBar'
 
@@ -253,7 +254,9 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
       setText(text) {
         const v = view.current
         if (!v) return
-        v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text } })
+        // Somebody may be writing in it at this moment.
+        const changes = changesFor(v.state.doc.toString(), text.replace(/\r\n?/g, '\n'))
+        if (changes.length) v.dispatch({ changes })
       }
     }
   }, [handleRef])

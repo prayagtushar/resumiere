@@ -50,28 +50,46 @@ export function postLink(text: string): string | null {
 
 const JOB_SITE = /(?:^|[^a-z])(?:jobs?|careers?|vacanc(?:y|ies)|positions?|openings?|opportunit(?:y|ies)|requisitions?|hiring|recruit(?:ing|ment|er)?|apply|employment|viewjob|gh_jid|greenhouse|lever|ashbyhq|workable|smartrecruiters|myworkdayjobs|icims|taleo|bamboohr|breezy|jobvite|naukri|usajobs|totaljobs|foundit|timesjobs|internshala|wellfound)(?:[^a-z]|$)/i
 const ABOUT_A_JOB = /\b(?:jobs?|roles?|positions?|vacanc(?:y|ies)|openings?|posts?|postings?|apply|applying|tailor|match|fit|letter)\b/i
-const THEIR_OWN = /\b(?:my|add|put|include)\b[^.!?\n]*\b(?:links?|website|site|portfolio|profile|blog|github|linkedin|page)\b/i
+/** Right before a link of their own: "Add", "I built", "my portfolio is at". What follows "from" or "for" is what the rest is about. */
+const THEIR_OWN =
+  /\b(?:add|put|include|mention|built|rebuilt|made|wrote|designed)\b(?:(?!\b(?:jobs?|roles?|positions?|posts?|postings?|vacanc(?:y|ies)|openings?)\b)[^.!?\n]){0,60}(?<!\b(?:from|for|of|in|with|against)[\s:(]*)$|\bmy (?:\w+ ){0,2}?(?:links?|site|website|portfolio|profile|blog|github|linkedin|page|project|article|talk|repo|app)\b[\s:(,]*(?:(?:is|at|on|here)[\s:(,]*){0,2}$/i
 
 /** The link to a job in what somebody writes: "Tailor it to https://jobs.example.com/1". Not one of their own, such as
  *  the profile they want on their resume. */
-export function jobLinkIn(text: string): string | null {
-  for (const [raw] of text.matchAll(/(?:https?:\/\/|www\.)[^\s<>()"'“”]+|(?<![\w@./-])(?:[\w-]+\.)+[a-z]{2,}\/[^\s<>()"'“”]+/gi)) {
+export const jobLinkIn = (text: string): string | null => findJobLink(text)?.link ?? null
+/** A site that has little else than jobs, or a page that says it is one. */
+export function isJobSite(link: string): boolean {
+  const { hostname, pathname, search } = new URL(link)
+  const closed = closedSite(link)
+  return closed === 'LinkedIn' ? /^\/(?:comm\/)?jobs\b/.test(pathname) || /[?&]currentJobId=/.test(search) : !!closed || JOB_SITE.test(`${hostname}${pathname}${search}`)
+}
+function findJobLink(text: string): { raw: string; link: string } | null {
+  for (const { 0: raw, index } of text.matchAll(/(?:https?:\/\/|www\.)[^\s<>()"'“”]+|(?<![\w@./-])(?:[\w-]+\.)+[a-z]{2,}\/[^\s<>()"'“”]+/gi)) {
     const link = postLink(raw.replace(/[.,;:!?…]+$/, ''))
-    if (!link) continue
-    const { hostname, pathname, search } = new URL(link)
-    if (closedSite(link) === 'LinkedIn' ? /^\/(?:comm\/)?jobs\b/.test(pathname) || /[?&]currentJobId=/.test(search) : JOB_SITE.test(`${hostname}${pathname}${search}`)) return link
-    // "Node.js/Express" and "ASP.NET/C#" are no addresses.
-    if (!/^(?:https?:|www\.)/i.test(raw)) continue
-    const rest = text.replace(raw, ' ')
-    if (!closedSite(link) && ABOUT_A_JOB.test(rest) && !THEIR_OWN.test(rest)) return link
+    if (!link || THEIR_OWN.test(text.slice(0, index))) continue
+    // "Node.js/Express" and "ASP.NET/C#" are no addresses, and a page of LinkedIn that isn't a job is a person's.
+    if (isJobSite(link) || (/^(?:https?:|www\.)/i.test(raw) && !closedSite(link) && ABOUT_A_JOB.test(text.replace(raw, ' ')))) return { raw, link }
   }
   return null
+}
+/** The same words with the name of the site for that link, which can say who it was sent to. `there` tells whether its post
+ *  is there to read. */
+export function namedJobLink(text: string, there: (link: string) => boolean): string {
+  const found = findJobLink(text)
+  return found ? text.replace(found.raw, () => `${there(found.link) ? 'the job post' : 'a job post that you can’t open'} on ${hostOf(found.link)}${/[.,;:!?…]+$/.exec(found.raw)?.[0] ?? ''}`) : text
 }
 
 /** Whether a post that was changed is still that post, so that the link to it still holds. */
 export function samePost(was: string, is: string): boolean {
   const w = was.trim()
   return is.includes(w.slice(0, 80)) || is.includes(w.slice(-80))
+}
+
+/** What a post that comes in is to the one there is: the same text, the same job in other words, or null for another job.
+ *  How it ends says nothing: that is the same in all posts of an employer. */
+export function against(was: string, is: string): 'text' | 'job' | null {
+  const [a, b] = [was, is].map((t) => t.replace(/\s+/g, ' ').trim().toLowerCase())
+  return !a || !b ? null : a.includes(b) ? 'text' : a.slice(0, 80) === b.slice(0, 80) ? 'job' : null
 }
 
 type Json = Record<string, unknown>

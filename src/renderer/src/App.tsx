@@ -53,6 +53,7 @@ import { useCompile, type CompileStatus } from './hooks/useCompile'
 import { gotJob, quoted, Segmented, Spinner, useExit, useMenu } from './components/ui'
 import { jobLink, sentPost, type PagePost } from './lib/postPage'
 import { aiOff, aiReady, chooseAi, keepRules } from './lib/ai'
+import { keptMoves, newAt } from './lib/chats'
 import { useProofs } from './lib/proofs'
 import { useTheme } from './lib/theme'
 import {
@@ -322,15 +323,17 @@ export default function App(): React.JSX.Element {
   const [letterLayout, setLetterLayout] = useState<PdfLayout | null>(null)
   useEffect(() => setLetterLayout(null), [letterKey])
   const [layout, setLayout] = useState<PdfLayout | null>(null)
-  const jdKey = `rb-jd:${doc?.path ?? 'unsaved'}`
+  const jdKey = `rb-jd:${doc?.path ?? doc?.key ?? ''}`
+  /** One without a file has nothing to be found by after the app was closed. */
+  const jdStore = doc?.path ? localStorage : sessionStorage
   const [localJd, setJdState] = useState('')
   const jdDoc = useRef<{ key?: string; jd: string }>({ jd: '' })
   jdDoc.current.jd = localJd
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(jdKey) ?? ''
+      const stored = jdStore.getItem(jdKey) ?? ''
       const sameDoc = jdDoc.current.key === doc?.key
-      if (sameDoc && !stored && jdDoc.current.jd) localStorage.setItem(jdKey, jdDoc.current.jd)
+      if (sameDoc && !stored && jdDoc.current.jd) jdStore.setItem(jdKey, jdDoc.current.jd)
       else setJdState(stored)
     } catch {
       setJdState('')
@@ -395,14 +398,14 @@ export default function App(): React.JSX.Element {
     if (resume) return setJob({ ...job, post: v })
     setJdState(v)
     try {
-      if (v) localStorage.setItem(jdKey, v)
-      else localStorage.removeItem(jdKey)
+      if (v) jdStore.setItem(jdKey, v)
+      else jdStore.removeItem(jdKey)
     } catch {
     }
   }
   const plainResume = useMemo(() => (printed ? resumeText(printed) : texText(tex)), [printed, tex])
   const contact = useMemo(() => (jobDoc ? [jobDoc.data.basics.email, jobDoc.data.basics.phone] : []), [jobDoc])
-  keepRules(rulesText({ always: settings?.instructions ?? '', here: resume?.instructions ?? '', memory: settings?.memory ?? [] }, contact))
+  keepRules(rulesText({ always: settings?.instructions ?? '', here: resume?.instructions ?? '', memory: settings?.memory ?? [] }))
   const aiResume = useMemo(() => (printed ? aiText(printed.data) : redactContacts(plainResume, contact).text), [printed, plainResume, contact])
   useEffect(() => setLayout(null), [doc?.key])
 
@@ -445,6 +448,8 @@ export default function App(): React.JSX.Element {
   resumeRef.current = resume
   const editResume = useCallback((r: ResumeDoc, step = false) => {
     if (resumeRef.current) history.current.push(resumeRef.current, Date.now(), step)
+    // For whoever goes on from it before the next render.
+    resumeRef.current = r
     setResume(r)
     // An offer to undo is about the change just before it; the next edit ends it.
     setToast((t) => (t?.action?.label === 'Undo' ? null : t))
@@ -2160,14 +2165,16 @@ export default function App(): React.JSX.Element {
     setPosted(post)
     setDialog('application')
   }
-  const copyThenAsk = (text: string): void => {
-    void startApplication(job.link).then(() => {
-      askInCopy.current = text
+  /** With the wish it goes on with there. `other` is a job this resume isn't for. */
+  const copyThenAsk = (wish: string, other?: { post: string; link: string }): void => {
+    void startApplication(other ? other.link : job.link, other?.post).then(() => {
+      askInCopy.current = wish
     })
   }
   const wsOp = async (op: WorkspaceOp, path: string, extra?: { name?: string; content?: string }): Promise<string | null> => {
     try {
       const r = await window.api.workspaceOp(op, path, extra?.name, extra?.content)
+      if (r && /^(?:new-resume|new-application|duplicate)$/.test(op)) newAt(absOf(r))
       await refreshWs()
       return r
     } catch (e) {
@@ -2215,6 +2222,7 @@ export default function App(): React.JSX.Element {
     const moved = (p: string): string => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p)
     for (const p of [...savedPaths.current]) if (moved(p) !== p) (savedPaths.current.delete(p), savedPaths.current.add(moved(p)))
     for (const [p, v] of [...lossy.current]) if (moved(p) !== p) (lossy.current.delete(p), lossy.current.set(moved(p), v))
+    keptMoves(moved)
     // Another file may have been opened meanwhile: only a document that sits there moves along. At once, for whoever writes to it next.
     flushSync(() => setDoc((d) => (d?.path && moved(d.path) !== d.path ? { ...d, path: moved(d.path) } : d)))
     if (owedPdf.current) owedPdf.current.path = moved(owedPdf.current.path)
@@ -2279,15 +2287,20 @@ export default function App(): React.JSX.Element {
   /** What the assistant changes, as one step. It can be taken back from its chat as long as nothing came after it. */
   const doEdits = (edits: AssistantEdit[]): { done: boolean[]; undo(): boolean } => {
     if (doc?.mode === 'latex') {
-      const before = texRef.current
+      // As the editor has it, whatever the file ends its lines with.
+      const before = texRef.current.replace(/\r\n?/g, '\n')
       let after = before
       const done = edits.map((e) => {
         const r = e.do === 'replace' ? applyTextEdit(after, e.was, e.text) : null
         if (r?.result === 'applied') after = r.text
         return r?.result === 'applied'
       })
-      if (after !== before) editor.current?.setText(after)
-      return { done, undo: () => texRef.current === after && (editor.current?.setText(before), true) }
+      const put = (text: string): void => {
+        editor.current?.setText(text)
+        texRef.current = text
+      }
+      if (after !== before) put(after)
+      return { done, undo: () => texRef.current === after && (put(before), true) }
     }
     const before = resumeRef.current
     if (!before) return { done: edits.map(() => false), undo: () => false }
@@ -2295,14 +2308,16 @@ export default function App(): React.JSX.Element {
     if (done.some(Boolean)) editResume(after, true)
     const wrote = edits.filter((e, i) => done[i] && e.do !== 'design')
     if (wrote.length) setLetterBeside(wrote.every(inLetter))
-    // The page may have been fitted again since, which is not somebody's work.
-    const written = (r: ResumeDoc | null): string => JSON.stringify([r?.data, r?.letter, r?.template, r?.accent, r?.page?.size])
+    // Whatever else was changed since counts, or it would be gone. The page may have been fitted again, which is not
+    // somebody's work, and no edit touches the job or the instructions: they stay as they are now.
+    const written = (r: ResumeDoc): string => JSON.stringify({ ...r, job: null, instructions: null, page: r.page && { ...r.page, fit: r.page.onePage ? null : r.page.fit } })
     return {
       done,
       undo: () => {
         const now = resumeRef.current
         if (!now || written(now) !== written(after)) return false
-        editResume({ ...before, ...(now.job ? { job: now.job } : {}) }, true)
+        const { job: _job, instructions: _own, ...rest } = before
+        editResume({ ...rest, ...(now.job && { job: now.job }), ...(now.instructions && { instructions: now.instructions }) }, true)
         return true
       }
     }
@@ -2908,14 +2923,17 @@ export default function App(): React.JSX.Element {
                   broken={status.kind === 'error' ? diagnostics.filter((d) => d.severity === 'error').map((d) => `${d.line ? `Line ${d.line}: ` : ''}${d.message}`).join('\n') : ''}
                   jd={jd}
                   jdLink={job.link}
+                  job={[job.role, job.company].filter((x) => x.trim()).join(' at ')}
                   settings={settings}
                   chatKey={doc.path ?? doc.key}
                   ask={asked}
                   onAsked={() => setAsked(null)}
                   name={name}
-                  onCopy={resume && !isApplication(job) ? copyThenAsk : undefined}
+                  main={!resume || !isApplication(job)}
+                  onCopy={resume ? copyThenAsk : undefined}
                   onEdits={doEdits}
                   onInstructions={(text) => {
+                    if (docKeyRef.current !== doc.key) return
                     const { instructions: _was, ...rest } = resumeRef.current ?? resume!
                     editResume(text.trim() ? { ...rest, instructions: text } : rest)
                   }}

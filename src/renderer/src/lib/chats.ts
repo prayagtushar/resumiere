@@ -53,3 +53,28 @@ export function readChat(key: string): unknown[] {
     return []
   }
 }
+
+/** What is kept by the path of a file: its chat, and the job post of one in LaTeX. */
+const BY_PATH = [PREFIX, 'rb-jd:']
+
+/** A file or a folder got another name or place, and what is kept for it goes along. */
+export function keptMoves(moved: (path: string) => string): void {
+  for (const k of Object.keys(localStorage)) {
+    const prefix = BY_PATH.find((p) => k.startsWith(p))
+    if (!prefix) continue
+    const to = prefix + moved(k.slice(prefix.length))
+    if (to === k) continue
+    const text = localStorage.getItem(k)!
+    localStorage.removeItem(k)
+    try {
+      localStorage.setItem(to, text)
+    } catch {
+      // No room, which a moment ago there was.
+    }
+  }
+}
+
+/** A new file can have the name of one that is gone. What was kept for that one isn't about it. */
+export function newAt(path: string): void {
+  for (const p of BY_PATH) localStorage.removeItem(p + path)
+}

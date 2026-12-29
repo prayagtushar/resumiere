@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, test } from 'vitest'
-import { closedSite, jobLink, jobLinkIn, onlyLink, postOf, sentPost } from '../src/renderer/src/lib/postPage'
+import { against, closedSite, jobLink, jobLinkIn, namedJobLink, onlyLink, postOf, sentPost } from '../src/renderer/src/lib/postPage'
 import { readPost } from '../src/shared/resume/readPost'
 import { extractKeywords } from '../src/shared/resume/jd'
 
@@ -142,6 +142,20 @@ describe('a link to a job in what somebody writes', () => {
     ])
       expect(jobLinkIn(said), said).toBe(link)
   })
+  it('goes to the AI as the name of its site', () => {
+    const link = 'https://jobs.example.com/view/1?email=dana%40mail.example&token=abc'
+    expect(namedJobLink(`Tailor it to ${link}, please.`, (l) => l === link)).toBe('Tailor it to the job post on jobs.example.com, please.')
+    expect(namedJobLink(`Is ${link} better?`, () => false)).toBe('Is a job post that you can’t open on jobs.example.com better?')
+    expect(namedJobLink('Add linkedin.com/in/dana-w to my links', () => true)).toBe('Add linkedin.com/in/dana-w to my links')
+  })
+  it('is told from another one by its beginning', () => {
+    const end = '\n\nMapleway Coffee is an equal opportunity employer and welcomes everybody who wants to work with us.'
+    const one = `Shift Supervisor\nMapleway Coffee, 12 shops in and around Austin, TX\n\nOpen and close the shop.${end}`
+    expect(against(one, one.replace(/\n/g, '\r\n '))).toBe('text')
+    expect(against(one, `${one}\n\nPay: $22 an hour`)).toBe('job')
+    expect(against(one, one.replace('Shift Supervisor', 'Head Barista'))).toBeNull()
+    expect(against('', one)).toBeNull()
+  })
   it('is not one of their own', () => {
     for (const said of [
       'Add my LinkedIn linkedin.com/in/dana-w',
@@ -152,8 +166,24 @@ describe('a link to a job in what somebody writes', () => {
       'I used Node.js/Express for the job',
       'Tailor it: more ASP.NET/C# and CI/CD',
       'See github.com/dana/tools',
-      'https://acme.example'
+      'https://acme.example',
+      'Add my project github.com/dana/job-board to my resume',
+      'Add https://github.com/dana/job-queue to my projects',
+      'Add https://acme.example/case-study to my last job',
+      'My portfolio is at https://danaw.example/career-stories',
+      'I built https://acme.example/apply for them',
+      'https://www.linkedin.com/in/dana-w'
     ])
       expect(jobLinkIn(said), said).toBeNull()
+  })
+  it('is found behind other words too', () => {
+    for (const [said, link] of [
+      ['Tailor my resume to this link: https://grnh.se/4f1c2a', 'https://grnh.se/4f1c2a'],
+      ['Does my profile fit this job? https://www.harborpoint.example/team/shift-lead', 'https://www.harborpoint.example/team/shift-lead'],
+      ['Add the keywords from https://jobs.example.com/1', 'https://jobs.example.com/1'],
+      ['Add what is missing for https://jobs.example.com/1', 'https://jobs.example.com/1'],
+      ['https://to.indeed.com/aab2c4', 'https://to.indeed.com/aab2c4']
+    ])
+      expect(jobLinkIn(said), said).toBe(link)
   })
 })

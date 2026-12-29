@@ -27,6 +27,7 @@ describe('years of experience', () => {
     expect(said('Career changer with 20 years in retail.', [job('Charge Nurse', '2023 – Present')])).toBe('I am a charge nurse, now at Larkspur Hospital')
   })
   it('aren’t mixed up with other spans of time', () => {
+    for (const s of ['Completed a two-year nursing program.', 'Looks after 90-year-old patients.', 'Held a 3-year contract.']) expect(said(s, [job('Charge Nurse', '2022 – Present')])).toContain('with 4 years of experience')
     for (const s of ['Cut falls by half in the last two years.', 'Moved here 2 years ago.', 'Looked after 90 year old patients.', 'Best nurse three years in a row.', 'Finished within 2 years.']) expect(said(s)).toContain('with 13 years')
   })
 })

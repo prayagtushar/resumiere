@@ -80,7 +80,8 @@ function schoolEnd(e: Entry, now: Date): { end: number | null; still: boolean } 
 }
 
 const IN_WORDS = 'two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ')
-const YEARS_TOLD = new RegExp(`(?<!\\b(?:last|past|first|next|every|each|within|these|those)\\s)\\b(over |more than )?(\\d{1,2}|${IN_WORDS.join('|')})(\\+)?[\\s-]*(?:years?|yrs?)\\b(?!\\s*(?:old|ago|later|in a row))`, 'gi')
+/** Not "a two-year program" or "90-year-old patients". */
+const YEARS_TOLD = new RegExp(`(?<!\\b(?:last|past|first|next|every|each|within|these|those)\\s)\\b(over |more than )?(\\d{1,2}|${IN_WORDS.join('|')})(\\+)?[\\s-]*(?:years|yrs)\\b(?!\\s*(?:old|ago|later|in a row))`, 'gi')
 /** " with 13 years of experience", counted from the dates. What the summary says goes before that, or a letter would
  *  speak of 13 years beside a resume that speaks of 11. Where the two are far apart, it is left out. */
 function forYears(sections: Section[], counted: number): string {

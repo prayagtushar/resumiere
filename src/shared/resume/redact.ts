@@ -1,6 +1,11 @@
 import { streetOf } from './address'
 import { esc } from './tex'
 
+const GAPS: Record<string, string> = { email: '[your email address]', phone: '[your phone number]', street: '[your address]' }
+const MARK = /<(email|phone|street|id|birthday)(?: \d+)?>/g
+/** Whether something that was held back is left in it as its mark. */
+export const isMarked = (text: string): boolean => text.search(MARK) >= 0
+
 /** Contact details the AI has no use for, swapped for placeholders before anything is sent. */
 export interface Redacted {
   text: string
@@ -13,7 +18,16 @@ const TEX = '(?:\\\\allowbreak(?:\\{\\})?\\s?|\\\\(?=[_%&#]))*'
 export const EMAIL = new RegExp(`(?:[\\p{L}\\p{N}._%+&#-]${TEX}){1,80}@(?:${TEX}[\\p{L}\\p{N}-])+(?:${TEX}\\.(?:${TEX}[\\p{L}\\p{N}-])+)+`, 'gu')
 // Written like a phone number: a country code, an area code in brackets, or 3-3-4. Bare digit
 // runs are left alone, since resumes are full of dates and amounts.
-export const PHONE = /(?<=tel:)[+\d][\d().\s-]{5,}\d|\+\d[\d().\s~-]{6,}\d|\(\d{2,4}\)[\s~-]*\d{3,4}[\s.~-]*\d{3,5}|(?<!\d|\d[.-])(?:\d{3}(?:[-.\s~/]|\s?[·•∙]\s?)\d{3,4}(?:[-.\s~]|\s?[·•∙]\s?)\d{4}|\d{5}[-\s~]\d{5,6})(?!\d|[.-]\d)/g
+export const PHONE = /(?<=tel:)[+\d][\d().\s-]{5,}\d|\+1[ ().~-]{0,3}\d{3}[ ().~-]{0,3}\d{3}[ .~-]{0,3}\d{4}(?!\d)|(?<![\d.,$€£-])1[-. ]\d{3}[-. ]\d{3}[-. ]\d{4}(?!\d|[.-]\d)|\+\d(?:[\d()~-]|[^\S\n]|\.(?!\s)){5,}\d\d|\(\d{2,4}\)[\s~-]*\d{3,4}[\s.~-]*\d{3,5}|(?<!\d|\d[.-])(?:\d{3}(?:[-.\s~/]|\s?[·•∙]\s?)\d{3,4}(?:[-.\s~]|\s?[·•∙]\s?)\d{4}|(?!\d{3}00[-\s~]\d{3,4}00(?!\d))\d{5}[-\s~]\d{5,6})(?!\d|[.-]\d)/g
+
+/** As people type them, with fewer signs: "5035550199", "0412 345 678", "503 5550199". No date, and no amount. */
+const TYPED =
+  /(?<![\d.,$€£₹/-])(?!\d\d[ -]\d\d[ -](?:19|20)\d\d)(?:\d{10,13}|0(?=(?:[ -]?\d){8})\d{1,4}(?:[ -]\d{2,8}){1,4}|\d{3}[-. ]\d{7}|(?!19|20)\d{4} \d{3} \d{3})(?![\d%]|[.,-]\d)/g
+/** "22 Birch Street" anywhere. "12 New York Court filings" is no address, so the ambiguous words need its end behind them. */
+const DOOR =
+  /(?<![\d$€£₹.,-])\d{1,5}[A-Za-z]?[ \t]+(?:(?:\p{Lu}[\p{L}'’-]*\.?|\d{1,3}(?:st|nd|rd|th))[ \t]+){1,4}(?:(?:Street|Avenue|Road|Lane|Drive|Boulevard|Parkway|Highway)\b|(?:St|Ave|Rd|Ln|Dr|Blvd|Court|Ct|Way|Place|Pl|Pkwy|Terrace|Hwy|Crescent|Close|Square)\b(?=\.?[ \t]*(?:[,;)|·•\\\n]|$|\.\s|(?:Apt|Suite|Unit|#))))\.?/gu
+/** What somebody says about where they live: "my address is…", "\address{…}". */
+const LIVES = /(\baddress (?:is|to|as) |\\(?:mail)?address(?:\[[^\]]*\])?\{)([^{}\n<]{5,200})/gi
 
 /** What may stand between a label and what it says, in plain text, Markdown ("**DOB:** 4 May") or LaTeX ("\textbf{Passport \#:} Z…"). */
 const between = (words: string): string => `(?:[\\s:}*~.()–-]|\\\\?#|${words}){1,16}`
@@ -80,7 +94,9 @@ function anyWritten(phone: string): RegExp | null {
   return new RegExp(`(?<!\\d)(?:\\+?1${gap})?[+(]{0,2}${[...own].join(gap)}(?!\\d)`, 'g')
 }
 
-export function redactContacts(text: string, known: string[] = [], address: string[] = []): Redacted {
+/** With `own`, "<phone>" and "<email>" are the ones in `known`, whatever else the text has: an answer can use them. What
+ *  isn't known comes back as a gap to fill in. */
+export function redactContacts(text: string, known: string[] = [], address: string[] = [], own = false): Redacted {
   const swaps: [string, string][] = []
   const hide = (kind: string) => (found: string): string => {
     const had = swaps.find(([, real]) => real === found)
@@ -95,13 +111,20 @@ export function redactContacts(text: string, known: string[] = [], address: stri
   const swap = (list: string[], kind: string): void => {
     for (const k of list.map((x) => x.trim()).filter((x) => x.length > 4)) for (const form of new Set([k, esc(k)])) out = out.replaceAll(form, () => hide(kind)(form))
   }
+  const theirs = (kind: string, real = ''): void => {
+    if (own && !swaps.some(([p]) => p === `<${kind}>`)) hide(kind)(real.trim() || GAPS[kind])
+  }
+  const emails = known.filter((k) => k.includes('@'))
   const phones = known.filter((k) => !k.includes('@')).flatMap((k) => [...new Set([k, ...eachPhone(k)])])
   // Emails first: one can have the phone number in it.
-  swap(known.filter((k) => k.includes('@')), 'email')
+  swap(emails, 'email')
+  theirs('email', emails[0])
   out = out.replace(EMAIL, hide('email'))
   for (const k of phones) out = out.replace(anyWritten(k) ?? /(?!)/g, hide('phone'))
   swap(phones, 'phone')
+  theirs('phone', phones[0])
   swap(address, 'street')
+  out = out.replace(LIVES, (_, label: string, said: string) => label + streetOf(said).reduce((s, part) => (part.length > 2 ? s.replace(part, () => hide('street')(part)) : s), said))
   const lines = out.split('\n')
   for (const { from, to, at } of homes(lines)) {
     const said = [lines[from].slice(at), ...lines.slice(from + 1, to + 1)]
@@ -114,6 +137,10 @@ export function redactContacts(text: string, known: string[] = [], address: stri
   out = lines.join('\n')
   for (const id of ID_NUMBERS) out = out.replace(id, (_, label: string, said: string) => label + hide('id')(said))
   out = out.replace(BIRTHDAY, (_, label: string, said: string) => label + hide('birthday')(said))
-  out = out.replace(PHONE, hide('phone'))
-  return { text: out, restore: (t) => swaps.reduce((s, [holder, real]) => s.replaceAll(holder, () => real), t) }
+  out = out.replace(PHONE, hide('phone')).replace(TYPED, hide('phone')).replace(DOOR, hide('street'))
+  return {
+    text: out,
+    // The last first: a street that was hidden may have had an email address in it.
+    restore: (t) => swaps.reduceRight((s, [holder, real]) => s.replaceAll(holder, () => real), t).replace(MARK, (mark, kind: string) => (own && !text.includes(mark) ? (GAPS[kind] ?? mark) : mark))
+  }
 }

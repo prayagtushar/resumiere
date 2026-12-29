@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, BookText, Check, Plus, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
-import { ASSISTANT_SCHEMA, assistantPrompt, holdBack, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, rulesText, texWords, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
+import { ASSISTANT_SCHEMA, assistantPrompt, holdBack, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, recap, rulesText, texWords, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
 import { isJobPost } from '../../../shared/resume/readPost'
 import type { ResumeDoc } from '../../../shared/resume/types'
 import { aiLabel, aiReady } from '../lib/ai'
@@ -136,7 +136,7 @@ export function AssistantPane(p: Props) {
     const { doc, tex, jd, contact, settings, design, broken } = p
     const seen = doc ? outline(doc) : null
     const keep = { always: settings?.instructions ?? '', here: doc?.instructions ?? '', memory }
-    const talk = history.map((m) => (m.role === 'assistant' && m.steps?.length ? `${m.text}\n(${m.steps.length} edits: ${m.steps.filter((s) => s.state === 'done').length} made)` : m.text))
+    const talk = history.map((m) => (m.steps ? recap(m.text, m.steps) : m.text))
     const { parts, restore } = holdBack([seen?.text ?? tex, jd, broken, ...talk, ...history.map((m) => m.quote ?? '')], contact)
     const turns: Turn[] = history.map((m, i) => ({ role: m.role, text: parts[i + 3], quote: parts[i + 3 + history.length] }))
     try {
@@ -149,8 +149,10 @@ export function AssistantPane(p: Props) {
       // A file may come from somebody else: a figure in its instructions is no proof.
       // Nor is a job post they pasted: those aren't their words.
       const typed = history.filter((m) => m.role === 'user' && !isJobPost(m.text)).map((m) => m.text).join('\n')
-      const facts = [seen?.text ?? tex, ...contact, keep.always, ...memory, typed].join('\n')
-      let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, facts, typed) }))
+      // What it took out was theirs too, and may come back.
+      const before = history.flatMap((m) => m.steps ?? []).flatMap((s) => (s.state === 'done' && 'was' in s.edit ? [s.edit.was] : []))
+      const facts = [seen?.text ?? tex, ...contact, keep.always, ...memory, typed, ...before].join('\n')
+      let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, facts, typed, jd) }))
       if (direct) steps = carry(steps, (s) => !s.check.length, history.length)
       const remembered = toRemember(r.remember, memory, isJobPost(q) ? '' : q, seen?.text ?? texWords(tex))
       if (remembered.length) void latest.current.onSettings({ memory: [...memory, ...remembered] })

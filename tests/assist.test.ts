@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assistantPrompt, carryOut, carryOutAll, holdBack, outline, placeOf, rulesText, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit } from '../src/shared/resume/assist'
+import { assistantPrompt, carryOut, carryOutAll, holdBack, letterParts, outline, placeOf, recap, rulesText, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit } from '../src/shared/resume/assist'
 import { fileText, parseResume, resumeLosses } from '../src/shared/resume/parse'
 import type { Entry, ResumeDoc } from '../src/shared/resume/types'
 
@@ -112,6 +112,27 @@ describe('what it may do', () => {
     expect(odd('[Me](https://www.linkedin.com/in/dana/), see **https://linkedin.com/in/dana**.')).toEqual([])
     expect(unsaid(understandTex([{ at: 'a', text: '\\href[pdfnewwindow]{https://evil.example/{x}}{Me}' }], (t) => t)[0], 'a')).toContain('evil.example/{x')
     expect(d.data.basics).toMatchObject({ phone: '503 555 0199', email: 'new@mail.example', links: [{ url: 'linkedin.com/in/dana-w' }] })
+  })
+  it('takes a letter that was written whole apart', () => {
+    expect(letterParts('Dear Ms. Reed,\n\nFirst.\n\nSecond.\n\nKind regards,\nDana Whitlock')).toEqual({ greeting: 'Dear Ms. Reed,', body: 'First.\n\nSecond.' })
+    expect(letterParts('To whom it may concern:\n\nFirst.\n\nSincerely,\n\nDana')).toEqual({ greeting: 'To whom it may concern:', body: 'First.' })
+    expect(letterParts('Hi there, I ran a dock.\n\nThank you for reading this.\n\nBest of all I like trucks.')).toEqual({ greeting: '', body: 'Hi there, I ran a dock.\n\nThank you for reading this.\n\nBest of all I like trucks.' })
+    const letter = { to: '', greeting: 'Dear Ana,', body: 'Old.', closing: 'Best,' }
+    const d = carryOutAll({ ...doc, letter }, understand([ask('change', 'letter', 'Dear Hiring Manager,\n\nNew.')], refs, { ...doc, letter })).doc
+    expect(d.letter).toEqual({ ...letter, body: 'New.' })
+    expect(outline({ ...doc, letter }).text).toContain('Dear Ana,\n\nOld.')
+  })
+  it('lets a letter speak of a figure in the job post, and nothing else', () => {
+    const [letter, line] = get(ask('change', 'letter', 'You lead a team of 65.'), ask('add', 's2.1', 'Led 65 people'))
+    expect(unsaid(letter, text, 'Write it', 'A team of 65')).toEqual([])
+    expect(unsaid(line, text, 'Write it', 'A team of 65')).toEqual(['65'])
+  })
+  it('knows later on what it changed, without what it is not to see', () => {
+    const [line, phone] = get(ask('change', 's2.1.1', 'Led 14'), ask('change', 'phone', '503 555 0199'))
+    const told = recap('Done.', [{ edit: line, where: 'Picker', state: 'done' }, { edit: phone, where: 'Phone', state: 'undone' }])
+    expect(told).toContain('- made: change, Picker\n  before: Lead 14 pickers\n  after: Led 14')
+    expect(told).toContain('- taken back: change, Phone')
+    expect(told).not.toContain('0199')
   })
   it('carries out every one of many edits', () => {
     const many = Array.from({ length: 200 }, (_, i) => ask('add', 's2.1', `Line ${i}`))

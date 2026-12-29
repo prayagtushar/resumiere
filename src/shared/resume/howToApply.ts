@@ -242,6 +242,18 @@ function lists(post: string): string[] {
   })
 }
 
+/** What the app has that does it, if anything. */
+export type Help = 'references' | 'one file' | 'word' | 'letter'
+export function helpWith({ about, says }: Demand): Help | null {
+  if (about === 'files') {
+    if (/\breferences\b|\breferees\b/i.test(says)) return 'references'
+    if (says.search(WORDS['one file']) >= 0 && says.search(WORDS.letter) >= 0) return 'one file'
+    return says.search(WORDS.word) >= 0 && !/\bpdf\b/i.test(says) ? 'word' : null
+  }
+  // One they would rather not get needs no help.
+  return about === 'letter' && !/\b(?:not|n['’]t) (?:to )?(?:attach|include|send|submit|upload|accept|require|need|read|review)\w*\b|\bnot (?:be )?(?:accepted|required|needed|necessary|read|reviewed)\b/i.test(says) ? 'letter' : null
+}
+
 const MOST = 6
 const KINDS = [['ai', ofAi], ['letter', ofLetter], ['files', ofFiles], ['way', ofWay]] as const
 const same = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()

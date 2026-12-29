@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { howToApply } from '../src/shared/resume/howToApply'
+import { helpWith, howToApply } from '../src/shared/resume/howToApply'
 
 const about = (s: string): string | null => howToApply(s)[0]?.about ?? null
 
@@ -89,6 +89,25 @@ describe('what to send, and where', () => {
     'Test subject lines for our email campaigns.',
     'You must apply by June 3.'
   ])('nothing: %s', (s) => expect(howToApply(s)).toEqual([]))
+})
+
+describe('what does it in the app', () => {
+  it.each([
+    ['Please include three professional references with your application.', 'references'],
+    ['Please reference job number 4471 in your application.', null],
+    ['Submit your cover letter and resume as one PDF.', 'one file'],
+    ['Please send all documents in one file, resume first.', null],
+    ['Email your resume in Word format to jobs@alderbakery.example.', 'word'],
+    ['Please attach your resume in Word or PDF format.', null],
+    ['Include the word “marigold” in your application.', null],
+    ['Your cover letter should say why you like mornings.', 'letter'],
+    ['Applications without a cover letter will not be considered.', 'letter'],
+    ['A cover letter is optional.', 'letter'],
+    ['Please do not send a cover letter.', null],
+    ['Cover letters are not required.', null],
+    ['No phone calls, please.', null],
+    ['We do not accept AI-generated cover letters.', null]
+  ])('%s', (s, help) => expect(helpWith(howToApply(s)[0])).toBe(help))
 })
 
 describe('the quotes', () => {

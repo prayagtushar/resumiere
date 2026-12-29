@@ -211,7 +211,7 @@ describe('the file of an application', () => {
 
 describe('what the post asks of whoever applies', () => {
   const ASKS = `${CLINIC}\n\nYour one-page cover letter should say why you like working with patients.\nPlease send your resume as a PDF.\nWe do not accept applications written by "AI".`
-  const quotes = (id: string): string[] => [...document.querySelectorAll(`[data-testid="${id}"] li`)].map((x) => x.textContent!)
+  const quotes = (id: string): string[] => [...document.querySelectorAll(`[data-testid="${id}"] li span`)].map((x) => x.textContent!)
   it('stands under the match in its own words, until it has been sent', async () => {
     await open({ post: ASKS })
     expect(quotes('how-to-apply')).toEqual(['“We do not accept applications written by ‘AI’.”', '“Your one-page cover letter should say why you like working with patients.”', '“Please send your resume as a PDF.”'])
@@ -222,6 +222,38 @@ describe('what the post asks of whoever applies', () => {
     await stop()
     await open({ post: ASKS, status: 'sent', sent: today(day(-2)) })
     expect(quotes('how-to-apply')).toEqual([])
+  })
+  it('has the click that does it beside it', async () => {
+    const w = await open({ post: `${CLINIC}\n\nYour cover letter should say why you like working with patients.\nPlease email your resume in Word format, and include two references.\nNo phone calls, please.` })
+    const does = (): string[] => [...document.querySelectorAll('[data-testid="how-to-apply"] button')].map((b) => b.textContent!)
+    expect(does()).toEqual(['Write the letter', 'Add your references'])
+    await click('Write the letter')
+    await wait(60)
+    expect(document.querySelector('[data-testid="letter-pane"]')).toBeTruthy()
+    await w.menu('job-match')
+    // The people get a section the resume leaves out, and once somebody is in it, a page of their own.
+    await click('Add your references')
+    await wait(120)
+    expect((document.activeElement as HTMLTextAreaElement).placeholder).toBe('Name, job title, company, phone number')
+    await type(document.activeElement as HTMLTextAreaElement, 'Ana Ruiz, Operations Manager, Harbor House, (503) 555-0111')
+    await wait(60)
+    const made: { id: string; tex: string }[] = []
+    const out: unknown[] = []
+    Object.assign(w.api, {
+      compile: async (id: string, tex: string) => (made.push({ id, tex }), { status: 'ok', durationMs: 1, diagnostics: [], pdf: new Uint8Array([1]) }),
+      exportFile: async (...a: unknown[]) => (out.push(a), `${ROOT}/Dana Whitlock References – Cedar Clinic.pdf`)
+    })
+    await w.menu('job-match')
+    expect(does()).toEqual(['Write the letter', 'Export your references'])
+    await click('Export your references')
+    await wait(60)
+    const page = made.find((m) => m.id.endsWith('-references'))!
+    expect(page.tex).toMatch(/Ana Ruiz[\s\S]*Operations Manager, Harbor House[\s\S]*\(503\) 555-0111/)
+    expect(page.tex).not.toContain('pickers')
+    expect(out).toEqual([['pdf', { docId: page.id }, 'Dana Whitlock References – Cedar Clinic', ROOT]])
+    expect(toast()).toContain('Exported Dana Whitlock References – Cedar Clinic.pdf')
+    await jobIn(w)
+    expect(saved(w, PATH).data.sections.at(-1)).toMatchObject({ title: 'References', hidden: true, items: [{ text: 'Ana Ruiz, Operations Manager, Harbor House, (503) 555-0111' }] })
   })
   it('stands where the letter is written, before there is one and after, and where the assistant is asked', async () => {
     const w = await open({ post: ASKS })

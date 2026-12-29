@@ -99,7 +99,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   named after the job. Then track each one from preparing to offer. One you have sent keeps its job: paste the next post
   there, and that job gets a copy of its own. More about the same job can go over a short post, and the company, the link
   and the closing day stay. How they want you to apply is quoted from the post, so it isn't missed at the end of a long
-  one: rules about using AI, what the letter should say, references, one PDF, no phone calls.
+  one: rules about using AI, what the letter should say, references, one PDF, no phone calls. What the app can do about
+  it is one click from there.
 - **Save jobs from your browser.** LinkedIn, Indeed, Naukri and a few others show their jobs only to you, in your browser.
   File → Save Jobs from Your Browser puts a button in its bookmarks bar. One click on the page of a job, and the app comes
   up with the title, the employer and the post filled in, also when the job is open beside a list of others. It is a
@@ -146,7 +147,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   work, references. You write those once. When you close it, the app asks whether the application went out.
 - **Export.** PDF (⌘E), Word, plain text, LaTeX, Markdown, [JSON Resume](https://jsonresume.org), and a web page in one
   HTML file (without your phone number, street, ID numbers, date of birth or references). What goes to someone is called after you
-  and the company ("Jane Doe Resume – Cedar Clinic.docx"). ⌘P prints the page as it is.
+  and the company ("Jane Doe Resume – Cedar Clinic.docx"). ⌘P prints the page as it is. The people under "References"
+  stay off the resume, and get a page of their own in its design when an employer asks for them.
 - **Files.** `.resume` (form data, JSON) and `.tex`. Double-click either in Finder to open it.
 - **Project folder.** Choose a folder (sidebar, ⌃⌘S) to manage every resume, version and cover letter in one place:
   - Create, rename, duplicate, drag to move, delete and filter; pick several with ⌘-click or ⇧-click. Deleting, moving and adding can be undone with ⌘Z.

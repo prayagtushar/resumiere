@@ -77,6 +77,7 @@ import {
   Search,
   Share,
   ShieldCheck,
+  Users,
   X,
   ChevronDown,
   CircleAlert,
@@ -112,7 +113,7 @@ import {
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
 import { IMPORTS, OPENS, OWN_COPY, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MacModel, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
-import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
+import { newId, type FontChoice, type JobInfo, type ResumeData, type ResumeDoc } from '../../shared/resume/types'
 import { gapsIn, letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
 import { putIn } from '../../shared/resume/ownLines'
 import { employersOf, goesAlong, isFinished, isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
@@ -122,7 +123,10 @@ import { FIT_STEPS, renderResume, renderers, TEXT_SIZES, withTemplate } from '..
 import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyTextEdit } from '../../shared/resume/applyEdit'
 import { carryOutAll, inLetter, placeOf, rulesText, type Edit as AssistantEdit } from '../../shared/resume/assist'
-import { linesPrinting, movedPlace } from '../../shared/resume/places'
+import { bulletPlace, linesPrinting, movedPlace, place } from '../../shared/resume/places'
+import { helpWith, type Demand } from '../../shared/resume/howToApply'
+import { refereesOf } from '../../shared/resume/personal'
+import { renderReferences } from '../../shared/resume/references'
 import { SMALL_OVERFLOW_LINES, canFit, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
 import { resumeFileName, sampleFor } from '../../shared/resume/samples'
 import { mainFontLine, replaceMainFont } from '../../shared/resume/fonts'
@@ -917,8 +921,42 @@ export default function App(): React.JSX.Element {
     if (letterOn ? !(await drawnNow(letterPdf.finish)) : (await window.api.compile(letter, renderLetter(printed))).status !== 'ok') return
     exported(await window.api.exportFile('pdf', { docId: letter, then: doc.key }, sentAs('Cover Letter and Resume'), folder))
   }
+  /** Somebody is named under "References", which the resume may leave out until an employer asks. */
+  const named = useMemo(() => !!resume && refereesOf(resume.data).length > 0, [resume])
+  /** Those people on a page of their own, in the design of the resume. */
+  const exportReferences = async (): Promise<void> => {
+    const page = resume && renderReferences(resume)
+    if (!doc || !page) return
+    const id = `${doc.key}-references`
+    if ((await window.api.compile(id, page)).status !== 'ok') return notify('The page with your references couldn’t be made. Look for unusual characters in that section.', true)
+    exported(await window.api.exportFile('pdf', { docId: id }, sentAs('References'), folder))
+  }
+  /** To the first of them, or to a line for them in a section the resume leaves out. */
+  const addReferences = (): void => {
+    if (!resume) return
+    const there = resume.data.sections.find((s) => /^\W*(?:[\p{L}&]+ ){0,3}(?:references?|referees?)\b/iu.test(s.title))
+    const s = there ?? { id: newId(), kind: 'list' as const, title: 'References', hidden: true, items: [{ id: newId(), text: '' }] }
+    if (!there) editResume({ ...resume, data: { ...resume.data, sections: [...resume.data.sections, s] } }, true)
+    reveal({ at: s.kind === 'list' ? bulletPlace(s.id, 0) : place(s.id, 'title') })
+  }
+  /** What does what a post asks for, where the app can. */
+  const meets = (d: Demand): { label: string; run(): void } | null => {
+    const letter = { label: resume?.letter ? 'Go to the letter' : 'Write the letter', run: openLetter }
+    switch (helpWith(d)) {
+      case 'references':
+        return named ? { label: 'Export your references', run: () => runSafe(exportReferences) } : { label: 'Add your references', run: addReferences }
+      case 'one file':
+        return finished ? { label: 'Export both in one PDF', run: () => runSafe(exportBoth) } : letter
+      case 'word':
+        return { label: 'Export as Word', run: () => actions.current['export-docx']() }
+      case 'letter':
+        return letter
+      default:
+        return null
+    }
+  }
   /** What a file is called that goes to someone: after the person, and the company it was made for. */
-  const sentAs = (what: 'Resume' | 'Cover Letter' | 'Cover Letter and Resume'): string => {
+  const sentAs = (what: 'Resume' | 'Cover Letter' | 'Cover Letter and Resume' | 'References'): string => {
     const who = resumeFileName(person ?? '')?.replace(/Resume$/, what)
     return who ? [who, applicationName(job.company, '')].filter(Boolean).join(' – ') : what === 'Resume' ? name : `${name} – ${what}`
   }
@@ -2646,6 +2684,7 @@ export default function App(): React.JSX.Element {
     { id: 'print', group: 'Export', label: 'Print…', hint: '⌘P', icon: <Printer size={14} />, keywords: 'paper printer', run: () => actions.current.print() },
     { id: 'export-pdf-as', group: 'Export', label: 'Export PDF to another folder…', icon: <FolderOutput size={14} />, keywords: 'save as name', run: () => actions.current['export-pdf-as']() },
     ...(finished ? [{ id: 'export-both', group: 'Export', label: 'Export letter and resume in one PDF…', icon: <Files size={14} />, keywords: 'cover letter combined together merge single file', run: exportBoth }] : []),
+    ...(named ? [{ id: 'export-references', group: 'Export', label: 'Export your references as a PDF…', icon: <Users size={14} />, keywords: 'referees reference page list sheet contacts', run: exportReferences }] : []),
     { id: 'forms', group: 'Export', label: 'Copy for online forms', icon: <ClipboardList size={14} />, keywords: 'workday greenhouse portal application fields paste text', run: () => actions.current.forms() },
     { id: 'profile', group: 'Export', label: 'Copy a headline and “About” for LinkedIn', icon: <ClipboardList size={14} />, keywords: 'linkedin naukri profile summary bio social', run: () => (pieces() ? fillForms(true, PROFILE) : notify('This needs a resume made with the form.', 'hint')) },
     { id: 'export-txt', group: 'Export', label: 'Export plain text (.txt)', icon: <FileText size={14} />, keywords: 'txt portal', run: () => actions.current['export-txt']() },
@@ -2840,6 +2879,7 @@ export default function App(): React.JSX.Element {
                 { label: doc.path ? 'PDF' : 'PDF…', hint: '⌘E', icon: <FileText size={14} />, onSelect: () => actions.current['export-pdf']() },
                 ...(doc.path ? [{ label: 'PDF to another folder…', icon: <FolderOutput size={14} />, onSelect: () => actions.current['export-pdf-as']() }] : []),
                 ...(finished ? [{ label: 'PDF with the cover letter…', icon: <Files size={14} />, onSelect: () => runSafe(exportBoth) }] : []),
+                ...(named ? [{ label: 'Your references as a PDF…', icon: <Users size={14} />, onSelect: () => runSafe(exportReferences) }] : []),
                 { label: 'Word (.docx)…', icon: <FileType2 size={14} />, onSelect: () => actions.current['export-docx']() },
                 { label: 'Copy for online forms', icon: <ClipboardList size={14} />, onSelect: () => actions.current.forms() },
                 { separator: true },
@@ -3152,6 +3192,7 @@ export default function App(): React.JSX.Element {
                   settings={settings}
                   onOpenSettings={() => setDialog('settings')}
                   docKey={doc.key}
+                  meets={resume ? meets : undefined}
                   onTailor={() => {
                     setAsked({ text: TAILOR })
                     setPane('assistant')

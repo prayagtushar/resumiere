@@ -1,5 +1,5 @@
 import { STREET } from './address'
-import { BIRTHDAY, HOME, homes, ID_NUMBERS } from './redact'
+import { BIRTHDAY, EMAIL, HOME, homes, ID_NUMBERS } from './redact'
 import type { ResumeData, Section } from './types'
 
 /** "Age: 25", "Age - 25" and "Age- 25", but not "Age-appropriate lessons" and "Mother-baby care". */
@@ -75,13 +75,41 @@ const nobody = (l: string): boolean =>
 /** Other people, and mostly how to reach them: they never said that anyone may. */
 export const isReferees = (s: Section): boolean => /^\W*(?:[\p{L}&]+ ){0,3}(?:references?|referees?)\b/iu.test(s.title) && linesOf(s).some((l) => !nobody(l))
 
+/** The first phone number in a line. */
+const PHONE = /\+?\(?\d[\d\s().-]{6,}\d/
+const reaches = (l: string): boolean => PHONE.test(l) || l.search(EMAIL) >= 0
+/** Only how to reach them: "Mobile: 98765 43210". */
+const onlyReach = (l: string): boolean => reaches(l) && !/\p{L}/u.test(l.replace(EMAIL, '').replace(/\b(?:(?:tele|mobile )?phone|mobile|cell|tel|mob|ph|e-?mail|contact|number|no)\b/gi, ''))
+/** Those a section names, each with the lines about them: one, or a few below one another. */
+export function peopleIn(s: Section): string[][] {
+  const tidy = (lines: string[]): string[] => lines.map((l) => l.replace(/^\W*?(?=[\p{L}\d(+])/u, '').replace(/^: /, '').trim()).filter((l) => l && !nobody(l))
+  if (s.kind === 'entries') return s.items.filter((e) => !e.hidden).map((e) => tidy([e.title, [e.subtitle, e.location].map((t) => t.trim()).filter(Boolean).join(', '), ...e.bullets])).filter((p) => p.length)
+  const parts = (s.kind === 'text' ? s.body.split(/\n\s*\n/).map((p) => p.split('\n')) : [linesOf(s)]).map(tidy).filter((p) => p.length)
+  return parts.flatMap((lines) => {
+    // An empty line between them says it, where there isn't one person in each line.
+    if (parts.length > 1 && lines.filter((l) => (reaches(l) && !onlyReach(l)) || l.split(',').length > 2).length < 2) return [lines]
+    if (!lines.some(onlyReach)) return lines.map((l) => [l])
+    // The name, the job, and how to reach them. After that comes the next one.
+    const out: string[][] = []
+    for (const l of lines) (out.length && (onlyReach(l) || !out.at(-1)!.some(reaches)) ? out.at(-1)! : out[out.push([]) - 1]).push(l)
+    return out
+  })
+}
 /** Who can tell more about the work, a line for each, also from a section that is left out of the resume. */
-export const refereesOf = (data: ResumeData): string[] =>
-  data.sections
-    .filter(isReferees)
-    .flatMap((s) => (s.kind === 'entries' ? s.items.filter((e) => !e.hidden).map((e) => [e.title, e.subtitle, e.location, ...e.bullets].map((t) => t.trim()).filter(Boolean).join(', ')) : linesOf(s)))
-    .map((l) => l.replace(/^\W*?(?=[\p{L}\d(+])/u, '').replace(/^: /, '').trim())
-    .filter((l) => !nobody(l))
+export const refereesOf = (data: ResumeData): string[] => data.sections.filter(isReferees).flatMap(peopleIn).map((p) => p.join(', '))
+
+/** "Meera Shah, Store Manager, Big Basket Mart, 404-555-0126": who it is, what else is said, and how to reach them. */
+export function personIn(line: string): { who: string; more: string[]; phone: string; mail: string } {
+  const mail = line.match(EMAIL)?.[0] ?? ''
+  const phone = line.replace(mail, '').match(PHONE)?.[0] ?? ''
+  const [who = '', ...more] = line
+    .replace(mail, '')
+    .replace(phone, '')
+    .split(/\s*[,;|•·\t\n]\s*|\s+[–—-]\s+/)
+    .map((t) => t.replace(/\b(?:tele)?(?:phone|ph|tel|mob(?:ile)?|cell|e-?mail|contact)\b\.?\s*:?\s*$/i, '').replace(/^\W+|[^\p{L}\p{N}.)]+$/gu, ''))
+    .filter(Boolean)
+  return { who, more, phone, mail }
+}
 
 /** The resume without what is only between you and an employer who asks for it. A section with nothing else in it goes too. */
 export function withoutPersonal(data: ResumeData): ResumeData {

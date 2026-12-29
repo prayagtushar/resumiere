@@ -11,7 +11,7 @@ import { earlier } from '../../../shared/resume/before'
 import { applyAddress, chatNumber } from '../../../shared/resume/byMail'
 import { and } from '../../../shared/resume/draft'
 import { unmark } from '../../../shared/resume/exports'
-import { howToApply } from '../../../shared/resume/howToApply'
+import { howToApply, type Demand } from '../../../shared/resume/howToApply'
 import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
 import { STATUSES, ahead, closesWhen, emptyJob, interviewWhen, isApplication, needsFollowUp, sentLabel, sentOn, today, webLink, withStatus } from '../../../shared/resume/job'
 import { noteKinds, NOTES, type NoteKind } from '../../../shared/resume/note'
@@ -63,6 +63,8 @@ interface Props {
   onWrite?(kind: NoteKind): void
   /** Ask the AI app for edits that fit the post; there when one is set up, and `ai` is its name. */
   onTailor?(): void
+  /** What does what the post asks for, where the app can. */
+  meets?(d: Demand): { label: string; run(): void } | null
   ai?: string
   a4?: boolean
 }
@@ -72,7 +74,7 @@ const isPost = (text: string): boolean => !!text.trim() && !onlyLink(text)
 /** Enough to be a post of its own, and not just the first words of one. */
 const isWhole = (text: string): boolean => text.trim().length > 30 && !onlyLink(text)
 
-export function JobMatch({ job, onJobChange, onOtherPost, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, onChat, data, others, onPutIn, onSent, onInterview, onWrite, onTailor, ai, a4 }: Props) {
+export function JobMatch({ job, onJobChange, onOtherPost, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, onChat, data, others, onPutIn, onSent, onInterview, onWrite, onTailor, meets, ai, a4 }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (isPost(deferredJd) ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
@@ -302,7 +304,7 @@ export function JobMatch({ job, onJobChange, onOtherPost, jd, onJdChange, resume
   const demands = asks.length > 0 && (
     <section data-testid="how-to-apply">
       <h2 className="mb-2 text-[12px] font-semibold text-fg-muted">How they want you to apply</h2>
-      <PostSays says={asks} className="panel px-3.5 py-3" />
+      <PostSays says={asks} meets={meets} className="panel px-3.5 py-3" />
     </section>
   )
 

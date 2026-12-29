@@ -235,7 +235,7 @@ export function contentChecks(doc: ResumeDoc | null): Check[] {
       id: 'referees',
       level: 'info',
       title: 'References can wait until you’re asked',
-      detail: 'Employers call them late, if at all, and the people you name may not want their number passed around. Hidden, the section stays in your file. After an interview, the email “References” takes them from there.',
+      detail: 'Employers call them late, if at all, and the people you name may not want their number passed around. Hidden, the section stays in your file: Export makes a page of it when somebody asks, and after an interview the email “References” takes them from there.',
       at: [place(referees[0].id, 'title')],
       fixes: [{ label: 'Hide the section', done: 'The references are hidden. You can show them again with the eye beside the heading.', apply: (d) => ({ ...d, sections: d.sections.map((s) => (referees.some((r) => r.id === s.id) ? { ...s, hidden: true } : s)) }) }]
     })

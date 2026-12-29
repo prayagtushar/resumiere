@@ -4,8 +4,8 @@ import { draftAbout, draftHeadline } from './draft'
 import { unmark } from './exports'
 import { kindOf } from './headings'
 import { bareName } from './name'
-import { isReferees, refereesOf } from './personal'
-import { eachPhone, EMAIL } from './redact'
+import { isReferees, personIn, refereesOf } from './personal'
+import { eachPhone } from './redact'
 import { COUNTRIES, STATES } from './regions'
 import { clean, visible } from './templates/common'
 import { linkTo, prettyUrl } from './tex'
@@ -79,14 +79,7 @@ function entryPieces(e: Entry, title: string): PieceGroup['items'][number] {
 const LEADS = /\b(?:manager|director|supervisor|lead(?:er)?|head|chief|officer|president|owner|founder|professor|teacher|lecturer|principal|dean|nurse|doctor|physician|engineer|coordinator|administrator|consultant|partner|chef|foreman|superintendent|captain|editor|analyst|specialist|assistant|associate|colleague|mentor|coach|[CV][EFTOP]O?|HR|HOD)\b/i
 /** "Meera Shah, Store Manager, Big Basket Mart, 404-555-0126" in the boxes a form has for each reference. */
 function personPieces(line: string): PieceGroup['items'][number] {
-  const mail = line.match(EMAIL)?.[0] ?? ''
-  const phone = line.replace(mail, '').match(/\+?\(?\d[\d\s().-]{6,}\d/)?.[0] ?? ''
-  const [who = '', ...more] = line
-    .replace(mail, '')
-    .replace(phone, '')
-    .split(/\s*[,;|•·\t\n]\s*|\s+[–—-]\s+/)
-    .map((t) => t.replace(/\b(?:tele)?(?:phone|ph|tel|mob(?:ile)?|cell|e-?mail|contact)\b\.?\s*:?\s*$/i, '').replace(/^\W+|[^\p{L}\p{N}.)]+$/gu, ''))
-    .filter(Boolean)
+  const { who, more, phone, mail } = personIn(line)
   const job = more.findIndex((t) => LEADS.test(t))
   const as = job >= 0 ? job : more.length > 1 ? 0 : -1
   return {

@@ -99,7 +99,7 @@ function without(number: RegExp, text: string): string {
     .replace(new RegExp(LINKED, 'g'), (whole, label: string, url: string) => (isCall(url) ? label : whole))
     .replace(CHAT_LINK, mark)
     // The number in any other link belongs to its address.
-    .split(/(\]\([^)\s]*\)|https?:\/\/[^\s)]+)/)
+    .split(/(\]\((?:[^()\s]|\([^()\s]*\))*\)|https?:\/\/[^\s)]+)/)
     .map((t, i) => (i % 2 ? t : t.replace(number, mark)))
     .join('')
   if (!marked.includes(mark)) return marked

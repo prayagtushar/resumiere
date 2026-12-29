@@ -111,7 +111,7 @@ function bareUrl(url: string): string {
 const BOLD = String.raw`(?:(?<![\p{L}\p{N}])\*\*|\*\*(?=[\p{L}\p{N}]))(?!\s)(.+?)\*\*(?!\*)`
 const ITALIC = String.raw`(?<![\p{L}\p{N}*])\*(?![\s*])((?:[^*]|\*\*)+?)\*(?![\p{L}\p{N}*])`
 /** [text](url). The address may have a pair of brackets in it, as those of Wikipedia do. */
-export const LINKED = String.raw`\[([^[\]]+)\]\(((?:[^()\s]|\([^()\s]{0,200}\)|\(){1,2000})\)`
+export const LINKED = String.raw`\[([^[\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)`
 /** What the form writes inside a text: **bold**, *italic*, [text](url) and bare links. */
 export const MARKS = new RegExp(String.raw`${BOLD}|${ITALIC}|${LINKED}|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])`, 'gu')
 /** The words of a link can be bold as well, but have no link in them. */

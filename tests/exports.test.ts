@@ -191,6 +191,6 @@ it('is quick with whatever somebody pastes', () => {
     toPlainText(d)
     toWebPage(d)
   }
-  // Under half a second by itself. Brackets alone once took twelve.
+  // A quarter of a second by itself. Brackets alone once took twelve.
   expect(performance.now() - started).toBeLessThan(4000)
 })

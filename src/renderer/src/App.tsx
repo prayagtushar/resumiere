@@ -252,6 +252,8 @@ interface Doc {
 const basename = (p: string): string => p.split('/').pop() ?? p
 const stem = (p: string): string => basename(p).replace(/\.[^.]+$/, '')
 const typingName = (): boolean => document.activeElement?.getAttribute('data-at') === 'basics.name'
+/** Whether a file is called that. The second of two has a number behind it. */
+const isCalled = (path: string, name: string): boolean => !!name && [stem(path), stem(path).replace(/ \d+$/, '')].some((x) => x.normalize('NFC') === name.normalize('NFC'))
 
 function newResume(template: string, paper: PageSetup['paper'] = 'letter'): ResumeDoc {
   return { format: 'resume-builder', version: 1, template, font: null, ...(paper === 'a4' && { page: { paper, fit: 0 } }), data: sampleFor(template) }
@@ -1559,6 +1561,30 @@ export default function App(): React.JSX.Element {
     }, 1000)
     return () => window.clearInterval(t)
   }, [doc?.path, dirty, person, renamingPath])
+
+  // The file of an application, and its PDF, are called after the job. With another job they get that name, until it is sent or
+  // somebody gives them one.
+  const jobName = resume && isApplication(job) ? applicationName(job.company, job.role) : ''
+  const calledAfterJob = useRef<string | null>(null)
+  useEffect(() => {
+    calledAfterJob.current = doc?.path && isCalled(doc.path, jobName) ? doc.path : null
+    // As it is opened or gets a name, and not when its job changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc?.key, doc?.path])
+  useEffect(() => {
+    const path = doc?.path
+    if (!path || dirty || !jobName || calledAfterJob.current !== path || job.status !== 'preparing' || isCalled(path, jobName)) return
+    const t = window.setInterval(() => {
+      const [rel, at] = [relOf(path), document.activeElement]
+      // Not in the middle of typing it.
+      if (!rel || renamingPath || (at instanceof HTMLInputElement && [job.company, job.role].includes(at.value))) return
+      window.clearInterval(t)
+      const file = { name: basename(rel), path: rel, isDir: false, modified: 0, children: [] }
+      const call = (n = 1): Promise<unknown> => relocate('rename', file, n > 1 ? `${jobName} ${n}` : jobName).catch((e) => (n < 9 && /already exists/.test(String(e)) ? call(n + 1) : null))
+      void call().then(refreshWs).catch(() => {})
+    }, 1000)
+    return () => window.clearInterval(t)
+  }, [doc?.path, dirty, jobName, job.status, renamingPath])
 
   useEffect(() => {
     void window.api.setUnsaved(dirty || owes || !!formOnly).catch(() => {})

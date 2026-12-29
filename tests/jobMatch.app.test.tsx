@@ -2,7 +2,7 @@ import { act, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { today } from '../src/shared/resume/job'
 import type { JobInfo } from '../src/shared/resume/types'
-import { chat, click, file, person, ROOT, saved, say, start, stop, toast, type, wait, type World } from './helpers/app'
+import { chat, click, file, person, ROOT, saved, say, start, stop, titled, toast, type, wait, type World } from './helpers/app'
 
 vi.mock('../src/renderer/src/components/PdfPreview', () => ({ PdfPreview: ({ info }: { info?: ReactNode }) => info ?? null }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ ask: async () => true, message: async () => 'Save' }))
@@ -159,6 +159,53 @@ describe('the way back from another post', () => {
     expect(toast()).toContain('This is now for Receptionist at Harbor Dental.')
     await click('Undo')
     expect(await jobIn(w)).toMatchObject(mine)
+  })
+})
+
+describe('the file of an application', () => {
+  const NAMED = `${ROOT}/Job applications/Cedar Clinic – Office Manager.resume`
+  const names = (w: World): string[] => [...w.files.keys()].map((p) => p.slice(ROOT.length + 1)).sort()
+  /** Autosave, and a moment for the name. */
+  const settled = (): Promise<void> => wait(3000)
+
+  it('is called after the job it is for now, and so is its PDF', async () => {
+    localStorage.setItem('rb-own-pdfs', JSON.stringify([NAMED.replace('.resume', '.pdf')]))
+    const w = await open({}, NAMED)
+    w.files.set(NAMED.replace('.resume', '.pdf'), '%PDF')
+    await pasteOver(box(), DENTAL)
+    await settled()
+    expect(names(w)).toEqual(['Job applications/Harbor Dental – Receptionist.pdf', 'Job applications/Harbor Dental – Receptionist.resume'])
+    expect(titled()).toBe('Harbor Dental – Receptionist')
+    expect(saved(w, NAMED.replace('Cedar Clinic – Office Manager', 'Harbor Dental – Receptionist')).job).toMatchObject(NEXT)
+    await pasteOver(box(), CLINIC)
+    await settled()
+    expect(names(w)).toEqual(['Job applications/Cedar Clinic – Office Manager.pdf', 'Job applications/Cedar Clinic – Office Manager.resume'])
+  })
+  it('waits until the name is typed, and takes a number where there is one like it', async () => {
+    const w = await open({}, NAMED)
+    w.files.set(NAMED.replace('Office Manager', 'Practice Lead'), file(person('Dana Whitlock')))
+    await click('Edit details')
+    const role = [...document.querySelectorAll<HTMLInputElement>('[data-testid="job-details"] input')].find((i) => i.value === 'Office Manager')!
+    await act(async () => role.focus())
+    await type(role, 'Practice Lead')
+    await settled()
+    expect(names(w)).toContain('Job applications/Cedar Clinic – Office Manager.resume')
+    await act(async () => role.blur())
+    await settled()
+    expect(names(w)).toEqual(['Job applications/Cedar Clinic – Practice Lead 2.resume', 'Job applications/Cedar Clinic – Practice Lead.resume'])
+  })
+  it('keeps a name somebody gave it, and the one it was sent with', async () => {
+    const w = await open({}, `${ROOT}/For Ana.resume`)
+    await pasteOver(box(), DENTAL)
+    await settled()
+    expect(names(w)).toEqual(['For Ana.resume'])
+    await stop()
+    const v = await open({ status: 'sent', sent: today(day(-9)) }, NAMED)
+    await click('Edit details')
+    const company = [...document.querySelectorAll<HTMLInputElement>('[data-testid="job-details"] input')].find((i) => i.value === 'Cedar Clinic')!
+    await type(company, 'Cedar Clinic Group')
+    await settled()
+    expect(names(v)).toEqual(['Job applications/Cedar Clinic – Office Manager.resume'])
   })
 })
 

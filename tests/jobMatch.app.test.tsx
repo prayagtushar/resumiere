@@ -2,7 +2,7 @@ import { act, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { today } from '../src/shared/resume/job'
 import type { JobInfo } from '../src/shared/resume/types'
-import { chat, click, file, person, ROOT, saved, say, start, stop, type, wait, type World } from './helpers/app'
+import { chat, click, file, person, ROOT, saved, say, start, stop, toast, type, wait, type World } from './helpers/app'
 
 vi.mock('../src/renderer/src/components/PdfPreview', () => ({ PdfPreview: ({ info }: { info?: ReactNode }) => info ?? null }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ ask: async () => true, message: async () => 'Save' }))
@@ -83,6 +83,76 @@ describe('another post in the same resume', () => {
     expect(await jobIn(w)).toMatchObject({ company: 'Cedar Clinic, Salem', role: 'Office Manager', link: 'https://jobs.example.com/cedar', closes: today(day(20)) })
     await type(box(), DENTAL)
     expect(await jobIn(w)).toMatchObject({ company: 'Cedar Clinic, Salem', role: 'Receptionist', link: '' })
+  })
+})
+
+describe('more about the job there is', () => {
+  const about = 'About the role\nYou will lead a front desk team of four and look after six physicians and their patients.\n\nRequirements\n- Excel\n- Patient scheduling and medical billing'
+  const cedar = { company: 'Cedar Clinic', role: 'Office Manager', link: 'https://jobs.example.com/cedar', closes: today(day(33)), notes: 'Ana knows them' }
+
+  it('leaves the names, the link and a day they put in', async () => {
+    const w = await open({ closes: cedar.closes })
+    await pasteOver(box(), `Office Manager at Cedar Clinic\n\n${about}`)
+    expect(toast()).not.toMatch(/now for|Still for/)
+    expect(await jobIn(w)).toMatchObject({ ...cedar, post: `Office Manager at Cedar Clinic\n\n${about}` })
+  })
+  it('does so without a name in it, and says so', async () => {
+    const w = await open({ closes: cedar.closes })
+    await pasteOver(box(), about)
+    expect(toast()).toContain('Still for Cedar Clinic, though the new post doesn’t mention it.')
+    expect(await jobIn(w)).toMatchObject({ ...cedar, post: about })
+  })
+  it('can still be another job, which then has nothing of the last one', async () => {
+    const w = await open({ closes: cedar.closes })
+    await pasteOver(box(), about)
+    await click('It’s another job')
+    const job = await jobIn(w)
+    expect(job).toMatchObject({ company: '', role: '', link: '', notes: 'Ana knows them', post: about })
+    expect(job.closes).toBeUndefined()
+  })
+  it('goes into an application that was sent', async () => {
+    const w = await open({ status: 'interview', sent: today(day(-9)), closes: cedar.closes })
+    await pasteOver(box(), about)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(await jobIn(w)).toMatchObject({ ...cedar, status: 'interview', post: about })
+    // Another job after all: this one is as it was, and that one gets a copy.
+    await click('It’s another job')
+    await wait(60)
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('New application')
+    expect(document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!.value).toBe(about)
+    expect(await jobIn(w)).toMatchObject({ ...cedar, status: 'interview', post: CLINIC })
+  })
+})
+
+describe('the way back from another post', () => {
+  const mine = { company: 'Cedar Clinic', role: 'Office Manager', link: 'https://jobs.example.com/cedar', closes: today(day(33)), post: CLINIC }
+
+  it('is one click, and says who it is for now', async () => {
+    const w = await open({ closes: mine.closes })
+    await pasteOver(box(), DENTAL)
+    expect(toast()).toContain('This is now for Receptionist at Harbor Dental.')
+    expect(await jobIn(w)).toMatchObject({ ...NEXT, link: '' })
+    await pasteOver(box(), CLINIC.replace('Cedar Clinic', 'Juniper Clinic'))
+    await click('Undo')
+    expect(await jobIn(w)).toMatchObject(NEXT)
+  })
+  it('is to put the old text back, too', async () => {
+    const w = await open({ closes: mine.closes })
+    await pasteOver(box(), DENTAL)
+    await pasteOver(box(), CLINIC)
+    expect(await jobIn(w)).toMatchObject(mine)
+    // And forth.
+    await pasteOver(box(), DENTAL)
+    expect(await jobIn(w)).toMatchObject({ ...NEXT, link: '' })
+  })
+  it('is there when the assistant took it', async () => {
+    const w = await open({ closes: mine.closes })
+    await click('Assistant')
+    await say(DENTAL)
+    await click(/Use it for this one/)
+    expect(toast()).toContain('This is now for Receptionist at Harbor Dental.')
+    await click('Undo')
+    expect(await jobIn(w)).toMatchObject(mine)
   })
 })
 

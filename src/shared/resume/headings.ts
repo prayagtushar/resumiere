@@ -4,7 +4,8 @@ export type Kind = 'work' | 'education' | 'projects' | 'volunteer'
 
 /** The first that fits. */
 const KINDS: [Kind, RegExp][] = [
-  ['volunteer', /volunt|leadership|communit|extra-?curricular|activit|positions? of responsibility/i],
+  // "Community Pharmacy Experience" is a job, and "Community Work" seldom one.
+  ['volunteer', /volunt|leadership|communit(?!\w* (?:pharmac|nurs|care\b|health|hospital|support|mental|psychiatr|dent|midwi|work experience))|extra-?curricular|activit|positions? of responsibility/i],
   ['projects', /\bprojects\b|\bproject (?:work|experience)\b|portfolio|open.?source/i],
   ['education', /educat|^\W*academics?\W*$|academic (?:background|history|record|qualification)/i],
   // "High School Teaching Experience" and "Customer Service Experience" say what they are.

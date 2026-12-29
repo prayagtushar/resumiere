@@ -12,8 +12,11 @@ const BEFORE = /^(?:(?:dr|mr|mrs|ms|miss|mx|prof(?:essor)?)\.?|(?:rev|capt|smt|e
 /** Without "Dr." before it and "PhD" behind it, as a form wants it. */
 export function bareName(person: string): string {
   let name = plainName(person).replace(BEFORE, '')
-  for (let was = ''; was !== name; ) name = (was = name).replace(LETTERS, '').replace(DEGREES, '')
-  return name
+  for (let less = name; ; name = less) {
+    less = name.replace(LETTERS, '').replace(DEGREES, '')
+    // Kevin Ma has a last name, and no degree.
+    if (less === name || !/\s/.test(less)) return name
+  }
 }
 
 /** A name that is set in capitals, as one writes it: JORDAN ELLIS is Jordan Ellis. Initials and "III" stay in capitals; "DE LA" becomes small. */
@@ -25,7 +28,8 @@ export function calmName(who: string): string {
     if (at && /^(?:DE|DEL|DER|LA|DA|DI|VAN|VON)$/.test(w)) return w.toLowerCase()
     return (w[0] + w.slice(1).toLowerCase()).replace(/^Mc\p{Ll}/u, (mc) => mc.slice(0, 2) + mc[2].toUpperCase())
   }
-  const end = who.match(LETTERS)?.[0] ?? ''
+  const after = who.match(LETTERS)?.[0] ?? ''
+  const end = /^\S+\s(?:MA|BA|PA|PE|MBA)$/.test(who) ? '' : after
   return who.slice(0, who.length - end.length).replace(/\p{L}+/gu, word) + end
 }
 

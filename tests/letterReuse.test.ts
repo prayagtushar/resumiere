@@ -144,6 +144,14 @@ describe('a company that is also the name of a tool on the resume', () => {
     expect([stray, left]).toEqual([null, 'Salesforce'])
     expect(strayCompany(newLetter('I know Excel, Salesforce and Canva.'), job('Harbor Dental', ''), ['Salesforce'], tools('Salesforce'))).toBeNull()
   })
+  it('stays where the resume says the same', () => {
+    const d = tools('Canva')
+    const jobs = d.sections[1]
+    if (jobs.kind === 'entries') jobs.items[0].bullets = ['Moved our bookings from Oracle to Canva']
+    const { all, stray, left } = again('Oracle', 'I moved the bookings from Oracle to Canva. I would love to join Oracle.', d)
+    expect(all).toContain('I moved the bookings from Oracle to Canva. I would love to join Harbor Dental.')
+    expect([stray, left]).toEqual([null, 'Oracle'])
+  })
   it('doesn’t go along to the next application', () => {
     const along = (body: string): boolean => goesAlong(newLetter(body), 'Harbor Dental', toMarkdown(tools('Google Analytics, Excel')), employersOf(tools('Google Analytics, Excel')))
     expect(along('I would love to join Google.')).toBe(false)
@@ -158,6 +166,9 @@ describe('a company that is also the name of a tool on the resume', () => {
     }
     for (const [title, subtitle] of [['Receptionist', 'Cedar Clinic'], ['Cedar Clinic', 'Receptionist'], ['Receptionist at Cedar Clinic', ''], ['Receptionist, Cedar Clinic', 'Portland']]) expect(at(title, subtitle), title).toContain('Cedar Clinic')
     expect(at('Google Ads Specialist', 'Juniper Foods')).not.toContain('Google')
+    const list = (title: string, text: string): string => employersOf({ ...tools('Canva'), sections: [{ id: 'l', kind: 'list', title, items: [{ id: 'l1', text }] }] })
+    expect(list('Education', 'BA English, Lakeside University, 2014')).toContain('Lakeside University')
+    expect(list('Certifications', 'Google Analytics, 2024')).toBe('')
   })
 })
 

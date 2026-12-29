@@ -75,7 +75,7 @@ export function splitBullets(pasted: string): string[] {
 }
 
 /** "Excel, QuickBooks (Online, Desktop)" is two skills. */
-const itemsOf = (list: string): string[] => list.split(/(?:[,;]|\s[|·•](?=\s))\s*(?![^(]*\))/).map((x) => x.trim()).filter(Boolean)
+export const itemsOf = (list: string): string[] => list.split(/(?:[,;]|\s[|·•](?=\s))\s*(?![^(]*\))/).map((x) => x.trim()).filter(Boolean)
 const alike = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 /** What a list has between its items: commas, or a sign of its own. */
 const signIn = (list: string): string => (list.includes(',') ? ', ' : (list.match(/\s+[|·•]\s+|;\s*/)?.[0] ?? ', '))

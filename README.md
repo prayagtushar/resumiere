@@ -97,6 +97,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   You can also drag the link from the browser onto the window, or the PDF or Word file a recruiter sent you, straight out
   of the email. The copies have a folder of their own, so your main resume stays on top. Then track each one from
   preparing to offer. One you have sent keeps its job: paste the next post there, and that job gets a copy of its own.
+  More about the same job can go over a short post, and the company, the link and the closing day stay.
 - **Save jobs from your browser.** LinkedIn, Indeed, Naukri and a few others show their jobs only to you, in your browser.
   File → Save Jobs from Your Browser puts a button in its bookmarks bar. One click on the page of a job, and the app comes
   up with the title, the employer and the post filled in, also when the job is open beside a list of others. It is a

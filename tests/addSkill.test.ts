@@ -36,6 +36,19 @@ describe('adding a skill a post asks for', () => {
     expect(after({ Languages: 'Go, TypeScript', Frontend: 'React Native' }, 'Python', 'language').Languages).toBe('Go, TypeScript, Python')
     expect(after({ Languages: 'Go, TypeScript', Frontend: 'React Native' }, 'labor cost').Frontend).toBe('React Native, Labor cost')
   })
+  it('joins a list that has a language or a license in it, too', () => {
+    expect(after({ '': 'Excel, Word, Spanish' }, 'QuickBooks', 'tool')).toEqual({ '': 'Excel, Word, Spanish, QuickBooks' })
+    expect(after({ Tools: 'Excel, Word', Other: 'Spanish, Driving' }, 'French').Other).toBe('Spanish, Driving, French')
+    expect(after({ Languages: 'Spanish (read, write, speak)' }, 'Excel', 'tool')).toEqual({ Languages: 'Spanish (read, write, speak)', Skills: 'Excel' })
+    const titled = (title: string, rows: Record<string, string>): string[] => {
+      const doc = resume(rows)
+      doc.data.sections[0].title = title
+      return addSkill(doc, { name: 'QuickBooks', kind: 'tool', required: true, mentions: 1 } as Keyword).data.sections.map((s) => `${s.title}: ${s.kind === 'skills' && s.items.map((r) => r.value).join('; ')}`)
+    }
+    expect(titled('Skills and Certifications', { '': 'Excel, Word, CPR certified' })).toEqual(['Skills and Certifications: Excel, Word, CPR certified, QuickBooks'])
+    expect(titled('Skills & Interests', { Computer: 'Excel, Word', Interests: 'Running' })).toEqual(['Skills & Interests: Excel, Word, QuickBooks; Running'])
+    expect(titled('Licenses', { '': 'CPR certified' })).toEqual(['Licenses: CPR certified', 'Skills: QuickBooks'])
+  })
   it('never lands in a section of licenses or grants', () => {
     const into = (template: string): unknown[] => {
       const doc = { ...resume({}), data: structuredClone(sampleFor(template)) }

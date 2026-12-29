@@ -3,7 +3,7 @@ import { draftLetter, draftSummary } from '../src/shared/resume/draft'
 import { prepare } from '../src/shared/resume/interview'
 import { emptyJob } from '../src/shared/resume/job'
 import { letterText, newLetter, renderLetter } from '../src/shared/resume/letter'
-import { calmWords, plainName, signedName } from '../src/shared/resume/name'
+import { bareName, calmWords, plainName, signedName } from '../src/shared/resume/name'
 import { note } from '../src/shared/resume/note'
 import type { ResumeData, ResumeDoc } from '../src/shared/resume/types'
 
@@ -21,6 +21,9 @@ describe('names and employers typed in capitals', () => {
   ])('signs %s as %s', (typed, signed) => expect(signedName(typed)).toBe(signed))
   it('a file or the foot of a page has the name alone', () => {
     expect(plainName('ROBERT MCDONALD JR., RN')).toBe('Robert McDonald Jr.')
+  })
+  it('a last name isn’t taken for a degree', () => {
+    for (const [typed, name] of [['KEVIN MA', 'Kevin Ma'], ['Kevin Ma', 'Kevin Ma'], ['AMINATA BA', 'Aminata Ba'], ['CHIDI MBA', 'Chidi Mba'], ['MARIA RN', 'Maria RN'], ['KEVIN MA, RN', 'Kevin Ma'], ['KAREN WHITFIELD MBA', 'Karen Whitfield'], ['Dr. Priya Nair PhD', 'Priya Nair'], ['Sam Okafor BSc MBA', 'Sam Okafor']]) expect([typed, bareName(typed)]).toEqual([typed, name])
   })
   it.each([
     ['REGIONAL SALES MANAGER', 'Regional Sales Manager'],

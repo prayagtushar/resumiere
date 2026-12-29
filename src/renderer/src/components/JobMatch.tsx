@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronDown, ClipboardCopy, ClipboardList, Clock, ExternalLink, Mail, MessageCircle, MessagesSquare, Pencil, Plus, Sparkles, TrendingUp, Undo2, X } from 'lucide-react'
-import { onlyLink, samePost, withPost, type PagePost } from '../lib/postPage'
+import { onlyLink, sameJob, samePost, withPost, type PagePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField } from './DayField'
 import { addDay, OpenLink, openPost, quoted, Ring, thenNext, useStartIn } from './ui'
@@ -39,8 +39,10 @@ interface Props {
   onJdChange(jd: string): void
   resume: string
   onAddSkill?(k: KeywordMatch): void
-  /** Make a copy of this resume for the job, whose post was at this link. */
-  /** With the `post` of another job, that one gets the copy. `page` is what its site told. */
+  /** Another post came in, and `now` is the job with it. */
+  onOtherPost?(was: JobInfo, now: JobInfo): void
+  /** Make a copy of this resume for the job, whose post was at this link. With the `post` of another job, that one gets the
+   *  copy. `page` is what its site told. */
   onCopyForJob?(link: string, post?: string, page?: PagePost): void
   /** The window with the resume in pieces, for an application form. */
   onForms?(): void
@@ -68,7 +70,7 @@ const isPost = (text: string): boolean => !!text.trim() && !onlyLink(text)
 /** Enough to be a post of its own, and not just the first words of one. */
 const isWhole = (text: string): boolean => text.trim().length > 30 && !onlyLink(text)
 
-export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, onChat, data, others, onPutIn, onSent, onInterview, onWrite, onTailor, ai, a4 }: Props) {
+export function JobMatch({ job, onJobChange, onOtherPost, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, onChat, data, others, onPutIn, onSent, onInterview, onWrite, onTailor, ai, a4 }: Props) {
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (isPost(deferredJd) ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
@@ -127,11 +129,27 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   const another = (post: string, link = '', page?: PagePost): boolean => {
     const was = last.current.post
     if (!gone || !onCopyForJob || !was.trim() || (post ? samePost(was, post) : link === job.link)) return false
-    if (post && earlier([{ abs: '', job }], { ...(page ?? readPost(post)), link })?.same) return false
+    const says = page ?? readPost(post)
+    if (post && (sameJob(job, says) !== false || earlier([{ abs: '', job }], { ...says, link })?.same)) return false
     // It was cleared to make room for the new one.
     if (saved.current !== was) onJdChange(was)
     onCopyForJob(link, post, page)
     return true
+  }
+  /** The job by the posts that were replaced here. With the text of one back, by undo or pasted again, its link and day are back. */
+  const were = useRef(new Map<string, JobInfo>())
+  const take = (post: Parameters<typeof withPost>[2]): void => {
+    if (!job || !onJobChange) return
+    const was = { ...job, post: last.current.post || job.post }
+    const back = were.current.get(post.post)
+    were.current.set(was.post, was)
+    const now = gone
+      ? { ...job, post: post.post, link: job.link || (post.link ?? '') }
+      : back
+        ? { ...job, post: post.post, company: back.company, role: back.role, link: back.link, closes: back.closes }
+        : withPost(job, last.current, post, a4)
+    onJobChange(now)
+    if (!back && was.post.trim() && !samePost(was.post, now.post)) onOtherPost?.(was, now)
   }
   const address = useMemo(() => applyAddress(deferredJd), [deferredJd])
   const chat = useMemo(() => chatNumber(deferredJd), [deferredJd])
@@ -385,9 +403,9 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                 if (!samePost(jd, text)) setPostAt('')
                 const other = [jd, last.current.post].every((p) => !p.trim() || !samePost(p, text))
                 if (job && onJobChange && track && isWhole(text) && other) {
-                  if (!gone) return onJobChange(withPost(job, last.current, { post: text }, a4))
+                  if (!gone) return take({ post: text })
                   // Pasted, not typed letter by letter.
-                  if (Math.abs(text.length - jd.length) > 7 && another(text)) return
+                  if (Math.abs(text.length - jd.length) > 7) return another(text) || take({ post: text })
                 }
                 const closes = job && onJobChange && track && job.status === 'preparing' && !job.closes && closingDay(text, a4)
                 if (closes) onJobChange({ ...job, post: text, closes })
@@ -397,7 +415,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                 if (another(page.post, from, page)) return
                 onJdChange(page.post)
                 setPostAt(from)
-                if (job && onJobChange && track) onJobChange(withPost(job, last.current, { ...page, link: from }, a4))
+                if (track) take({ ...page, link: from })
               }}
               onLink={(from) => {
                 if (another('', from)) return

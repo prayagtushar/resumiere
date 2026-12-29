@@ -40,6 +40,30 @@ describe('the address to apply at', () => {
     expect(at('Work location: Pune Please note Email Id: hr@harborhouse.example Please reach us on 98765 43210 For more information log on to harborhouse.example')).toBe('hr@harborhouse.example')
     expect(at('Please reach me if you have any queries. Interested? Refer your friends ASAP. Regards, Priya hr@harborhouse.example')).toBe('hr@harborhouse.example')
   })
+  it('is the one for whoever wants to ask or to apply', () => {
+    for (const post of [
+      'For more information or to apply, please email jobs@harborhouse.example',
+      'To apply, or for an informal chat about the role, email jobs@harborhouse.example',
+      'If you are interested or have any questions, please email jobs@harborhouse.example.',
+      'Interested candidates can contact jobs@harborhouse.example for more information.',
+      'Please email jobs@harborhouse.example with your resume and any questions you may have',
+      'Please direct questions and applications to jobs@harborhouse.example',
+      'Applications and queries to jobs@harborhouse.example',
+      'Apply by email to jobs@harborhouse.example or call (312) 555-0142 to discuss the role.',
+      'If this sounds like you, email jobs@harborhouse.example for further information.',
+      'Please submit a cover letter answering the following questions to jobs@harborhouse.example',
+      'Email applications to jobs@harborhouse.example; applications by phone will not be accepted'
+    ])
+      expect(at(post), post).toBe('jobs@harborhouse.example')
+    for (const post of [
+      'For more information about how to apply, email jobs@harborhouse.example',
+      'If you are unable to apply online, please email jobs@harborhouse.example for a different format',
+      'If you need any adjustments to help you apply, please contact jobs@harborhouse.example.',
+      'If you have trouble applying online or have questions, email jobs@harborhouse.example',
+      'If you would like to discuss the role before you apply, email jobs@harborhouse.example'
+    ])
+      expect(at(post), post).toBeNull()
+  })
   it('is the right one of two', () => {
     expect(at('For accommodations write to hr@harborhouse.example. To apply, send your resume to kitchen@harborhouse.example. Privacy: privacy@harborhouse.example')).toBe('kitchen@harborhouse.example')
     expect(at('Contact Ben (ben@harborhouse.example) with questions about the job. Send applications to jobs@harborhouse.example.')).toBe('jobs@harborhouse.example')

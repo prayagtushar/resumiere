@@ -9,17 +9,29 @@ const FOR_IT = /^(?:jobs?|careers?|hr|hiring|recruit\w*|talent\w*|resumes?|cvs?|
 const NOT_IT = /^(?:no-?reply|do-?not-?reply|support|privacy|accommodations?|accessib\w*|ada|eeo\w*|press|media|abuse|security|legal|unsubscribe|webmaster|gdpr|dpo)(?=[._+-]|\d*$)/i
 const ASKS = /resum|résum|\bcvs?\b|\bc\.v\.|curriculum vitae|\bappl(?:y|ying|ications?|icants?)\b|cover letter|\binterested\b|\bsubmit\b|\bsend (?:us|your|a|an|it|them|in)\b/i
 const OTHER = /accommodat|disabilit|unsolicited|agenc(?:y|ies)|fraud|scam|phish|suspicious|privacy|data protection|personal (?:data|information)|do not (?:send|reply|apply|use)|not (?:for|intended|monitored)|press inquir|media inquir|equal opportunity/i
-/** Help with the form, a question, a chat beforehand, no more mail: not where the resume goes, unless the sentence says that too. */
-const ASIDE =
-  /\badjustments?\b|\bquer(?:y|ies)\b|\bquestions?\b|(?:further|more) information|\binformal|\bdiscuss|(?:another|alternative|different) format|paper (?:copy|application|form)|difficult|\btrouble\b|not (?:be )?accept|unsubscribe|mailing list|\bopt out|\bdelet/i
-const SENDS = /\b(?:send|share|forward|submit|(?:e-?)?mail|drop|revert)\b[^.]{0,60}\b(?:cvs?|c\.v|r[eé]sum[eé]s?|profile|bio-?data|application)\b/i
+/** Help with the form, no more mail: not where the resume goes, unless it is asked for in the same sentence. */
+const HELP = /\badjustments?\b|(?:another|alternative|different) format|paper (?:copy|application|form)|difficult|\btrouble\b|not (?:be )?accept|unsubscribe|mailing list|\bopt out|\bdelet/i
+/** A question, a chat beforehand. That address takes the resume as well when the sentence is for those who apply. */
+const TALK = /\bquer(?:y|ies)\b|\bquestions?\b|(?:further|more) information|\binformal|\bdiscuss/i
+const SENDS = /\b(?:send|share|forward|submit|(?:e-?)?mail|drop|revert)\b[^.]{0,60}\b(?:cvs?|c\.v|r[eé]sum[eé]s?|profile|bio-?data|applications?|cover(?:ing)? letters?)\b/i
+/** "To apply or for more information", "questions and applications", but not "for more information about how to apply". */
+const APPLIES = new RegExp(
+  [
+    '(?<!\\b(?:unable|able|how|trying|before you|not) )\\b(?:to|and|or|please|can|also) apply\\b',
+    '(?:^|[.!:;,–-]\\s*)apply\\b|\\bapply(?:ing)? (?:by|to|now|with|via)\\b|\\binterested\\b|\\bsounds like you\\b',
+    '\\b(?:applications?|r[eé]sum[eé]s?|cvs?)\\s*(?:and|or|&|/)\\s*(?:quer|questions?|enquir|inquir)',
+    '\\b(?:quer(?:y|ies)|questions?|enquiries|inquiries)\\s*(?:and|or|&|/)\\s*(?:applications?|r[eé]sum[eé]s?|cvs?)\\b',
+    '\\bwith your (?:cv|r[eé]sum[eé])\\b'
+  ].join('|'),
+  'i'
+)
 /** The sentence that stands there, with the question it answers: "Trouble with the form? Write to …". A full stop inside "e.g."
  *  doesn't end one, and neither does the one in an address. In lines that lost their breaks, "Please", "For" and the like start one. */
 function sentenceAt(post: string, at: number, end: number): string {
   const before = post.slice(Math.max(0, at - 200), at).split(/\n|(?<=(?:[a-z)\d"”’']|[A-Z]{3})[.!]{1,3}["”’']?)\s+(?=[A-Z])|\s+(?=(?:Please|Kindly|For|Regards|Thanks)\b)/).at(-1)!
   return before + post.slice(at, end) + post.slice(end, end + 120).split(/\n|[.!?]["”’']?(?:\s|$)|\s+(?=(?:Please|Kindly|For|Regards|Thanks)\b)/)[0]
 }
-const isAside = (sentence: string): boolean => OTHER.test(sentence) || (ASIDE.test(sentence) && !SENDS.test(sentence))
+const isAside = (sentence: string): boolean => OTHER.test(sentence) || (!SENDS.test(sentence) && (HELP.test(sentence) || (TALK.test(sentence) && !APPLIES.test(sentence))))
 
 /** The address a post wants the resume sent to, or null when it doesn't ask for that. */
 export function applyAddress(text: string): string | null {

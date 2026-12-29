@@ -424,13 +424,17 @@ const ways = (text: string): string[] =>
 /** One way to write an address, for comparing. */
 const bare = (way: string): string => way.toLowerCase().replace(/^(?:mailto:|https?:\/\/)?(?:www\.)?|[/.,;:!?'"\\{}\]*]+$/g, '')
 
+/** Whether something is said there, which is not so with the names, dates and streets at the top of a letter. */
+const isSaid = (part: string): boolean => part.split('\n').some((l) => /[.!?]$/.test(l) && /(?:^|\s)\p{Ll}{2,} /u.test(l))
 /** A letter that was written whole: the app sets the date and address, the greeting, the closing and the `name` around its body. */
 export function letterParts(text: string, name = ''): { greeting: string; body: string } {
   const parts = text.trim().split(/\n\s*\n/).map((x) => x.trim())
-  const at = parts.slice(0, -1).findIndex((x, i) => i < 5 && /^(?:dear|hello|hi|to whom)\b(?:[^\n.!?]*|[^\n]{0,100}[,:])$/i.test(x))
+  const about = (x: string): boolean => /^(?:re|subject)\s*:/i.test(x)
+  const top = parts.findIndex((x) => !about(x) && isSaid(x))
+  const at = parts.slice(0, top < 0 ? -1 : top).findIndex((x, i) => i < 5 && /^(?:dear|hello|hi|to whom)\b(?:[^\n.!?]*|[^\n]{0,100}[,:])$/i.test(x))
   const greeting = parts[at] ?? ''
   // Of what is above it, only what the letter is about belongs to the text.
-  const said = [...parts.slice(0, Math.max(at, 0)).filter((x) => /^(?:re|subject)\s*:/i.test(x)), ...parts.slice(at + 1)]
+  const said = [...parts.slice(0, Math.max(at, 0)).filter(about), ...parts.slice(at + 1)]
   const end = said.findIndex((x, i) => i > 0 && i >= said.length - 2 && /^(?:(?:yours )?(?:sincerely|faithfully|truly)(?: yours)?|(?:(?:kind|best|warm|with kind|with best)(?:est)? )?regards|best(?: wishes)?|many thanks|thank you|thanks),?(?:\n[^\n]{1,60}){0,4}$/i.test(x))
   const body = end > 0 ? said.slice(0, end) : said
   if (body.length > 1 && (body.at(-1) === name.trim() || body.at(-1) === '[Your Name]')) body.pop()

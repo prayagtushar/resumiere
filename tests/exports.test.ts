@@ -3,7 +3,7 @@ import { aiText, fromJsonResume, toJsonResume, toMarkdown, toPlainText, unmark }
 import { samples, sampleFor } from '../src/shared/resume/samples'
 import { renderers, renderResume } from '../src/shared/resume/templates'
 import { cases as edgeCases } from './helpers/edgeCases'
-import { inline, paragraphs } from '../src/shared/resume/tex'
+import { inline } from '../src/shared/resume/tex'
 import { letterBlocks } from '../src/shared/resume/letter'
 import type { ResumeData, Section } from '../src/shared/resume/types'
 import { toWebPage } from '../src/shared/resume/webpage'
@@ -132,29 +132,6 @@ describe('a text of more lines', () => {
     // The AI has to find the place again.
     expect(aiText(d)).toContain('Nights and weekends\nOwn car\nForklift')
   })
-  it('is whole again where a paste had cut its lines', () => {
-    // Every line is as long as the page it comes from had room for, also where a sentence happens to end there.
-    const pasted = ['Office manager who has run the front desk of a dental practice for ten years.', 'Trained nine receptionists, brought no-shows down by a third and set up the', 'billing that two other practices have taken over since then. Known for calm.', 'Looking for a practice that is growing.']
-    expect(paragraphs(pasted.join('\n'))).toEqual([pasted.join(' ')])
-    // Sentences somebody put on lines of their own.
-    const own = 'Led a team of 14 across two shifts in a regional distribution centre.\nTrained 60 new hires.\nKept the yard log.'
-    expect(paragraphs(own)).toEqual([own])
-    // So are facts without a full stop, however long. A line that stops at "the" or at a comma is a cut one.
-    const facts = 'Registered nurse with 8 years in intensive care units\nCertified in advanced life support and wound care, since 2021\nFluent in English and Hindi'
-    expect(paragraphs(facts)).toEqual([facts])
-    const nurse = ['Registered nurse with eight years in the intensive care unit of the', 'Leeds General Hospital, and before that at the Royal Infirmary in', 'York and at a hospice']
-    expect(paragraphs(nurse.join('\n'))).toEqual([nurse.join(' ')])
-    // A side column has short lines, and many begin with a name.
-    const narrow = ['Software engineer with 6 years at', 'Harbor Labs and Tidemark. Built', 'payment APIs in Go and Python that', 'serve 2M users. AWS certified. Open', 'to roles in Pune, Mumbai or', 'Hyderabad.']
-    expect(paragraphs(narrow.join('\n'))).toEqual([narrow.join(' ')])
-    // And here somebody typed the second line below the first.
-    expect(paragraphs(`Night shifts are fine\n${narrow.join('\n')}`)[0].split('\n')).toEqual(['Night shifts are fine', narrow.join(' ')])
-    expect(paragraphs('Own car\n\n \n  Nights \n and weekends\n')).toEqual(['Own car', 'Nights and weekends'])
-    expect(paragraphs(' \n ')).toEqual([])
-    // A list under a long line is still one.
-    const list = 'What I bring from ten years at the front desk of a dental practice\n- Billing with four insurers\n- a calm voice\n2) Night shifts'
-    expect(paragraphs(list)).toEqual([list])
-  })
   it('says a label once, with one colon', () => {
     const with_ = (label: string): ResumeData => made([{ kind: 'skills', title: 'Skills', items: [{ id: 'a', label, value: 'Git, Docker' }, { id: 'b', label: ' : ', value: '' }] }])
     const s = with_('Tools: ')
@@ -175,6 +152,8 @@ describe('stars', () => {
     ['3 * 4 * 5', '3 * 4 * 5', '3 * 4 * 5', '3 * 4 * 5'],
     ['Led a ***team***', 'Led a team', 'Led a \\textbf{\\textit{team}}', 'Led a <strong><em>team</em></strong>'],
     ['*Led a **big** team*', 'Led a big team', '\\textit{Led a \\textbf{big} team}', '<em>Led a <strong>big</strong> team</em>'],
+    ['*Journal of Nursin*g', 'Journal of Nursing', '\\textit{Journal of Nursin}g', '<em>Journal of Nursin</em>g'],
+    ['*required and *optional', '*required and *optional', '{*}required and *optional', '*required and *optional'],
     ['Type**Script** and “*Vogue*”', 'TypeScript and “Vogue”', 'Type\\textbf{Script} and “\\textit{Vogue}”', 'Type<strong>Script</strong> and “<em>Vogue</em>”'],
     ['[**my** site](https://a.example)', 'my site (a.example)', '\\href{https://a.example}{\\textbf{my} site}', '<a href="https://a.example"><strong>my</strong> site</a>']
   ]

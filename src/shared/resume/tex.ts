@@ -1,3 +1,5 @@
+import { paragraphs } from './paragraphs'
+
 const SPECIAL: Record<string, string> = {
   '\\': '\\textbackslash{}',
   '&': '\\&',
@@ -109,7 +111,8 @@ function bareUrl(url: string): string {
 
 /** A star behind a letter or a digit is only a star, as in "Physics A*" and "a 4* hotel". */
 const BOLD = String.raw`(?:(?<![\p{L}\p{N}])\*\*|\*\*(?=[\p{L}\p{N}]))(?!\s)(.+?)\*\*(?!\*)`
-const ITALIC = String.raw`(?<![\p{L}\p{N}*])\*(?![\s*])((?:[^*]|\*\*)+?)\*(?![\p{L}\p{N}*])`
+/** Files made before 1.2.1 can have it end inside a word: "*Journal of Nursin*g". */
+const ITALIC = String.raw`(?<![\p{L}\p{N}*])\*(?![\s*])((?:[^*]|\*\*)+?)\*(?:(?![\p{L}\p{N}*])|(?<=\S\*)(?=\p{Ll}))`
 /** [text](url). The address may have a pair of brackets in it, as those of Wikipedia do. */
 export const LINKED = String.raw`\[([^[\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)`
 /** What the form writes inside a text: **bold**, *italic*, [text](url) and bare links. */
@@ -134,42 +137,7 @@ export function inline(text: string, marks = MARKS): string {
   return out.join('')
 }
 
-/** "- Led a team of 4", "2) Night shifts": a line of its own, whatever stands above it. */
-const ITEM = /^(?:[-–—•*·▪◦‣]\s|\d{1,2}[.)]\s)/
-/** Nobody stops a line there: "…the shops in Leeds, York and". */
-const OPEN = /(?:[,&]|\b(?:an?|and|as|at|by|for|from|in|into|its|my|of|on|or|our|than|that|the|their|to|which|while|with))$/i
-/** The lines of a paragraph, without the breaks a paste brought along: those of a page that was narrower. */
-function unwrapped(p: string): string {
-  const lines = p.split('\n').map((l) => l.trim())
-  const widest = lines.reduce((n, l) => Math.max(n, l.length), 0)
-  const long = (i: number): boolean => lines[i].length >= 50
-  const ends = (i: number): boolean => /[.!?:;]$/.test(lines[i])
-  // A small letter goes on, unless it starts an address.
-  const small = (i: number): boolean => /^\p{Ll}/u.test(lines[i]) && !/^(?:\S+@\S|\S+\.\p{L}{2,}(?:[/\s]|$))/u.test(lines[i])
-  // The next word had no room there. So it is with every line of a text that was cut, and with some that somebody ended.
-  const full = (i: number): boolean => lines[i].length + 1 + lines[i + 1].split(' ')[0].length > widest
-  const open = (i: number): boolean => long(i) && OPEN.test(lines[i])
-  // That it was cut shows where a line stops in mid-sentence. Three facts on three lines are left alone.
-  const stops = lines.filter((l, i) => i > 0 && !ITEM.test(l) && full(i - 1) && ((small(i) && !ends(i - 1)) || open(i - 1))).length
-  const all = lines.length > 3 && lines.every((_, i) => i === lines.length - 1 || full(i))
-  const cut = stops > (widest < 50 && !all ? 1 : 0)
-  const out = [lines[0]]
-  for (let i = 1; i < lines.length; i++) {
-    // Under a short item of a list, a small letter is what comes after the list.
-    const goesOn = small(i) ? long(i - 1) || (!ends(i - 1) && !ITEM.test(out.at(-1)!)) : open(i - 1)
-    if (!ITEM.test(lines[i]) && (goesOn || (cut && full(i - 1)))) out[out.length - 1] += ` ${lines[i]}`
-    else out.push(lines[i])
-  }
-  return out.join('\n')
-}
-/** A longer text as paragraphs. A line break stays, unless it only wraps a pasted sentence. */
-export const paragraphs = (text: string): string[] =>
-  text
-    .replace(/\r\n?|[\v\f\u0085\u2028\u2029]/g, '\n')
-    .split(/\n\s*\n/)
-    .filter((p) => p.trim())
-    .map((p) => unwrapped(p.trim()))
-/** That for the page, with a little air where there is an empty line. */
+/** The paragraphs of a text for the page, with a little air where there is an empty line. */
 export const running = (text: string): string =>
   paragraphs(text)
     .map((p) => p.split('\n').map((l) => inline(l)).filter(nonEmpty).join('\\\\\n'))

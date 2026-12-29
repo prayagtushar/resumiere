@@ -135,6 +135,8 @@ describe('what it may do', () => {
     expect(letterParts('Re: Dock lead, night shift\n\nDear Ms. Reed,\n\nFirst.')).toEqual({ greeting: 'Dear Ms. Reed,', body: 'Re: Dock lead, night shift\n\nFirst.' })
     expect(letterParts('First.\n\nThank you for your time.\n\nDana Whitlock', 'Dana Whitlock').body).toBe('First.\n\nThank you for your time.')
     expect(letterParts('First.\n\nMy old lead was\n\nAna Reed', 'Dana Whitlock').body).toBe('First.\n\nMy old lead was\n\nAna Reed')
+    // What is said before it is no address.
+    for (const own of ['I ran a desk.\n\nHello again to everyone at Cedar', 'I saw your post.\n\nDear to my heart is good service, and\n\nI hope to hear from you.']) expect(letterParts(own)).toEqual({ greeting: '', body: own })
     const letter = { to: '', greeting: 'Dear Ana,', body: 'Old.', closing: 'Best,' }
     const write = (t: string): ResumeDoc['letter'] => carryOutAll({ ...doc, letter }, understand([ask('change', 'letter', t)], refs, { ...doc, letter })).doc.letter
     // It knows the old one, so another one is meant.

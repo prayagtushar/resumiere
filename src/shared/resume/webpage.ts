@@ -2,7 +2,8 @@ import { townOnly } from './address'
 import { clean, visible } from './templates/common'
 import { isReferees, withoutPersonal } from './personal'
 import { CHAT_LINK, eachPhone, isCall, PHONE } from './redact'
-import { LINKED, linkTo, MARKS, paragraphs, prettyUrl, STYLES, unstar } from './tex'
+import { paragraphs } from './paragraphs'
+import { LINKED, linkTo, MARKS, prettyUrl, STYLES, unstar } from './tex'
 import type { ResumeData, Section } from './types'
 
 const esc = (t: string): string => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)

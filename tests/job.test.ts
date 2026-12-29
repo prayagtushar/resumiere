@@ -173,6 +173,10 @@ describe('a post of one line, as in a chat', () => {
       ['Now hiring CNAs – all shifts. $19-22/hr. Maple Ridge Nursing Home. Apply: maple.example/jobs', 'CNAs'],
       ['Labourers wanted for a site in Parramatta, start Monday. White card a must. $38/h. Call Dave 0491 570 156', 'Labourers'],
       ['Mega Walk-in Drive || Customer Support Executive || Orbit Connect\nDate: 4 Jan 2027\nVenue: Sector 62, Noida', 'Customer Support Executive'],
+      ['We are hiring a Receptionist for Harbor Dental in Portland\n\nAnswer the phones and greet patients.', 'Receptionist'],
+      ['Now hiring Line Cooks for The Alder Room\n\nResponsibilities\n- Prepare sauces', 'Line Cooks'],
+      ['We are now hiring Teachers for the 2027 school year\n\nSend your CV by Friday.', 'Teachers'],
+      ['We are hiring Java Developers with Spring Boot experience\n\nSend your CV by Friday.', 'Java Developers'],
       ['We are hiring for our Pune branch!\n\n1. Relationship Manager\n2. Branch Operations Executive\n\nShare CV: hr@bluefinance.example', 'Relationship Manager'],
       ['Position: Accountant required for our Pune office\nSalary: 25k\nSend CV: hr@bluefinance.example', 'Accountant']
     ])

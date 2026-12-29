@@ -47,6 +47,20 @@ describe('new application', () => {
     expect([d.box('Company').value, d.box('Role').value]).toEqual(['Oakridge Clinic', 'Office Manager'])
   })
 
+  it('keeps the link when more of the same post is pasted', async () => {
+    const link = 'https://www.linkedin.com/jobs/view/1'
+    const d = await dialog()
+    const all = (): string[] => ['Company', 'Role', 'Link to the post'].map((l) => d.box(l).value)
+    await d.put('Job post', link)
+    await d.put('Job post', POST)
+    expect(all()).toEqual(['Willow Bank', 'Branch Marketing Lead', link])
+    await d.put('Job post', 'Branch Marketing Lead at Willow Bank\n\nAbout the role\nYou plan the campaigns of four branches and look after two assistants.')
+    expect(all()).toEqual(['Willow Bank', 'Branch Marketing Lead', link])
+    // Another job has a link of its own.
+    await d.put('Job post', 'Office Manager\nOakridge Clinic\n\nOakridge Clinic is hiring an Office Manager.')
+    expect(all()).toEqual(['Oakridge Clinic', 'Office Manager', ''])
+  })
+
   it('starts from the general resume while one for another job is open', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)

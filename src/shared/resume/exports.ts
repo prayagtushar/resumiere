@@ -4,7 +4,8 @@ import { clean, visible } from './templates/common'
 import { kindOf } from './headings'
 import { withoutPersonal } from './personal'
 import { redactContacts } from './redact'
-import { LINKED, linkTo, paragraphs, prettyUrl, unstar } from './tex'
+import { paragraphs } from './paragraphs'
+import { LINKED, linkTo, prettyUrl, unstar } from './tex'
 import { newId, type Entry, type ResumeData, type Section } from './types'
 
 /** **bold**, *italic* and [text](url) as plain words. */

@@ -1,5 +1,6 @@
 import { mentions, names, nick, saysKind, short } from './company'
 import { toMarkdown } from './exports'
+import { kindOf } from './headings'
 import { gapsIn, GREETING, isAnybody, letterGaps, wordCount } from './letter'
 import { place } from './places'
 import { JOB_WORD } from './readPost'
@@ -19,22 +20,28 @@ const quiet = (t: string): string => t.replace(/\p{L}+/gu, (w) => (w === w.toUpp
 
 /** Where they worked and studied: the names a letter has a reason to keep. The "Google" of a Google Ads specialist, or of a
  *  certificate, is none. */
-export const employersOf = (data: ResumeData): string =>
-  data.sections
-    .flatMap((s) => (s.kind === 'entries' && !/certif|licen[sc]|award/i.test(s.title) ? s.items : []))
-    .flatMap((e) => [e.subtitle, ...e.title.split(/\s*[,|(–—@]\s*|\s+(?:-|at)\s+/).filter((t) => !/certif/i.test(t) && !JOB_WORD.test(t))])
+export const employersOf = (data: ResumeData): string => {
+  const without = (title: string): string[] => title.split(/\s*[,|(–—@]\s*|\s+(?:-|at)\s+/).filter((t) => !/certif/i.test(t) && !JOB_WORD.test(t))
+  return data.sections
+    .filter((s) => !/certif|licen[sc]|award/i.test(s.title))
+    .flatMap((s) => (s.kind === 'entries' ? s.items.flatMap((e) => [e.subtitle, ...without(e.title)]) : s.kind === 'list' && kindOf(s.title) ? s.items.flatMap((i) => without(i.text)) : []))
     .join('\n')
+}
 
+const wordsIn = (t: string): string[] => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 /** A tool they know, and not the firm behind it: "in Google Analytics", "our Salesforce", "an SAP consultant". */
 function isTool(text: string, { at, said }: { at: number; said: string }, resume: string): boolean {
   const [before, after] = [text.slice(0, at), text.slice(at + said.length)]
+  // The resume says it with the same words: "our bookings from Oracle".
+  const [own, name] = [` ${wordsIn(resume).join(' ')} `, wordsIn(said)]
+  if ([[...wordsIn(before.slice(-60)).slice(-2), ...name], [...name, ...wordsIn(after.slice(0, 60)).slice(0, 2)]].some((w) => w.length === name.length + 2 && own.includes(` ${w.join(' ')} `))) return true
   const more = after.match(/^ \p{Lu}[\p{L}\p{N}]*/u)?.[0] ?? ''
   if (more && (names(resume, said + more) || (!saysKind(more) && names(resume, more)))) return true
   // Google Analytics on the resume doesn't make Google one, too.
   if (!mentions(resume, said).some((m) => !/^ \p{Lu}/u.test(resume.slice(m.at + m.said.length)))) return false
   return (
     /\b(?:(?<!\binterest(?:ed)? )in|on|an?|my|our|using|used?|know|knew|learned|via|through|(?:work(?:ed|ing)?|experienced?|familiar) with)\s+$/i.test(before) ||
-    /^\s+(?:experience|skills?|admin|consult|develop|certif|report|dashboard|data)/i.test(after) ||
+    /^\s+(?:experience|skills?|admin|consult|develop|certif|report|dashboard|data|accounts?\b)/i.test(after) ||
     (/(?:,|\band|\bor)\s+$/i.test(before) && /^\s*(?:[,.;)]|and\b|or\b|$)/i.test(after))
   )
 }

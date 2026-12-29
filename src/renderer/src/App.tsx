@@ -33,7 +33,8 @@ import { calledDetails, outdated, withDetails, type Detail } from '../../shared/
 import { afterNote, type NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { POST_FILE } from './components/PostBox'
-import { closingDay, isJobPost, justPost } from '../../shared/resume/readPost'
+import { closingDay, isJobPost, justPost, readPost } from '../../shared/resume/readPost'
+import { mentions } from '../../shared/resume/company'
 import { CompareDialog, whenLabel, type CompareWith } from './components/CompareDialog'
 import { sameJob, type Application } from '../../shared/resume/before'
 import { closingSoon, needsFollowUp, applicationName, emptyJob, isApplication, jobChange, whenIs, withStatus } from '../../shared/resume/job'
@@ -412,6 +413,25 @@ export default function App(): React.JSX.Element {
     const sent = withStatus(job, 'sent')
     write(job, sent)
     notify('Marked as sent. After a quiet week it moves to “Time to follow up”.', false, { label: 'Undo', run: () => write(sent, job) })
+  }
+  /** Another post took the place of the one there was: who the job is for now, or that it is still for the one they had. */
+  const otherPost = (was: JobInfo, now: JobInfo): void => {
+    const write = jobHere()
+    const [company, role] = [now.company.trim(), now.role.trim()]
+    if ((['company', 'role'] as const).some((k) => was[k].trim() && was[k].trim() !== now[k].trim()))
+      return notify(`This is now for ${[role, company].filter(Boolean).join(' at ') || 'another job'}.`, false, { label: 'Undo', run: () => write(now, was) })
+    if (!company || mentions(now.post, company).length) return
+    notify(`Still for ${company}, though the new post doesn’t mention it.`, 'hint', {
+      label: 'It’s another job',
+      run: () => {
+        if (now.status !== 'preparing') {
+          write(now, was)
+          return void startApplication('', now.post)
+        }
+        const says = readPost(now.post)
+        write(now, { ...emptyJob(), notes: now.notes, post: now.post, company: says.company, role: says.role, closes: closingDay(now.post, resume?.page?.paper === 'a4') || undefined })
+      }
+    })
   }
   const writeNote = (kind: NoteKind, about: ResumeDoc, sent: (kind: NoteKind) => void): void => {
     setNote({ kind, doc: about, sent })
@@ -3052,6 +3072,7 @@ export default function App(): React.JSX.Element {
                   reading={reading}
                   job={doc.mode === 'form' && resume ? job : undefined}
                   onJobChange={setJob}
+                  onOtherPost={otherPost}
                   jd={jd}
                   onJdChange={setJd}
                   onAddSkill={doc.mode === 'form' && resume ? (k) => editResume(addSkill(resume, k), true) : undefined}
@@ -3134,7 +3155,9 @@ export default function App(): React.JSX.Element {
                     if (!resume) return setJd(post)
                     // A resume that is for no job stays so.
                     const compared = { ...job, post, link }
-                    setJob(isApplication(job) ? withPost(job, job, { post, link }, resume.page?.paper === 'a4') : compared)
+                    const now = isApplication(job) ? withPost(job, job, { post, link }, resume.page?.paper === 'a4') : compared
+                    setJob(now)
+                    if (job.post.trim()) otherPost(job, now)
                   }}
                   onMatch={() => openReview('job')}
                 />

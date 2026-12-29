@@ -81,6 +81,8 @@ const WANTED_LEAD = /^(?:urgently )?(?:required?|wanted|need(?:ed)?)(?:\s*(?:[:!
 const HEADING = /^(?:(?:relevant|required|work|minimum|years of|professional|preferred|desired) (?:\w+ )?(?:experience|skills?|qualifications?|education)\b.*|certifications?\b.*|licen[sc]es?\b.*|requirements?|experience|qualifications?|skills?|education|responsibilit(?:y|ies)|duties|job (?:description|details|summary)|location|salary|overview|about\b.*|search (?:jobs?|by|for)\b.*|how to apply.*|what .*|who .*|you\b.*|we\b.*)$/i
 const HIRING_LEAD =
   /^(?:(?:(?:we(?:'re|’re| are)|now|urgently|currently) )+hiring(?: (?:an?|\d+))?|.{2,40}? is (?:now |currently |urgently )?(?:hiring(?: for)?|looking for|recruiting(?: for)?)(?: an?)?|(?:(?:very|most|urgent(?:ly)?|immediate(?:ly)?|excellent|great|exciting|mega|direct|new|current|multiple|bulk|jobs?|career|walk-? ?in|we(?:'re|’re| are)|we have|now|an?|the) )*(?:hiring|openings?|vacanc(?:y|ies)|requirements?|required?|looking|needed?|wanted|opportunit(?:y|ies)|drives?|interviews?|walk-? ?ins?|recruitment|positions?|posts?|jobs?) (?:of|for|as)(?: (?:the )?(?:post|position|role|profile)s? (?:of|for))?(?: an?| the)?) (?=\S)/i
+/** "We are hiring a Receptionist for Harbor Dental", "Now hiring Cooks with two years of experience": the title ends there. */
+const HIRING_FOR = /^((?:(?:we(?:'re|’re| are)|now|urgently|currently) )+hiring (?!(?:for|of|as) )(?:(?:an?|\d+) )?\S+(?: (?!(?:for|with) )\S+)*) (?:for|with) \S.*$/i
 /** "for our client", "in a leading hospital", "with an MNC": who it is for, without a name. */
 const FOR_SOMEONE = /\s+(?:for|with|in)\s+(?:(?:an?|our|one of (?:our|the)|the)\s+)?(?:(?:leading|reputed|renowned|well[- ]known|top)\s\S.*|(?:(?:us|uk|our|top|big|various|multiple|direct|esteemed|prestigious)\s+){0,2}(?:clients?|mncs?)\b.*)$/i
 /** "(3-5 yrs)", "- 2 to 4 years", "| Immediate joiners". */
@@ -118,7 +120,7 @@ const silent = (l: string): boolean => AROUND.test(l) || bars(l).flatMap(dashes)
 
 /** "Urgently looking for || Store Manager || Pune": what is said before the title. */
 function plainLead(t: string): string {
-  let said = t.replace(TITLE_LEAD, '')
+  let said = t.replace(HIRING_FOR, '$1').replace(TITLE_LEAD, '')
   const wanted = said.replace(WANTED_LEAD, '')
   if (JOB_WORD.test(wanted.split(/[,;]/)[0])) said = wanted
   const lead = said.match(HIRING_LEAD)?.[0] ?? ''

@@ -46,6 +46,7 @@ interface Props {
   reading?: boolean
   job?: JobInfo
   onJobChange?(job: JobInfo): void
+  onOtherPost?(was: JobInfo, now: JobInfo): void
   jd: string
   onJdChange(jd: string): void
   onAddSkill?(k: KeywordMatch): void
@@ -106,7 +107,7 @@ export function ReviewPane(p: Props) {
           {p.tab === 'ats' && <AtsTab text={p.layout?.text ?? null} pdf={p.pdf} data={p.resume?.data ?? null} onShow={p.onShow} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />}
           {visited.has('job') && (
             <div hidden={p.tab !== 'job'}>
-              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} onChat={p.onChat} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onWrite={p.onWrite} onTailor={aiReady(p.settings) ? p.onTailor : undefined} ai={aiLabel(p.settings)} a4={p.resume?.page?.paper === 'a4'} />
+              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} onOtherPost={p.onOtherPost} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} onChat={p.onChat} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onWrite={p.onWrite} onTailor={aiReady(p.settings) ? p.onTailor : undefined} ai={aiLabel(p.settings)} a4={p.resume?.page?.paper === 'a4'} />
             </div>
           )}
         </div>

@@ -132,6 +132,8 @@ export function inline(text: string, marks = MARKS): string {
   return out.join('')
 }
 
+/** "- Led a team of 4", "2) Night shifts": a line of its own, whatever stands above it. */
+const ITEM = /^(?:[-–—•*·▪◦‣]\s|\d{1,2}[.)]\s)/
 /** The lines of a paragraph, without the breaks a paste brought along: those of a page that was narrower. */
 function unwrapped(p: string): string {
   const lines = p.split('\n').map((l) => l.trim())
@@ -141,11 +143,16 @@ function unwrapped(p: string): string {
   // The next word had no room there. Two sentences on two lines say the same, so one line has to stop in the middle.
   const full = (i: number): boolean => long(i) && lines[i].length + 1 + lines[i + 1].split(' ')[0].length > widest
   const cut = lines.some((_, i) => i < lines.length - 1 && full(i) && !ends(i))
-  return lines.reduce((text, line, i) => {
-    // A small letter goes on, unless it starts an address.
+  const out = [lines[0]]
+  for (const [i, line] of lines.entries()) {
+    if (!i) continue
+    // A small letter goes on, unless it starts an address. Under a short item of a list, it is what comes after the list.
     const small = /^\p{Ll}/u.test(line) && !/^(?:\S+@\S|\S+\.\p{L}{2,}(?:[/\s]|$))/u.test(line)
-    return text + ((long(i - 1) && !ends(i - 1)) || (small && (long(i - 1) || !ends(i - 1))) || (cut && full(i - 1)) ? ' ' : '\n') + line
-  })
+    const mid = !ends(i - 1) && (long(i - 1) || (small && !ITEM.test(out.at(-1)!)))
+    if (!ITEM.test(line) && (mid || (small && long(i - 1)) || (cut && full(i - 1)))) out[out.length - 1] += ` ${line}`
+    else out.push(line)
+  }
+  return out.join('\n')
 }
 /** A longer text as paragraphs. A line break stays, unless it only wraps a pasted sentence. */
 export const paragraphs = (text: string): string[] =>
@@ -154,11 +161,11 @@ export const paragraphs = (text: string): string[] =>
     .split(/\n\s*\n/)
     .filter((p) => p.trim())
     .map((p) => unwrapped(p.trim()))
-/** That for the page. */
+/** That for the page, with a little air where there is an empty line. */
 export const running = (text: string): string =>
   paragraphs(text)
     .map((p) => p.split('\n').map((l) => inline(l)).filter(nonEmpty).join('\\\\\n'))
-    .join('\n\n')
+    .join('\n\n\\vspace{3pt}\n')
 
 export function prettyUrl(url: string): string {
   return url.replace(/^https?:\/\/(www\.)?/, '').replace(/^mailto:/, '').replace(/\/$/, '')

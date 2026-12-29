@@ -126,7 +126,7 @@ describe('a text of more lines', () => {
     expect(toWebPage(d)).toContain(`<p>Nights and weekends<br>Own car<br>Forklift license until 2029</p>\n<p>${wrapped}<br>ana@mail.example</p>`)
     for (const template of Object.keys(renderers)) {
       const tex = renderResume({ format: 'resume-builder', version: 1, template, font: null, data: d })
-      expect([template, tex.includes(`Nights and weekends\\\\\nOwn car\\\\\nForklift license until 2029\n\n${wrapped}\\\\\nana@mail.example`)]).toEqual([template, true])
+      expect([template, tex.includes(`Nights and weekends\\\\\nOwn car\\\\\nForklift license until 2029\n\n\\vspace{3pt}\n${wrapped}\\\\\nana@mail.example`)]).toEqual([template, true])
     }
     // The AI has to find the place again.
     expect(aiText(d)).toContain('Nights and weekends\nOwn car\nForklift')
@@ -140,6 +140,9 @@ describe('a text of more lines', () => {
     expect(paragraphs(own)).toEqual([own])
     expect(paragraphs('Own car\n\n \n  Nights \n and weekends\n')).toEqual(['Own car', 'Nights and weekends'])
     expect(paragraphs(' \n ')).toEqual([])
+    // A list under a long line is still one.
+    const list = 'What I bring from ten years at the front desk of a dental practice\n- Billing with four insurers\n- a calm voice\n2) Night shifts'
+    expect(paragraphs(list)).toEqual([list])
   })
   it('says a label once, with one colon', () => {
     const with_ = (label: string): ResumeData => made([{ kind: 'skills', title: 'Skills', items: [{ id: 'a', label, value: 'Git, Docker' }, { id: 'b', label: ' : ', value: '' }] }])

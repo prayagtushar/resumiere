@@ -5,7 +5,7 @@ import { redactContacts } from './redact'
 import { renderResume, TEXT_SIZES, withFallback } from './templates'
 import { signedName } from './name'
 import { bullets, esc, inline, tidyAll } from './templates/common'
-import { prettyUrl } from './tex'
+import { paragraphs, prettyUrl } from './tex'
 import { sentOn } from './job'
 import type { JobInfo, Letter, ResumeDoc } from './types'
 
@@ -52,7 +52,7 @@ type Block = { list: string[] } | { lines: string[] }
 const BULLET = /^\s*[-•*]\s+/
 export function letterBlocks(body: string): Block[] {
   const out: Block[] = []
-  for (const part of body.split(/\n\s*\n/)) {
+  for (const part of paragraphs(body)) {
     for (const line of part.split('\n').map((l) => l.trimEnd()).filter((l) => l.trim())) {
       const item = BULLET.test(line)
       const last = out.at(-1)

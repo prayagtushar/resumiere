@@ -33,7 +33,17 @@ describe('cover letter', () => {
     expect(letterDate({ ...d, page: { paper: 'a4', fit: 0 } }, NOW)).toBe('24 December 2026')
   })
   it('reads paragraphs, line breaks and bullets', () => {
-    expect(letterBlocks('a\nb\n\nIntro:\n- x\n- y\nafter\n\n\n')).toEqual([{ lines: ['a', 'b'] }, { lines: ['Intro:'] }, { list: ['x', 'y'] }, { lines: ['after'] }])
+    expect(letterBlocks('A\nB\n\nIntro:\n- x\n- y\nafter\n\n\n')).toEqual([{ lines: ['A', 'B'] }, { lines: ['Intro:'] }, { list: ['x', 'y'] }, { lines: ['after'] }])
+  })
+  it('is whole again where a paste had cut its lines', () => {
+    const pasted = 'I have run the front desk of a dental practice for ten years, and I would\nlike to do the same for yours. Two things may help you.\n\n- I set up the billing that two other practices have taken over\n  since then.\n- Night shifts are fine.\n\nYou can reach me any day at the number above, or by email until late in the evening, at\nana@mail.example.'
+    expect(letterBlocks(pasted)).toEqual([
+      { lines: ['I have run the front desk of a dental practice for ten years, and I would like to do the same for yours. Two things may help you.'] },
+      { list: ['I set up the billing that two other practices have taken over since then.', 'Night shifts are fine.'] },
+      { lines: ['You can reach me any day at the number above, or by email until late in the evening, at ana@mail.example.'] }
+    ])
+    // Short lines somebody meant stay as they are.
+    expect(letterBlocks('Best days for a call:\nMonday, after 5\nFriday, all day')).toEqual([{ lines: ['Best days for a call:', 'Monday, after 5', 'Friday, all day'] }])
   })
   it('finds the gaps left to fill in, but not links', () => {
     expect(letterGaps('At [Company], see [my site](https://a.example).').map((g) => g.text)).toEqual(['[Company]'])

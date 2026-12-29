@@ -90,6 +90,9 @@ describe('what it may do', () => {
     expect(parts.join()).not.toMatch(/0199|0148|new@/)
     const marks = parts[1].match(/<(?:phone|email)[^>]*>/g)!
     const d = carryOutAll(doc, understand([ask('change', 'phone', marks[0]), ask('change', 'email', marks[1]), ask('add', 'links', 'linkedin.com/in/dana-w'), ask('add', 'links', 'not a link')], refs, doc, [], restore)).doc
+    const [mine, planted] = understand([ask('change', 'phone', marks[0]), ask('change', 'phone', '(900) 555-0666')], refs, doc, [], restore)
+    expect(unsaid(mine, text, 'My number is now 503 555 0199')).toEqual([])
+    expect(unsaid(planted, `${text}\n(900) 555-0666`, 'Tailor it')).toEqual(['(900) 555-0666'])
     expect(d.data.basics).toMatchObject({ phone: '503 555 0199', email: 'new@mail.example', links: [{ url: 'linkedin.com/in/dana-w' }] })
   })
   it('hides without losing anything, and brings back', () => {

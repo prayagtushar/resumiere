@@ -134,8 +134,9 @@ export function AssistantPane(p: Props) {
       if (id !== run.current) return
       const edits = doc && seen ? understand(r.edits, seen.refs, doc, p.templates.map((t) => t.id), restore) : understandTex(r.edits, restore)
       // A file may come from somebody else: a figure in its instructions is no proof.
-      const facts = [seen?.text ?? tex, keep.always, ...memory, ...history.filter((m) => m.role === 'user').map((m) => m.text)].join('\n')
-      let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, facts) }))
+      const typed = history.filter((m) => m.role === 'user').map((m) => m.text).join('\n')
+      const facts = [seen?.text ?? tex, keep.always, ...memory, typed].join('\n')
+      let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, facts, typed) }))
       if (direct) steps = carry(steps, (s) => !s.check.length, history.length)
       const remembered = toRemember(r.remember, memory, q, seen?.text ?? tex)
       if (remembered.length) void latest.current.onSettings({ memory: [...memory, ...remembered] })
@@ -428,7 +429,7 @@ function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShowLetter }
             {s.edit.why && <p className="mt-1 text-[11px] text-fg-muted [overflow-wrap:anywhere]">{s.edit.why}</p>}
             {!s.state && (
               <>
-                {s.check.length > 0 && <p className="mt-1 text-[11px] text-warning">Is {s.check.join(', ')} right? You haven’t given that figure.</p>}
+                {s.check.length > 0 && <p className="mt-1 text-[11px] text-warning">Is {s.check.join(', ')} right? You haven’t said that.</p>}
                 <div className="mt-2 flex gap-1.5">
                   <button className="btn btn-primary h-6 px-2 text-[11.5px]" onClick={() => onDo((_, n) => n === i)}>
                     <Check size={12} /> Apply

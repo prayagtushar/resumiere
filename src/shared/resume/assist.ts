@@ -340,8 +340,11 @@ export function whereIs(edit: Edit, doc: Pick<ResumeDoc, 'data'>): string {
   return section(spot.id)
 }
 
-/** Figures in it that neither the resume nor the person ever gave. */
-export function unsaid(edit: Edit, known: string): string[] {
+/** Figures in it that neither the resume nor the person ever gave, and ways to reach them that they didn't type: a job
+ *  post must not be able to send their calls elsewhere. */
+export function unsaid(edit: Edit, known: string, typed = known): string[] {
+  const reach = (edit.do === 'change' && edit.spot.on === 'contact') || (edit.do === 'add' && edit.to.on === 'links')
+  if (reach) return edit.text && typed.toLowerCase().includes(edit.text.toLowerCase()) ? [] : [edit.text || 'leaving it empty']
   const now = edit.do === 'change' || edit.do === 'add' || edit.do === 'replace' ? edit.text : edit.do === 'addSection' ? edit.lines.join('\n') : edit.do === 'addEntry' ? [edit.entry.title, edit.entry.date, ...edit.entry.bullets].join('\n') : ''
   return newNumbers(known, now)
 }
@@ -459,7 +462,7 @@ export function assistantPrompt(given: { resume: string; latex: boolean; jd: str
  *  resume each get a mark of their own, or the old one would come back for the new. */
 export function holdBack(parts: string[], known: string[]): { parts: string[]; restore: Redacted['restore'] } {
   const seam = '\n\u0001\n'
-  const { text, restore } = redactContacts(parts.join(seam), known)
+  const { text, restore } = redactContacts(parts.map((x) => x.replaceAll('\u0001', '')).join(seam), known)
   return { parts: text.split(seam), restore }
 }
 

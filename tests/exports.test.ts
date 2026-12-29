@@ -144,6 +144,11 @@ describe('a text of more lines', () => {
     expect(paragraphs(facts)).toEqual([facts])
     const nurse = ['Registered nurse with eight years in the intensive care unit of the', 'Leeds General Hospital, and before that at the Royal Infirmary in', 'York and at a hospice']
     expect(paragraphs(nurse.join('\n'))).toEqual([nurse.join(' ')])
+    // A side column has short lines, and many begin with a name.
+    const narrow = ['Software engineer with 6 years at', 'Harbor Labs and Tidemark. Built', 'payment APIs in Go and Python that', 'serve 2M users. AWS certified. Open', 'to roles in Pune, Mumbai or', 'Hyderabad.']
+    expect(paragraphs(narrow.join('\n'))).toEqual([narrow.join(' ')])
+    // And here somebody typed the second line below the first.
+    expect(paragraphs(`Night shifts are fine\n${narrow.join('\n')}`)[0].split('\n')).toEqual(['Night shifts are fine', narrow.join(' ')])
     expect(paragraphs('Own car\n\n \n  Nights \n and weekends\n')).toEqual(['Own car', 'Nights and weekends'])
     expect(paragraphs(' \n ')).toEqual([])
     // A list under a long line is still one.

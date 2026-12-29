@@ -143,17 +143,21 @@ function unwrapped(p: string): string {
   const lines = p.split('\n').map((l) => l.trim())
   const widest = lines.reduce((n, l) => Math.max(n, l.length), 0)
   const long = (i: number): boolean => lines[i].length >= 50
+  const ends = (i: number): boolean => /[.!?:;]$/.test(lines[i])
   // A small letter goes on, unless it starts an address.
   const small = (i: number): boolean => /^\p{Ll}/u.test(lines[i]) && !/^(?:\S+@\S|\S+\.\p{L}{2,}(?:[/\s]|$))/u.test(lines[i])
-  const goesOn = (i: number): boolean => i > 0 && !ITEM.test(lines[i]) && long(i - 1) && (small(i) || OPEN.test(lines[i - 1]))
-  // Where one line was cut, so were those whose next word had no room. Three facts on three lines are left alone.
-  const cut = lines.some((_, i) => goesOn(i))
-  const full = (i: number): boolean => cut && long(i) && lines[i].length + 1 + lines[i + 1].split(' ')[0].length > widest
+  // The next word had no room there. So it is with every line of a text that was cut, and with some that somebody ended.
+  const full = (i: number): boolean => lines[i].length + 1 + lines[i + 1].split(' ')[0].length > widest
+  const open = (i: number): boolean => long(i) && OPEN.test(lines[i])
+  // That it was cut shows where a line stops in mid-sentence. Three facts on three lines are left alone.
+  const stops = lines.filter((l, i) => i > 0 && !ITEM.test(l) && full(i - 1) && ((small(i) && !ends(i - 1)) || open(i - 1))).length
+  const all = lines.length > 3 && lines.every((_, i) => i === lines.length - 1 || full(i))
+  const cut = stops > (widest < 50 && !all ? 1 : 0)
   const out = [lines[0]]
   for (let i = 1; i < lines.length; i++) {
     // Under a short item of a list, a small letter is what comes after the list.
-    const short = small(i) && !/[.!?:;]$/.test(lines[i - 1]) && !ITEM.test(out.at(-1)!)
-    if (!ITEM.test(lines[i]) && (goesOn(i) || short || full(i - 1))) out[out.length - 1] += ` ${lines[i]}`
+    const goesOn = small(i) ? long(i - 1) || (!ends(i - 1) && !ITEM.test(out.at(-1)!)) : open(i - 1)
+    if (!ITEM.test(lines[i]) && (goesOn || (cut && full(i - 1)))) out[out.length - 1] += ` ${lines[i]}`
     else out.push(lines[i])
   }
   return out.join('\n')

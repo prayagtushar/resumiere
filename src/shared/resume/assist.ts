@@ -1,6 +1,8 @@
 import { newNumbers } from './applyEdit'
 import { aiNote } from './exports'
 import { withoutPersonal } from './personal'
+import { townOnly } from './address'
+import { linkTo } from './tex'
 import { redactContacts, type Redacted } from './redact'
 import { withTemplate } from './templates'
 import { newId, type Entry, type Letter, type ResumeData, type ResumeDoc, type Section } from './types'
@@ -14,10 +16,13 @@ export interface Ask {
   why: string
 }
 
+type Contact = 'name' | 'email' | 'phone'
 type Field = 'title' | 'subtitle' | 'date' | 'location'
 /** Where in a resume, in words that still hold after other places have changed. */
 export type Spot =
   | { on: 'headline' }
+  | { on: 'contact'; key: Contact }
+  | { on: 'links' }
   | { on: 'location' }
   | { on: 'letter' }
   | { on: 'section'; id: string }
@@ -57,6 +62,10 @@ export function outline(doc: Pick<ResumeDoc, 'data' | 'letter'>): { text: string
     out.push(`${'  '.repeat(deep)}[${ref}] ${text}`)
   }
   const data = withoutPersonal(doc.data)
+  // Theirs to change, though what stands there isn't told.
+  for (const key of ['name', 'email', 'phone'] as const) say(key, { on: 'contact', key }, `${key}: ${data.basics[key].trim() ? '(not shown to you)' : ''}`)
+  say('location', { on: 'location' }, `location: ${townOnly(data.basics.location)}`)
+  say('links', { on: 'links' }, `links: ${data.basics.links.filter((l) => l.url.trim()).length || 'none'}`)
   say('headline', { on: 'headline' }, `headline: ${one(data.basics.headline)}`)
   data.sections.forEach((s, i) => {
     const at = `s${i + 1}`
@@ -116,8 +125,12 @@ export function understand(asks: unknown, refs: Refs, doc: Pick<ResumeDoc, 'data
     if (what === 'change') {
       if (spot.on === 'section' || spot.on === 'entry' ? !text || spot.on === 'entry' : false) continue
       const now = spot.on === 'letter' ? restore(String(a.text ?? '')).trim() : text
-      if (was !== null && now !== was && (now || spot.on === 'field' || spot.on === 'headline')) out.push({ do: 'change', spot, was, text: now, why })
+      if (spot.on !== 'links' && was !== null && now !== was && (now || spot.on === 'field' || spot.on === 'headline')) out.push({ do: 'change', spot, was, text: now, why })
     } else if (what === 'add' && text) {
+      if (spot.on === 'links') {
+        if (linkTo(text) && !/\s/.test(text)) out.push({ do: 'add', to: spot, text, why })
+        continue
+      }
       if (spot.on === 'bullet') out.push({ do: 'add', to: { on: 'entry', id: spot.id }, after: spot.text, text, why })
       else if (spot.on === 'field') out.push({ do: 'add', to: { on: 'entry', id: spot.id }, text, why })
       else if (spot.on === 'row' || spot.on === 'item') out.push({ do: 'add', to: { on: 'section', id: ownerOf(doc.data, spot.id) }, after: spot.id, text, why })
@@ -126,7 +139,7 @@ export function understand(asks: unknown, refs: Refs, doc: Pick<ResumeDoc, 'data
       const id = spot.on === 'section' ? spot.id : 'id' in spot ? ownerOf(doc.data, spot.id) : ''
       const [title = '', subtitle = '', date = '', location = ''] = text.split(/\s*\|\s*/)
       if (title && doc.data.sections.find((s) => s.id === id)?.kind === 'entries') out.push({ do: 'addEntry', to: id, entry: { title, subtitle, date, location, url: '', urlLabel: '', bullets: lines }, why })
-    } else if ((what === 'hide' || what === 'show') && was !== null && !['headline', 'location', 'letter', 'body', 'field'].includes(spot.on)) out.push({ do: what, spot, was, why })
+    } else if ((what === 'hide' || what === 'show') && was !== null && !['headline', 'location', 'contact', 'links', 'letter', 'body', 'field'].includes(spot.on)) out.push({ do: what, spot, was, why })
     else if (what === 'move' && was !== null && ['section', 'entry', 'bullet', 'row', 'item'].includes(spot.on)) {
       const goal = refs.get(text.replace(/^after\s+/i, '').replace(/^\[|\]$/g, ''))
       const to = /^(?:first|top)$/i.test(text) ? 'first' : /^last$|^bottom$/i.test(text) ? 'last' : goal && goal.on === spot.on ? (goal.on === 'bullet' ? goal.text : 'id' in goal ? goal.id : '') : ''
@@ -143,6 +156,8 @@ const entryIn = (data: ResumeData, id: string): Entry | undefined => data.sectio
 function said(doc: Pick<ResumeDoc, 'data' | 'letter'>, spot: Spot): string | null {
   const { data } = doc
   if (spot.on === 'headline' || spot.on === 'location') return data.basics[spot.on]
+  if (spot.on === 'contact') return data.basics[spot.key]
+  if (spot.on === 'links') return ''
   if (spot.on === 'letter') return doc.letter?.body ?? ''
   if (spot.on === 'section') return data.sections.find((s) => s.id === spot.id)?.title ?? null
   if (spot.on === 'body') {
@@ -205,6 +220,12 @@ export function carryOut(doc: ResumeDoc, edit: Edit): ResumeDoc | null {
     return next
   }
   if (edit.do === 'add') {
+    if (edit.to.on === 'links') {
+      const free = data.basics.links.find((l) => !l.url.trim())
+      if (free) Object.assign(free, { url: edit.text, label: '' })
+      else data.basics.links.push({ id: newId(), label: '', url: edit.text })
+      return next
+    }
     if (edit.to.on === 'entry') {
       const e = entryIn(data, edit.to.id)
       if (!e) return null
@@ -227,6 +248,7 @@ export function carryOut(doc: ResumeDoc, edit: Edit): ResumeDoc | null {
   if (said(doc, spot) !== edit.was) return null
   if (edit.do === 'change') {
     if (spot.on === 'headline' || spot.on === 'location') data.basics[spot.on] = edit.text
+    else if (spot.on === 'contact') data.basics[spot.key] = edit.text
     else if (spot.on === 'letter') next.letter = { to: '', greeting: 'Dear Hiring Manager,', closing: 'Sincerely,', ...next.letter, body: edit.text }
     else if (spot.on === 'section') data.sections.find((s) => s.id === spot.id)!.title = edit.text
     else if (spot.on === 'body') (data.sections.find((s) => s.id === spot.id) as { body: string }).body = edit.text
@@ -310,6 +332,8 @@ export function whereIs(edit: Edit, doc: Pick<ResumeDoc, 'data'>): string {
   const spot = edit.do === 'add' ? edit.to : edit.spot
   if (spot.on === 'headline') return 'Headline'
   if (spot.on === 'location') return 'Location'
+  if (spot.on === 'contact') return { name: 'Name', email: 'Email', phone: 'Phone' }[spot.key]
+  if (spot.on === 'links') return 'Links'
   if (spot.on === 'letter') return 'Cover letter'
   if (spot.on === 'field' || spot.on === 'bullet') return entry(spot.id)
   if (spot.on === 'entry') return edit.do === 'add' ? entry(spot.id) : section(spot.id)
@@ -401,6 +425,7 @@ const FORM_EDITS = `
 "edits" work on the names in square brackets. Fill in every field; leave text "" and lines [] where they say nothing:
 - do "change", at any name: text is all of the new text for it. For skills write "Label: a, b, c". at "letter" writes the whole body of the cover letter, with blank lines between its paragraphs.
 - do "add", at an entry, a line in it, or a skills or list section: text is the new line. After a line it goes below that line, otherwise at the end.
+- Contact details are never shown to you: they stand as <email>, <phone> and the like, in what the person writes too. To put one in, copy its mark as it is, such as text "<phone>" at "phone". A web address goes in with do "add" at "links".
 - do "add_entry", at a section with entries: text "Title | Company | Dates | Place", lines are its bullets. It goes on top.
 - do "add_section", at the section it goes after: text is its heading, lines what is in it.
 - do "hide" or "show", at a section, an entry or a line: takes it off the page without deleting it, or brings it back. Never empty a line to remove it.
@@ -428,6 +453,14 @@ export function assistantPrompt(given: { resume: string; latex: boolean; jd: str
     system: `${HONEST}\n${given.latex ? TEX_EDITS : FORM_EDITS}`,
     prompt: `${aiNote()}${given.rules}\n\nRESUME:\n<<<${fence}\n${given.resume.slice(0, 40000)}\n${fence}>>>\n\n${given.design ? `DESIGN: ${given.design}\n\n` : ''}${given.jd.trim() ? `JOB POST:\n<<<${fence}\n${given.jd.slice(0, 12000)}\n${fence}>>>\n\n` : ''}CONVERSATION:\n${talk}\n\nAnswer the person's last message.`
   }
+}
+
+/** Everything the AI is told, with contact details held back in one go: a number typed into the chat and the one in the
+ *  resume each get a mark of their own, or the old one would come back for the new. */
+export function holdBack(parts: string[], known: string[]): { parts: string[]; restore: Redacted['restore'] } {
+  const seam = '\n\u0001\n'
+  const { text, restore } = redactContacts(parts.join(seam), known)
+  return { parts: text.split(seam), restore }
 }
 
 /** The LaTeX edits that were sent, with what was held back put in again. */

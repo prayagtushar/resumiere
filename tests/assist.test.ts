@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assistantPrompt, carryOut, carryOutAll, outline, rulesText, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit } from '../src/shared/resume/assist'
+import { assistantPrompt, carryOut, carryOutAll, holdBack, outline, rulesText, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit } from '../src/shared/resume/assist'
 import { fileText, parseResume, resumeLosses } from '../src/shared/resume/parse'
 import type { Entry, ResumeDoc } from '../src/shared/resume/types'
 
@@ -84,6 +84,13 @@ describe('what it may do', () => {
     expect(third.bullets).toEqual(['Loaded trucks', 'Kept the yard safe'])
     expect(d.data.sections[2]).toMatchObject({ items: [{}, { label: 'Languages', value: 'Spanish' }] })
     expect(d.data.sections[4]).toMatchObject({ title: 'Volunteering', kind: 'list', items: [{ text: 'Food bank driver' }] })
+  })
+  it('puts in a new number the AI never saw, not the old one', () => {
+    const { parts, restore } = holdBack([text.replace('(not shown to you)', '(503) 555-0148'), 'My number is now 503 555 0199, mail new@mail.example'], ['dana@mail.example', '(503) 555-0148'])
+    expect(parts.join()).not.toMatch(/0199|0148|new@/)
+    const marks = parts[1].match(/<(?:phone|email)[^>]*>/g)!
+    const d = carryOutAll(doc, understand([ask('change', 'phone', marks[0]), ask('change', 'email', marks[1]), ask('add', 'links', 'linkedin.com/in/dana-w'), ask('add', 'links', 'not a link')], refs, doc, [], restore)).doc
+    expect(d.data.basics).toMatchObject({ phone: '503 555 0199', email: 'new@mail.example', links: [{ url: 'linkedin.com/in/dana-w' }] })
   })
   it('hides without losing anything, and brings back', () => {
     const d = after(ask('hide', 's2.1.2'), ask('show', 's2.1.x1'), ask('hide', 's2.2'), ask('hide', 's4'))

@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, BookText, Check, Plus, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
-import { ASSISTANT_SCHEMA, assistantPrompt, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, rulesText, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
-import { redactContacts } from '../../../shared/resume/redact'
+import { ASSISTANT_SCHEMA, assistantPrompt, holdBack, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, rulesText, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
 import type { ResumeDoc } from '../../../shared/resume/types'
 import { aiLabel, aiReady } from '../lib/ai'
 import { Segmented, Spinner, useStartIn } from './ui'
@@ -42,6 +41,8 @@ const WITHOUT_JOB = ['Make my three weakest bullets stronger', 'Tighten my summa
 const IN_TEX = ['Make my three weakest bullets stronger', 'Fix spelling and grammar', 'Ask me questions about my last job, then add what’s missing']
 
 const KEEP = 40
+const UNDO = /^(?:please |no,? |ok,? )*(?:undo|revert|go back|take (?:it|that|this|them) back|put (?:it|that) back)(?: (?:that|it|this|them|all|please|the last (?:change|changes|one|edit)|those(?: changes)?))*[.!]*$/i
+const CHANGED_SINCE = 'You changed something since. Press ⌘Z to go back step by step, or use File → Version History.'
 const load = (key: string): Msg[] => {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
@@ -106,6 +107,13 @@ export function AssistantPane(p: Props) {
     if (busy) stop()
     const id = ++run.current
     const history: Msg[] = [...msgs, { role: 'user', text: q }]
+    // "Undo that" needs nobody to think about it.
+    const last = [...undos.current.keys()].at(-1)
+    if (last !== undefined && UNDO.test(q)) {
+      setDraft('')
+      const back = undo(last)
+      return setMsgs((m) => [...m, { role: 'user', text: q }, { role: 'assistant', text: back ? 'That’s taken back.' : CHANGED_SINCE }])
+    }
     setMsgs(history)
     setDraft('')
     setRules(false)
@@ -114,23 +122,24 @@ export function AssistantPane(p: Props) {
     box.current?.focus({ preventScroll: true })
     const { doc, tex, jd, contact, settings, design } = p
     const seen = doc ? outline(doc) : null
-    const shown = redactContacts(seen?.text ?? tex, contact)
     const keep = { always: settings?.instructions ?? '', here: doc?.instructions ?? '', memory }
-    const turns: Turn[] = history.map((m) => ({ role: m.role, text: redactContacts(m.role === 'assistant' && m.steps?.length ? `${m.text}\n(${m.steps.length} edits: ${m.steps.filter((s) => s.state === 'done').length} made)` : m.text, contact).text }))
+    const talk = history.map((m) => (m.role === 'assistant' && m.steps?.length ? `${m.text}\n(${m.steps.length} edits: ${m.steps.filter((s) => s.state === 'done').length} made)` : m.text))
+    const { parts, restore } = holdBack([seen?.text ?? tex, ...talk], contact)
+    const turns: Turn[] = history.map((m, i) => ({ role: m.role, text: parts[i + 1] }))
     try {
       const rid = crypto.randomUUID()
       request.current = rid
-      const { system, prompt } = assistantPrompt({ resume: shown.text, latex: !doc, jd, design, rules: rulesText(keep, contact), history: turns })
+      const { system, prompt } = assistantPrompt({ resume: parts[0], latex: !doc, jd, design, rules: rulesText(keep, contact), history: turns })
       const r = await window.api.aiJson<{ reply?: string; edits?: Ask[]; remember?: string[] }>(system, prompt, ASSISTANT_SCHEMA, rid)
       if (id !== run.current) return
-      const edits = doc && seen ? understand(r.edits, seen.refs, doc, p.templates.map((t) => t.id), shown.restore) : understandTex(r.edits, shown.restore)
+      const edits = doc && seen ? understand(r.edits, seen.refs, doc, p.templates.map((t) => t.id), restore) : understandTex(r.edits, restore)
       // A file may come from somebody else: a figure in its instructions is no proof.
       const facts = [seen?.text ?? tex, keep.always, ...memory, ...history.filter((m) => m.role === 'user').map((m) => m.text)].join('\n')
       let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, facts) }))
       if (direct) steps = carry(steps, (s) => !s.check.length, history.length)
       const remembered = toRemember(r.remember, memory, q, seen?.text ?? tex)
       if (remembered.length) void latest.current.onSettings({ memory: [...memory, ...remembered] })
-      setMsgs((m) => [...m, { role: 'assistant', text: String(r.reply ?? '').trim() || (steps.length ? 'Done.' : 'I have nothing to add to that.'), ...(steps.length ? { steps } : {}), ...(remembered.length ? { remembered } : {}) }])
+      setMsgs((m) => [...m, { role: 'assistant', text: restore(String(r.reply ?? '')).trim() || (steps.length ? 'Done.' : 'I have nothing to add to that.'), ...(steps.length ? { steps } : {}), ...(remembered.length ? { remembered } : {}) }])
     } catch (e) {
       if (id === run.current) setError(String(e).replace(/^Error: /, ''))
     } finally {
@@ -153,11 +162,12 @@ export function AssistantPane(p: Props) {
     const steps = next(msgs[at].steps ?? [])
     setMsgs((m) => m.map((x, i) => (i === at ? { ...x, steps } : x)))
   }
-  const undo = (at: number): void => {
-    if (!undos.current.get(at)?.()) return setError('You changed something since. Press ⌘Z to go back step by step, or use File → Version History.')
+  const undo = (at: number): boolean => {
+    if (!undos.current.get(at)?.()) return false
     undos.current.delete(at)
     setError(null)
     change(at, (steps) => steps.map((s) => (s.state === 'done' ? { ...s, state: 'undone' } : s)))
+    return true
   }
 
   const asked = useRef(0)
@@ -248,7 +258,7 @@ export function AssistantPane(p: Props) {
                       canUndo={undos.current.has(at)}
                       onDo={(which) => change(at, (steps) => carry(steps, which, at))}
                       onSkip={(n) => change(at, (steps) => steps.map((s, i) => (i === n ? { ...s, state: 'skipped' } : s)))}
-                      onUndo={() => undo(at)}
+                      onUndo={() => !undo(at) && setError(CHANGED_SINCE)}
                       onShowLetter={p.onShowLetter}
                     />
                   )}

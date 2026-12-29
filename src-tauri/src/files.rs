@@ -98,7 +98,7 @@ pub async fn import_dropped(
         .map_err(|e| e.to_string())?
 }
 
-fn decode(bytes: Vec<u8>) -> String {
+pub fn decode(bytes: Vec<u8>) -> String {
     match String::from_utf8(bytes) {
         Ok(s) => s,
         Err(e) => e.into_bytes().iter().map(|&b| b as char).collect(),
@@ -388,6 +388,8 @@ pub async fn save_file<R: Runtime>(
     Ok(())
 }
 
+/// `replace`: they said so. Otherwise only a PDF that this app wrote is written again; `known` is for those of older
+/// versions, which can't be told from what is in them.
 #[tauri::command]
 pub async fn write_pdf_beside(
     granted: State<'_, Granted>,
@@ -395,6 +397,7 @@ pub async fn write_pdf_beside(
     doc_id: String,
     path: String,
     replace: bool,
+    known: bool,
 ) -> Result<String, String> {
     let src = Path::new(&path);
     granted.check(src)?;
@@ -412,10 +415,16 @@ pub async fn write_pdf_beside(
     let bytes = last_pdf(&state, &doc_id).ok_or("Nothing compiled yet.")?;
     match tokio::fs::symlink_metadata(&target).await {
         Ok(m) if !m.is_file() => return Err(format!("{} is not a regular file.", called(&target))),
-        Ok(_) if !replace => return Err("EXISTS".into()),
+        // Somebody's own PDF can have that name, and one of ours may have been signed since.
+        Ok(_) if !replace => {
+            let there = tokio::fs::read(&target).await.unwrap_or_default();
+            if !(crate::seal::is_ours(&there) || known && crate::seal::from_the_engine(&there)) {
+                return Err("EXISTS".into());
+            }
+        }
         _ => {}
     }
-    atomic_write(&target, &bytes).await?;
+    atomic_write(&target, &crate::seal::sealed(bytes)).await?;
     granted.grant(&target);
     Ok(target.to_string_lossy().to_string())
 }

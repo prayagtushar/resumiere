@@ -83,6 +83,15 @@ export function withStatus(j: JobInfo, status: JobStatus, now = new Date()): Job
   return { ...rest, status, sent: j.status === 'preparing' && (!j.sent || unsent !== today(now)) ? today(now) : j.sent }
 }
 
+/** What was changed in a job, put on top of what it says by now: somebody may have written in it since. */
+export function jobChange(was: JobInfo, now: JobInfo): (job: JobInfo) => JobInfo {
+  const changed = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => was[k as keyof JobInfo] !== now[k as keyof JobInfo])
+  return (job) => {
+    const all = { ...job, ...Object.fromEntries(changed.map((k) => [k, now[k as keyof JobInfo]])) }
+    return Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as unknown as JobInfo
+  }
+}
+
 /** The web address in a saved link, or null when it is something else ("LinkedIn", "from Ana"). */
 export function webLink(link: string): string | null {
   const l = link.trim()

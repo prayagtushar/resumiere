@@ -6,12 +6,18 @@ const MAX_TEXT = 5000
 const MAX_ITEMS = 200
 
 const str = (v: unknown, max = MAX_TEXT): string => (typeof v === 'string' ? v.slice(0, max) : typeof v === 'number' ? String(v) : '')
-const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v.slice(0, MAX_ITEMS) : [])
+/** Whoever writes a file by hand leaves out the list around its only item. */
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v && (typeof v === 'string' || typeof v === 'object') ? [v] : [])
+const arr = (v: unknown): unknown[] => list(v).slice(0, MAX_ITEMS)
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+/** An item that is written as plain text, which is what goes under `key`. */
+const as = (key: string, v: unknown): Record<string, unknown> => (typeof v === 'string' ? { [key]: v } : obj(v))
+/** And the other way round: a line written as an item. */
+const line = (v: unknown): string => str(typeof v === 'object' ? obj(v).text : v)
 const id = (v: unknown): string => (typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : newId())
 
 function entry(v: unknown): Entry {
-  const e = obj(v)
+  const e = as('title', v)
   return {
     id: id(e.id),
     title: str(e.title),
@@ -20,9 +26,9 @@ function entry(v: unknown): Entry {
     location: str(e.location),
     url: str(e.url),
     urlLabel: str(e.urlLabel),
-    bullets: arr(e.bullets).map((b) => str(b)),
+    bullets: arr(e.bullets).map(line),
     ...(e.hidden === true ? { hidden: true } : {}),
-    ...(arr(e.aside).length ? { aside: arr(e.aside).map((b) => str(b)) } : {})
+    ...(arr(e.aside).length ? { aside: arr(e.aside).map(line) } : {})
   }
 }
 
@@ -35,9 +41,9 @@ function section(v: unknown): Section | null {
     case 'entries':
       return { ...base, kind: 'entries', items: arr(s.items).map(entry) }
     case 'skills':
-      return { ...base, kind: 'skills', items: arr(s.items).map((r) => ({ id: id(obj(r).id), label: str(obj(r).label, 200), value: str(obj(r).value) })) }
+      return { ...base, kind: 'skills', items: arr(s.items).map((r) => as('value', r)).map((r) => ({ id: id(r.id), label: str(r.label, 200), value: str(r.value) })) }
     case 'list':
-      return { ...base, kind: 'list', items: arr(s.items).map((r) => ({ id: id(obj(r).id), text: str(obj(r).text) })) }
+      return { ...base, kind: 'list', items: arr(s.items).map((r) => as('text', r)).map((r) => ({ id: id(r.id), text: str(r.text) })) }
     default:
       return null
   }
@@ -123,12 +129,13 @@ export function parseResume(content: string, knownTemplates: readonly string[]):
   const data = obj(d.data)
   if (d.format !== 'resume-builder' || !d.data) return null
   const b = obj(data.basics)
+  const accent = str(d.accent).replace(/^#/, '')
   return {
     format: 'resume-builder',
     version: 1,
     template: typeof d.template === 'string' && knownTemplates.includes(d.template) ? d.template : knownTemplates[0],
     font: font(d.font),
-    ...(typeof d.accent === 'string' && /^[0-9A-F]{6}$/i.test(d.accent) ? { accent: d.accent.toUpperCase() } : {}),
+    ...(/^[0-9A-F]{6}$/i.test(accent) ? { accent: accent.toUpperCase() } : {}),
     ...page(d.page),
     ...job(d.job),
     ...letter(d.letter),
@@ -140,7 +147,7 @@ export function parseResume(content: string, knownTemplates: readonly string[]):
         email: str(b.email, 200),
         phone: str(b.phone, 100),
         location: str(b.location, 200),
-        links: arr(b.links).map((l) => ({ id: id(obj(l).id), label: str(obj(l).label, 200), url: str(obj(l).url, 2000) }))
+        links: arr(b.links).map((l) => as('url', l)).map((l) => ({ id: id(l.id), label: str(l.label, 200), url: str(l.url, 2000) }))
       },
       sections: arr(data.sections)
         .map(section)
@@ -161,6 +168,9 @@ export function fileText(doc: ResumeDoc): string {
 const TOP_KEYS = new Set(['format', 'version', 'template', 'font', 'accent', 'page', 'job', 'letter', 'instructions', 'data'])
 const KINDS = new Set(['text', 'entries', 'skills', 'list'])
 
+/** Nothing anybody would miss. */
+const empty = (v: unknown): boolean => v === undefined || v === null || v === false || v === '' || (typeof v === 'object' && Object.values(v).every(empty))
+
 export function resumeLosses(content: string, knownTemplates: readonly string[]): string[] {
   let raw: unknown
   try {
@@ -174,31 +184,54 @@ export function resumeLosses(content: string, knownTemplates: readonly string[])
   if (typeof d.template === 'string' && !knownTemplates.includes(d.template)) out.push(`the “${d.template.slice(0, 60)}” template is not installed`)
   const extra = Object.keys(d).filter((k) => !TOP_KEYS.has(k))
   if (extra.length) out.push(`unknown settings (${extra.slice(0, 3).join(', ')})`)
-  const sections = Array.isArray(obj(d.data).sections) ? (obj(d.data).sections as unknown[]) : []
+  const sections = list(obj(d.data).sections)
   const unknown = sections.filter((s) => !KINDS.has(obj(s).kind as string)).length
   if (unknown) out.push(`${unknown} section${unknown === 1 ? '' : 's'} of an unknown kind`)
   // What the file says beside what is kept of it: whatever comes out shorter was cut.
   const kept = parseResume(content, knownTemplates)
   let long = 0
   let many = false
-  const compare = (was: unknown, now: unknown): void => {
-    if (typeof now === 'string') {
-      if (typeof was === 'string' && was.length > now.length && was.startsWith(now)) long = Math.max(long, now.length)
-    } else if (Array.isArray(now)) {
-      const from = Array.isArray(was) ? was : []
+  const lost = new Set<string>()
+  const compare = (was: unknown, now: unknown, name: string): void => {
+    if (empty(was)) return
+    if (Array.isArray(now)) {
+      const from = list(was)
+      if (!from.length) lost.add(name)
       many ||= from.length > now.length
-      now.forEach((x, i) => compare(from[i], x))
-    } else if (now && typeof now === 'object') for (const [k, x] of Object.entries(now)) if (!/^(?:id|kind|column|status|sent)$/.test(k)) compare(obj(was)[k], x)
+      return now.forEach((x, i) => compare(from[i], x, name))
+    }
+    if (now && typeof now === 'object') {
+      // Written as plain text, it is in one of the fields.
+      if (typeof was !== 'object') return compare(was, Object.entries(now).find(([k, x]) => k !== 'id' && x)?.[1], name)
+      for (const [k, x] of Object.entries(was!)) if (!/^(?:id|kind)$/.test(k)) k in now ? compare(x, (now as Record<string, unknown>)[k], k) : empty(x) || lost.add(k)
+      return
+    }
+    if (typeof now !== 'string') return void (was === now || lost.add(name))
+    // The other way round: a line written as an item.
+    if (typeof was === 'object' && !Array.isArray(was)) {
+      for (const [k, x] of Object.entries(was!)) if (!/^(?:id|text)$/.test(k) && !empty(x)) lost.add(k)
+      return 'text' in was! ? compare(was.text, now, name) : void 0
+    }
+    const text = String(was)
+    if (now && typeof was === 'string' && text.length > now.length && text.startsWith(now)) long = Math.max(long, now.length)
+    else if (text !== now) lost.add(name)
   }
   if (kept) {
-    compare({ ...obj(d.data), sections: sections.filter((s) => KINDS.has(obj(s).kind as string)) }, kept.data)
-    compare(d.job, kept.job)
+    compare({ ...obj(d.data), sections: sections.filter((s) => KINDS.has(obj(s).kind as string)) }, kept.data, 'data')
+    compare(d.job, kept.job ?? emptyJob(), 'job')
     const text = long
     long = 0
-    compare(d.letter, kept.letter)
+    compare(d.letter, kept.letter, 'letter')
+    if (typeof d.instructions !== 'string' || d.instructions.trim()) compare(d.instructions, kept.instructions ?? '', 'instructions')
+    compare(d.page, { paper: 'letter', fit: 0, ...kept.page }, 'page')
+    if (kept.font) compare(d.font, kept.font, 'font')
+    else if (!empty(d.font)) lost.add('font')
+    if (!empty(d.accent) && !kept.accent) lost.add('accent')
     if (long) out.push(`a cover letter longer than ${long.toLocaleString()} characters`)
     if (text) out.push(`text longer than ${text.toLocaleString()} characters`)
   }
   if (many) out.push(`lists longer than ${MAX_ITEMS} items`)
+  const names = [...lost]
+  if (names.length) out.push(`parts it can’t read (${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''})`)
   return out
 }

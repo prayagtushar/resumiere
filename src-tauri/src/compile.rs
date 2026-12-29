@@ -471,6 +471,29 @@ mod tests {
         }
     }
 
+    /// "Oﬀice" is found by nobody who looks for "Office".
+    #[tokio::test]
+    async fn joined_letters_read_back_as_letters() {
+        for font in [
+            "texgyrepagella-regular.otf",
+            "texgyreheros-regular.otf",
+            "lmroman10-regular.otf",
+        ] {
+            let src = format!("\\documentclass{{article}}\\usepackage{{fontspec}}\\setmainfont{{{font}}}\\begin{{document}}Office staff, efficient, affluent, waffle, find, fly\\end{{document}}");
+            let (o, pdf) = compile(&src, Arc::new(Notify::new())).await;
+            assert!(matches!(o, Outcome::Ok { .. }), "{font}: {o:?}");
+            let pdf = pdf.unwrap();
+            if let Ok(dir) = std::env::var("RB_JOINED_PDF") {
+                std::fs::write(format!("{dir}/{font}.pdf"), &pdf).unwrap();
+            }
+            let tail = String::from_utf8_lossy(&pdf[pdf.len().saturating_sub(6000)..]).into_owned();
+            assert!(
+                tail.contains("<006600660069>") && tail.contains("<00660066006C>"),
+                "{font}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn greek_reads_back_as_greek() {
         let src = "\\documentclass{article}\\usepackage{fontspec}\\setmainfont{SourceSansPro-Regular.otf}\\begin{document}αβγδ ικλ υφχψω Δ\\end{document}";

@@ -100,6 +100,13 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
   )
 }
 
+/** A window that has again what was typed into it before: without that, then. */
+export const StartOver = ({ what, onClick }: { what: string; onClick(): void }): ReactNode => (
+  <button type="button" className="absolute right-0 top-0 text-[12.5px] text-accent hover:underline" title={what} onClick={onClick}>
+    Start over
+  </button>
+)
+
 type Ref = RefObject<HTMLElement | null>
 
 /** Where the work begins on a screen just opened. It gets the focus, unless something else has it. */

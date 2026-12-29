@@ -2,7 +2,7 @@ import { act } from 'react'
 import { EditorView } from '@codemirror/view'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Entry, JobInfo, ResumeDoc } from '../src/shared/resume/types'
-import { again, box, button, chat, click, edit, file, key, later, pane, person, reply, ROOT, saved, say, start, stop, titled, type, wait, type World } from './helpers/app'
+import { box, button, chat, click, edit, file, key, later, launch, pane, person, reply, ROOT, saved, say, start, stop, titled, type, wait, type World } from './helpers/app'
 
 vi.mock('../src/renderer/src/components/PdfPreview', () => ({ PdfPreview: ({ info }: { info?: unknown }) => info ?? null }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ ask: async () => true, message: async () => 'Save' }))
@@ -170,7 +170,7 @@ describe('what is kept for a file', () => {
     expect(chat()).not.toContain('65 people')
     await stop()
     // The other one has it, also in the next session, and after a new name before the assistant was opened.
-    await again(Object.fromEntries(w.files), `${ROOT}/Dana Whitlock.resume`)
+    await launch(Object.fromEntries(w.files), `${ROOT}/Dana Whitlock.resume`, { strict: true })
     await open('Dana Whitlock.resume')
     await rename('Dana Whitlock.resume', 'Dana W')
     await click('Assistant')

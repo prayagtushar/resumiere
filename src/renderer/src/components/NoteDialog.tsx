@@ -5,7 +5,8 @@ import { letterGaps } from '../../../shared/resume/letter'
 import { chatWhole, firstGap, note, noteKinds, NOTES, type Note, type NoteKind } from '../../../shared/resume/note'
 import { refereesOf } from '../../../shared/resume/personal'
 import { newId, type ResumeDoc } from '../../../shared/resume/types'
-import { Dialog, PdfChip, Segmented, Spinner, Switch } from './ui'
+import { forgetLeft, leave, leftIn } from '../lib/left'
+import { Dialog, PdfChip, Segmented, Spinner, StartOver, Switch } from './ui'
 
 /** The PDF that goes with a message. */
 export interface Attachment {
@@ -36,6 +37,7 @@ const TITLES: Record<NoteKind, string> = {
 }
 
 const helloOf = (body: string): string => body.split('\n')[0]
+type Written = Partial<Record<NoteKind, Note>>
 
 /** An application, a follow-up, a thank-you or an answer, written for you to look over and send from your own mail.
  *  `kind` is what it starts with; what else fits the moment is a click away. */
@@ -43,10 +45,38 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   const [kind, setKind] = useState(first)
   const all = doc.job ? noteKinds(doc.job) : []
   const kinds = all.includes(first) ? all : [first]
-  // Each keeps what was typed into it.
-  const [written, setWritten] = useState<Partial<Record<NoteKind, Note>>>(() => ({ [first]: note(first, doc) }))
+  // Each keeps what was typed into it, also when the window is closed too soon. Once the job says something else, a new
+  // one is written.
+  const place = `note ${first} ${[doc.job?.company, doc.job?.role, doc.job?.link].join(' · ')}`
+  const [made] = useState(() => note(first, doc))
+  const [kept, setKept] = useState(() => {
+    const was = leftIn<{ made: string; written: Written }>(place)
+    return was?.made === JSON.stringify(made) ? was.written : null
+  })
+  const [written, setWritten] = useState<Written>(kept ?? { [first]: made })
+  const typed = useRef(!!kept)
+  const sent = useRef(false)
+  const now = useRef(written)
+  now.current = written
+  useEffect(
+    () => () => {
+      if (typed.current && !sent.current) leave(place, { made: JSON.stringify(made), written: now.current })
+      else forgetLeft(place)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  )
   const v = written[kind]!
-  const setV = (next: Note): void => setWritten({ ...written, [kind]: next })
+  const setV = (next: Note): void => {
+    typed.current = true
+    setWritten({ ...written, [kind]: next })
+  }
+  const startOver = (): void => {
+    typed.current = false
+    setKind(first)
+    setWritten({ [first]: made })
+    setKept(null)
+  }
   const go = (to: NoteKind): void => {
     if (!written[to]) {
       const made = note(to, doc)
@@ -69,22 +99,22 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   const [keep, setKeep] = useState(true)
   const [mine, setMine] = useState(false)
   useEffect(() => {
-    if (!again) return
-    const plain = v.body
+    if (!again || kept) return
+    const plain = made.body
     void window.api.answers().then((answers) => {
       if (!answers.length) return
       setWritten((w) => (w[first]?.body === plain ? { ...w, [first]: { ...w[first], body: note(first, doc, answers).body } } : w))
       setMine(true)
     }, () => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [kept])
   useEffect(() => {
     const gap = firstGap(text.current!.value)
     if (!gap && !v.to) return to.current!.focus()
     text.current!.focus({ preventScroll: true })
     text.current!.setSelectionRange(...(gap ?? [0, 0]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mine])
+  }, [mine, kept])
   // "Office Manager - [location]": what a post wants in the subject can be left open too.
   const inSubject = kind === 'chat' ? [] : letterGaps(v.subject)
   const inText = letterGaps(v.body)
@@ -109,6 +139,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   const company = doc.job?.company.trim()
   const send = (how: Promise<unknown>): void =>
     void how.then(() => {
+      sent.current = true
       onSent(kind)
       onClose()
     }, onError)
@@ -117,7 +148,11 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
     if (!attach) return send(window.api.writeMail(v.to, v.subject, v.body))
     setBusy(true)
     void (kind === 'chat' ? attach.chat(whole, v.body) : attach.mail(v.to, v.subject, v.body))
-      .then((ok) => ok && onClose(), onError)
+      .then((ok) => {
+        if (!ok) return
+        sent.current = true
+        onClose()
+      }, onError)
       .finally(() => setBusy(false))
   }
   const copy = (): void => {
@@ -179,10 +214,13 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
             </label>
           )}
         </div>
-        <label className="block">
-          <span className="label">Message</span>
-          <textarea ref={text} className="field block max-h-[max(9rem,calc(100vh-22.5rem))]" rows={12} value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} />
-        </label>
+        <div className="relative">
+          {kept && <StartOver what="Writes it anew, without what you typed before" onClick={startOver} />}
+          <label className="block">
+            <span className="label">Message</span>
+            <textarea ref={text} className="field block max-h-[max(9rem,calc(100vh-22.5rem))]" rows={12} value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} />
+          </label>
+        </div>
         {(gaps.length > 0 || (again && kind === first)) && (
           <div className="-mt-1 flex min-h-6 items-center gap-3">
             {gaps.length > 0 && (

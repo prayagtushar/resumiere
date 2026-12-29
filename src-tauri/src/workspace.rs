@@ -222,7 +222,11 @@ impl Ws {
         let d = self.resolve(dir)?;
         let stem = name.trim().trim_end_matches(&format!(".{ext}")).to_string();
         let p = self.unique(&d, &stem, Some(ext));
-        std::fs::write(&p, content).map_err(|e| e.to_string())?;
+        std::fs::write(&p, content).map_err(|e| {
+            // On a full disk an empty one would stay in the list.
+            let _ = std::fs::remove_file(&p);
+            e.to_string()
+        })?;
         Ok(self.rel(&p))
     }
 

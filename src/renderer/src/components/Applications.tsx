@@ -24,7 +24,8 @@ interface Props {
   onOpen(abs: string): void
   onNew(): void
   onChooseFolder(): void
-  onSetJob(abs: string, job: JobInfo): Promise<void>
+  /** Only what changed between the two is written. */
+  onSetJob(abs: string, was: JobInfo, now: JobInfo): Promise<void>
   /** A new status put a row in another group: say which, and offer to take it back. */
   onMoved(text: string, undo: () => void): void
   /** The list went to the clipboard, or not. */
@@ -120,9 +121,9 @@ export function Applications(p: Props) {
       p.onCopied('The list couldn’t be copied. Try again.', true)
     }
   }
-  const put = (r: Row, job: JobInfo): void => {
+  const put = (r: Row, job: JobInfo, was = r.job): void => {
     setChanged((c) => ({ ...c, [r.abs]: { doc: r.doc, job } }))
-    void p.onSetJob(r.abs, job).catch(() => setChanged((c) => ({ ...c, [r.abs]: undefined })))
+    void p.onSetJob(r.abs, was, job).catch(() => setChanged((c) => ({ ...c, [r.abs]: undefined })))
   }
   // The row is drawn anew in its other group; the keyboard goes along with it.
   const list = useRef<HTMLDivElement>(null)
@@ -142,7 +143,7 @@ export function Applications(p: Props) {
     })
   const change = (r: Row, job: JobInfo): void => {
     put(r, job)
-    if (groupOf(job) !== groupOf(r.job)) p.onMoved(`${r.job.company || r.file} is now under “${groupOf(job)}”.`, () => put(r, r.job))
+    if (groupOf(job) !== groupOf(r.job)) p.onMoved(`${r.job.company || r.file} is now under “${groupOf(job)}”.`, () => put(r, r.job, job))
   }
 
   return (

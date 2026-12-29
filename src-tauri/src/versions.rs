@@ -147,7 +147,9 @@ impl Store {
         if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
             return Err("Unknown version.".into());
         }
-        std::fs::read_to_string(self.dir(doc).join(id))
+        // An old LaTeX file isn't always UTF-8.
+        std::fs::read(self.dir(doc).join(id))
+            .map(crate::files::decode)
             .map_err(|_| "That version is no longer available.".into())
     }
 
@@ -276,6 +278,21 @@ mod tests {
         assert_eq!(s.list(doc)[1].at, t - MIN);
         s.keep(doc, None, b"three", false, t + 30 * MIN).unwrap();
         assert_eq!(texts(&s, doc), ["three", "two", "opened"]);
+    }
+
+    #[test]
+    fn an_old_file_that_is_not_utf8_can_be_read_again() {
+        let s = tmp("latin1");
+        let doc = Path::new("/r/cv.tex");
+        s.keep(
+            doc,
+            Some((MIN, b"R\xe9sum\xe9".to_vec())),
+            "Résumé".as_bytes(),
+            false,
+            90 * MIN,
+        )
+        .unwrap();
+        assert_eq!(texts(&s, doc), ["Résumé", "Résumé"]);
     }
 
     #[test]

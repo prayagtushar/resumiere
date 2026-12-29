@@ -26,7 +26,7 @@ static BFCHAR: LazyLock<Regex> =
 static BFRANGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)beginbfrange(.*?)endbfrange").unwrap());
 /// Text-map targets that are never what a resume means, and what they should read as.
-const FIXES: [(&str, &str); 10] = [
+const FIXES: [(&str, &str); 12] = [
     ("2010", "002D"),
     ("2011", "002D"),
     ("0251", "03B1"),
@@ -37,6 +37,9 @@ const FIXES: [(&str, &str); 10] = [
     ("0278", "03C6"),
     ("AB53", "03C7"),
     ("2206", "0394"),
+    // "ffi" and "ffl" come out as the sign for "ff" and a letter, and nobody finds "Office" that way.
+    ("FB000069", "006600660069"),
+    ("FB00006C", "00660066006C"),
 ];
 static HEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<([0-9A-Fa-f]+)>").unwrap());
 

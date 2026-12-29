@@ -243,7 +243,7 @@ export interface RendererApi {
   /** `fresh` starts a new version in the history, however recent the last one is. `unopened` is for one that is
    *  changed without being opened: it doesn't become a recent file. */
   saveFile(path: string, content: string, fresh?: boolean, unopened?: boolean): Promise<void>
-  writePdfBeside(docId: string, path: string, replace: boolean): Promise<string>
+  writePdfBeside(docId: string, path: string, replace: boolean, known: boolean): Promise<string>
   peekFile(path: string): Promise<string>
   /** Earlier versions of a saved file, newest first. Times are in ms. */
   listVersions(path: string): Promise<FileVersion[]>

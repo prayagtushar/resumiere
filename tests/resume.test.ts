@@ -162,7 +162,7 @@ describe('loading .resume files safely', () => {
       JSON.stringify({
         format: 'resume-builder',
         template: 'no-such-template',
-        data: { basics: { name: 42, links: 'x' }, sections: [{ kind: 'entries', items: [{ bullets: [1, null, 'ok'] }] }, { kind: 'evil' }, null] }
+        data: { basics: { name: 42, links: 7 }, sections: [{ kind: 'entries', items: [{ bullets: [1, null, 'ok'] }] }, { kind: 'evil' }, null] }
       }),
       ids
     )!

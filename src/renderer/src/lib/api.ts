@@ -42,7 +42,7 @@ export const api: RendererApi = {
   openFile: () => invoke('open_file_dialog'),
   openPath: (path) => invoke('open_path', { path }),
   saveFile: (path, content, fresh = false, unopened = false) => invoke('save_file', { path, content, fresh, unopened }),
-  writePdfBeside: (docId, path, replace) => invoke('write_pdf_beside', { docId, path, replace }),
+  writePdfBeside: (docId, path, replace, known) => invoke('write_pdf_beside', { docId, path, replace, known }),
   listVersions: (path) => invoke('list_versions', { path }),
   readVersion: (path, id) => invoke('read_version', { path, id }),
   peekFile: (path) => invoke('peek_file', { path }),

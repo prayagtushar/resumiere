@@ -115,8 +115,11 @@ fn lines(all: Vec<String>, most: usize, longest: usize) -> Vec<String> {
         .collect()
 }
 
-/// Whole or not at all: it holds what people wrote.
+/// Whole or not at all: it holds what people wrote. One that can't be read any more is set aside, not written over.
 fn keep(path: &std::path::Path, s: &Stored) -> Result<(), String> {
+    if std::fs::read(path).is_ok_and(|b| serde_json::from_slice::<Stored>(&b).is_err()) {
+        let _ = std::fs::rename(path, path.with_extension("damaged.json"));
+    }
     let part = path.with_extension("part");
     std::fs::write(&part, serde_json::to_string_pretty(s).unwrap())
         .and_then(|()| std::fs::rename(&part, path))
@@ -239,6 +242,20 @@ mod tests {
         assert_eq!(after("none", r#"{"aiProvider":""}"#), "");
         assert_eq!(after("none", r#"{"aiProvider":"something"}"#), "none");
         assert_eq!(after("", r#"{"aiIfUnset":"something"}"#), "");
+    }
+
+    #[test]
+    fn one_that_is_damaged_is_set_aside() {
+        let dir = std::env::temp_dir().join(format!("rb-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        std::fs::write(&path, r#"{"memory":["Led 14 people"#).unwrap();
+        keep(&path, &Stored::default()).unwrap();
+        keep(&path, &Stored::default()).unwrap();
+        let aside = std::fs::read_to_string(dir.join("settings.damaged.json")).unwrap();
+        assert!(aside.contains("Led 14 people"));
+        assert!(serde_json::from_slice::<Stored>(&std::fs::read(&path).unwrap()).is_ok());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

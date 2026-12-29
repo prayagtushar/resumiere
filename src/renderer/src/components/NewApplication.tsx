@@ -1,12 +1,13 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ResumeFile } from './Applications'
 import { earlier, saysEarlier, type Application } from '../../../shared/resume/before'
 import { applicationName } from '../../../shared/resume/job'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
+import { forgetLeft, leave, leftIn } from '../lib/left'
 import { onlyLink, samePost, type PagePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField } from './DayField'
-import { Dialog, getButton, hasButton, Spinner } from './ui'
+import { Dialog, getButton, hasButton, Spinner, StartOver } from './ui'
 
 export interface NewApplicationInput {
   /** File to copy; null for the resume that is open. */
@@ -17,6 +18,14 @@ export interface NewApplicationInput {
   post: string
   /** The last day to apply, YYYY-MM-DD, or empty. */
   closes: string
+}
+
+interface Typed {
+  /** What the window was opened with. */
+  from: string
+  v: PagePost & { link: string; closes: string }
+  base: string
+  typed: { company: boolean; role: boolean; link: boolean; closes: boolean }
 }
 
 interface Props {
@@ -45,11 +54,46 @@ export function NewApplication({ files, current, post = '', link = '', sent, rea
   const others = files.filter((f) => f.abs !== current?.abs)
   const own = others.filter((f) => !before.some((b) => b.abs === f.abs))
   const copies = others.filter((f) => !own.includes(f))
-  const [base, setBase] = useState(general ?? (current ? '' : ((own[0] ?? copies[0])?.abs ?? '')))
-  const [v, setV] = useState({ ...(sent ?? readPost(post)), link, post, closes: sent?.closes || closingDay(post, a4) })
+  const from = JSON.stringify([post, link, sent])
+  const fresh = (): Typed => ({
+    from,
+    v: { ...(sent ?? readPost(post)), link, post, closes: sent?.closes || closingDay(post, a4) },
+    base: general ?? (current ? '' : ((own[0] ?? copies[0])?.abs ?? '')),
+    typed: { company: false, role: false, link: false, closes: false }
+  })
+  // Closed too soon, it goes on where it was, unless it is opened for another job.
+  const [kept, setKept] = useState(() => {
+    const was = leftIn<Typed>('application')
+    return was?.from === from && !readLink ? was : null
+  })
+  const [start] = useState(() => (kept ? { ...kept, base: others.some((f) => f.abs === kept.base) ? kept.base : fresh().base } : fresh()))
+  const [base, setBase] = useState(start.base)
+  const [v, setV] = useState(start.v)
   const [busy, setBusy] = useState(false)
   // What was typed stays. What came with the post follows the post.
-  const typed = useRef({ company: false, role: false, link: false, closes: false })
+  const typed = useRef(start.typed)
+  const done = useRef(false)
+  const now = useRef(v)
+  now.current = v
+  const chosen = useRef(base)
+  chosen.current = base
+  useEffect(
+    () => () => {
+      if (done.current || JSON.stringify(now.current) === JSON.stringify(fresh().v)) forgetLeft('application')
+      else leave('application', { from, v: now.current, base: chosen.current, typed: typed.current })
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  )
+  const box = useRef<HTMLTextAreaElement>(null)
+  const startOver = (): void => {
+    const anew = fresh()
+    typed.current = anew.typed
+    setV(anew.v)
+    setBase(anew.base)
+    setKept(null)
+    box.current?.focus()
+  }
   const name = applicationName(v.company, v.role)
   const ok = !!name && (!!current || !!base) && !busy
   const had = useMemo(() => (busy ? null : earlier(before, v)), [before, busy, v.company, v.role, v.link])
@@ -73,8 +117,13 @@ export function NewApplication({ files, current, post = '', link = '', sent, rea
     setBusy(true)
     // A link alone is where the post is, not what it says.
     const alone = onlyLink(v.post)
+    done.current = true
     await onCreate({ base: base || null, ...v, ...(alone && { post: '', link: v.link || alone }) }).finally(() => setBusy(false))
   }
+  // Still open after that, it didn't come to a copy.
+  useEffect(() => {
+    if (!busy) done.current = false
+  }, [busy])
   return (
     <Dialog
       title="New application"
@@ -83,7 +132,7 @@ export function NewApplication({ files, current, post = '', link = '', sent, rea
       footer={
         <>
           <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{name && `Saves as “${name}”`}</span>
-          <button className="btn" onClick={onClose}>
+          <button className="btn" onClick={() => ((done.current = true), onClose())}>
             Cancel
           </button>
           <button className="btn btn-primary" disabled={!ok} onClick={() => void create()}>
@@ -101,12 +150,14 @@ export function NewApplication({ files, current, post = '', link = '', sent, rea
       >
         <div className="relative">
           <span className="label">Job post</span>
-          {!v.post && !v.link && !hasButton() && (
+          {kept && <StartOver what="Without what you typed before" onClick={startOver} />}
+          {!kept && !v.post && !v.link && !hasButton() && (
             <button type="button" className="absolute right-0 top-0 text-[12.5px] text-accent hover:underline" title="Puts a button in your browser. On LinkedIn, Indeed or any other site, one click sends the job here" onClick={getButton}>
               Save jobs from your browser…
             </button>
           )}
           <PostBox
+            box={box}
             autoFocus={!post}
             placeholder="Paste the post or its link here, or drop its file. The company and role are filled in for you. Optional."
             value={v.post}

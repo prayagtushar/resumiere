@@ -22,6 +22,7 @@ mod paths;
 mod pdf_text;
 mod print;
 mod quit;
+mod seal;
 mod services;
 mod settings;
 mod share;
@@ -148,9 +149,22 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
     if listed.first().map(String::as_str) != Some("Résumé – test") {
         return Err(format!("File > Open Recent shows {listed:?}"));
     }
-    let pdf =
-        files::write_pdf_beside(granted, state.clone(), "smoke-glyphs".into(), p, false).await?;
-    let pdf_ok = std::fs::read(&pdf).is_ok_and(|b| b == resume);
+    // Written again as long as it is this app's, and left alone once it was signed.
+    let beside = || {
+        files::write_pdf_beside(
+            app.state(),
+            app.state(),
+            "smoke-glyphs".into(),
+            p.clone(),
+            false,
+            false,
+        )
+    };
+    beside().await?;
+    let pdf = beside().await?;
+    let pdf_ok = std::fs::read(&pdf).is_ok_and(|b| b == seal::sealed(resume.clone()));
+    std::fs::write(&pdf, [&resume[..], b"signed"].concat()).map_err(|e| e.to_string())?;
+    let signed_kept = beside().await.is_err_and(|e| e == "EXISTS");
     let export = files::export_bytes(&state, "pdf", Some("smoke-glyphs"), None, None)?;
     let printed = dir.join("printed.pdf");
     let sent = print::To::File(printed.clone());
@@ -164,7 +178,7 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
         Err(e) if e.contains("isn’t there any more") => {}
         other => return Err(format!("a file that is gone: {other:?}")),
     }
-    if !pdf_ok || !export.starts_with(b"%PDF-") {
+    if !pdf_ok || !signed_kept || !export.starts_with(b"%PDF-") {
         return Err("PDF beside the file or export is not a PDF".into());
     }
     Ok(format!(

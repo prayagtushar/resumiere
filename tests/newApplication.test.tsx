@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { NewApplication, type NewApplicationInput } from '../src/renderer/src/components/NewApplication'
+import { forgetLeft } from '../src/renderer/src/lib/left'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let root: Root | null = null
 afterEach(async () => {
   await act(async () => root?.unmount())
+  forgetLeft()
   document.body.replaceChildren()
 })
 

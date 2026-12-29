@@ -381,9 +381,10 @@ export function whereIs(edit: Edit, doc: Pick<ResumeDoc, 'data'>): string {
 }
 
 /** Email and web addresses in a text, also behind the words of a link, each written one way. A link is whatever the page
- *  makes one of (`inline` in tex.ts), odd characters and all. */
+ *  makes one of (`inline` in tex.ts), odd characters and all. Each kind is looked for by itself: an address in the words
+ *  of a link must not hide where it goes. */
 const ways = (text: string): string[] =>
-  [...text.matchAll(/\]\(([^)\s]+)\)|\\(?:href|url|nolinkurl)\s*(?:\[[^\]]*\]\s*)?\{((?:[^{}]|\{[^{}]*\})+)\}|(https?:\/\/[^\s<>()]+|\bwww\.[^\s<>()]+)|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|(?<![\w@.])((?:[\w-]+\.)+[a-z]{2,}\/[^\s{}<>)"]+)/gi)].map((m) => (m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]).toLowerCase().replace(/^(?:mailto:|https?:\/\/)?(?:www\.)?|[/.,;:!?'"\\{}\]*]+$/g, ''))
+  [/\]\(([^)\s]+)\)/g, /\\(?:href|url|nolinkurl)\s*(?:\[[^\]]*\]\s*)?\{((?:[^{}]|\{[^{}]*\})+)\}/g, /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g, /(https?:\/\/[^\s<>()]+|\bwww\.[^\s<>()]+)/gi, /(?<![\w@.])((?:[\w-]+\.)+[a-z]{2,}\/[^\s{}<>)"]+)/gi].flatMap((re) => [...text.matchAll(re)]).map((m) => m[1].toLowerCase().replace(/^(?:mailto:|https?:\/\/)?(?:www\.)?|[/.,;:!?'"\\{}\]*]+$/g, ''))
 
 /** Figures in it that neither the resume nor the person ever gave, and ways to reach them that they didn't type: a job
  *  post must not be able to send their calls elsewhere. */

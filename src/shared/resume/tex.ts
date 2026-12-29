@@ -125,7 +125,8 @@ export function inline(text: string, marks = MARKS): string {
     if (m[1] !== undefined) out.push(`\\textbf{${inline(m[1], marks)}}`)
     else if (m[2] !== undefined) out.push(`\\textit{${inline(m[2], marks)}}`)
     else if (m[5] !== undefined) out.push(bareUrl(m[5]))
-    else out.push(href(m[4], inline(m[3], STYLES)))
+    // A link is one line: a blank line inside \href ends the paragraph and the page isn't made.
+    else out.push(href(m[4], inline(m[3].replace(/[^\S\n]*\n\s*/g, ' '), STYLES)))
     last = m.index! + m[0].length
   }
   out.push(escText(text.slice(last)))

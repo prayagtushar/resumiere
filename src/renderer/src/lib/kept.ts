@@ -1,6 +1,7 @@
 import { fileText, parseResume, resumeLosses } from '../../../shared/resume/parse'
 import { renderers } from '../../../shared/resume/templates'
 import type { ResumeDoc } from '../../../shared/resume/types'
+import { dropChats } from './chats'
 
 const KEY = 'rb-recovery'
 
@@ -17,9 +18,16 @@ export type Kept = {
 }
 
 export function keep(k: Kept): void {
+  const text = JSON.stringify(k)
   try {
-    localStorage.setItem(KEY, JSON.stringify(k))
+    localStorage.setItem(KEY, text)
   } catch {
+    // No room left: what isn't saved yet matters more than old chats.
+    try {
+      dropChats(0)
+      localStorage.setItem(KEY, text)
+    } catch {
+    }
   }
 }
 export function forgetKept(): void {

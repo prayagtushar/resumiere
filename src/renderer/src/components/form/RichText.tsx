@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { PenLine, Scissors, Sparkles, SpellCheck, Target, TrendingUp, Undo2 } from 'lucide-react'
+import { MessageSquareText, PenLine, Scissors, SpellCheck, Target, TrendingUp, Undo2 } from 'lucide-react'
 import type { AiAction } from '../../../../shared/ipc'
 import { newNumbers } from '../../../../shared/resume/applyEdit'
 import { isUrl, makeLink, toggleMark, type Edited } from '../../../../shared/resume/editing'
@@ -253,10 +253,10 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
                 helper.ask!(value)
               }}
             >
-              <span className="mt-0.5 text-fg-muted"><Sparkles size={13} /></span>
+              <span className="mt-0.5 text-fg-muted"><MessageSquareText size={13} /></span>
               <span className="min-w-0">
-                <span className="block text-[13px]">Ask the assistant…</span>
-                <span className="block text-[11px] text-fg-faint">Say what should be different</span>
+                <span className="block text-[13px]">Ask for a change…</span>
+                <span className="block text-[11px] text-fg-faint">Tell the assistant what you want</span>
               </span>
             </button>
           )}

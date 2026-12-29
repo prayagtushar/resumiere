@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, BookText, Check, Plus, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
-import { ASSISTANT_SCHEMA, assistantPrompt, holdBack, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, recap, rulesText, texWords, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
+import { ASSISTANT_SCHEMA, assistantPrompt, holdBack, inLetter, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, recap, rulesText, texWords, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
 import { isJobPost } from '../../../shared/resume/readPost'
 import type { ResumeDoc } from '../../../shared/resume/types'
 import { aiLabel, aiReady } from '../lib/ai'
+import { readChat, saveChat } from '../lib/chats'
 import { Segmented, Spinner, useStartIn } from './ui'
 
 /** `check` names figures nobody gave: such an edit is always asked about. */
@@ -12,7 +13,7 @@ type Step = { edit: Edit; where: string; check: string[]; state?: 'done' | 'miss
 interface Msg {
   role: 'user' | 'assistant'
   text: string
-  /** The line of the resume they ask about. */
+  /** The part of the resume or letter they ask about. */
   quote?: string
   steps?: Step[]
   remembered?: string[]
@@ -31,8 +32,8 @@ interface Props {
   jd: string
   settings: Settings | null
   chatKey: string
-  /** Asked from elsewhere. With a `quote`, they say what about it. */
-  ask: { text: string; quote?: string } | null
+  /** Asked from elsewhere. With a `quote`, they say what about it, or pick one of the `ideas`. */
+  ask: { text: string; quote?: string; ideas?: string[] } | null
   /** Taken up: it isn't asked again, nor about another file. */
   onAsked(): void
   /** Does them in one step. `undo` takes that step back, as long as nothing came after it. */
@@ -49,26 +50,18 @@ const WITH_JOB = ['Tailor my resume to this job', 'Write the cover letter for th
 const WITHOUT_JOB = ['Make my three weakest bullets stronger', 'Tighten my summary', 'Ask me questions about my last job, then add what’s missing', 'Make it look calmer and fit on one page']
 const IN_TEX = ['Make my three weakest bullets stronger', 'Fix spelling and grammar', 'Ask me questions about my last job, then add what’s missing']
 
-const KEEP = 40
-const inLetter = (e: Edit): boolean => 'spot' in e && e.spot.on === 'letter'
 const UNDO = /^(?:please |no,? |ok,? )*(?:undo|revert|go back|take (?:it|that|this|them) back|put (?:it|that) back)(?: (?:that|it|this|them|all|please|the last (?:change|changes|one|edit)|those(?: changes)?))*[.!]*$/i
 const MEND = 'The page can’t be made since that change. Find out why and fix it, and keep what I asked for.'
 const CHANGED_SINCE = 'You changed something since. Press ⌘Z to go back step by step, or use File → Version History.'
-const load = (key: string): Msg[] => {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-    return Array.isArray(saved) ? saved.filter((m) => m && typeof m.text === 'string').map((m) => ({ ...m, quote: typeof m.quote === 'string' ? m.quote : undefined, steps: Array.isArray(m.steps) ? m.steps : undefined })) : []
-  } catch {
-    return []
-  }
-}
+const load = (key: string): Msg[] =>
+  (readChat(key) as Msg[]).filter((m) => m && typeof m.text === 'string').map((m) => ({ ...m, quote: typeof m.quote === 'string' ? m.quote : undefined, steps: Array.isArray(m.steps) ? m.steps : undefined }))
 
 export function AssistantPane(p: Props) {
   const ready = aiReady(p.settings)
-  const storeKey = `rb-assistant:${p.chatKey}`
-  const [msgs, setMsgs] = useState<Msg[]>(() => load(storeKey))
+  const [msgs, setMsgs] = useState<Msg[]>(() => load(p.chatKey))
   const [draft, setDraft] = useState('')
   const [quote, setQuote] = useState('')
+  const [ideas, setIdeas] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [rules, setRules] = useState(false)
@@ -85,13 +78,7 @@ export function AssistantPane(p: Props) {
   useStartIn(box, ready)
 
   // Saved under a file's name, a new resume keeps its chat.
-  useEffect(() => {
-    try {
-      if (msgs.length) localStorage.setItem(storeKey, JSON.stringify(msgs.slice(-KEEP)))
-      else localStorage.removeItem(storeKey)
-    } catch {
-    }
-  }, [msgs, storeKey])
+  useEffect(() => saveChat(p.chatKey, msgs), [msgs, p.chatKey])
   const stop = (): void => {
     run.current++
     setBusy(false)
@@ -199,6 +186,7 @@ export function AssistantPane(p: Props) {
       if (!ask.quote) return void send(ask.text, true)
       setRules(false)
       setQuote(ask.quote)
+      setIdeas(ask.ideas ?? [])
       requestAnimationFrame(() => box.current?.focus())
     })
     return () => window.clearTimeout(t)
@@ -258,20 +246,22 @@ export function AssistantPane(p: Props) {
                   <h2 className="text-[15px] font-semibold">What should I change?</h2>
                   <p className="mt-0.5 text-[12.5px] leading-relaxed text-fg-muted">{direct ? 'Say it in your own words. I edit the resume, you see each change here and on the page, and one press takes it back.' : 'Say it in your own words. I suggest the changes, and you pick the ones you like.'}</p>
                 </div>
-                <div className="space-y-1.5">
-                  {(!p.doc ? IN_TEX : p.jd.trim() ? WITH_JOB : WITHOUT_JOB).map((s) => (
-                    <button key={s} className="block w-full rounded-lg border border-line bg-surface px-3 py-2 text-left text-[12.5px] text-fg-muted transition-[background-color,color,transform] duration-150 ease-out hover:bg-surface-2 hover:text-fg active:scale-[0.98]" onClick={() => void send(s)}>
-                      {s}
-                    </button>
-                  ))}
-                </div>
+                {!quote && (
+                  <div className="space-y-1.5">
+                    {(!p.doc ? IN_TEX : p.jd.trim() ? WITH_JOB : WITHOUT_JOB).map((s) => (
+                      <button key={s} className="block w-full rounded-lg border border-line bg-surface px-3 py-2 text-left text-[12.5px] text-fg-muted transition-[background-color,color,transform] duration-150 ease-out hover:bg-surface-2 hover:text-fg active:scale-[0.98]" onClick={() => void send(s)}>
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
             {msgs.map((m, at) =>
               m.role === 'user' ? (
                 <div key={at} className="anim-rise">
                   <div className={`ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3 py-2 text-[12.5px] leading-relaxed text-accent-fg [overflow-wrap:anywhere] ${m.text.length > 700 ? 'max-h-44 overflow-auto' : ''}`} tabIndex={m.text.length > 700 ? 0 : undefined}>
-                    {m.quote && <div className="mb-1 line-clamp-2 border-l-2 border-current pl-2 opacity-80">{m.quote}</div>}
+                    {m.quote && <div className="mb-1 line-clamp-2 whitespace-normal border-l-2 border-current pl-2 opacity-80">{m.quote}</div>}
                     {m.text}
                   </div>
                   {!p.jd.trim() && isJobPost(m.text) && (
@@ -351,21 +341,30 @@ export function AssistantPane(p: Props) {
       >
         <div className="mx-auto max-w-2xl">
           {quote && (
-            <div className="anim-rise mb-2 flex items-start gap-2 text-[11.5px] text-fg-muted" data-testid="assistant-quote">
+            <div className="anim-rise mb-2 flex items-center gap-2 text-[11.5px] text-fg-muted" data-testid="assistant-quote">
               <span className="line-clamp-2 min-w-0 flex-1 border-l-2 border-accent pl-2 [overflow-wrap:anywhere]">
-                <span className="sr-only">About this line: </span>
+                <span className="sr-only">About this: </span>
                 {quote}
               </span>
-              <button type="button" className="btn btn-icon h-6 w-6 shrink-0" aria-label="Don’t ask about this line" title="Don’t ask about this line" onClick={() => (setQuote(''), box.current?.focus())}>
+              <button type="button" className="btn btn-icon h-6 w-6 shrink-0" aria-label="Don’t ask about this" title="Don’t ask about this" onClick={() => (setQuote(''), box.current?.focus())}>
                 <X size={12} />
               </button>
+            </div>
+          )}
+          {quote && ideas.length > 0 && !draft.trim() && (
+            <div className="anim-rise mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Ideas">
+              {ideas.map((x) => (
+                <button key={x} type="button" className="btn btn-outline h-6 px-2 text-[11.5px]" disabled={busy} onClick={() => void send(x)}>
+                  {x}
+                </button>
+              ))}
             </div>
           )}
           <div className="relative">
             <textarea
               ref={box}
               className="field block max-h-40 min-h-[64px] resize-none pr-10 text-[12.5px]"
-              placeholder={quote ? 'What about this line?' : p.doc ? 'Change my summary to…' : 'What should change in the LaTeX?'}
+              placeholder={quote ? 'What should be different?' : p.doc ? 'Change my summary to…' : 'What should change in the LaTeX?'}
               aria-label="Message to the assistant"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -426,7 +425,7 @@ const DESIGN_SAYS: Record<string, string> = { template: 'Template', color: 'Colo
 
 /** What an edit does, to read before or after. */
 function says(edit: Edit, templates: Props['templates']): ReactNode {
-  const gone = (t: string): ReactNode => <div className="line-clamp-4 text-fg-muted line-through decoration-danger/50 [overflow-wrap:anywhere]">{t.replace(/\*\*/g, '')}</div>
+  const gone = (t: string): ReactNode => <div className="line-clamp-4 whitespace-pre-wrap text-fg-muted line-through decoration-danger/50 [overflow-wrap:anywhere]">{t.replace(/\*\*/g, '')}</div>
   const fresh = (t: string): ReactNode => <div className="line-clamp-[8] whitespace-pre-wrap [overflow-wrap:anywhere]">{bold(t)}</div>
   switch (edit.do) {
     case 'change':
@@ -504,7 +503,7 @@ function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShow }: { st
             <div className="mb-1 flex items-baseline gap-1.5 text-[11px] text-fg-muted">
               <span className={s.state === 'done' ? 'font-medium text-success' : 'font-medium'}>{s.state === 'done' ? VERB[s.edit.do] : WOULD[s.edit.do]}</span>
               <span className="min-w-0 truncate">{s.edit.do === 'design' ? '' : s.where}</span>
-              {s.state === 'done' && s.edit.do !== 'design' && (
+              {s.state === 'done' && s.edit.do !== 'design' && !(s.edit.do === 'replace' && !s.edit.text) && (
                 <button className="ml-auto shrink-0 rounded px-1 text-accent hover:underline" onClick={() => onShow(s.edit)}>
                   Show<span className="sr-only"> {s.where}</span>
                 </button>

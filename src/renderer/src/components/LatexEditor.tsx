@@ -30,6 +30,8 @@ export interface EditorHandle {
   goToLine(line: number, select?: boolean): void
   /** The line the cursor is on, 1-based. */
   cursorLine(): number | null
+  /** What is selected, or the line the cursor is on. */
+  picked(): string
   setText(text: string): void
   step(dir: 'undo' | 'redo'): void
   find(how: FindStep): void
@@ -241,6 +243,12 @@ export function LatexEditor({ docKey, initialValue, diagnostics, onChange, handl
       cursorLine() {
         const v = view.current
         return v ? v.state.doc.lineAt(v.state.selection.main.head).number : null
+      },
+      picked() {
+        const v = view.current
+        if (!v) return ''
+        const { from, to, head } = v.state.selection.main
+        return (from === to ? v.state.doc.lineAt(head).text : v.state.sliceDoc(from, to)).trim()
       },
       setText(text) {
         const v = view.current

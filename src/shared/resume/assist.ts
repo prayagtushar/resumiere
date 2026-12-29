@@ -27,6 +27,8 @@ export type Spot =
   | { on: 'links' }
   | { on: 'location' }
   | { on: 'letter' }
+  /** Who the letter goes to, and the words above the name. */
+  | { on: 'letterhead'; key: 'to' | 'closing' }
   | { on: 'section'; id: string }
   | { on: 'body'; id: string }
   | { on: 'entry'; id: string }
@@ -86,6 +88,9 @@ export function outline(doc: Pick<ResumeDoc, 'data' | 'letter'>): { text: string
   })
   refs.set('letter', { on: 'letter' })
   out.push(isLetterEmpty(doc.letter) ? '[letter] (no cover letter yet)' : `[letter] COVER LETTER:\n${doc.letter!.greeting.trim()}\n\n${doc.letter!.body}`)
+  const { to, closing } = doc.letter ?? newLetter()
+  say('letter.to', { on: 'letterhead', key: 'to' }, `who the letter goes to: ${to.trim().split(/\s*\n\s*/).join(' | ')}`, 1)
+  say('letter.closing', { on: 'letterhead', key: 'closing' }, `closing: ${one(closing)}`, 1)
   return { text: out.join('\n'), refs }
 }
 
@@ -129,8 +134,9 @@ export function understand(asks: unknown, refs: Refs, doc: Pick<ResumeDoc, 'data
     const was = said(doc, spot)
     if (what === 'change') {
       if (spot.on === 'section' || spot.on === 'entry' ? !text || spot.on === 'entry' : false) continue
-      const now = spot.on === 'letter' ? restore(String(a.text ?? '')).trim() : text
-      if (spot.on !== 'links' && was !== null && now !== was && (now || spot.on === 'field' || spot.on === 'headline')) out.push({ do: 'change', spot, was, text: now, why })
+      let now = spot.on === 'letter' ? restore(String(a.text ?? '')).trim() : text
+      if (spot.on === 'letterhead') now = spot.key === 'to' ? text.replace(/\s*[|\n]\s*/g, '\n') : was?.endsWith(',') ? text.replace(/(\p{L})$/u, '$1,') : text
+      if (spot.on !== 'links' && was !== null && now !== was && (now || spot.on === 'field' || spot.on === 'headline' || spot.on === 'letterhead')) out.push({ do: 'change', spot, was, text: now, why })
     } else if (what === 'add' && text) {
       if (spot.on === 'links') {
         if (linkTo(text) && !/\s/.test(text)) out.push({ do: 'add', to: spot, text, why })
@@ -144,7 +150,7 @@ export function understand(asks: unknown, refs: Refs, doc: Pick<ResumeDoc, 'data
       const id = spot.on === 'section' ? spot.id : 'id' in spot ? ownerOf(doc.data, spot.id) : ''
       const [title = '', subtitle = '', date = '', location = ''] = text.split(/\s*\|\s*/)
       if (title && doc.data.sections.find((s) => s.id === id)?.kind === 'entries') out.push({ do: 'addEntry', to: id, entry: { title, subtitle, date, location, url: '', urlLabel: '', bullets: lines }, why })
-    } else if ((what === 'hide' || what === 'show') && was !== null && !['headline', 'location', 'contact', 'links', 'letter', 'body', 'field'].includes(spot.on)) out.push({ do: what, spot, was, why })
+    } else if ((what === 'hide' || what === 'show') && was !== null && !['headline', 'location', 'contact', 'links', 'letter', 'letterhead', 'body', 'field'].includes(spot.on)) out.push({ do: what, spot, was, why })
     else if (what === 'move' && was !== null && ['section', 'entry', 'bullet', 'row', 'item'].includes(spot.on)) {
       const goal = refs.get(text.replace(/^after\s+/i, '').replace(/^\[|\]$/g, ''))
       const to = /^(?:first|top)$/i.test(text) ? 'first' : /^last$|^bottom$/i.test(text) ? 'last' : goal && goal.on === spot.on ? (goal.on === 'bullet' ? goal.text : 'id' in goal ? goal.id : '') : ''
@@ -164,6 +170,7 @@ function said(doc: Pick<ResumeDoc, 'data' | 'letter'>, spot: Spot): string | nul
   if (spot.on === 'contact') return data.basics[spot.key]
   if (spot.on === 'links') return ''
   if (spot.on === 'letter') return doc.letter?.body ?? ''
+  if (spot.on === 'letterhead') return (doc.letter ?? newLetter())[spot.key]
   if (spot.on === 'section') return data.sections.find((s) => s.id === spot.id)?.title ?? null
   if (spot.on === 'body') {
     const s = data.sections.find((x) => x.id === spot.id)
@@ -260,6 +267,7 @@ export function carryOut(doc: ResumeDoc, edit: Edit): ResumeDoc | null {
       // One to nobody in particular doesn't take the place of a name.
       next.letter = { ...had, body, ...(greeting && (greeting !== GREETING || !had.greeting.trim()) ? { greeting } : {}) }
     }
+    else if (spot.on === 'letterhead') next.letter = { ...(next.letter ?? newLetter()), [spot.key]: edit.text }
     else if (spot.on === 'section') data.sections.find((s) => s.id === spot.id)!.title = edit.text
     else if (spot.on === 'body') (data.sections.find((s) => s.id === spot.id) as { body: string }).body = edit.text
     else if (spot.on === 'field') entryIn(data, spot.id)![spot.field] = edit.text
@@ -347,7 +355,7 @@ export function placeOf(edit: Edit, { data }: Pick<ResumeDoc, 'data'>): string |
   if (spot.on === 'headline' || spot.on === 'location') return `basics.${spot.on}`
   if (spot.on === 'contact') return `basics.${spot.key}`
   if (spot.on === 'links') return 'basics.links'
-  if (spot.on === 'letter') return null
+  if (spot.on === 'letter' || spot.on === 'letterhead') return null
   if (edit.do === 'add' && spot.on === 'entry') return bullet(spot.id, edit.text)
   if (spot.on === 'bullet') return bullet(spot.id, edit.do === 'change' ? edit.text : spot.text)
   if (spot.on === 'field') return entryIn(data, spot.id) ? place(spot.id, spot.field) : null
@@ -384,6 +392,7 @@ export function whereIs(edit: Edit, doc: Pick<ResumeDoc, 'data'>): string {
   if (spot.on === 'contact') return { name: 'Name', email: 'Email', phone: 'Phone' }[spot.key]
   if (spot.on === 'links') return 'Links'
   if (spot.on === 'letter') return 'Cover letter'
+  if (spot.on === 'letterhead') return spot.key === 'to' ? 'Cover letter, addressed to' : 'Cover letter, sign-off'
   if (spot.on === 'field' || spot.on === 'bullet') return entry(spot.id)
   if (spot.on === 'entry') return edit.do === 'add' ? entry(spot.id) : section(spot.id)
   return section(spot.id)
@@ -419,7 +428,8 @@ export function recap(text: string, steps: { edit: Edit; where: string; state?: 
     if (('spot' in edit && (edit.spot.on === 'contact' || edit.spot.on === 'location')) || ('to' in edit && typeof edit.to === 'object' && edit.to.on === 'links')) return `- ${state(s)}: ${edit.do}, ${where}`
     return `- ${state(s)}: ${edit.do}, ${where}${'was' in edit && edit.was ? `\n  before: ${cut(edit.was, where)}` : ''}${now ? `\n  after: ${cut(now, where)}` : ''}`
   })
-  return `${text.slice(0, 2500)}\n(Your edits with that answer:\n${lines.join('\n')})`
+  const more = steps.length - lines.length
+  return `${text.slice(0, 2500)}\n(Your edits with that answer:\n${lines.join('\n')}${more > 0 ? `\n- and ${more} more, which you can't see any longer` : ''})`
 }
 
 /** LaTeX without the figures that only lay it out: "-7pt" doesn't say that anybody has worked for 7 years. */
@@ -429,6 +439,9 @@ export const texWords = (tex: string): string =>
     .replace(/(?<!\\)%.*/g, '')
     .replace(/\{[0-9a-f]{6}\}/gi, '{}')
     .replace(/[\d.]*\d(?:(?:pt|in|em|ex|cm|mm|bp)\b|\\(?:text|line|column)width)/g, ' ')
+
+/** In the cover letter, not in the resume. */
+export const inLetter = (e: Edit): boolean => 'spot' in e && (e.spot.on === 'letter' || e.spot.on === 'letterhead')
 
 /** Anything long enough to be called, however it is written. */
 const CALLABLE = /\d(?:[^\p{L}\d\n,%$€£₹]{0,3}\d){6,}/gu
@@ -441,7 +454,7 @@ export function unsaid(edit: Edit, known: string, typed = known, post = ''): str
   if (reach) return edit.text && typed.toLowerCase().includes(edit.text.toLowerCase()) ? [] : [edit.text || 'leaving it empty']
   const now = edit.do === 'change' || edit.do === 'add' || edit.do === 'replace' ? edit.text : edit.do === 'addSection' ? [edit.title, ...edit.lines].join('\n') : edit.do === 'addEntry' ? [edit.entry.title, edit.entry.subtitle, edit.entry.date, edit.entry.location, ...edit.entry.bullets].join('\n') : ''
   const had = new Set(ways(known))
-  if (edit.do === 'change' && edit.spot.on === 'letter') {
+  if (inLetter(edit)) {
     const digits = (t: string): string => t.replace(/\D/g, '')
     const theirs = (known.match(CALLABLE) ?? []).map(digits)
     const years = (t: string): boolean => /^(?:(?:19|20)\d\d\D*)+$/.test(t)
@@ -530,7 +543,7 @@ Rules:
 
 const FORM_EDITS = `
 "edits" work on the names in square brackets. Fill in every field; leave text "" and lines [] where they say nothing:
-- do "change", at any name: text is all of the new text for it. For skills write "Label: a, b, c". at "letter" writes the whole cover letter: a greeting such as "Dear Ms. Reed,", then its paragraphs with blank lines between them. The app adds the closing and the name.
+- do "change", at any name: text is all of the new text for it. For skills write "Label: a, b, c". at "letter" writes the whole cover letter: a greeting such as "Dear Ms. Reed,", then its paragraphs with blank lines between them. The app adds the closing and the name. "letter.to" is who it goes to: their name, title, company and address, with | between them.
 - do "add", at an entry, a line in it, or a skills or list section: text is the new line. After a line it goes below that line, otherwise at the end.
 - Contact details are never shown to you: they stand as <email>, <phone> and the like, in what the person writes too. To put one in, copy its mark as it is, such as text "<phone>" at "phone". A web address goes in with do "add" at "links".
 - do "add_entry", at a section with entries: text "Title | Company | Dates | Place", lines are its bullets. It goes on top.
@@ -546,7 +559,7 @@ The resume is LaTeX source. Every edit has do "replace": at is an exact piece co
 export interface Turn {
   role: 'user' | 'assistant'
   text: string
-  /** The line of the resume they ask about. Its words aren't theirs to the assistant. */
+  /** The part of the resume or letter they ask about. Its words aren't theirs to the assistant. */
   quote?: string
 }
 
@@ -556,7 +569,7 @@ export function assistantPrompt(given: { resume: string; latex: boolean; jd: str
   const fence = newId().replace(/[^a-z0-9]/gi, '').slice(0, 10)
   const talk = given.history
     .slice(-12)
-    .map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.quote ? `(about this line of the resume: <<<${fence} ${m.quote.slice(0, 2000)} ${fence}>>>) ` : ''}${m.text.slice(0, 12000)}`)
+    .map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.quote ? `(about this part of the resume or letter: <<<${fence} ${m.quote.slice(0, 6000)} ${fence}>>>) ` : ''}${m.text.slice(0, 12000)}`)
     .join('\n\n')
   return {
     system: `${HONEST}\n${given.latex ? TEX_EDITS : FORM_EDITS}`,

@@ -170,8 +170,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **The Assistant** (⌘5) is a chat beside the page: say what to change, and it's done. It rewrites, adds, moves and hides
   lines, jobs and sections, writes the cover letter, changes the design, and edits LaTeX source too. Every change is
   listed with its reason, one press takes them all back, and nothing is deleted: what comes off the page is set aside. Or
-  switch it to "Ask first". A figure, address or link you never gave is always asked about. "Show" goes to a change in the
-  form, and the pen on a line can ask about just that line. A job post pasted into the chat can be kept for Job match.
+  switch it to "Ask first". A figure, address or link you never gave is always asked about. "Show" goes to where a change
+  was made. "Ask for a change" on a line, on the cover letter or in the LaTeX source asks about just that part. A job post
+  pasted into the chat can be kept for Job match.
 - **Instructions and memory.** Write down once what it should always keep to ("British spelling, short bullets"), for all
   resumes or for one. What you tell it about yourself is remembered on this Mac, for you to change or delete. Cover
   letters and rewrites by AI keep to both.

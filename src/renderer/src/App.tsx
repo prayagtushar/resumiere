@@ -73,7 +73,6 @@ import {
   Search,
   Share,
   ShieldCheck,
-  Sparkles,
   X,
   ChevronDown,
   CircleAlert,
@@ -81,6 +80,7 @@ import {
   ListChecks,
   BookmarkPlus,
   MessageCircle,
+  MessageSquareText,
   MessagesSquare,
   Download,
   FileCode2,
@@ -117,7 +117,7 @@ import { LetterPane, type EarlierLetter } from './components/LetterPane'
 import { FIT_STEPS, renderResume, renderers, TEXT_SIZES, withTemplate } from '../../shared/resume/templates'
 import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyTextEdit } from '../../shared/resume/applyEdit'
-import { carryOutAll, placeOf, rulesText, type Edit as AssistantEdit } from '../../shared/resume/assist'
+import { carryOutAll, inLetter, placeOf, rulesText, type Edit as AssistantEdit } from '../../shared/resume/assist'
 import { linesPrinting, movedPlace } from '../../shared/resume/places'
 import { SMALL_OVERFLOW_LINES, canFit, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
 import { resumeFileName, sampleFor } from '../../shared/resume/samples'
@@ -309,7 +309,13 @@ export default function App(): React.JSX.Element {
   const dirty = !!doc && snapshot !== saved
   const { pdf, pdfSource, diagnostics, status, finish: finishPdf } = useCompile(doc?.key ?? null, source, doc?.mode === 'form')
   // The letter compiles under its own id, so it never stands in for the resume's PDF.
-  const letterOn = pane === 'letter' && !!resume?.letter
+  /** Beside the assistant is the page it is at work on: the one shown before, then the one it changed last. */
+  const [letterBeside, setLetterBeside] = useState(false)
+  useEffect(() => {
+    if (pane !== 'assistant') setLetterBeside(pane === 'letter')
+  }, [pane])
+  useEffect(() => setLetterBeside(pane === 'letter'), [doc?.key])
+  const letterOn = (pane === 'letter' || (pane === 'assistant' && letterBeside)) && !!resume?.letter
   const letterKey = letterOn && doc ? `${doc.key}-letter` : null
   const letterTex = useMemo(() => (letterOn && printed ? renderLetter(printed) : ''), [letterOn, printed])
   const letterPdf = useCompile(letterKey, letterTex)
@@ -345,14 +351,15 @@ export default function App(): React.JSX.Element {
   settingsRef.current = settings
   texRef.current = tex
   /** Asked of the assistant from elsewhere. */
-  const [asked, setAsked] = useState<{ text: string; quote?: string } | null>(null)
+  const [asked, setAsked] = useState<{ text: string; quote?: string; ideas?: string[] } | null>(null)
   // It was about the file that was open.
   useEffect(() => setAsked(null), [doc?.key])
   useEffect(() => {
     if (pane === 'assistant' && aiOff(settings)) setPane('write')
   }, [pane, settings])
-  const askAbout = useCallback((line: string) => {
-    setAsked({ text: '', quote: line.replace(/\*\*/g, '').trim() })
+  const askAbout = useCallback((part: string, ideas?: string[]) => {
+    const quote = part.replace(/\*\*/g, '').trim()
+    if (quote) setAsked({ text: '', quote, ideas })
     setPane('assistant')
   }, [])
   /** Who rewrites a line in the form. */
@@ -730,7 +737,7 @@ export default function App(): React.JSX.Element {
     const filter = view === 'applications' ? document.querySelector<HTMLInputElement>('[data-testid="applications"] input[type="search"]') : null
     if (filter) return filter.select()
     if (!doc || view !== 'doc') return how === 'open' ? setDialog('palette') : undefined
-    if (!letterOn) flushSync(() => setPane('write'))
+    if (pane !== 'letter') flushSync(() => setPane(letterOn ? 'letter' : 'write'))
     if (doc.mode === 'latex') editor.current?.find(how)
     else window.dispatchEvent(new CustomEvent<FindStep>('rb-find', { detail: how }))
   }
@@ -2273,6 +2280,8 @@ export default function App(): React.JSX.Element {
     if (!before) return { done: edits.map(() => false), undo: () => false }
     const { doc: after, done } = carryOutAll(before, edits)
     if (done.some(Boolean)) editResume(after, true)
+    const wrote = edits.filter((e, i) => done[i] && e.do !== 'design')
+    if (wrote.length) setLetterBeside(wrote.every(inLetter))
     // The page may have been fitted again since, which is not somebody's work.
     const written = (r: ResumeDoc | null): string => JSON.stringify([r?.data, r?.letter, r?.template, r?.accent, r?.page?.size])
     return {
@@ -2348,7 +2357,7 @@ export default function App(): React.JSX.Element {
     { id: 'review-score', group: 'Go to', label: 'Review: score and what to fix', hint: '⌘3', icon: <Gauge size={14} />, keywords: 'rating grade warnings overflow problems checks spelling', run: () => openReview('score') },
     { id: 'review-job', group: 'Go to', label: 'Match a job description', hint: '⌘J', icon: <Target size={14} />, keywords: 'jd keywords', run: () => openReview('job') },
     { id: 'review-ats', group: 'Go to', label: 'ATS view', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking parse', run: () => openReview('ats') },
-    ...(aiOff(settings) ? [] : [{ id: 'ask', group: 'Go to', label: 'Assistant: say what to change', hint: '⌘5', icon: <Sparkles size={14} />, keywords: 'chat ai question help coach instructions memory rules', run: () => setPane('assistant') }]),
+    ...(aiOff(settings) ? [] : [{ id: 'ask', group: 'Go to', label: 'Assistant: say what to change', hint: '⌘5', icon: <MessageSquareText size={14} />, keywords: 'chat ai question help coach instructions memory rules', run: () => setPane('assistant') }]),
     ...(resume ? [{ id: 'email', group: 'File', label: 'Apply by email…', icon: <Mail size={14} />, keywords: 'send mail message attach address recruiter hr', run: applyByMail }, { id: 'chat', group: 'File', label: 'Apply on WhatsApp…', icon: <MessageCircle size={14} />, keywords: 'send chat message phone number recruiter hr', run: () => applyBy('chat') }] : []),
     ...(resume && isApplication(job) ? [{ id: 'interview', group: 'Go to', label: 'Get ready for the interview', icon: <MessagesSquare size={14} />, keywords: 'prepare questions answers', run: () => getReady({ ...resume, job }, setJob) }] : []),
     { id: 'underline', group: 'Edit', label: underline ? 'Don’t underline mistakes while writing' : 'Underline mistakes while writing', icon: <ListChecks size={14} />, keywords: 'spell check spelling typo dictionary grammar red', run: () => setUnderline((v) => !v) },
@@ -2745,8 +2754,13 @@ export default function App(): React.JSX.Element {
               )}
               {doc.mode === 'latex' && (
                 <div className="flex h-full flex-col">
-                  <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface pl-4 pr-3">
+                  <div className="@container flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface pl-4 pr-3">
                     <span className="min-w-0 flex-1 truncate text-[12.5px] text-fg-muted">Editing the LaTeX source</span>
+                    {aiReady(settings) && (
+                      <button className="btn" onClick={() => askAbout(editor.current?.picked() ?? '', ['Shorter', 'Stronger wording', 'Fix the grammar'])} title="About what you have selected, or the line the cursor is on">
+                        <MessageSquareText size={13} className="text-fg-muted" /> <span className="@max-md:sr-only">Ask for a change</span>
+                      </button>
+                    )}
                     <button className="btn" onClick={() => actions.current.fonts()}>
                       <Type size={13} className="text-fg-muted" /> Font
                     </button>
@@ -2813,6 +2827,7 @@ export default function App(): React.JSX.Element {
                   onJobChange={setJob}
                   onPasteJob={() => openReview('job')}
                   onOpenSettings={() => setDialog('settings')}
+                  onAsk={(text) => askAbout(text, ['Shorter', 'Less formal', 'A stronger opening', ...(jd.trim() ? ['Closer to the job post'] : [])])}
                   onDrafted={(error) => {
                     if (at.current.view === 'doc' && at.current.pane === 'letter') return
                     if (error) notify(`The cover letter wasn’t written. ${error}`, true)
@@ -2894,9 +2909,9 @@ export default function App(): React.JSX.Element {
                     if (edit.do === 'replace') {
                       flushSync(() => setPane('write'))
                       const at = tex.indexOf(edit.text)
-                      return at < 0 ? undefined : editor.current?.goToLine(tex.slice(0, at).split('\n').length, true)
+                      return at < 0 ? notify('That isn’t in the LaTeX any more.', 'hint') : editor.current?.goToLine(tex.slice(0, at).split('\n').length, true)
                     }
-                    if ('spot' in edit && edit.spot.on === 'letter') return setPane('letter')
+                    if (inLetter(edit)) return setPane('letter')
                     const at = resumeRef.current && placeOf(edit, resumeRef.current)
                     if (at) reveal({ at })
                     else notify('That isn’t in the resume any more.', 'hint')

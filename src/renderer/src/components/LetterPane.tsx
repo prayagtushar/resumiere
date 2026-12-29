@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, FileText, Mail, Sparkles, Target, Trash2, UserRound, X } from 'lucide-react'
+import { CircleAlert, FileText, Mail, MessageSquareText, Sparkles, Target, Trash2, UserRound, X } from 'lucide-react'
 import type { LineFix } from '../../../shared/resume/slips'
 import { respell } from '../../../shared/resume/spelling'
 import type { Settings } from '../../../shared/ipc'
@@ -59,6 +59,8 @@ interface Props {
   onJobChange(job: JobInfo): void
   onPasteJob(): void
   onOpenSettings(): void
+  /** Goes to the assistant with the letter. */
+  onAsk(text: string): void
   /** A draft came in, or failed: the pane may be out of sight by then. */
   onDrafted(error?: string): void
 }
@@ -274,6 +276,11 @@ export function LetterPane(p: Props) {
             </button>
           )}
         </span>
+        {ai && !busy && letter.body.trim() && (
+          <button className="btn" onClick={() => p.onAsk(letter.body)} title="Say what should be different, such as “shorter” or “less formal”">
+            <MessageSquareText size={13} /> <span className="@max-md:sr-only">Ask for a change</span>
+          </button>
+        )}
         {!aiOff(p.settings) && draftButton(false)}
         <button className="btn btn-icon text-fg-muted" onClick={p.onRemove} title="Delete this letter" aria-label="Delete this letter">
           <Trash2 size={14} />

@@ -1,0 +1,142 @@
+import { act, type ReactNode } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { today } from '../src/shared/resume/job'
+import type { JobInfo } from '../src/shared/resume/types'
+import { chat, click, file, person, ROOT, saved, say, start, stop, type, wait, type World } from './helpers/app'
+
+vi.mock('../src/renderer/src/components/PdfPreview', () => ({ PdfPreview: ({ info }: { info?: ReactNode }) => info ?? null }))
+vi.mock('@tauri-apps/plugin-dialog', () => ({ ask: async () => true, message: async () => 'Save' }))
+afterEach(stop)
+
+const PATH = `${ROOT}/Dana Whitlock.resume`
+const day = (n: number): Date => new Date(Date.now() + n * 86_400_000)
+const said = (n: number): string => day(n).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+const CLINIC = `Office Manager\nCedar Clinic\n\nRun the front desk of a clinic with six doctors. You know Excel, scheduling and billing.\n\nApply by ${said(20)}. Send your resume to jobs@cedarclinic.example`
+const DENTAL = `Receptionist\nHarbor Dental\n\nHarbor Dental is looking for a Receptionist.\n\nResponsibilities\n• Answer the phones and greet 60 patients a day\n\nRequirements\n• You know Dentrix and scheduling\n\nApply by ${said(5)}. Send your resume to hello@harbordental.example`
+const NEXT = { company: 'Harbor Dental', role: 'Receptionist', post: DENTAL, closes: today(day(5)) }
+const box = (): HTMLTextAreaElement => document.querySelector<HTMLTextAreaElement>('[data-testid="jd-input"]')!
+
+/** The job pane of a resume for Cedar Clinic, with the post in sight. */
+async function open(more: Partial<JobInfo> = {}): Promise<World> {
+  const job: JobInfo = { company: 'Cedar Clinic', role: 'Office Manager', link: 'https://jobs.example.com/cedar', status: 'preparing', sent: '', notes: 'Ana knows them', post: CLINIC, closes: today(day(20)), ...more }
+  const w = await start({ [PATH]: file(person('Dana Whitlock', { job })) }, PATH)
+  await w.menu('job-match')
+  await wait(50)
+  if (job.post) await click(/Show the job post/)
+  return w
+}
+/** With all of the old text selected, as ⌘A and ⌘V do it. */
+const pasteOver = async (el: HTMLTextAreaElement, text: string): Promise<void> => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(el, text)
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }))
+  })
+  await wait(30)
+}
+const jobIn = async (w: World): Promise<JobInfo> => {
+  await wait(80)
+  await w.menu('save')
+  await wait(80)
+  return saved(w, PATH).job!
+}
+
+describe('another post in the same resume', () => {
+  it('takes the names, the link and the last day of the old one along when it is pasted over it', async () => {
+    const w = await open()
+    await type(box(), DENTAL)
+    expect(await jobIn(w)).toMatchObject({ ...NEXT, link: '', notes: 'Ana knows them' })
+    expect(document.querySelector('[data-testid="job-card"]')!.textContent).toMatch(/Receptionist.*Harbor Dental/s)
+    await click(/Email it/)
+    await wait(80)
+    const mail = document.querySelector('[role="dialog"]')!
+    expect([...mail.querySelectorAll('input')].map((i) => i.value)).toEqual(['hello@harbordental.example', 'Application for Receptionist: Dana Whitlock'])
+    expect(mail.querySelector('textarea')!.value).not.toMatch(/Cedar|Office Manager/)
+  })
+  it('does so after the old one was cleared', async () => {
+    const w = await open()
+    await click('Clear')
+    await type(box(), DENTAL)
+    expect(await jobIn(w)).toMatchObject({ ...NEXT, link: '' })
+  })
+  it('does so when it comes from a link', async () => {
+    const w = await open()
+    const link = 'https://jobs.example.com/harbor'
+    const about = DENTAL.split('\n').slice(3).join('\n')
+    w.pages.set(link, `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', title: 'Receptionist', hiringOrganization: 'Harbor Dental', description: about })}</script>`)
+    await click('Clear')
+    await type(box(), link)
+    const job = await jobIn(w)
+    expect(job).toMatchObject({ company: 'Harbor Dental', role: 'Receptionist', link, closes: today(day(5)) })
+    expect(job.post).toContain('You know Dentrix')
+  })
+  it('does so when the assistant is told to use it here', async () => {
+    const w = await open()
+    await click('Assistant')
+    await say(DENTAL)
+    expect(chat()).toContain('is for another job. Shall I make a copy for this one?')
+    await click(/Use it for this one/)
+    expect(await jobIn(w)).toMatchObject({ ...NEXT, link: '' })
+  })
+  it('leaves what they wrote, and a post that is only changed', async () => {
+    const w = await open({ company: 'Cedar Clinic, Salem' })
+    await type(box(), `${CLINIC}\nPay: $24 an hour`)
+    expect(await jobIn(w)).toMatchObject({ company: 'Cedar Clinic, Salem', role: 'Office Manager', link: 'https://jobs.example.com/cedar', closes: today(day(20)) })
+    await type(box(), DENTAL)
+    expect(await jobIn(w)).toMatchObject({ company: 'Cedar Clinic, Salem', role: 'Receptionist', link: '' })
+  })
+})
+
+describe('another post in a resume that was sent', () => {
+  const SENT = { status: 'sent', sent: today(day(-9)), followed: today(day(-2)) } as const
+  const cedar = { company: 'Cedar Clinic', role: 'Office Manager', link: 'https://jobs.example.com/cedar', post: CLINIC, ...SENT }
+  const asked = (): string[] => [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')].map((i) => i.value)
+
+  it('leaves what was sent as it is, and gets a copy of its own', async () => {
+    const w = await open(SENT)
+    await type(box(), DENTAL)
+    expect(document.querySelector('[role="dialog"]')!.textContent).toMatch(/New application.*Saves as “Harbor Dental/s)
+    expect(asked()).toEqual(expect.arrayContaining(['Harbor Dental', 'Receptionist']))
+    expect(await jobIn(w)).toMatchObject(cedar)
+    await click('Create copy')
+    await wait(120)
+    const made = [...w.files].find(([path]) => path.includes('Harbor Dental'))!
+    expect(JSON.parse(made[1]).job).toMatchObject({ ...NEXT, status: 'preparing', sent: '' })
+    expect(saved(w, PATH).job).toMatchObject(cedar)
+  })
+  it('does so after the old one was cleared, which comes back', async () => {
+    const w = await open(SENT)
+    await click('Clear')
+    await type(box(), DENTAL)
+    expect(asked()).toContain('Harbor Dental')
+    await click('Cancel')
+    expect(await jobIn(w)).toMatchObject(cedar)
+  })
+  it('does so when it comes from a link', async () => {
+    const w = await open(SENT)
+    const link = 'https://jobs.example.com/harbor'
+    w.pages.set(link, `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', title: 'Receptionist', hiringOrganization: 'Harbor Dental', description: DENTAL.split('\n').slice(3).join('\n') })}</script>`)
+    await pasteOver(box(), link)
+    await wait(80)
+    expect(asked()).toEqual(expect.arrayContaining(['Harbor Dental', 'Receptionist', link]))
+    expect(await jobIn(w)).toMatchObject(cedar)
+  })
+  it('takes the post of the job it was sent for, which wasn’t kept or is put in other words', async () => {
+    const w = await open({ ...SENT, post: '' })
+    await type(box(), CLINIC)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(await jobIn(w)).toMatchObject(cedar)
+    const again = `Cedar Clinic is looking for an Office Manager.\n\nCompany: Cedar Clinic\nRole: Office Manager\n\nYou lead the front desk and know Excel, scheduling and billing.`
+    await type(box(), again)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(await jobIn(w)).toMatchObject({ ...cedar, post: again })
+  })
+  it('the assistant offers a copy and nothing else', async () => {
+    const w = await open(SENT)
+    await click('Assistant')
+    await say(DENTAL)
+    expect(chat()).toContain('is for another job, and has been sent. Shall I make a copy for this one?')
+    const buttons = [...document.querySelectorAll('button')].map((b) => b.textContent)
+    expect([buttons.includes('Make a copy…'), buttons.includes('Use it for this one')]).toEqual([true, false])
+    expect(await jobIn(w)).toMatchObject(cedar)
+  })
+})

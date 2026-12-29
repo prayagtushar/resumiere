@@ -1,3 +1,4 @@
+import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyJob } from '../src/shared/resume/job'
 import { newLetter } from '../src/shared/resume/letter'
@@ -44,6 +45,30 @@ describe('the letter in the resume a new application starts from', () => {
     const w = await start({ [MAIN]: file(person('Dana Whitlock', { letter })) }, MAIN)
     expect(saved(w, await apply(w)).letter).toEqual(letter)
     expect(page()).not.toContain('stays there')
+  })
+})
+
+describe('a letter the AI drafts', () => {
+  const path = `${ROOT}/Job applications/Cedar Clinic – Receptionist.resume`
+  const draft = async (body: unknown): Promise<World> => {
+    const w = await start({ [path]: file(person('Dana Whitlock', { job: { ...emptyJob(), company: 'Cedar Clinic', role: 'Receptionist', post: POST } })) }, path)
+    await w.menu('letter')
+    await wait(80)
+    await click(/Draft with AI/)
+    await act(async () => w.ai.at(-1)!.answer({ body }))
+    await wait(80)
+    await w.menu('save')
+    await wait(80)
+    return w
+  }
+  it('greets and signs off once, even when it brings its own', async () => {
+    const w = await draft('Dear Hiring Manager,\n\nI lead 14 pickers at Alder & Finch.\n\nThank you for your time.\n\nSincerely,\nDana Whitlock')
+    expect(saved(w, path).letter).toEqual(newLetter('I lead 14 pickers at Alder & Finch.\n\nThank you for your time.'))
+  })
+  it('is no letter when what came back is no text', async () => {
+    const w = await draft({ text: 'I lead 14 pickers.' })
+    expect(saved(w, path).letter).toBeUndefined()
+    expect(page()).toContain('The AI sent back an empty letter. Try again.')
   })
 })
 

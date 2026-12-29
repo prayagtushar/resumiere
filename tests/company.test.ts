@@ -14,7 +14,9 @@ describe('what a company is called for short', () => {
       ['Harbor House', 'Harbor'],
       ['University of Westbrook', 'Westbrook'],
       ['Alder & Co', 'Alder'],
-      ['Acme Technologies (India) Pvt. Ltd.', 'Acme']
+      ['Acme Technologies (India) Pvt. Ltd.', 'Acme'],
+      ['Marlow Hospitality Group', 'Marlow'],
+      ['Copperleaf Infotech Pvt Ltd', 'Copperleaf']
     ])
       expect(nick(company), company).toBe(name)
   })
@@ -35,6 +37,22 @@ describe('where a text names a company', () => {
     expect(said('Northwind Foods buys here. NORTHWIND FOODS too.', 'NORTHWIND FOODS')).toEqual(['Northwind Foods', 'NORTHWIND FOODS'])
     expect(said('With Marlow Hotels I would grow.', 'Marlow International')).toEqual(['Marlow Hotels'])
     expect(said('At Acme, Inc. people come first. Acme grew.', 'Acme, Inc.')).toEqual(['Acme, Inc.', 'Acme'])
+  })
+  it('finds it however people type it', () => {
+    for (const [company, typed] of [
+      ["Rosie's Diner", 'Rosie’s Diner'],
+      ['Rosie’s Diner', "Rosie's Diner"],
+      ["Rosie's", 'Rosies'],
+      ['Holt & Baker', 'Holt and Baker'],
+      ['Holt and Baker', 'Holt & Baker'],
+      ["St. Mary's Hospital", 'St Mary’s Hospital'],
+      ["St Mary's Hospital", "Saint Mary's Hospital"],
+      ['Mt. Alder Lodge', 'Mount Alder Lodge'],
+      ['The Alder Room', 'the Alder Room'],
+      ['The Alder Room', 'Alder Room']
+    ])
+      expect(said(`I would like to work at ${typed}.`, company), `${company} as ${typed}`).toEqual([typed])
+    expect(said('The alder room is dark.', 'The Alder Room')).toEqual([])
   })
   it('leaves other names and plain words alone', () => {
     expect(said('I live in Cedar Rapids. Ask Tom Cedar. The cedar trees are old.', 'Cedar Clinic')).toEqual([])

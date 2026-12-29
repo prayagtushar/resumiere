@@ -546,6 +546,8 @@ function pattern(term: string, flags = 'gi'): RegExp {
 interface Way {
   name: string
   re: RegExp
+  /** For a name that needs its capitals: the same in any others, for a resume. */
+  loose?: RegExp
   size: number
   /** Signs before its first letter: the dot of ".NET". */
   signs: number
@@ -594,7 +596,7 @@ function byStart(skills: Skill[]): Map<string, Way[]> {
       const [, signs, start] = /^([^a-z0-9]*)([a-z0-9]{1,3})/i.exec(halved(w))!
       const key = start.toLowerCase()
       if (!out.has(key)) out.set(key, [])
-      out.get(key)!.push({ name, re: pattern(w, w.length <= 2 || EXACT.has(w) ? 'y' : 'iy'), size: w.length, signs: signs.length, only: own(ONLY, `${name}|${w}`) ?? own(ONLY, w), by: own(ONLY_BY, `${name}|${w}`) ?? own(ONLY_BY, w), short: shortName(w, skill) })
+      out.get(key)!.push({ name, re: pattern(w, w.length <= 2 || EXACT.has(w) ? 'y' : 'iy'), loose: EXACT.has(w) ? pattern(w, 'iy') : undefined, size: w.length, signs: signs.length, only: own(ONLY, `${name}|${w}`) ?? own(ONLY, w), by: own(ONLY_BY, `${name}|${w}`) ?? own(ONLY_BY, w), short: shortName(w, skill) })
     }
   return out
 }
@@ -641,16 +643,38 @@ function listed(text: string, at: number, end: number): boolean {
   return opens && closes && (/[,;•|·]$/.test(before) || /^[,;•|·]/.test(after))
 }
 
+/** What stands right before and after it in its line. */
+function around(text: string, at: number, end: number): [string, string] {
+  const before = text.slice(Math.max(0, at - 60), at)
+  return [before.slice(before.lastIndexOf('\n') + 1), text.slice(end, end + 60).split('\n', 1)[0]]
+}
+/** All there is between two commas: "word, EXCEL, tally", "MS excel", "ORACLE 12c". */
+function isItem(text: string, at: number, end: number): boolean {
+  const [before, after] = around(text, at, end)
+  return /(?:^|[,;•|·:(/&])\s*(?:(?:ms|microsoft)[ -]+)?$/i.test(before) && /^(?:\s+\d[\w.]*)?\s*(?:$|[,;•|·)/&]|\.\s*$)/.test(after)
+}
+/** "Excel" and "Tally" are names with that capital only, or "to excel" would be one. On a resume they are typed in every way, and are
+ *  still meant where nothing else can be: as a whole item, after "MS", or in capitals among small letters. */
+function isTyped(text: string, at: number, end: number): boolean {
+  const [before, after] = around(text, at, end)
+  return isItem(text, at, end) || /\b(?:ms|microsoft)[ -]+$/i.test(before) || (/^(?:EXCEL|WORD|OUTLOOK|TALLY|EPIC|ORACLE|UNIX)$/.test(text.slice(at, end)) && /[a-z]{3}/.test(before + after))
+}
+
 /** Every place where one of the names is written, the longest names first. */
 function places(text: string, names: Map<string, Way[]>, whole: string, resume: boolean): Spot[] {
   const out: (Spot & { size: number })[] = []
   const inLine = once(says)
   for (const m of text.matchAll(/(?<![A-Za-z0-9])[A-Za-z0-9]{1,3}/g))
     for (let n = 1; n <= m[0].length; n++)
-      for (const { name, re, size, signs, only, by, short } of names.get(m[0].slice(0, n).toLowerCase()) ?? []) {
+      for (const { name, re, loose, size, signs, only, by, short } of names.get(m[0].slice(0, n).toLowerCase()) ?? []) {
         re.lastIndex = m.index - signs
-        const hit = re.exec(text)
-        if (hit && (((!only || inLine(only, text)) && (!by || inPost(by, whole))) || (resume && listed(text, hit.index, hit.index + hit[0].length))) && (!short || !isOther(short, whole))) out.push({ name, at: hit.index, end: hit.index + hit[0].length, size })
+        const exact = re.exec(text)
+        if (loose) loose.lastIndex = m.index - signs
+        const hit = exact ?? (resume && loose?.exec(text))
+        if (!hit) continue
+        const [at, end] = [hit.index, hit.index + hit[0].length]
+        if (!exact && !isTyped(text, at, end)) continue
+        if ((((!only || inLine(only, text)) && (!by || inPost(by, whole))) || (resume && (listed(text, at, end) || (loose && IN_A_LIST.test(hit[0]) && isItem(text, at, end))))) && (!short || !isOther(short, whole))) out.push({ name, at, end, size })
       }
   return out.sort((a, b) => b.size - a.size)
 }
@@ -792,7 +816,7 @@ function choices(text: string, spots: Spot[]): string[][] {
 
 type Part = 'req' | 'nice' | 'skip'
 
-const NICE = /nice[\s-]to[\s-]have|preferred|bonus|\ba plus\b|plus if|ideally|desirable|desired|good to have|great if|extra credit|advantage|an asset/i
+const NICE = /nice[\s-]to[\s-]have|preferred|bonus|\ba plus\b|plus if|ideally|desirable|desired|good to have|great if|extra credit|advantage|an asset|\bbut (?:(?:is|are) )?not (?:required|essential|necessary|needed|mandatory|a requirement)\b|(?:(?<!\bwho )\bis|(?<!\b(?:you|who) )\bare|\b(?:would|could|can|may|might|will) be|\b(?:also|very|experience|knowledge|skills?|licen[cs]e|certificate)) (?:helpful|beneficial|useful|optional|appreciated)\b(?! to\b)|\b(?:is|be|experience|knowledge|skills?) welcome\b/i
 
 const list = (...alternatives: string[]): RegExp => new RegExp(`^(?:${alternatives.join('|')})$`)
 const PAY = 'benefits|perks|compensation|remuneration|rewards|salary|pay'
@@ -837,7 +861,7 @@ const INLINE_HEAD = /([.;!?])[ \t]+(?=(?:nice[\s-]to[\s-]haves?|good to have|pre
 const FACT = /^(?:company|employer|organi[sz]ation|location|salary|pay|ctc|stipend|rate|wage|hours|schedule|shift|timings?|working (?:days|hours)|week ?off|notice period|joining|openings?|(?:no\.?|number) of (?:openings|positions|posts|vacancies)|vacancies|applicants|duration|age(?: limit)?|gender|venue|date|time|role category|functional area|(?:ug|pg|doctorate)|job (?:type|id|code|location|number|requisition\b.*)|req(?:uisition)?\b.*|reference|ref|contract(?: type)?|employment type|time type|category|department|division|posted\b.*|(?:start|closing|end|application|interview) dates?|closes|interviews?|deadline|remote|travel|reports to|benefits|perks|compensation|bonus|flsa\b.*|website|contact|email|phone|deadline|industry|seniority level)\b[^:]{0,20}:\s*\S/i
 /** The small print, and what the job gives rather than asks for. */
 const SMALL_PRINT =
-  /equal (?:employment )?opportunit|^\W*whether you(?:r|['’]re|['’]ve)?\b(?!.*\b(?:you['’]ll|you will|your job)\b)|\bE\.?E\.?O\b|affirmative action|without regard to|regardless of (?:race|age|sex|gender)|\b(?:race|religion|veteran|marital|disability|vaccination) (?:status|,)|protected (?:class|characteristic|veteran)|reasonable (?:accommodation|adjustment)|e-verify|in furtherance of an investigation|^\W*(?:(?:please|kindly|also|and|you can) )*follow (?:[\w'’]+ ){1,4}(?:on|at)\b.{0,80}\b(?:social media|facebook|instagram|linked ?in|twitter)|\bbest (?:places?|compan(?:y|ies)|workplaces?|employers?) (?:to work|for|in)\b|\bcurrent [\w’' ]{0,30}employees?\b.{0,30}\bapply\b|no third[- ]party|\bno (?:phone )?calls\b|fair chance|criminal histor|(?:employment|an|for|request) accommodation|\bunsolicited\b(?! (?:bids?|proposals?|questions?))|\bphishing scam|(?:job|recruit\w+|employment|hiring)[^.]{0,30}\bscams?\b|unable to accept resumes|authori[sz]ed to work|(?:right|eligible|eligibility) to work|sponsor\w* (?:a )?visas?|visa sponsor|(?:background|security) (?:check|screen|investigation)|(?:terms|aspects|conditions|phases)(?: (?:and|or|&) (?:terms|conditions|privileges))? of (?:the )?employment|employment (?:decision|practice|polic)|hiring, (?:placement|promotion|upgrading)|(?:during|phase of) (?:the|an?y?) (?:phase of (?:the )?)?(?:application|recruit|interview|hiring)|(?:reach out|contact|connect|get in touch|speak)\b.{0,60}\b(?:talent acquisition|recruit)|recruit, hire, train, (?:and )?promot|(?:our|the) (?:recruit\w+|candidate|applicant) privacy|drug[- ](?:screen|test|free)|celebrate divers|inclusive (?:environment|workplace|culture)|studies show|encourage(?:d)? (?:you )?to apply|every (?:single )?(?:requirement|qualification)|(?:resumes?|cvs?|profiles?) (?:[\w-]+ ){0,6}(?:in|as) (?:an? )?(?:(?:ms|microsoft)[ -])?word\b|registered trademark|routinely uses? standard office equipment|used under licen[sc]e|not affiliated with|(?:candidates?|applicants?) (?:will|must) (?:be subject|undergo|need to pass|complete an?\b.*check)|\bDBS\b|401\s?\(?k|403\s?\(?b|pension|paid (?:time off|vacation|leave|holidays|parental|training|lunch)|(?:medical|health|dental|vision)(?:,| and| &)(?: (?:pharmacy|prescription(?: drugs?)?|rx|behavioral health|mental health),?(?: and| &)?)? (?:medical|health|dental|vision)|employee assistance (?:program|plan)|\bwith 24\/7 access to\b|\bfree (?:\w+ )?(?:counseling|mental health|telemedicine|training)|free of charge|we offer (?:\w+ ){0,2}benefits|\bperks (?:include|like|such as)|(?:consumer|associate|employee|travel|corporate|team member|store|product|merchandise) discounts?\b|discounts? (?:program|on|to|from|at)\b|wellness (?:program|plan) (?:that|\()|\b(?:follow|like|find|visit|join|check|connect with|engage with) us\b.{0,80}\b(?:facebook|instagram|linked ?in|twitter|tik ?tok|youtube|social)|all (?:resumes|applications|inquiries)\b.{0,60}confiden|(?:health|dental|medical|life) (?:insurance|coverage|benefits)|\bPTO\b|tuition|stock options|sign[- ]on bonus|(?:quarterly|annual|discretionary|referral|performance) bonus|employee discount|(?:competitive|base|starting) (?:salary|pay|compensation)|salary range|(?:per|an) (?:hour|annum)|\/(?:hr|yr|hour|year)\b|a (?:year|hour) -|[$£€][\d,.]+k? ?(?:-|–|to) ?[$£€]|send (?:us )?(?:your|a) (?:resume|cv|cover)|(?:click|press|tap) (?:the )?.{0,12}apply|how to apply|no (?:agencies|recruiters|phone calls)|principals only|applicants?\b.*\bago|ago\b.*\bapplicants?|reviewing applicants|promoted by|clicked apply|out of 5 stars|^(?:share|save|apply(?: now)?|easy apply|show more.*|show less|report (?:this )?job|.* logo)$/i
+  /\brehabilitation of offenders\b|equal (?:employment )?opportunit|^\W*whether you(?:r|['’]re|['’]ve)?\b(?!.*\b(?:you['’]ll|you will|your job)\b)|\bE\.?E\.?O\b|affirmative action|without regard to|regardless of (?:race|age|sex|gender)|\b(?:race|religion|veteran|marital|disability|vaccination) (?:status|,)|protected (?:class|characteristic|veteran)|reasonable (?:accommodation|adjustment)|e-verify|in furtherance of an investigation|^\W*(?:(?:please|kindly|also|and|you can) )*follow (?:[\w'’]+ ){1,4}(?:on|at)\b.{0,80}\b(?:social media|facebook|instagram|linked ?in|twitter)|\bbest (?:places?|compan(?:y|ies)|workplaces?|employers?) (?:to work|for|in)\b|\bcurrent [\w’' ]{0,30}employees?\b.{0,30}\bapply\b|no third[- ]party|\bno (?:phone )?calls\b|fair chance|criminal histor|(?:employment|an|for|request) accommodation|\bunsolicited\b(?! (?:bids?|proposals?|questions?))|\bphishing scam|(?:job|recruit\w+|employment|hiring)[^.]{0,30}\bscams?\b|unable to accept resumes|authori[sz]ed to work|(?:right|eligible|eligibility) to work|sponsor\w* (?:a )?visas?|visa sponsor|(?:background|security) (?:check|screen|investigation)|(?:terms|aspects|conditions|phases)(?: (?:and|or|&) (?:terms|conditions|privileges))? of (?:the )?employment|employment (?:decision|practice|polic)|hiring, (?:placement|promotion|upgrading)|(?:during|phase of) (?:the|an?y?) (?:phase of (?:the )?)?(?:application|recruit|interview|hiring)|(?:reach out|contact|connect|get in touch|speak)\b.{0,60}\b(?:talent acquisition|recruit)|recruit, hire, train, (?:and )?promot|(?:our|the) (?:recruit\w+|candidate|applicant) privacy|drug[- ](?:screen|test|free)|celebrate divers|inclusive (?:environment|workplace|culture)|studies show|encourage(?:d)? (?:you )?to apply|every (?:single )?(?:requirement|qualification)|(?:resumes?|cvs?|profiles?) (?:[\w-]+ ){0,6}(?:in|as) (?:an? )?(?:(?:ms|microsoft)[ -])?word\b|registered trademark|routinely uses? standard office equipment|used under licen[sc]e|not affiliated with|(?:candidates?|applicants?) (?:will|must) (?:be subject|undergo|need to pass|complete an?\b.*check)|\bDBS\b|401\s?\(?k|403\s?\(?b|pension|paid (?:time off|vacation|leave|holidays|parental|training|lunch)|(?:medical|health|dental|vision)(?:,| and| &)(?: (?:pharmacy|prescription(?: drugs?)?|rx|behavioral health|mental health),?(?: and| &)?)? (?:medical|health|dental|vision)|employee assistance (?:program|plan)|\bwith 24\/7 access to\b|\bfree (?:\w+ )?(?:counseling|mental health|telemedicine|training)|free of charge|we offer (?:\w+ ){0,2}benefits|\bperks (?:include|like|such as)|(?:consumer|associate|employee|travel|corporate|team member|store|product|merchandise) discounts?\b|discounts? (?:program|on|to|from|at)\b|wellness (?:program|plan) (?:that|\()|\b(?:follow|like|find|visit|join|check|connect with|engage with) us\b.{0,80}\b(?:facebook|instagram|linked ?in|twitter|tik ?tok|youtube|social)|all (?:resumes|applications|inquiries)\b.{0,60}confiden|(?:health|dental|medical|life) (?:insurance|coverage|benefits)|\bPTO\b|tuition|stock options|sign[- ]on bonus|(?:quarterly|annual|discretionary|referral|performance) bonus|employee discount|(?:competitive|base|starting) (?:salary|pay|compensation)|salary range|(?:per|an) (?:hour|annum)|\/(?:hr|yr|hour|year)\b|a (?:year|hour) -|[$£€][\d,.]+k? ?(?:-|–|to) ?[$£€]|send (?:us )?(?:your|a) (?:resume|cv|cover)|(?:click|press|tap) (?:the )?.{0,12}apply|how to apply|no (?:agencies|recruiters|phone calls)|principals only|applicants?\b.*\bago|ago\b.*\bapplicants?|reviewing applicants|promoted by|clicked apply|out of 5 stars|^(?:share|save|apply(?: now)?|easy apply|show more.*|show less|report (?:this )?job|.* logo)$/i
 /** The company talking about itself. Its trade is not a skill it asks for. */
 const ABOUT_THEM = /\bwe\b|^our\b/i
 /** "Trinity Health is a 304-bed hospital…", "Blue Signal is a leading search firm", "for over 75 years": the same without a "we". */
@@ -1126,9 +1150,9 @@ function otherTerms(lines: (Line & { rest: string })[], company: string, title: 
   return out.sort((a, b) => Number(!!b.exact) - Number(!!a.exact) || b.mentions - a.mentions).slice(0, 12)
 }
 
-const NO_NEED = /(?<!required\W{1,3})\b(?:no|non|without|(?:don't|doesn't|do not|does not|not|never) (?:need|require)|no need for)[\s-]+(?:(?:an?|any|prior|previous|formal|specific|direct|special|additional|active|current|valid|college|state|(?:experience|knowledge|background|training) (?:with|in|of|using))\s+)*$/i
+const NO_NEED = /(?<!required\W{1,3})\b(?:no|non|without|(?:don['’]t|doesn['’]t|do not|does not|not|never) (?:need|require)|no need for)[\s-]+(?:(?:an?|any|prior|previous|formal|specific|direct|special|additional|active|current|valid|college|state|(?:experience|knowledge|background|training) (?:with|in|of|using))\s+)*$/i
 const NOT_NEEDED =
-  /^(?:[\s-]+(?:certificat(?:e|ion)s?|licen[sc]es?|licensure|experience|degree|skills?|knowledge|background|training))*\s+(?:(?:is|are)\s+)?not\s+(?:required|needed|necessary|mandatory|a must)\b(?!.{0,25}\b(?:but|though|plus|prefer|helpful))|^\W*required\W{1,3}no\b/i
+  /^(?:[\s-]+(?:certificat(?:e|ion)s?|licen[sc]es?|licensure|experience|degree|skills?|knowledge|background|training))*(?:\s*[:(–-]\s*|\s+(?:(?:is|are)\s+)?)(?:not|(?<=\s)(?:is|are)n['’]t)\s+(?:required|needed|necessary|mandatory|essential|a must|a requirement|a prerequisite)\b(?!.{0,25}\b(?:but|though|plus|prefer|helpful))|^\W*required\W{1,3}no\b/i
 /** "No CDL required", "non-CDL", "no cold calling or door knocking", "Excel is not needed": named, but nobody asks for it. */
 function unasked(text: string, spots: Spot[]): Set<Spot> {
   const out = new Set<Spot>()
@@ -1208,14 +1232,15 @@ export function extractKeywords(jd: string): Keyword[] {
 }
 
 const N = '(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)(?:\\s?\\(\\d{1,2}\\+?\\))?'
-const YEARS = new RegExp(`\\b${N}\\+?(?:\\s*(?:-|–|to)\\s*${N}\\+?)?\\s*(?:years?|yrs?)\\b`, 'gi')
-const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+/** "Zero to two years" is a range. "Zero years" is nothing to ask for. */
+const YEARS = new RegExp(`\\b(?:${N}\\+?|zero(?:\\s?\\(0\\))?(?=\\s*(?:-|–|to)\\s*${N}))(?:\\s*(?:-|–|to)\\s*${N}\\+?)?\\s*(?:years?|yrs?)\\b`, 'gi')
+const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 /** "three (3) to five yrs" as "3–5 years". */
 const yearsSaid = (t: string): string =>
   t
     .toLowerCase()
     .replace(/\s*\(\d+\+?\)/g, '')
-    .replace(/[a-z]+/g, (w) => (NUMBERS.includes(w) ? String(NUMBERS.indexOf(w) + 1) : w))
+    .replace(/[a-z]+/g, (w) => (NUMBERS.includes(w) ? String(NUMBERS.indexOf(w)) : w))
     .replace(/\s*(?:-|–|\bto\b)\s*(?=\d)/, '–')
     .replace(/\s*(?:years?|yrs?)$/, '')
     .replace(/^(.*)$/, (n) => `${n} ${n === '1' ? 'year' : 'years'}`)

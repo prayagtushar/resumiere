@@ -29,6 +29,37 @@ describe('adding a skill a post asks for', () => {
     expect(after({ Skills: 'Scheduling | Food cost |' }, 'labor cost').Skills).toBe('Scheduling | Food cost | Labor cost')
     expect(after({ Tools: 'Webpack' }, 'npm', 'tool').Tools).toBe('Webpack, npm')
   })
+  it('never lands among languages, licenses or interests', () => {
+    expect(after({ Office: 'Filing', Languages: 'English, Portuguese' }, 'QuickBooks', 'tool')).toEqual({ Office: 'Filing, QuickBooks', Languages: 'English, Portuguese' })
+    expect(after({ Skills: 'Filing', Certifications: 'First aid (2024)', Interests: 'Hiking, Baking' }, 'Excel', 'tool')).toEqual({ Skills: 'Filing, Excel', Certifications: 'First aid (2024)', Interests: 'Hiking, Baking' })
+    expect(after({ Languages: 'English (native), Portuguese (fluent)' }, 'Python', 'language')).toEqual({ Languages: 'English (native), Portuguese (fluent)', Skills: 'Python' })
+    expect(after({ Languages: 'Go, TypeScript', Frontend: 'React Native' }, 'Python', 'language').Languages).toBe('Go, TypeScript, Python')
+    expect(after({ Languages: 'Go, TypeScript', Frontend: 'React Native' }, 'labor cost').Frontend).toBe('React Native, Labor cost')
+  })
+  it('never lands in a section of licenses or grants', () => {
+    const into = (template: string): unknown[] => {
+      const doc = { ...resume({}), data: structuredClone(sampleFor(template)) }
+      const next = addSkill(doc, { name: 'QuickBooks', kind: 'tool', required: true, mentions: 1 } as Keyword)
+      return next.data.sections.flatMap((s) => (s.kind === 'skills' ? s.items.filter((r) => r.value.includes('QuickBooks')).map((r) => [s.title, r.label]) : []))
+    }
+    expect(into('timeline')).toEqual([['Skills', 'Systems']])
+    expect(into('academic')).toEqual([['Skills', 'Skills']])
+    expect(into('executive')).toEqual([['Skills', 'Operations']])
+  })
+  it('starts a list of its own beside a section of spoken languages', () => {
+    const into = (value: string, name: string): string[] => {
+      const doc = resume({ '': value })
+      doc.data.sections[0].title = 'Languages'
+      return addSkill(doc, { name, kind: 'tool', required: true, mentions: 1 } as Keyword).data.sections.map((s) => `${s.title}: ${s.kind === 'skills' && s.items.map((r) => r.value).join('; ')}`)
+    }
+    expect(into('English (native), Portuguese (fluent)', 'Excel')).toEqual(['Languages: English (native), Portuguese (fluent)', 'Skills: Excel'])
+    expect(into('English (native)', 'Spanish')).toEqual(['Languages: English (native), Spanish'])
+    // A programmer means others.
+    expect(into('Python, Go', 'Docker')).toEqual(['Languages: Python, Go, Docker'])
+  })
+  it('isn’t written twice', () => {
+    expect(after({ Skills: 'Python, Security' }, 'security', 'practice').Skills).toBe('Python, Security')
+  })
   it('starts a list where there is none', () => {
     expect(after(null, 'labor cost')).toEqual({ Skills: 'Labor cost' })
     expect(after({}, 'labor cost')).toEqual({ Skills: 'Labor cost' })

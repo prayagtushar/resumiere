@@ -15,11 +15,12 @@ import type { Check as ResumeCheck, PdfLayout } from '../../../shared/resume/che
 import { analyzeAtsText, filledIn, type Filled } from '../../../shared/resume/ats'
 import { parseResumeText } from '../../../shared/resume/importer'
 import { pdfText } from '../lib/pdfText'
+import type { PagePost } from '../lib/postPage'
 import type { KeywordMatch } from '../../../shared/resume/jd'
 import type { NoteKind } from '../../../shared/resume/note'
 import type { Tip } from '../../../shared/resume/ownLines'
 import { firstSteps, isDraft, offlineScore } from '../../../shared/resume/score'
-import { ROLES, normalizeScore, scorePrompt, scoreSchema, type AiScore } from '../../../shared/resume/roles'
+import { ROLES, lacking, normalizeScore, scorePrompt, scoreSchema, type AiScore } from '../../../shared/resume/roles'
 import type { JobInfo, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { JobMatch } from './JobMatch'
 import { Mended } from './Mended'
@@ -48,7 +49,7 @@ interface Props {
   jd: string
   onJdChange(jd: string): void
   onAddSkill?(k: KeywordMatch): void
-  onCopyForJob?(link: string): void
+  onCopyForJob?(link: string, post?: string, page?: PagePost): void
   onForms?(): void
   onEmail?(): void
   onChat?(): void
@@ -409,7 +410,10 @@ function AiReview(p: Props) {
         : undefined
       const { system, prompt } = scorePrompt(r0, p.aiResume, ghText)
       const scored = normalizeScore(r0, await window.api.aiJson<AiScore>(system, prompt, scoreSchema(), rid))
-      if (id === runId.current) setResult({ ...scored, roleId: r0.id })
+      if (id !== runId.current) return
+      const lacks = lacking(scored)
+      if (lacks) setError(`The review came back incomplete, without ${lacks}. Try again.`)
+      if (!scored.unscored.length) setResult({ ...scored, roleId: r0.id })
     } catch (e) {
       if (id === runId.current) setError(String(e))
     } finally {

@@ -64,7 +64,7 @@ describe('the answers', () => {
   it('come from the resume and from what was answered before; the rest is a gap', () => {
     expect(Object.fromEntries(detailsFor(mail, data, saved, now).map((d) => [d.ask, d.say]))).toEqual({
       'Full Name': 'Meera Nandakumar',
-      'Total Exp': '6 years 7 months',
+      'Total Exp': '6 years 6 months',
       'Relevant Exp': expect.stringMatching(/^\d years$/),
       'Current Company': 'Copperleaf Foods',
       'Current CTC': '[current CTC]',
@@ -92,6 +92,13 @@ describe('the answers', () => {
     expect(detailsFor(ask, loose, [], now).map((d) => d.say)).toEqual(['[total experience]', '[current company]', '[current CTC]'])
     const years = { ...loose, sections: [{ ...loose.sections[0], items: [job('Accountant', 'Marigold Motors', '2020 – 2024')] } as ResumeData['sections'][number]] }
     expect(detailsFor(ask, years, [], now)[0].say).toBe('4 years')
+  })
+  it('count the total and what is relevant the same way', () => {
+    const ask = 'Send your resume with the below details:\nTotal Experience:\nRelevant Experience:\nCurrent CTC:'
+    const told = (...dates: string[]): string[] => detailsFor(ask, { ...data, sections: [{ ...data.sections[0], items: dates.map((d) => job('Accountant', 'Marigold Motors', d)) } as ResumeData['sections'][number]] }, [], now).slice(0, 2).map((d) => d.say)
+    expect(told('Jan 2020 – Dec 2022')).toEqual(['3 years', '3 years'])
+    expect(told('Jan 2025 – Present')).toEqual(['1 year 11 months', '1 year'])
+    expect(told('Jul 2023 – Present', 'Jan 2021 – Jun 2023')).toEqual(['5 years 11 months', '5 years'])
   })
   it('go into the email, which greets who signed the mail', () => {
     const doc = { format: 'resume-builder', version: 1, template: 'classic', font: null, data, job: { ...emptyJob(), company: 'Suryodaya Infratech', role: 'Accounts Executive', post: mail } } as ResumeDoc

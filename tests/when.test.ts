@@ -26,7 +26,7 @@ describe('a day as people type it', () => {
     expect([day('1/5', false, true), day('12/20', false, true), day('12/29', false, true), day('Friday', false, true), day('29th', false, true)]).toEqual(['2026-01-05', '2026-12-20', '2025-12-29', '2026-12-25', '2026-11-29'])
   })
   it('is nothing until it says a day', () => {
-    for (const t of ['', '1', '12', '29', '129', '12/', '12/29/', '12/29/2', '12/29/20', '12/29/202', '2026', '2026-12', '2026-1-', '13/13', '2/30', 'Dec', 'Dec 32', 'fr', 'frid', 'to', 'soon', 'in few days', '0 days', 'constructor', 'Feb 29 2027']) expect(day(t), t).toBe('')
+    for (const t of ['', '1', '12', '29', '129', '12/', '12/29/', '12/29/2', '12/29/20', '12/29/202', '2026', '2026-12', '2026-1-', '13/13', '2/30', 'Dec', 'January 2027', 'Jan 2027', 'Dec 32', 'fr', 'frid', 'to', 'soon', 'in few days', '0 days', 'constructor', 'Feb 29 2027']) expect(day(t), t).toBe('')
   })
 })
 

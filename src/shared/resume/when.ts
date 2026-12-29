@@ -8,7 +8,7 @@ const WEEKDAY = '(sun|mon|tue|wed|thu|fri|sat)(?:day|s|sday|nesday|r|rs|rsday|ur
 const COUNT = 'a one two three four five six seven eight nine ten'.split(' ')
 const NAME = MONTH.replace('(', '(?<n>')
 const YEAR = "(?:[-/. '’]*(?<y>20\\d\\d|\\d\\d))?$"
-const DATES = [new RegExp(`^${NAME}[- ]?(?<d>\\d\\d?)${YEAR}`), new RegExp(`^(?<d>\\d\\d?)[- ]?${NAME}${YEAR}`), new RegExp(`^(?<a>\\d\\d?)[-/. ](?<b>\\d\\d?)${YEAR}`), /^(?<a>\d\d)(?<b>\d\d)(?<y>20\d\d|\d\d)?$/]
+const DATES = [new RegExp(`^${NAME}[- ]?(?<d>\\d\\d?)(?!\\d)${YEAR}`), new RegExp(`^(?<d>\\d\\d?)[- ]?${NAME}${YEAR}`), new RegExp(`^(?<a>\\d\\d?)[-/. ](?<b>\\d\\d?)${YEAR}`), /^(?<a>\d\d)(?<b>\d\d)(?<y>20\d\d|\d\d)?$/]
 const FROM_NOW = new Map([['today', 0], ['tomorrow', 1], ['tmrw', 1], ['tmr', 1], ['day after tomorrow', 2], ['yesterday', -1]])
 
 const pad = (n: number): string => String(n).padStart(2, '0')

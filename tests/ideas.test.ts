@@ -199,6 +199,21 @@ describe('a first summary', () => {
     expect(yearsLike([entry('Tutor', 'A', 'a while ago')], now)).toBe(0)
   })
 
+  it('counts the month a job ended, and not the one that is still running', () => {
+    const years = (...dates: string[]): number => yearsLike(dates.map((d) => entry('Tutor', 'A', d)), now)
+    expect(years('Jan 2020 – Dec 2022')).toBe(3)
+    expect(years('Jul 2024 – Present', 'Jan 2023 – Jun 2024')).toBe(3)
+    expect(years('Jan 2022 – Present')).toBe(4)
+    expect(years('2020 – 2022')).toBe(2)
+    expect(draftMail(resume([entry('Tutor', 'Harbor School', 'Jan 2020 – Dec 2022')]), { company: '', role: '', post: '' }, now)).toContain('I am a tutor with 3 years of experience')
+  })
+
+  it('knows a language people speak from what only sounds like one', () => {
+    const skilled = (value: string): string => draftSummary(resume([entry('Developer', 'Harbor', '2021 – Present')], [['', value]]), now)!
+    expect(skilled('Tally, Marathi, English')).toContain('Skilled in Tally.')
+    expect(skilled('React Native, Figma')).toContain('Skilled in React Native and Figma.')
+  })
+
   it('works for a student without a job yet', () => {
     const school = (date: string): ResumeData => resume([], [['', 'Java, Python, SQL']], [entry('B.S. Computer Science', 'Harbor State University', date)])
     expect(draftSummary(school('2023 – 2027'), now)).toBe('Student at Harbor State University (B.S. Computer Science), skilled in Java, Python and SQL. Looking for a first role in [area].')
@@ -277,6 +292,64 @@ describe('a first letter', () => {
     expect(school('2018 – 2022')).toMatch(/I have the BSN and BLS|I have the BLS and BSN/)
     expect(school('Expected May 2027')).toMatch(/I have the BLS you ask for\./)
     expect(school('2024 – 2028')).toMatch(/I have the BLS you ask for\./)
+  })
+
+  describe('a license', () => {
+    const post = 'Assistant\nRequirements:\n- RN license\n- BLS\n- CDL Class A\n- CNA certification\n- PMP certification\n- CPA\n- CPR certification\n- Driver’s license'
+    const said = (more: Partial<ResumeData>): string => {
+      const data = resume([entry('Assistant', 'Harbor Clinic', '2022 – Present', ['Welcomed 20 patients a day'])])
+      return /I have the (.*) you ask for/.exec(draftMail({ ...data, ...more, sections: [...data.sections, ...(more.sections ?? [])] }, { company: '', role: 'Assistant', post }, now))?.[1] ?? ''
+    }
+    const listed = (text: string): string => said({ sections: [{ id: 'l', kind: 'list', title: 'Certifications', items: [{ id: 'l1', text }] }] })
+    const inRow = (value: string): string => said({ sections: [{ id: 'r', kind: 'skills', title: 'Licenses', items: [{ id: 'r1', label: '', value }] }] })
+    const told = (body: string): string => said({ sections: [{ id: 't', kind: 'text', title: 'Summary', body }] })
+
+    it.each([
+      'NCLEX-RN scheduled for March 2027',
+      'NCLEX-RN: March 2027',
+      'Awaiting NCLEX-RN',
+      'RN license application submitted',
+      'RN license in process (Texas)',
+      'CDL Class A permit',
+      'Enrolled in CDL school',
+      'In CDL training until February 2027',
+      'CNA course, finishing June 2027',
+      'CPA track',
+      'Passed 2 of 4 CPA sections',
+      'Preparing for the PMP',
+      'PMP course completed',
+      'Provisional driving licence'
+    ])('isn’t claimed on the way to it: %s', (text) => {
+      expect(listed(text)).toBe('')
+      expect(inRow(text)).toBe('')
+    })
+    it.each(['BLS, valid until 05/2024', 'BLS, exp. 05/2024', 'BLS valid through May 31, 2024', 'BLS, expires 2025', 'BLS (2019 – 2021)'])('isn’t claimed once it has run out: %s', (text) => {
+      expect(listed(text)).toBe('')
+      expect(inRow(text)).toBe('')
+    })
+    it.each([
+      ['Passed the NCLEX-RN in June 2024', 'RN license'],
+      ['BLS, valid until 05/2028', 'BLS'],
+      ['BLS, expires 2026', 'BLS'],
+      ['BLS (2025 – 2027)', 'BLS'],
+      ['CDL Class A, hazmat', 'CDL'],
+      ['CPR training, 2025', 'CPR certificate']
+    ])('is claimed when it is there: %s', (text, name) => {
+      expect(listed(text)).toBe(name)
+      expect(inRow(text)).toBe(name)
+    })
+    it('keeps its own state in a row of several', () => {
+      expect(inRow('BLS, exp. 05/2027, CPA, in progress, CDL Class A')).toBe('BLS and CDL')
+      expect(inRow('RN, BLS (2025), PMP, March 2024')).toBe('RN license, BLS and PMP')
+    })
+    it('is read from a sentence with other things in it, too', () => {
+      for (const no of ['New graduate nurse. NCLEX-RN scheduled for January 2027.', 'Currently in CDL school, finishing in March.', 'Accountant who has passed 2 of 4 CPA sections.']) expect(told(no), no).toBe('')
+      expect(told('RN with 8 years in critical care, staff training and process improvement.')).toBe('RN license')
+      expect(told('Licensed RN with a strong track record in a school.')).toBe('RN license')
+      expect(told('CPA with 12 years in tax preparation and a training program of my own.')).toBe('CPA license')
+      expect(said({ basics: { ...resume([]).basics, headline: 'Nursing student, NCLEX-RN in March' } })).toBe('')
+      expect(said({ basics: { ...resume([]).basics, headline: 'School Nurse, RN' } })).toBe('RN license')
+    })
   })
 
   it('takes nobody else’s license for yours', () => {

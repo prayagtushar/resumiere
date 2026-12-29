@@ -108,7 +108,8 @@ export function PostBox({ value, link = '', readNow, onChange, onRead, onLink, p
         value={value}
         onChange={(e) => {
           const next = e.target.value
-          const pasted = next.length - value.length > 7
+          // Over an old post, it can make the text shorter.
+          const pasted = next.length - value.length > 7 || (e.nativeEvent as InputEvent).inputType === 'insertFromPaste'
           turn.current++
           setState(null)
           const link = pasted ? onlyLink(next) : null

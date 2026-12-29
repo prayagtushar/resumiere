@@ -1,16 +1,17 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronDown, ClipboardCopy, ClipboardList, Clock, ExternalLink, Mail, MessageCircle, MessagesSquare, Pencil, Plus, Sparkles, TrendingUp, Undo2, X } from 'lucide-react'
-import { onlyLink, samePost } from '../lib/postPage'
+import { onlyLink, samePost, withPost, type PagePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField } from './DayField'
 import { addDay, OpenLink, openPost, quoted, Ring, thenNext, useStartIn } from './ui'
 import { worked } from '../../../shared/resume/askedFor'
+import { earlier } from '../../../shared/resume/before'
 import { applyAddress, chatNumber } from '../../../shared/resume/byMail'
 import { and } from '../../../shared/resume/draft'
 import { unmark } from '../../../shared/resume/exports'
 import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
-import { STATUSES, ahead, closesWhen, interviewWhen, isApplication, needsFollowUp, sentLabel, sentOn, today, webLink, withStatus } from '../../../shared/resume/job'
+import { STATUSES, ahead, closesWhen, emptyJob, interviewWhen, isApplication, needsFollowUp, sentLabel, sentOn, today, webLink, withStatus } from '../../../shared/resume/job'
 import { noteKinds, NOTES, type NoteKind } from '../../../shared/resume/note'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
 import type { JobInfo, JobStatus, ResumeData, ResumeDoc } from '../../../shared/resume/types'
@@ -39,7 +40,8 @@ interface Props {
   resume: string
   onAddSkill?(k: KeywordMatch): void
   /** Make a copy of this resume for the job, whose post was at this link. */
-  onCopyForJob?(link: string): void
+  /** With the `post` of another job, that one gets the copy. `page` is what its site told. */
+  onCopyForJob?(link: string, post?: string, page?: PagePost): void
   /** The window with the resume in pieces, for an application form. */
   onForms?(): void
   /** An email to apply with, for a post that gives an address. */
@@ -63,6 +65,8 @@ interface Props {
 
 /** Something to compare with. A link alone says where the post is, not what it asks for. */
 const isPost = (text: string): boolean => !!text.trim() && !onlyLink(text)
+/** Enough to be a post of its own, and not just the first words of one. */
+const isWhole = (text: string): boolean => text.trim().length > 30 && !onlyLink(text)
 
 export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill, onCopyForJob, onForms, onEmail, onChat, data, others, onPutIn, onSent, onInterview, onWrite, onTailor, ai, a4 }: Props) {
   const deferredJd = useDeferredValue(jd)
@@ -78,6 +82,9 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   const pane = useRef<HTMLDivElement>(null)
   const saved = useRef(jd)
   saved.current = jd
+  /** The job with the last post that was here. Cleared or not, the next one takes its place. */
+  const last = useRef(emptyJob())
+  if (jd !== last.current.post && isWhole(jd)) last.current = { ...emptyJob(), ...job, post: jd }
   // Out of sight, behind another pane.
   useEffect(() => {
     const o = new ResizeObserver(() => {
@@ -116,6 +123,16 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
     const had = written(deferredData, deferredJd, m.keywords, others ?? [])
     return [had, fitFirst(deferredData, deferredJd).filter((t) => !had.some((h) => h.entry === t.entry && (h.line === t.line || h.first)))]
   }, [mine, gone, deferredData, deferredJd, m, others])
+  /** What has been sent to one employer isn't turned into an application to the next: that one gets a copy of its own. */
+  const another = (post: string, link = '', page?: PagePost): boolean => {
+    const was = last.current.post
+    if (!gone || !onCopyForJob || !was.trim() || (post ? samePost(was, post) : link === job.link)) return false
+    if (post && earlier([{ abs: '', job }], { ...(page ?? readPost(post)), link })?.same) return false
+    // It was cleared to make room for the new one.
+    if (saved.current !== was) onJdChange(was)
+    onCopyForJob(link, post, page)
+    return true
+  }
   const address = useMemo(() => applyAddress(deferredJd), [deferredJd])
   const chat = useMemo(() => chatNumber(deferredJd), [deferredJd])
   const missing = m?.keywords.filter((k) => !k.found && !k.coveredBy && !k.said) ?? []
@@ -366,19 +383,27 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
               link={job?.link || postAt}
               onChange={(text) => {
                 if (!samePost(jd, text)) setPostAt('')
+                const other = [jd, last.current.post].every((p) => !p.trim() || !samePost(p, text))
+                if (job && onJobChange && track && isWhole(text) && other) {
+                  if (!gone) return onJobChange(withPost(job, last.current, { post: text }, a4))
+                  // Pasted, not typed letter by letter.
+                  if (Math.abs(text.length - jd.length) > 7 && another(text)) return
+                }
                 const closes = job && onJobChange && track && job.status === 'preparing' && !job.closes && closingDay(text, a4)
                 if (closes) onJobChange({ ...job, post: text, closes })
                 else onJdChange(text)
               }}
               onRead={(page, from) => {
+                if (another(page.post, from, page)) return
                 onJdChange(page.post)
                 setPostAt(from)
-                if (job && onJobChange && track) onJobChange({ ...job, post: page.post, company: job.company || page.company, role: job.role || page.role, link: job.link || from, ...(!job.closes && (page.closes || closingDay(page.post, a4)) && { closes: page.closes || closingDay(page.post, a4) }) })
+                if (job && onJobChange && track) onJobChange(withPost(job, last.current, { ...page, link: from }, a4))
               }}
               onLink={(from) => {
+                if (another('', from)) return
                 onJdChange('')
                 setPostAt(from)
-                if (job && onJobChange && track && !job.link) onJobChange({ ...job, post: '', link: from })
+                if (job && onJobChange && track && (!job.link || job.link === last.current.link)) onJobChange({ ...job, post: '', link: from })
               }}
             />
           )}

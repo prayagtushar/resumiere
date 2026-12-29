@@ -129,6 +129,12 @@ describe('what it may do', () => {
     expect(letterParts('To whom it may concern:\n\nFirst.\n\nSincerely,\n\nDana')).toEqual({ greeting: 'To whom it may concern:', body: 'First.' })
     expect(letterParts('Hi there, I ran a dock.\n\nThank you for reading this.\n\nBest of all I like trucks.')).toEqual({ greeting: '', body: 'Hi there, I ran a dock.\n\nThank you for reading this.\n\nBest of all I like trucks.' })
     for (const g of ['Dear Harbor Point Inc. Hiring Team,', 'Dear Hiring Manager at St. Mary’s Hospital,', 'Dear Dr. A. Reed,', 'Hello Ana']) expect(letterParts(`${g}\n\nFirst.`)).toEqual({ greeting: g, body: 'First.' })
+    // With all that a page has around it.
+    const whole = 'December 29, 2026\n\nHiring Manager\nHarbor Point\n1200 Dock Road\n\nDear Hiring Manager,\n\nFirst.\n\nThank you for your time.\n\nSincerely,\nDana Whitlock\n(503) 555-0148\ndana@mail.example\nPortland, OR'
+    expect(letterParts(whole)).toEqual({ greeting: 'Dear Hiring Manager,', body: 'First.\n\nThank you for your time.' })
+    expect(letterParts('Re: Dock lead, night shift\n\nDear Ms. Reed,\n\nFirst.')).toEqual({ greeting: 'Dear Ms. Reed,', body: 'Re: Dock lead, night shift\n\nFirst.' })
+    expect(letterParts('First.\n\nThank you for your time.\n\nDana Whitlock', 'Dana Whitlock').body).toBe('First.\n\nThank you for your time.')
+    expect(letterParts('First.\n\nMy old lead was\n\nAna Reed', 'Dana Whitlock').body).toBe('First.\n\nMy old lead was\n\nAna Reed')
     const letter = { to: '', greeting: 'Dear Ana,', body: 'Old.', closing: 'Best,' }
     const write = (t: string): ResumeDoc['letter'] => carryOutAll({ ...doc, letter }, understand([ask('change', 'letter', t)], refs, { ...doc, letter })).doc.letter
     // It knows the old one, so another one is meant.

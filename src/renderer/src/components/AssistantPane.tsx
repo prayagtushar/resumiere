@@ -58,6 +58,8 @@ interface Props {
   job: string
   /** It isn't for one job already, so the next post can be for this one. */
   main: boolean
+  /** It has gone to its employer: another job never takes its place. */
+  sent: boolean
   settings: Settings | null
   chatKey: string
   /** Asked from elsewhere. With a `quote`, they say what about it, or pick one of the `ideas`. */
@@ -241,7 +243,7 @@ export function AssistantPane(p: Props) {
     }
     /** It is the job from here on, and not just a question about another one. */
     const taken = !same && !!next && (!had || !!wish || bare || !!open)
-    if (taken && had && !is && !p.main && p.onCopy) return say(`“${p.name}” is for another job. Shall I make a copy for this one?`, { choose: { wish, post: next, link: link ?? '' } })
+    if (taken && had && !is && !p.main && p.onCopy) return say(`“${p.name}” is for another job${p.sent ? ', and has been sent' : ''}. Shall I make a copy for this one?`, { choose: { wish, post: next, link: link ?? '' } })
     if (taken) {
       jd = next
       setReadFrom(link ?? '')
@@ -548,9 +550,11 @@ export function AssistantPane(p: Props) {
                       <button className="btn btn-primary h-7 px-2.5 text-[12px]" onClick={() => copy(m.choose!)}>
                         Make a copy…
                       </button>
-                      <button className="btn btn-outline h-7 px-2.5 text-[12px]" onClick={() => stayHere(m.choose!)}>
-                        {m.choose.post ? ANSWER.use : ANSWER.here}
-                      </button>
+                      {!(p.sent && m.choose.post) && (
+                        <button className="btn btn-outline h-7 px-2.5 text-[12px]" onClick={() => stayHere(m.choose!)}>
+                          {m.choose.post ? ANSWER.use : ANSWER.here}
+                        </button>
+                      )}
                     </div>
                   )}
                   {m.offer && at === msgs.length - 1 && !busy && offers}

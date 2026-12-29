@@ -5,10 +5,21 @@ const ADDRESS = /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi
 const spelledOut = (post: string): string => post.replace(/\s?[[(]\s?at\s?[\])]\s?/gi, '@').replace(/\s?[[(]\s?dot\s?[\])]\s?/gi, '.')
 
 /** Before the @, a box that is there for applications, and one that is not. */
-const FOR_IT = /^(?:jobs?|careers?|hr|hiring|recruit\w*|talent\w*|resumes?|cvs?|apply\w*|applications?|employment|staffing|vacanc\w+|joinus|join|work(?:withus|forus)?|personnel|humanresources)(?=[._+-]|\d*$|[A-Z])/i
+const FOR_IT = /^(?:jobs?|careers?|hr|hiring|recruit\w*|talent\w*|resumes?|cvs?|apply\w*|applications?|employment|staffing|vacanc\w+|joinus|join|work(?:withus|forus)?|personnel|humanresources)(?=[._+-]|\d*$)/i
 const NOT_IT = /^(?:no-?reply|do-?not-?reply|support|privacy|accommodations?|accessib\w*|ada|eeo\w*|press|media|abuse|security|legal|unsubscribe|webmaster|gdpr|dpo)(?=[._+-]|\d*$)/i
 const ASKS = /resum|résum|\bcvs?\b|\bc\.v\.|curriculum vitae|\bappl(?:y|ying|ications?|icants?)\b|cover letter|\binterested\b|\bsubmit\b|\bsend (?:us|your|a|an|it|them|in)\b/i
 const OTHER = /accommodat|disabilit|unsolicited|agenc(?:y|ies)|fraud|scam|phish|suspicious|privacy|data protection|personal (?:data|information)|do not (?:send|reply|apply|use)|not (?:for|intended|monitored)|press inquir|media inquir|equal opportunity/i
+/** Help with the form, a question, a chat beforehand, no more mail: not where the resume goes, unless the sentence says that too. */
+const ASIDE =
+  /\badjustments?\b|\bquer(?:y|ies)\b|\bquestions?\b|(?:further|more) information|\binformal|\bdiscuss|(?:another|alternative|different) format|paper (?:copy|application|form)|difficult|\btrouble\b|not (?:be )?accept|unsubscribe|mailing list|\bopt out|\bdelet/i
+const SENDS = /\b(?:send|share|forward|submit|(?:e-?)?mail|drop|revert)\b[^.]{0,60}\b(?:cvs?|c\.v|r[eé]sum[eé]s?|profile|bio-?data|application)\b/i
+/** The sentence that stands there, with the question it answers: "Trouble with the form? Write to …". A full stop inside "e.g."
+ *  doesn't end one, and neither does the one in an address. In lines that lost their breaks, "Please", "For" and the like start one. */
+function sentenceAt(post: string, at: number, end: number): string {
+  const before = post.slice(Math.max(0, at - 200), at).split(/\n|(?<=(?:[a-z)\d"”’']|[A-Z]{3})[.!]{1,3}["”’']?)\s+(?=[A-Z])|\s+(?=(?:Please|Kindly|For|Regards|Thanks)\b)/).at(-1)!
+  return before + post.slice(at, end) + post.slice(end, end + 120).split(/\n|[.!?]["”’']?(?:\s|$)|\s+(?=(?:Please|Kindly|For|Regards|Thanks)\b)/)[0]
+}
+const isAside = (sentence: string): boolean => OTHER.test(sentence) || (ASIDE.test(sentence) && !SENDS.test(sentence))
 
 /** The address a post wants the resume sent to, or null when it doesn't ask for that. */
 export function applyAddress(text: string): string | null {
@@ -16,31 +27,33 @@ export function applyAddress(text: string): string | null {
   let found: { to: string; worth: number } | null = null
   for (const m of post.matchAll(ADDRESS)) {
     const to = m[0]
-    const end = m.index + to.length
-    const before = post.slice(Math.max(0, m.index - 200), m.index)
-    // The sentence it is in. A full stop inside "e.g." doesn't end one, and neither does the one in an address.
-    const sentence = before.split(/\n|(?<=[a-z)\d][.!?])\s+(?=[A-Z])/).at(-1)! + to + post.slice(end, end + 120).split(/\n|[.!?](?:\s|$)/)[0]
-    if (NOT_IT.test(to) || OTHER.test(sentence)) continue
-    const worth = (FOR_IT.test(to) ? 3 : 0) + (ASKS.test(sentence.replace(to, '')) ? 2 : 0) + (ASKS.test(before.slice(-120)) ? 1 : 0)
+    const box = to.split('@')[0]
+    const sentence = sentenceAt(post, m.index, m.index + to.length)
+    if (NOT_IT.test(box) || isAside(sentence)) continue
+    const worth = (FOR_IT.test(box) ? 3 : 0) + (ASKS.test(sentence.replace(to, '')) ? 2 : 0) + (ASKS.test(post.slice(Math.max(0, m.index - 120), m.index)) ? 1 : 0)
     if (worth && worth > (found?.worth ?? 0)) found = { to, worth }
   }
   return found?.to ?? null
 }
 
-/** The subject line a post asks for, if it says so in as many words. */
+/** The subject line a post asks for, if it says so in as many words. "Accommodation request" is for another mail. */
 export function askedSubject(post: string): string {
   const quoted = '["“‘\']([^"”’\'\\n]{3,80})["”’\']'
-  const m = post.match(new RegExp(`\\bsubject(?: line| of (?:the|your) e-?mail)?\\b(?! matter)[^.\\n"“‘]{0,30}${quoted}`, 'i')) ?? post.match(new RegExp(`${quoted}[^.\\n"“‘]{0,30}\\b(?:in|as|for) (?:the |your )?(?:e-?mail )?subject\\b`, 'i'))
+  const ways = [`\\bsubject(?: line| of (?:the|your) e-?mail)?\\b(?! matter)[^.\\n"“‘]{0,30}${quoted}`, `${quoted}[^.\\n"“‘]{0,30}\\b(?:in|as|for) (?:the |your )?(?:e-?mail )?subject\\b`]
+  const m = ways.flatMap((w) => [...post.matchAll(new RegExp(w, 'gi'))]).find((x) => !isAside(sentenceAt(post, x.index, x.index + x[0].length)))
   return m?.[1].replace(/[.,;]$/, '').trim() ?? ''
 }
+/** What else a subject can leave open: "Java Developer_Exp_CTC_Notice Period", "Nurse - Your Location". */
+const OPEN = /(?<=(?:^|[-–—|/,:_&+])\s*)(?:your (?!name\b)[\p{L} ]{2,30}|(?:(?:total|relevant|current|expected|preferred|years? of) )?(?:exp(?:erience)?|e?ctc|notice(?: period)?|location|(?:mobile|phone|contact) (?:number|no\.?)))(?=\s*(?:$|[-–—|/,:_&+]))/giu
 /** That line with what they know put in: "Office Manager - Your Name". The rest of what it leaves open is a [gap]. */
 export function filledSubject(said: string, name: string, role: string): string {
   const open = (words: string): RegExp => new RegExp(`(^|[-–—|/,:_&+(\\[<{]\\s*|\\bfrom )(?:your|applicant['’]?s?|candidate['’]?s?|the|my)?\\s*(?:${words})(?=\\s*(?:$|[-–—|/,:_&+)\\]>}]))`, 'gi')
   const put = (t: string, words: string, by: string, gap: string): string => t.replace(open(words), (_, before: string) => `${before}${by || `[${gap}]`}`)
-  const named = put(said.replace(/yourname/gi, 'your name'), '(?:full |first (?:(?:and|&) last )?|last |sur)?name(?: of (?:the )?(?:applicant|candidate))?|first name,? last name', name, 'your name')
+  const [first, last] = ['(?:first|given) ?(?:name)?', '(?:last|sur|family) ?(?:name)?']
+  const named = put(said.replace(/yourname/gi, 'your name'), `${first}[\\s,_&]+(?:and )?${last}|${last}[\\s,_&]+${first}|(?:full |first (?:(?:and|&) last )?|last |sur)?name(?: of (?:the )?(?:applicant|candidate))?`, name, 'your name')
   const all = put(named, '(?:(?:job|position|role) title|job ?title|(?:position|role|job|post)(?: (?:you are )?(?:applied|applying) for)?|title of (?:the )?(?:job|position|role))', role, 'job title')
   // What is still in brackets of any kind is theirs to fill in, and what has been isn't.
-  return all.replace(/[[<({]\s*([^[\]<>(){}]{1,60})\s*[\])>}]/g, (whole, inner: string) => (inner === name || inner === role ? inner : /^[<{]/.test(whole) ? `[${inner.trim()}]` : whole)).replace(/\[{2}([^[\]]*)\]{2}/g, '[$1]')
+  return all.replace(OPEN, (x) => `[${x.replace(/\b[A-Z][a-z]+/g, (w) => w.toLowerCase())}]`).replace(/[[<({]\s*([^[\]<>(){}]{1,60})\s*[\])>}]/g, (whole, inner: string) => (inner === name || inner === role ? inner : /^[<{]/.test(whole) ? `[${inner.trim()}]` : whole)).replace(/\[{2}([^[\]]*)\]{2}/g, '[$1]')
 }
 
 /** What could be a phone number, or a few of them in a row. */

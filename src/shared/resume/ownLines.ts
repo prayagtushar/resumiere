@@ -1,3 +1,4 @@
+import { span } from './dates'
 import { likeness } from './diff'
 import { proof } from './draft'
 import { unmark } from './exports'
@@ -75,6 +76,14 @@ export function fitFirst(data: ResumeData, post: string): Tip[] {
     .slice(0, MOST)
 }
 
+/** Whether a line was written about this very job. Another title at the same employer is another job, unless it began at the
+ *  same time: what a Shift Manager did is nothing a Cashier did. */
+function isAbout(e: Entry, line: string, files: { doc: ResumeDoc }[]): boolean {
+  const began = (x: Entry): number | undefined => span(x.date, new Date())?.[0]
+  const same = (x: Entry): boolean => whereIs(x).toLowerCase() === whereIs(e).toLowerCase() || (began(e) !== undefined && began(x) === began(e))
+  return files.some(({ doc }) => doc.data.sections.some((s) => s.kind === 'entries' && s.items.some((x) => [...x.bullets, ...(x.aside ?? [])].some((t) => t.trim() === line) && same(x))))
+}
+
 const SMALL = /^(?:[a-z]{1,3}|with|from|that|this|into|over|than|their|which|while)$/
 const gist = (t: string): string => (unmark(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => !SMALL.test(w)).join(' ')
 
@@ -94,6 +103,7 @@ export function written(data: ResumeData, post: string, keywords: KeywordMatch[]
       ...(e.aside ?? []).map((line) => ({ e, line, now: 'aside' as const })),
       ...bulletLibrary(files, e, data.basics)
         .filter((b) => b.same && (b.from.toLowerCase() === here || !others.includes(b.from.toLowerCase())))
+        .filter((b) => isAbout(e, b.text, files))
         .map((b) => ({ e, line: b.text, now: { file: b.files[0] } }))
     ]
   })

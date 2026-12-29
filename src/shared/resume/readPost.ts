@@ -1,5 +1,5 @@
-import { CITIES } from './cities'
-import { STATES } from './regions'
+import { CITIES, JOB_TOWNS } from './cities'
+import { COUNTRIES, STATES } from './regions'
 import { MONTH, MONTHS } from './when'
 
 /** Words that make a line a job title. */
@@ -24,7 +24,7 @@ const PLAIN = words(
     'key main primary essential basic minimum preferred required additional opportunity opportunities scope introduction intro background profile mission vision values culture who what why how where when apply today join is are will be this that it start date posted closing deadline ' +
     'my me network messaging notifications premium careers career explore learn task tasks headquarters hq center centre provider providers eligible previous transparency solution solutions foundation system systems monday mon tuesday tue wednesday wed thursday thu friday fri saturday sat sunday sun am pm get know making innovating client clients ' +
     'brief consider scheduled external internal target text principal machine learning travel paid training availability goal goals address questionnaire staff union nonunion bonus sign-on commission weekly overtime plus tips daily great open house walk-in interviews interview ' +
-    'recruitment notification advertisement advt requires require walkin drive venue ' +
+    'recruitment notification advertisement advt requires require walkin drive mega venue ' +
     'yes no none tbd n/a na equal eeo eoe inclusion diversity statement disclaimer notice note important please read'
 )
 const REGIONS = words(
@@ -43,7 +43,7 @@ const TOWNS = words(
     'new york san francisco los angeles diego jose antonio las vegas st saint louis paul fort worth el paso kansas city salt lake long beach santa ana clara monica cruz north south east west central northern southern eastern western greater metro metropolitan area bay county region downtown'
 )
 /** Whole names of towns and states, such as "Navi Mumbai" and "Uttar Pradesh". */
-const NAMED_PLACES = new Set([...CITIES, ...STATES, 'Delhi NCR', 'NCR', 'Pan India', 'PAN India', 'Bombay', 'Madras', 'Calcutta', 'Baroda', 'Vizag', 'Nasik', 'Zirakpur', 'Panchkula', 'Bhiwandi', 'Manesar', 'Vapi', 'Anand', 'Salem', 'Hosur', 'Tiruppur', 'Siliguri', 'Kota', 'Ajmer', 'Bikaner', 'Bareilly', 'Moradabad', 'Aligarh', 'Gorakhpur', 'Panipat', 'Sonipat', 'Kolhapur', 'Solapur', 'Bhavnagar', 'Jamnagar', 'Bhilai', 'Bilaspur', 'Jabalpur', 'Ujjain', 'Dhanbad', 'Bokaro', 'Durgapur', 'Rourkela', 'Cuttack', 'Nellore', 'Kakinada', 'Kurnool', 'Shimla', 'Jammu', 'Srinagar', 'Ooty', 'Palakkad', 'Alappuzha'].map((x) => x.toLowerCase()))
+const NAMED_PLACES = new Set([...CITIES, ...JOB_TOWNS, ...STATES, ...COUNTRIES, 'Delhi NCR', 'NCR', 'Pan India', 'PAN India', 'Bombay', 'Madras', 'Calcutta', 'Baroda', 'Vizag', 'Nasik', 'Zirakpur', 'Panchkula', 'Bhiwandi', 'Manesar', 'Vapi', 'Anand', 'Salem', 'Hosur', 'Tiruppur', 'Siliguri', 'Kota', 'Ajmer', 'Bikaner', 'Bareilly', 'Moradabad', 'Aligarh', 'Gorakhpur', 'Panipat', 'Sonipat', 'Kolhapur', 'Solapur', 'Bhavnagar', 'Jamnagar', 'Bhilai', 'Bilaspur', 'Jabalpur', 'Ujjain', 'Dhanbad', 'Bokaro', 'Durgapur', 'Rourkela', 'Cuttack', 'Nellore', 'Kakinada', 'Kurnool', 'Shimla', 'Jammu', 'Srinagar', 'Ooty', 'Palakkad', 'Alappuzha'].map((x) => x.toLowerCase()))
 const parts = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}&][\p{L}\p{N}&'’-]*/gu) ?? []
 /** "Austin, TX 78701", "Greater Seattle Area", "Remote (UK)", "Delhi / NCR", "Bengaluru/Bangalore". */
 const isPlace = (l: string): boolean => {
@@ -76,11 +76,11 @@ const TEXT_ENDS =
 /** What a site or a sender puts around a title: "Now hiring:", "(Remote)", "- job post". */
 const TITLE_LEAD = /^(?:(?:job|position|posting|role) title|title|role|position|job|now hiring|we(?:'re|’re| are) hiring|hiring|job opening|open position|vacancy|urgent(?:ly)?(?: (?:hiring|required|opening|requirement))?|walk-? ?in)\s*(?:[:!–-]+|\|+)\s*/i
 /** "Required: Excel, scheduling" asks for skills, "Required: Store Manager" for somebody. */
-const WANTED_LEAD = /^(?:urgently )?(?:required?|wanted|needed)(?:\s*(?:[:!–-]+|\|+)\s*|\s+(?:an?\s+)?)(?=\S)/i
+const WANTED_LEAD = /^(?:urgently )?(?:required?|wanted|need(?:ed)?)(?:\s*(?:[:!–-]+|\|+)\s*|\s+(?:an?\s+|\d+\s+)?)(?=\S)/i
 /** "Urgent opening for", "Walk-in interview for the post of", "We are hiring for", "Cedar Foods is looking for a". */
 const HEADING = /^(?:(?:relevant|required|work|minimum|years of|professional|preferred|desired) (?:\w+ )?(?:experience|skills?|qualifications?|education)\b.*|certifications?\b.*|licen[sc]es?\b.*|requirements?|experience|qualifications?|skills?|education|responsibilit(?:y|ies)|duties|job (?:description|details|summary)|location|salary|overview|about\b.*|search (?:jobs?|by|for)\b.*|how to apply.*|what .*|who .*|you\b.*|we\b.*)$/i
 const HIRING_LEAD =
-  /^(?:.{2,40}? is (?:now |currently |urgently )?(?:hiring(?: for)?|looking for|recruiting(?: for)?)(?: an?)?|(?:(?:very|most|urgent(?:ly)?|immediate(?:ly)?|excellent|great|exciting|mega|direct|new|current|multiple|bulk|jobs?|career|walk-? ?in|we(?:'re|’re| are)|we have|now|an?|the) )*(?:hiring|openings?|vacanc(?:y|ies)|requirements?|required?|looking|needed?|wanted|opportunit(?:y|ies)|drives?|interviews?|walk-? ?ins?|recruitment|positions?|posts?|jobs?) (?:of|for|as)(?: (?:the )?(?:post|position|role|profile)s? (?:of|for))?(?: an?| the)?) (?=\S)/i
+  /^(?:(?:(?:we(?:'re|’re| are)|now|urgently|currently) )+hiring(?: (?:an?|\d+))?|.{2,40}? is (?:now |currently |urgently )?(?:hiring(?: for)?|looking for|recruiting(?: for)?)(?: an?)?|(?:(?:very|most|urgent(?:ly)?|immediate(?:ly)?|excellent|great|exciting|mega|direct|new|current|multiple|bulk|jobs?|career|walk-? ?in|we(?:'re|’re| are)|we have|now|an?|the) )*(?:hiring|openings?|vacanc(?:y|ies)|requirements?|required?|looking|needed?|wanted|opportunit(?:y|ies)|drives?|interviews?|walk-? ?ins?|recruitment|positions?|posts?|jobs?) (?:of|for|as)(?: (?:the )?(?:post|position|role|profile)s? (?:of|for))?(?: an?| the)?) (?=\S)/i
 /** "for our client", "in a leading hospital", "with an MNC": who it is for, without a name. */
 const FOR_SOMEONE = /\s+(?:for|with|in)\s+(?:(?:an?|our|one of (?:our|the)|the)\s+)?(?:(?:leading|reputed|renowned|well[- ]known|top)\s\S.*|(?:(?:us|uk|our|top|big|various|multiple|direct|esteemed|prestigious)\s+){0,2}(?:clients?|mncs?)\b.*)$/i
 /** "(3-5 yrs)", "- 2 to 4 years", "| Immediate joiners". */
@@ -144,6 +144,25 @@ function plainTitle(t: string): string {
     t = plainPlace(less.length > 2 ? less : t)
   }
   return t
+}
+/** Between two sentences: not after "Sr.", "St." or "Asst.". */
+const NEXT_SENTENCE = /(?<=[\p{L}\p{N}]{3}\)?[.!]+)(?<!\b(?:asst|assoc|coord|dept|govt|exec|admin|tech|engg|mgr|supv|snr|grad|dip|req|exp|gen|min|max|approx|sal|ltd|inc|pvt)\.)\s+(?=\S)/iu
+/** "Kitchen Porter needed asap", "Accountant required for our Pune office", but not "as required". */
+const WANTED_TAIL = /(?<!\b(?:as|be|if|when|where|not|no|experience|clearance|licen[sc]e))\s+(?:(?:is|are) )?(?:urgently |immediately )?(?:needed|required|wanted)\b/i
+/** The job in a title that goes on: "Kitchen Porter needed asap", "1. Store Manager". A `chat` says more than that in the same
+ *  breath: "2 waiters and 1 cook for a restaurant in Pune". */
+function onlyTitle(t: string, chat = false): string {
+  const said = t.replace(/^\d{1,2}[.)]\s+/, '')
+  // "Registered Nurse (license required)"
+  const open = said.replace(/\([^)]*\)|\[[^\]]*\]/g, (x) => '_'.repeat(x.length))
+  const long = parts(said).length > 8
+  const ends = [open.search(WANTED_TAIL), long ? open.search(NEXT_SENTENCE) : -1].filter((i) => i >= 0)
+  if (!ends.length && !chat) return said
+  const first = said.slice(0, ends.length ? Math.min(...ends) : undefined).replace(/[\s.!]+$/, '')
+  const [job] = (chat ? first.replace(/\s*\(.*$/, '') : first).split(/\s+(?:for|with|having|in|at)\s|,\s|\s+and\s+\d|[\s,–-]+no (?:\w+ )?experience\b/i)
+  const names = (x: string): boolean => JOB_WORD.test(x) || TITLE_WORD.test(x)
+  if (chat) return names(job) && parts(job).length < 7 ? job : ''
+  return [job, first].find(names) ?? (long ? '' : said)
 }
 /** "Orbit Staffing hiring for Cedar Foods" is about Cedar Foods. "Hiring for a leading client" says nobody, so it's about Orbit Staffing. */
 function forWhom(l: string): string {
@@ -247,8 +266,17 @@ export function readPost(post: string): { company: string; role: string } {
     .map((l) => l.replace(/#(?=[A-Za-z])/g, '').replace(/^[^\p{L}\p{N}($£€₹]+|(?<![*\s\p{Extended_Pictographic}\uFE0F\u200D])[*\s\p{Extended_Pictographic}\uFE0F\u200D]+$/gu, ''))
     // "(Affiliated to CBSE)" stands between a school and what it is looking for.
     .filter((l) => l && !/^\([^()]*\)$/.test(l))
+  // A chat says it all in one line, first who is wanted: "Hiring!! Delivery boys needed in Andheri. Bike must. 15-20k".
+  const chats = new Set<string>()
+  const chat = (l: string): string => {
+    const all = whole.length < 4 && post.length < 500 && parts(l).length > 8 ? l.split(NEXT_SENTENCE) : []
+    const first = all.map((x) => x.replace(/[.!]+$/, '')).find((x) => !silent(x))
+    if (!first || all.length < 2 || !onlyTitle(plainTitle(first), true)) return l
+    chats.add(first)
+    return first
+  }
   // A post that came as one paragraph says who and what at its start or in its sentences.
-  const all = whole.map((l) => l.slice(0, 300))
+  const all = whole.map((l) => chat(l).slice(0, 300))
   // "Thanks,\nTom Beck\nTalent Acquisition Specialist": who sent it is not who they are looking for.
   const bye = all.findIndex((l, i) => i > 1 && i >= all.length - 9 && SIGNED.test(l))
   const [lines, sender] = bye < 0 ? [all, []] : [all.slice(0, bye), all.slice(bye + 1)]
@@ -291,7 +319,9 @@ export function readPost(post: string): { company: string; role: string } {
   const start = lines.findIndex((l) => TEXT_STARTS.test(l))
   const top = start > 0 ? lines.slice(Math.max(0, start - 16), start) : lines.slice(0, 8)
   const clean = (l: string): string => {
-    const [t, ...more] = bars(plainLead(l))
+    // "Mega walk-in drive || Customer Support Executive"
+    const all = bars(plainLead(l))
+    const [t, ...more] = all.slice(Math.max(0, all.findIndex((x) => !silent(x))))
     return [plainTitle(t), ...more].join(' | ')
   }
   const theirs = (l: string): boolean => !!company && l.replace(/ logo$/i, '').replace(LEGAL, '') === company
@@ -333,7 +363,7 @@ export function readPost(post: string): { company: string; role: string } {
       const i = pieces.findIndex((x) => JOB_WORD.test(x) || TITLE_WORD.test(x))
       // "RN" alone says too little: "RN - Surgical Acute II".
       const short = i >= 0 && pieces[i].length < 5 && i + 1 < pieces.length && !silent(pieces[i + 1])
-      role = calm(clean(short ? `${pieces[i]} - ${pieces[i + 1]}` : (pieces[i] ?? (silent(pieces[0]) ? what : pieces[0]))).replace(/\s+(?:job|opportunity|position|opening|needed|wanted)(?: in .*)?$/i, '').replace(/([a-z]{3})\.$/, '$1').trim())
+      role = calm(onlyTitle(clean(short ? `${pieces[i]} - ${pieces[i + 1]}` : (pieces[i] ?? (silent(pieces[0]) ? what : pieces[0]))), chats.has(top[at])).replace(/\s+(?:job|opportunity|position|opening|needed|wanted)(?: in .*)?$/i, '').replace(/([a-z]{3})\.$/, '$1').trim())
     }
     const [next = '', then = ''] = more
     const below = top.slice(at + 1).find((l) => !AROUND.test(bars(l)[0]) && !l.startsWith(what)) ?? ''
@@ -343,7 +373,7 @@ export function readPost(post: string): { company: string; role: string } {
   }
   const label = said(/^(?:(?:job|position|posting|role) (?:title|name)|title|(?:job )?role|(?:job )?position|(?:job )?profile|designation|post(?: name)?|name of (?:the )?post|(?:we(?:'re|’re| are) )?hiring(?: for)?|(?:job )?openings?(?: for)?|vacanc(?:y|ies)|requirement)\s*:\s*(.+)$/i, 15)
   // "Role: To manage the setup of accounts" says what to do, not what the job is called.
-  if (label && !silent(label) && !/^to\s/i.test(label)) role ||= calm(plainTitle(label))
+  if (label && !silent(label) && !/^to\s/i.test(label)) role ||= calm(onlyTitle(plainTitle(label)))
   // No title of its own: "We're looking for a Junior Data Engineer to join…".
   role ||= openingIn(whole.join('\n'))
   company ||= nameIn(said(/^(?:school|hospital|hotel|client)(?: name)?\s*:\s*(.+)$/i, 15)) || namedInText(whole.join('\n'))
@@ -437,7 +467,7 @@ const BY = /\b(?:by|before|no later than|until|through)\b(?=([^\n]{0,60}))/gi
 const SENDING =
   /\b(?:apply|(?:submit|send|e-?mail|forward|upload|complete|accept)(?:s|ing)?\b.{0,160}?\b(?:r[eé]sum[eé]s?|cvs?|applications?|candidates|cover letters?|letters? of (?:interest|intent)|materials)|applications? (?:\w+ ){0,3}?(?:received|submitted|sent))\b.{0,160}$/i
 /** All that may stand between that and the day: "is 5 pm on Monday,". */
-const BEFORE_DAY = words('is are will be on by at the of no later than before until through end close business day date dates noon midnight am pm a.m p.m est edt et cst cdt ct pst pdt pt mst gmt bst time pacific eastern central local monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun this for position job role posting post advert vacancy anticipated window close closes assuring full consideration and open opening from to midday or online application applications submission submitting receipt receiving registration register form forms resume resumes cv cvs')
+const BEFORE_DAY = words('is are will be on by at the of no later than before until through end close business day date dates noon midnight am pm a.m p.m est edt et cst cdt ct pst pdt pt mst gmt bst ist aest aedt acst acdt awst time pacific eastern central local monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun this for position job role posting post advert vacancy anticipated window close closes assuring full consideration and open opening from to midday or online application applications submission submitting receipt receiving registration register form forms resume resumes cv cvs')
 
 /** The last day to apply, as YYYY-MM-DD, where the post names one. `dayFirst` settles 03/04/2027. */
 export function closingDay(post: string, dayFirst = false, now = new Date()): string {

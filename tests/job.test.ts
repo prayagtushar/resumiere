@@ -143,10 +143,56 @@ describe('company and job title the way job sites lay them out', () => {
   for (const [name, [post, company, role]] of Object.entries(pages)) it(name, () => expect(readPost(post)).toEqual({ company, role }))
 })
 
+describe('a town under the title', () => {
+  const agency = 'Our client supports adults with learning disabilities. You will help with personal care and medication.\n\nRedwell Recruitment is acting as an Employment Agency in relation to this vacancy.'
+  it('is no employer', () => {
+    for (const town of ['Hull', 'Milton Keynes', 'Reading', 'Wolverhampton', 'St Albans', 'Geelong', 'Wagga Wagga', 'Kelowna', 'St. Catharines', 'Eugene', 'Satara', 'Gandhinagar', 'United States']) {
+      for (const under of [town, `${town}\n£12.50 an hour`]) expect(readPost(`Support Worker\n${under}\n\n${agency}`), under).toMatchObject({ role: 'Support Worker', company: expect.not.stringContaining(town) })
+      expect(readPost(`Support Worker - ${town}\n\n${agency}`).role, town).toBe('Support Worker')
+    }
+  })
+  it('leaves the employer beside it alone', () => {
+    for (const top of ['Support Worker\nRosebank House, Hull', 'Support Worker\nRosebank House – Hull', 'Support Worker\nRosebank House\nHull', 'Rosebank House\nSupport Worker\nHull', 'Support Worker at Rosebank House, Hull', 'Support Worker, Hull\nRosebank House'])
+      expect(readPost(`${top}\n\nYou will help with personal care and medication.`), top).toEqual({ role: 'Support Worker', company: 'Rosebank House' })
+  })
+  it('doesn’t make the work of the agency a skill', () => {
+    expect(extractKeywords(`Support Worker\nHull\n\n${agency}`).map((k) => k.name)).not.toContain('recruiting')
+  })
+})
+
+describe('a post of one line, as in a chat', () => {
+  it('has only the job in its title', () => {
+    for (const [post, role] of [
+      ['Urgently required *Science Teacher* for class 6-8 in Lucknow. B.Ed compulsory. Salary 18-22k. Contact 98765 43210', 'Science Teacher'],
+      ['Required Accountant with 2 yrs exp in Tally & GST for a CA firm in Indore. Sal 20k. Send CV on 98765 43210', 'Accountant'],
+      ['Hiring!! Delivery Boys needed in Andheri East. Bike must. 15-20k + petrol. Call 98765 43210', 'Delivery Boys'],
+      ['Need 2 waiters and 1 cook for restaurant in Koramangala. Food & stay provided. WhatsApp 98765 43210', 'waiters'],
+      ['Kitchen Porter needed asap – The Blue Door, Leeds LS1. £12.50ph, 30 hrs. Call Marek 07700 900123', 'Kitchen Porter'],
+      ['Weekend barista wanted, Copper Kettle Café, Deansgate. Experience preferred. Pop in with your CV', 'Weekend barista'],
+      ['NOW HIRING: Line Cooks & Dishwashers! Rosie’s Diner, 412 Main St. Apply in person 2-4pm.', 'Line Cooks & Dishwashers'],
+      ['Now hiring CNAs – all shifts. $19-22/hr. Maple Ridge Nursing Home. Apply: maple.example/jobs', 'CNAs'],
+      ['Labourers wanted for a site in Parramatta, start Monday. White card a must. $38/h. Call Dave 0491 570 156', 'Labourers'],
+      ['Mega Walk-in Drive || Customer Support Executive || Orbit Connect\nDate: 4 Jan 2027\nVenue: Sector 62, Noida', 'Customer Support Executive'],
+      ['We are hiring for our Pune branch!\n\n1. Relationship Manager\n2. Branch Operations Executive\n\nShare CV: hr@bluefinance.example', 'Relationship Manager'],
+      ['Position: Accountant required for our Pune office\nSalary: 25k\nSend CV: hr@bluefinance.example', 'Accountant']
+    ])
+      expect(readPost(post).role, post).toBe(role)
+    expect(readPost('Opening for Staff Nurse (GNM/BSc) at Sunrise Hospital, Coimbatore. Freshers can apply. Mail: hr@sunrise.example')).toEqual({ company: 'Sunrise Hospital', role: 'Staff Nurse' })
+  })
+  it('has no title where it names no job', () => {
+    expect(readPost('Need 3 boys for shop in Karol Bagh. 10k and food, start from Monday. Call 98765 43210').role).toBe('')
+    expect(readPost('Well versed in reports and the tools we use. Good with numbers and with people. Fluent English.\n\nPreferred working knowledge of Excel').role).toBe('')
+  })
+  it('is none of the titles that have a full stop or such a word in them', () => {
+    for (const title of ['Sr. Accountant', 'Special Ed. Teacher', 'Asst. Manager, Front Office', 'Associate Director, U.S. Market Research', 'Registered Nurse (License Required)', 'Accounts Receivable Coord. I'])
+      expect(readPost(`${title}\nCopperleaf Foods\n\nYou will work with a small team and report to the owner.`).role, title).toBe(title)
+  })
+})
+
 describe('the last day to apply', () => {
   const day = (post: string, dayFirst = false): string => closingDay(post, dayFirst, new Date(2026, 11, 26))
   it('is read however it is written', () => {
-    for (const l of ['Closing date: 9am, Monday 18 January', 'Applications close on 18th January 2027', 'Apply by January 18, 2027.', 'Application deadline: 2027-01-18', 'Deadline to Apply 01/18/2027', 'Posting Closes 01/18/27', 'Closing date\n18 January 2027', 'The application window is anticipated to close on Jan. 18', 'Applications must be received by 5pm on Monday, January 18', 'Open and closing dates: 1/4/27 - 1/18/27'])
+    for (const l of ['Closing date: 9am, Monday 18 January', 'Applications close 11:59pm AEDT, Monday 18 January 2027', 'Applications close on 18th January 2027', 'Apply by January 18, 2027.', 'Application deadline: 2027-01-18', 'Deadline to Apply 01/18/2027', 'Posting Closes 01/18/27', 'Closing date\n18 January 2027', 'The application window is anticipated to close on Jan. 18', 'Applications must be received by 5pm on Monday, January 18', 'Open and closing dates: 1/4/27 - 1/18/27'])
       expect(day(`Office Manager\nCedar Clinic\n\n${l}\nWe open at 9.`), l).toBe('2027-01-18')
   })
   it('is read from a sentence about applying too', () => {

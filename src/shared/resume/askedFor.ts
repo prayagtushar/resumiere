@@ -1,6 +1,6 @@
 import type { FormAnswer } from '../ipc'
 import { endsOf, goesOn, inMonths, span } from './dates'
-import { yearsLike } from './draft'
+import { monthsIn, yearsLike } from './draft'
 import { jobsIn, unmark } from './exports'
 import { clean, visible } from './templates/common'
 import type { ResumeData } from './types'
@@ -116,18 +116,9 @@ const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' :
 /** Everything ever worked, two jobs at once counted once: "5 years 3 months", or "5 years" where whole years will do. */
 export function worked(data: ResumeData, now = new Date(), whole = false): string {
   const jobs = jobsIn(visible(clean(data).sections), 'work')
-  const spans = jobs.map((e) => span(e.date, now)).filter((s) => !!s).sort((a, b) => a![0] - b![0]) as [number, number][]
-  if (!spans.length || spans.length < jobs.length) return ''
-  let months = 0
-  let until = 0
-  const exact = jobs.every((e) => inMonths(e.date))
-  for (const [a, b] of spans) {
-    // "Jun 2020 – Aug 2020" is three months of work, not two.
-    const end = exact ? b + 1 : b
-    months += Math.max(0, end - Math.max(a, until))
-    until = Math.max(until, end)
-  }
-  const [years, rest] = [Math.floor(months / 12), exact ? months % 12 : 0]
+  if (jobs.some((e) => !span(e.date, now))) return ''
+  const months = monthsIn(jobs, now)
+  const [years, rest] = [Math.floor(months / 12), jobs.every((e) => inMonths(e.date)) ? months % 12 : 0]
   return [years && count(years, 'year'), !(whole && years) && rest && count(rest, 'month')].filter(Boolean).join(' ')
 }
 

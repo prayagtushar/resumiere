@@ -22,6 +22,9 @@ describe('what somebody did, for what a post asks', () => {
     ['troubleshooting', 'Solved 30 tickets a week'], ['call center', 'Answered 60 calls, chats and emails a day'], ['stocking', 'Stocked 90 cases a shift'], ["driver's license", 'Drove a 26-foot box truck in three states'], ['clean driving record', 'Drove 80,000 miles a year without an accident'], ['deliveries', 'Unloaded two trucks a day'],
     ['cross-functional', 'Wrote test plans with developers and product managers'], ['scalability', 'Designed an API that handles 3M requests a day'], ['unit testing', 'Wrote tests that raised coverage to 90%'], ['documentation', 'Wrote the requirements for a new booking system'], ['presentations', 'Explained results to the board'],
     ['litigation', 'Won 14 of 20 cases'], ['compliance', 'Finished every job on time and to code'], ['process improvement', 'Closed the books in 5 days, down from 9'], ['vendor management', 'Chose 12 suppliers'], ['product knowledge', 'Knew a menu of 60 dishes'], ['patient care', 'Prepared 30 patients a day for 4 doctors'],
+    ['client relationships', 'Built relationships with 40 restaurant owners'], ['client relationships', 'Built strong relationships with a team of 12 baristas and 200+ daily customers'], ['client relationships', 'Managed 25 key accounts'], ['client relationships', 'Kept good working relationships with customers and staff'],
+    ['project management', 'Project Manager'], ['project management', 'Worked for two years as project manager'], ['project management', 'Promoted to senior project manager within a year'], ['project management', 'Delivered 6 projects with the help of the project coordinator'],
+    ['data pipelines', 'Built 14 pipelines in Airflow'], ['data engineering', 'Maintained the pipelines that load 2 TB a day'], ['translation', 'Translated 40 contracts from German'], ['translation', 'Translated for Spanish-speaking patients'],
     ['medical records', 'Kept the records of 300 patients up to date'], ['conflict resolution', 'Settled 40 workplace issues'], ['public speaking', 'Spoke to groups of 300']
   ]
   it('reads the verbs a resume is written in', () => {
@@ -38,6 +41,10 @@ describe('what somebody did, for what a post asks', () => {
       // The same word for something else.
       ['product demonstrations', 'Demonstrated strong leadership'], ['retail', 'Published 3 apps in the App Store'], ['retail', 'Ran a machine shop'], ['litigation', 'Ran 3 clinical trials'], ['software development', 'Wrote 12 grant applications'], ['record keeping', 'Kept a perfect attendance record'], ['public speaking', 'Spoke to 40 customers a day'],
       ["driver's license", 'Drove 20% growth in vehicle sales'], ['clean driving record', 'Drove a forklift without an accident'], ['compliance', 'Taught 30 children to code'],
+      ['data pipelines', 'Built CI/CD pipelines with GitHub Actions for 12 services'], ['data pipelines', 'Built a sales pipeline worth $2M in one year'], ['data engineering', 'Maintained a pipeline of 40 qualified candidates'], ['translation', 'Translated business needs into technical requirements'],
+      // With whom, for whom.
+      ['client relationships', 'Built good relationships with colleagues in the kitchen'], ['client relationships', 'Managed vendor relationships'], ['client relationships', 'Maintained relationships with the sales, training and operations teams'], ['client relationships', 'Managed accounts payable'], ['client relationships', 'Managed 300 user accounts'],
+      ['project management', 'Helped the project manager with the paperwork'], ['project management', 'Reported to the project lead'], ['project management', 'Coordinated with other project managers'],
       // Not across two sentences, nor two lines.
       ['vendor management', 'Managed the bar. Twelve vendors came by'], ['vendor management', 'Managed the bar\nVendors: none']
     ])

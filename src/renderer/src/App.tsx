@@ -52,7 +52,7 @@ import { resumeText, texText } from '../../shared/resume/jd'
 import { addSkill } from '../../shared/resume/addSkill'
 import { useCompile, type CompileStatus } from './hooks/useCompile'
 import { gotJob, quoted, Segmented, Spinner, useExit, useMenu } from './components/ui'
-import { jobLink, sentPost, type PagePost } from './lib/postPage'
+import { jobLink, sentPost, withPost, type PagePost } from './lib/postPage'
 import { aiOff, aiReady, chooseAi, keepRules } from './lib/ai'
 import { keptMoves, newAt } from './lib/chats'
 import { useProofs } from './lib/proofs'
@@ -113,7 +113,7 @@ import { IMPORTS, OPENS, OWN_COPY, UNLISTED, type FileNode, type FormsContent, t
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
 import { gapsIn, letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
 import { putIn } from '../../shared/resume/ownLines'
-import { goesAlong, isFinished, isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
+import { employersOf, goesAlong, isFinished, isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
 import { formPieces, PROFILE, profilePieces } from '../../shared/resume/pieces'
 import { LetterPane, type EarlierLetter } from './components/LetterPane'
 import { FIT_STEPS, renderResume, renderers, TEXT_SIZES, withTemplate } from '../../shared/resume/templates'
@@ -2269,7 +2269,7 @@ export default function App(): React.JSX.Element {
       const gone = outdated(base, oldDetails)
       // A letter written for one company doesn't go along to the next, whether or not they said which it was for.
       const { letter, ...rest } = withDetails(base, gone)
-      const along = letter && !base.job?.company.trim() && goesAlong(letter, input.company, toMarkdown(base.data))
+      const along = letter && !base.job?.company.trim() && goesAlong(letter, input.company, toMarkdown(base.data), employersOf(base.data))
       const made: ResumeDoc = { ...rest, ...(along ? { letter } : {}), job: { ...emptyJob(), ...details, ...(closes && { closes }) } }
       const file = await wsOp('new-application', rel?.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: applicationName(input.company, input.role), content: fileText(made) })
       if (!file) return
@@ -3053,7 +3053,10 @@ export default function App(): React.JSX.Element {
                   jd={jd}
                   onJdChange={setJd}
                   onAddSkill={doc.mode === 'form' && resume ? (k) => editResume(addSkill(resume, k), true) : undefined}
-                  onCopyForJob={startApplication}
+                  onCopyForJob={(link, post, page) => {
+                    void startApplication(link, post, false, page)
+                    if (isApplication(job) && job.status !== 'preparing') notify(`This one has been sent${job.company.trim() ? ` to ${job.company.trim()}` : ''} and stays as it is. The new job gets a copy of its own.`, 'hint')
+                  }}
                   onForms={() => runSafe(() => actions.current.forms())}
                   onEmail={() => runSafe(applyByMail)}
                   onChat={() => runSafe(() => applyBy('chat'))}
@@ -3103,6 +3106,7 @@ export default function App(): React.JSX.Element {
                   onAsked={() => setAsked(null)}
                   name={name}
                   main={!resume || !isApplication(job)}
+                  sent={isApplication(job) && job.status !== 'preparing'}
                   onCopy={resume ? copyThenAsk : undefined}
                   onEdits={doEdits}
                   onInstructions={(text) => {
@@ -3125,8 +3129,10 @@ export default function App(): React.JSX.Element {
                   }}
                   onJobPost={(text, link = '') => {
                     const post = justPost(text)
-                    if (resume) setJob({ ...job, post, link: isApplication(job) ? job.link || link : link })
-                    else setJd(post)
+                    if (!resume) return setJd(post)
+                    // A resume that is for no job stays so.
+                    const compared = { ...job, post, link }
+                    setJob(isApplication(job) ? withPost(job, job, { post, link }, resume.page?.paper === 'a4') : compared)
                   }}
                   onMatch={() => openReview('job')}
                 />

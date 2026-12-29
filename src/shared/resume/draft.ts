@@ -12,20 +12,29 @@ import { clean, visible } from './templates/common'
 import { RARER_TITLE_WORDS, TITLE_WORDS } from './titles'
 import type { Entry, JobInfo, ResumeData, Section } from './types'
 
-/** Years spent in jobs like the first one. Two at once count once. */
-export function yearsLike(jobs: Entry[], now = new Date()): number {
-  const same = jobLike(jobs[0]?.title ?? '')?.name
-  const spans = jobs.filter((e, i) => !i || (same && jobLike(e.title)?.name === same)).flatMap((e) => [span(e.date, now) ?? []]).filter((s) => s.length) as [number, number][]
+/** Months spent in these jobs, two at once counted once. The month someone left was one of work too: "Jun 2020 – Aug 2020" is three. */
+export function monthsIn(jobs: Entry[], now: Date): number {
+  const spans = jobs.flatMap((e): [number, number][] => {
+    const s = span(e.date, now)
+    return s ? [[s[0], goesOn(e.date) ? s[1] : s[1] + 1]] : []
+  })
   let months = 0
   let until = 0
   for (const [a, b] of spans.sort((x, y) => x[0] - y[0])) {
     months += Math.max(0, b - Math.max(a, until))
     until = Math.max(until, b)
   }
-  return Math.floor(months / 12)
+  return months
 }
 
-const SPOKEN = /\b(?:english|spanish|french|german|italian|portuguese|mandarin|cantonese|chinese|arabic|hindi|urdu|japanese|korean|russian|polish|dutch|vietnamese|tagalog|sign language|native|fluent|conversational|bilingual)\b/i
+/** Years spent in jobs like the first one. */
+export function yearsLike(jobs: Entry[], now = new Date()): number {
+  const same = jobLike(jobs[0]?.title ?? '')?.name
+  return Math.floor(monthsIn(jobs.filter((e, i) => !i || (same && jobLike(e.title)?.name === same)), now) / 12)
+}
+
+/** Languages people speak. "React Native" isn't one, and neither is conversational design. */
+export const SPOKEN = /\b(?:english|spanish|french|german|italian|portuguese|mandarin|cantonese|chinese|arabic|hindi|urdu|japanese|korean|russian|polish|dutch|vietnamese|tagalog|marathi|tamil|telugu|kannada|malayalam|gujarati|punjabi|bengali|odia|sign language|bilingual|(?:native|fluent|conversational) (?:in|speaker|level))\b/i
 /** Lists that are made like skills but aren't: "Interests: distance running", "Licenses: RN". */
 const NOT_SKILLS = /interest|hobb|activit|award|hono[u]?r|licen[cs]e|certif|membership|personal|coursework/i
 const LEVEL = /^(?:(?:highly |very )?(?:advanced|intermediate|proficient|basic|expert|experienced|skilled|strong)(?: (?:in|with|at|knowledge of|user of))? )+/i
@@ -169,31 +178,50 @@ const papersSaid = (names: string[]): string => (names.length ? `I have the ${an
 
 /** Not held yet, or no longer: "CPA candidate", "CFA Level I", "PMP (in progress)". */
 const NOT_HELD = /\b(?:expected|anticipated|in progress|pending|candidate|pursuing|studying|eligible|working towards?|planned|exams?|expired|lapsed|inactive|level (?:[12]|I{1,2}))\b/i
+/** The same in more words: "NCLEX-RN in March", "Enrolled in a CNA program", "Passed 2 of 4 CPA sections", "CDL permit". */
+const NOT_YET =
+  /\b(?:scheduled|awaiting|upcoming|to be taken|taking (?:the|my)\b(?! lead)|appl(?:ied|ying) for|licen[sc]e application|preparing for|enroll?ed|(?:currently|now) in (?:\w+ ){0,3}(?:training|school)|in training(?=\W*$| until| to be| as)|in process(?=\W*$| \()|in (?:the )?process of|permit|learner[’']?s licen[sc]e|provisional driving|\d of \d|(?<!passed (?:the )?)nclex(?!.*\bpassed))\b/i
+/** In a list of papers a course isn't one: "CDL school", "CPA track". "CPR training" is, for that is how people write the certificate. */
+const COURSE = /\b(?:school|program(?:me)?|track|sections?|parts?|(?<!\b(?:aid|cpr|aed|bls|acls|pals)[\s/]*)(?:training|course|class(?! \w{1,2}\b)))\b/i
+const DAY = '((?:\\d\\d? )?(?:[a-z]{3,9}\\.?,? )?(?:\\d\\d?,? )?(?:19|20)\\d\\d|\\d\\d?/(?:\\d\\d?/)?\\d\\d(?:\\d\\d)?)\\b'
+const UNTIL = new RegExp(`\\b(?:(?:valid|good)? ?(?:until|till|through|thru)|valid to|exp(?:ires?|iry|iration)?\\.?(?: date)?:?(?: on)?) ${DAY}|\\b(?:19|20)\\d\\d ?(?:[–—-]|to) ?${DAY}`, 'i')
+/** "BLS, valid until 05/2024", "BLS (2019 – 2021)". A year by itself lasts until its December. */
+function ranOut(paper: string, now: Date): boolean {
+  const [, day, end = day] = UNTIL.exec(paper) ?? []
+  const last = end ? moment(/^\d{4}$/.test(end) ? `December ${end}` : end, now) : null
+  return last !== null && last < now.getFullYear() * 12 + now.getMonth()
+}
+/** The papers of a row, each with its dates and what it still waits for: "BLS, exp. 05/2027, CPA, in progress" are two. */
+const NEXT_PAPER = /[,;|](?![^(]*\)|\s*(?:valid|exp|until|in progress|(?:\w+ )?pending|scheduled|(?:[a-z]{3,9}\.? )?(?:\d\d?,? )?(?:19|20)\d\d))/i
 /** In a bullet others have licenses too: "Supervised 12 registered nurses", "Prepared files for the CPA". */
 const HOLDS = /^(?!(?:supervis|train|led\b|lead|manag|coach|taught|teach|precept|hir|recruit|assist|support|overs|onboard|schedul|mentor)).*\b(?:hold|held|earned|obtained|passed|renew(?:ed)?|maintain(?:ed)?|became|gained|received|certified|licensed|credentialed)\b/i
 /** People who work with or on what the title names: an "RN Recruiter" is no nurse. */
 const ABOUT_OTHERS = /recruit|schedul|staffing|\bprogram\b|tutor|\bsales\b|billing|assistant to\b/i
 const PEOPLE = /\b(?:[Rr]egistered|[Pp]ractical|[Vv]ocational) [Nn]urses\b|\b[Nn]urs(?:e|ing) (?:[Aa]ssistants|[Aa]ides|[Pp]ractitioners)\b|\b[Pp]hysician [Aa]ssistants\b|\b(?:[Ll]icensed|[Cc]ertified) (?!in\b|as\b)(?:\w+ )?\w*[a-rt-z]s\b/g
 /** What a resume says someone has, a fact at a time. */
-const holdings = (data: ResumeData, now: Date): string[] =>
-  [
-    data.basics.headline,
+const holdings = (data: ResumeData, now: Date): string[] => {
+  const told = (facts: string[]): string[] => facts.filter((t) => !NOT_YET.test(t) && !ranOut(t, now))
+  const listed = (facts: string[]): string[] => told(facts).filter((t) => !COURSE.test(t))
+  return [
+    ...told([data.basics.headline]),
     ...visible(data.sections).flatMap((s): string[] =>
       s.kind === 'text'
-        ? s.body.split(/[\n|;]|\.\s/)
+        ? told(s.body.split(/[\n|;]|\.\s/))
         : s.kind === 'skills'
-          ? s.items.flatMap((r) => (r.value.trim() ? r.value : r.label).split(/[,;|](?![^(]*\))/))
+          ? listed(s.items.flatMap((r) => (r.value.trim() ? r.value : r.label).split(NEXT_PAPER)))
           : s.kind === 'list'
-            ? s.items.flatMap((l) => l.text.split(/[|;]/))
+            ? listed(s.items.flatMap((l) => l.text.split(/[|;]/)))
             : s.items.flatMap((e) => {
                 const kind = kindOf(s.title)
                 const own = (kind === 'education' && schoolEnd(e, now).still) || (kind === 'work' && ABOUT_OTHERS.test(e.title)) ? '' : [e.title, e.subtitle, e.date].join(', ')
-                return [own, ...(kind === 'work' || kind === 'volunteer' || kind === 'projects' ? e.bullets.filter((b) => HOLDS.test(b.trim())) : e.bullets)]
+                if (kind === 'work' || kind === 'volunteer' || kind === 'projects') return [own, ...told(e.bullets.filter((b) => HOLDS.test(b.trim())))]
+                return [...(kind ? [own] : listed([own])), ...listed(e.bullets)]
               })
     )
   ]
     .map((t) => t.replace(PEOPLE, ''))
     .filter((t) => t.trim() && !NOT_HELD.test(t))
+}
 
 /** The line under your name on LinkedIn, of at most 220 signs: the job, what you work with, your best result. */
 export function draftHeadline(raw: ResumeData, now = new Date()): string {

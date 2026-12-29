@@ -99,7 +99,7 @@ describe('job post false positives', () => {
   it('keeps licences and units from short non-tech postings, matched case-sensitively', () => {
     const jd = 'Requirements: NMC registration, ACLS, ICU experience. Remote in the US, EST hours. Send your CV ASAP.'
     const names = extractKeywords(jd).map((k) => k.name)
-    expect(names).toEqual(expect.arrayContaining(['NMC', 'ACLS', 'ICU']))
+    expect(names).toEqual(expect.arrayContaining(['NMC registration', 'ACLS', 'ICU']))
     for (const bad of ['US', 'EST', 'CV', 'ASAP']) expect(names).not.toContain(bad)
     const m = matchJob('Must have QTS and SEND experience.', 'Please send me the timetable. QTS awarded 2016.')
     expect(m.keywords.find((k) => k.name === 'QTS')!.found).toBe(true)
@@ -233,7 +233,7 @@ describe('posts for every kind of job', () => {
     'civil-engineer': { need: ['Civil 3D', 'drainage', 'stormwater', 'erosion control'] },
     'software-developer': { need: ['C#', '.NET', 'Angular', 'SQL Server', 'code review'] },
     'executive-assistant': { need: ['calendar management', 'travel arrangements', 'expense reports', 'confidentiality'] },
-    'care-uk': { need: ['personal care', 'dementia care'], nice: ['NVQ'] },
+    'care-uk': { need: ['personal care'], nice: ['NVQ', 'dementia care'] },
     'data-entry': { need: ['data entry', 'typing', 'Excel', '10-key', 'HIPAA'] },
     designer: { need: ['packaging design', 'print production', 'Illustrator', 'InDesign'], nice: ['After Effects', 'photography'] },
     devops: { need: ['Terraform', 'AWS', 'Kubernetes', 'CI/CD', 'incident response'] },
@@ -416,6 +416,33 @@ describe('words that mean something else', () => {
     expect(recruiter).not.toContain('Java')
     expect(names('Java Developer Recruitment Drive\nHarbor House\n\nRequirements:\n- Java and Spring')).toContain('Java')
   })
+  describe('a name that needs its capitals', () => {
+    const post = 'Office Manager\nHarbor House\n\nRequirements:\n- Advanced Excel, Word and Outlook\n- Tally, GST and TDS\n- Epic\n- Oracle\n- Java, Spring and Swagger'
+    const found = (resume: string): string[] => matchJob(post, resume).keywords.filter((k) => k.found).map((k) => k.name).sort()
+    it.each([
+      ['EXCEL', ['Excel']],
+      ['MS EXCEL', ['Excel']],
+      ['ms-excel', ['Excel']],
+      ['Tools: word, excel, outlook', ['Excel', 'Outlook', 'Word']],
+      ['MS OFFICE (WORD, EXCEL)', ['Excel', 'Word']],
+      ['TALLY', ['Tally']],
+      ['tally, gst, tds', ['GST', 'TDS', 'Tally']],
+      ['ORACLE 12c', ['Oracle']],
+      ['Java, spring, swagger', ['Java', 'Spring', 'Swagger']]
+    ])('is one in a list on a resume however it is typed: %s', (row, names) => expect(found(row)).toEqual(names))
+    it('is one in a list where the post has it in small letters', () => {
+      const dev = 'Backend Developer\nHarbor House\n\nRequirements:\n- Python, SQL, Docker and AWS\n- Security, monitoring, documentation and caching'
+      expect(matchJob(dev, 'Skills: Monitoring, Documentation, Caching').keywords.filter((k) => k.found).map((k) => k.name).sort()).toEqual(['caching', 'documentation', 'monitoring'])
+    })
+    it.each([
+      ['Proficient in MS EXCEL and TALLY.', ['Excel', 'Tally']],
+      ['Good knowledge of ms excel for reports.', ['Excel']],
+      ['Charted in EPIC for 6 patients a shift.', ['Epic']]
+    ])('is one in a sentence where it can’t be a word: %s', (line, names) => expect(found(line)).toEqual(names))
+    it('is still a word in any other sentence', () => {
+      for (const line of ['We excel at service and spread the word about it.', 'Kept a tally of 40 sales, an epic outlook.', 'TRAINED STAFF TO EXCEL AND TO KEEP THEIR WORD', 'Opened the pool every spring.']) expect(found(line), line).toEqual([])
+    })
+  })
   it('gives a resume its due for the same words', () => {
     const shows = (line: string, name: string): boolean => matchJob(`Manager\nHarbor House\n\nRequirements\n- ${{ 'learning and development': 'Learning and development', mentoring: 'Mentoring', recruiting: 'Recruiting', 'team leadership': 'Team management', confidentiality: 'Confidentiality', scheduling: 'Scheduling' }[name]}`, `Harbor House\n${line}`).keywords.some((k) => k.name === name && k.found)
     for (const [line, name] of [
@@ -536,6 +563,28 @@ describe('words that mean something else', () => {
     for (const yes of ['CDL required', 'No nights, no weekends, CDL required', 'No experience necessary. CDL required', 'You will not only hold a CDL but keep it']) expect(asks(yes), yes).toEqual(['CDL'])
     expect(extractKeywords('Accountant\nHarbor House\n\nRequirements\n- Excel\n- CPA not required but a plus').find((k) => k.name === 'CPA')?.required).toBe(false)
   })
+  it('knows what is only welcome from what is required', () => {
+    const asks = (line: string): string => {
+      const k = extractKeywords(`Warehouse Associate\nCascade Freight\n\nRequirements\n- ${line}\n- Able to lift 50 lbs`).find((x) => x.name === 'forklift')
+      return !k ? 'no' : k.required ? 'required' : 'nice'
+    }
+    for (const nice of [
+      'Forklift experience is welcome but not essential as full training is given',
+      'Forklift experience helpful but not required',
+      'A forklift licence is not essential but would be useful',
+      'Forklift experience would be beneficial',
+      'Knowledge of forklift operation is helpful',
+      'Experience with a forklift is optional'
+    ])
+      expect(asks(nice), nice).toBe('nice')
+    for (const no of ['You don’t need forklift experience', 'Forklift licence not essential', 'Forklift licence (not required)', 'Forklift licence: not required', 'Forklift experience isn’t required', 'Forklift experience is not a requirement']) expect(asks(no), no).toBe('no')
+    for (const yes of ['Forklift licence (essential)', 'Forklift licence', 'You are helpful and hold a forklift licence', 'Good with a forklift, and be helpful to drivers']) expect(asks(yes), yes).toBe('required')
+  })
+  it('takes the law that health posts have to name for no skill', () => {
+    const post = 'Staff Nurse\nCalder Vale NHS Trust\n\nYou will care for patients on a busy ward.\n\nThis post is exempt from the Rehabilitation of Offenders Act 1974, so a criminal record check is needed.'
+    expect(extractKeywords(post).map((k) => k.name)).not.toContain('rehabilitation')
+    expect(extractKeywords(`${post}\n- Experience in rehabilitation`).map((k) => k.name)).toContain('rehabilitation')
+  })
   it('says one way how many years they want, and never takes an age for them', () => {
     const years = (...lines: string[]): string[] => matchJob(`Store Manager\nHarbor House\n\nRequirements\n${lines.map((l) => `- ${l}`).join('\n')}`, '').years
     expect(years('Three (3) to five (5) years of retail experience', '1 yr experience with Excel')).toEqual(['3–5 years', '1 year'])
@@ -543,6 +592,13 @@ describe('words that mean something else', () => {
     expect(years('5+ years experience', '3-5 years experience preferred')).toEqual(['5+ years'])
     expect(years('Must be at least 18 years or older', 'Minimum age 21 years', '18+ years-old with a license', '16 years of age', 'At least 21 years’ old', 'Must be at least 21 years old')).toEqual([])
     expect(years('At least 18 years of experience in construction')).toEqual(['18 years'])
+    expect(years('Zero (0) to two (2) years of experience', 'A degree and zero years of experience')).toEqual(['0–2 years'])
+  })
+  it('knows who nurses and therapists are registered with, in a long line too', () => {
+    const asked = (l: string): string[] => names(`Registered Nurse\nHarbor Hospital\n\nRequirements:\n- ${l}`)
+    expect(asked('Current AHPRA registration as a Registered Nurse with no restrictions on practice')).toContain('AHPRA registration')
+    expect(asked('You must be a registered nurse with a valid NMC PIN and experience in acute care')).toContain('NMC registration')
+    expect(asked('Registration with the HCPC as a physiotherapist is essential for this role')).toContain('HCPC registration')
   })
   it('knows a language from a dish', () => {
     const line = (l: string): string[] => names(`Line Cook\n\nRequirements:\n- ServSafe\n- ${l}`)

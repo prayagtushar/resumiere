@@ -79,6 +79,19 @@ describe('lines already written', () => {
     const even = data(job('a', 'Office Manager', ['Process invoices for 40 employees in QuickBooks'], { aside: ['Process invoices for 40 employees in Excel'] }))
     expect(find(even)).toEqual([])
   })
+  it('leaves what another job at that employer was about where it is', () => {
+    const line = 'Kept the scheduling for six doctors'
+    const mine = data(job('a', 'Receptionist', ['Answered 80 calls a day'], { date: '2016 – 2019' }))
+    const from = (title: string, date: string, more: Partial<Entry> = {}): number => find(mine, [file('Harbor Dental', job('x', title, [line], { date, ...more }))]).length
+    // Promoted since: this resume only has the first of the two.
+    expect(from('Office Manager', '2019 – Present')).toBe(0)
+    expect(from('Office Manager', '')).toBe(0)
+    // One job, called something else or with other dates.
+    expect([from('Front Desk Coordinator', '2016 – 2019'), from('Front Desk Coordinator', '2016 – Present'), from('Receptionist', '2015 – 2019')]).toEqual([1, 1, 1])
+    // Written under both, it was about this one too.
+    const both = [file('Harbor Dental', job('x', 'Office Manager', [line])), file('Maple Legal', job('y', 'Receptionist', [line]))]
+    expect(find(mine, both).map((t) => t.line)).toEqual([line])
+  })
   it('keeps two jobs at one employer apart', () => {
     const d = data(job('a', 'Office Manager', [DESK]), job('b', 'Receptionist', ['Answered 80 calls a day']))
     const got = find(d, [file('Harbor Dental', job('x', 'Receptionist', ['Kept the scheduling for six doctors']))])

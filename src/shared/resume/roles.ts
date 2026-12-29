@@ -139,21 +139,63 @@ ${github ? `\n=== GITHUB DATA ===\n${github}` : ''}`
   return { system, prompt }
 }
 
-export function normalizeScore(role: Role, raw: AiScore): AiScore & { total: number; max: number } {
+/** 24, "24" and "24/30" as a number, or NaN. A score out of anything else than `max` is none. */
+function amount(v: unknown, max = 0): number {
+  const [, n, of = max] = String(v).match(/^\s*([+-]?\d+(?:\.\d+)?)\s*(?:\/\s*(\d+)\s*)?$/) ?? []
+  return Number(of) === max ? Number(n) : NaN
+}
+
+export interface Review extends AiScore {
+  /** Says nothing while a part is `unscored`. */
+  total: number
+  max: number
+  unscored: string[]
+  /** What else isn't what was asked for, and so isn't shown. */
+  unread: string[]
+}
+
+/** The review as the app shows it. Some AI apps get the schema as mere text, so anything may come back. */
+export function normalizeScore(role: Role, raw: { [K in keyof AiScore]?: unknown }): Review {
+  const unscored: string[] = []
+  const unread = new Set<string>()
+  const text = (v: unknown, what: string): string => {
+    if (typeof v === 'string') return v
+    if (v != null) unread.add(what)
+    return ''
+  }
+  const list = <T>(v: unknown, what: string, fits: (x: T) => boolean): T[] => {
+    const all: T[] = Array.isArray(v) ? v : []
+    if ((v ?? all) !== all || !all.every(fits)) unread.add(what)
+    return all.filter(fits)
+  }
+  const plain = (v: unknown): string => String(v).toLowerCase().replace(/[^a-z]/g, '')
+  const given: Partial<Record<string, unknown>>[] = Array.isArray(raw.categories) ? raw.categories : []
   const categories = role.categories.map((c) => {
-    const r = raw.categories?.find((x) => x.key === c.key)
-    return { key: c.key, score: Math.max(0, Math.min(c.max, Math.round(r?.score ?? 0))), evidence: r?.evidence ?? '', improve: r?.improve ?? '' }
+    const r = given.find((x) => [plain(c.key), plain(c.label)].includes(plain(x?.key)))
+    const score = amount(r?.score, c.max)
+    if (Number.isNaN(score)) unscored.push(c.label)
+    return { key: c.key, score: Math.max(0, Math.min(c.max, Math.round(score || 0))), evidence: text(r?.evidence, 'evidence'), improve: text(r?.improve, 'advice') }
   })
+  const counts = (x: { label: string; points: number } | null): boolean => typeof x?.label === 'string' && !Number.isNaN(amount(x.points))
   let bonusLeft = role.bonusMax
-  const bonuses = (raw.bonuses ?? [])
-    .filter((b) => b.points > 0)
+  const bonuses = list<AiScore['bonuses'][number]>(raw.bonuses, 'bonuses', counts)
     .map((b) => {
-      const points = Math.min(b.points, bonusLeft)
+      const points = Math.max(0, Math.min(amount(b.points), bonusLeft))
       bonusLeft -= points
       return { ...b, points }
     })
     .filter((b) => b.points > 0)
-  const deductions = (raw.deductions ?? []).map((d) => ({ ...d, points: -Math.abs(d.points) })).filter((d) => d.points < 0)
-  const total = categories.reduce((s, c) => s + c.score, 0) + bonuses.reduce((s, b) => s + b.points, 0) + deductions.reduce((s, d) => s + d.points, 0)
-  return { categories, bonuses, deductions, summary: raw.summary ?? '', topFixes: (raw.topFixes ?? []).slice(0, 3), total, max: role.categories.reduce((s, c) => s + c.max, 0) }
+  const deductions = list<AiScore['deductions'][number]>(raw.deductions, 'deductions', counts)
+    .map((d) => ({ ...d, points: -Math.abs(amount(d.points)), reason: text(d.reason, 'deductions') }))
+    .filter((d) => d.points < 0)
+  const topFixes = list<string>(raw.topFixes, 'top fixes', (x) => typeof x === 'string').slice(0, 3)
+  const summary = text(raw.summary, 'summary')
+  const total = Math.max(0, categories.reduce((s, c) => s + c.score, 0) + bonuses.reduce((s, b) => s + b.points, 0) + deductions.reduce((s, d) => s + d.points, 0))
+  return { categories, bonuses, deductions, summary, topFixes, total, max: role.categories.reduce((s, c) => s + c.max, 0), unscored, unread: [...unread] }
+}
+
+/** What a review lacks, or '': "a score for “Growth”", "2 of its scores and the top fixes". */
+export function lacking({ categories, unscored, unread }: Review): string {
+  const scores = unscored.length === categories.length ? 'any scores' : unscored.length > 1 ? `${unscored.length} of its scores` : unscored.map((x) => `a score for “${x}”`)
+  return [scores, unread.map((x) => `the ${x}`)].flat().join(', ').replace(/, (?=[^,]*$)/, ' and ')
 }

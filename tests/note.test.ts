@@ -84,7 +84,7 @@ describe('the rest of the way', () => {
     for (const kind of ['accept', 'time', 'more', 'decline'] as const) expect(offer(kind).body).toMatch(/^Dear \[Name\],\n\nThank you for offering me the/)
   })
   it('steps back from an application', () => {
-    expect(note('withdraw', doc({})).body).toMatch(/^Dear Hiring Manager,\n\nI would like to withdraw my application for the Clinic Coordinator position at Northwind, as I have accepted another position\./)
+    expect(note('withdraw', doc({})).body).toMatch(/^Dear Hiring Manager,\n\nI would like to withdraw my application for the Clinic Coordinator position at Northwind\.\n\n/)
     // Somebody there has talked to you by then.
     expect(note('withdraw', at({ interview: '2026-12-01' })).body).toMatch(/^Dear \[Name\],/)
   })

@@ -65,6 +65,9 @@ describe('getting ready for an interview', () => {
     expect(asks(doc([entry('Cook', 'A', 'Mar 2021 – Present'), entry('Cook', 'B', 'Jan 2018 – Nov 2020')])).join()).not.toMatch(/between/)
     // One job overlapping the pause between two others fills it.
     expect(asks(doc([entry('Cook', 'A', 'Mar 2021 – Present'), entry('Host', 'C', 'Jan 2019 – Apr 2021'), entry('Cook', 'B', 'Jan 2018 – Nov 2019')])).join()).not.toMatch(/between/)
+    // So does one that began before the job after which the pause would be, and one they still have is no pause at all.
+    expect(asks(doc([entry('Cook', 'A', 'Mar 2024 – Present'), entry('Tutor', 'C', 'Jan 2020 – Aug 2021'), entry('Cook', 'B', 'Jan 2018 – Feb 2024')])).join()).not.toMatch(/between/)
+    expect(asks(doc([entry('Cook', 'A', 'Jan 2020 – Present'), entry('Tutor', 'C', 'Jun 2022 – Sep 2022')])).join()).not.toMatch(/between|since/)
   })
 
   it('works for a first job, and for every sample', () => {

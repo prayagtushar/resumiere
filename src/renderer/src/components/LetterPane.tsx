@@ -4,11 +4,12 @@ import type { LineFix } from '../../../shared/resume/slips'
 import { respell } from '../../../shared/resume/spelling'
 import type { Settings } from '../../../shared/ipc'
 import { newNumbers } from '../../../shared/resume/applyEdit'
+import { letterParts } from '../../../shared/resume/assist'
 import { aiText, canDraft } from '../../../shared/resume/exports'
 import { replaceAll } from '../../../shared/resume/find'
 import { gapsIn, greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
 import { sentOn } from '../../../shared/resume/job'
-import { reuseLetter } from '../../../shared/resume/letterReuse'
+import { employersOf, reuseLetter } from '../../../shared/resume/letterReuse'
 import { calledDetails, type Detail } from '../../../shared/resume/details'
 import type { JobInfo, Letter, ResumeDoc } from '../../../shared/resume/types'
 import { aiOff, aiReady, rulesNow } from '../lib/ai'
@@ -100,7 +101,8 @@ export function LetterPane(p: Props) {
       const { system, prompt, restore } = letterPrompt(doc, job, rulesNow())
       const r = await window.api.aiJson<{ body: string }>(system, prompt, LETTER_SCHEMA, rid)
       if (request.current !== rid) return
-      const body = restore(String(r.body ?? '')).trim()
+      // It is asked for the body alone, and may still send a whole letter.
+      const { body } = letterParts(restore(typeof r.body === 'string' ? r.body : ''), doc.data.basics.name)
       if (!body) throw 'The AI sent back an empty letter. Try again.'
       const now = latest.current.doc.letter
       if (now?.body !== before) return setError('You changed the letter while the draft was being written, so it was not replaced.')
@@ -125,7 +127,7 @@ export function LetterPane(p: Props) {
     window.setTimeout(() => selectGap(0), 60)
   }
   const reuse = (l: EarlierLetter): void => {
-    const { letter: made, check } = reuseLetter(l.letter, l.job, job, aiText(doc.data))
+    const { letter: made, check } = reuseLetter(l.letter, l.job, job, aiText(doc.data), employersOf(doc.data))
     p.onChange(made, true)
     setReused({ from: l.job?.company.trim() || l.name, check })
   }

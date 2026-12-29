@@ -19,10 +19,31 @@ describe('the address to apply at', () => {
     expect(at('Our privacy notice explains how we use your application. Write to privacy@harborhouse.example.')).toBeNull()
     expect(at('Harbor House, hello@harborhouse.example, is a family business.')).toBeNull()
     expect(at('Apply on our website.')).toBeNull()
+    // Help with the form, a chat beforehand, a box with another job.
+    for (const post of [
+      'If you require reasonable adjustments during the process, please contact recruitment@harborhouse.example.',
+      'If you have any questions about your application, contact careers@harborhouse.example.',
+      'For an informal discussion about the role, email ana.ruiz@harborhouse.example before you apply.',
+      'If you would like this pack in another format, email jobs@harborhouse.example.',
+      'Trouble with the form? Write to hr@harborhouse.example.',
+      'To be removed from our mailing list, write to jobs@harborhouse.example.',
+      'We do not accept applications by email. careers@harborhouse.example',
+      'Harbor House, hrdesign@harborhouse.example, is a family business.'
+    ])
+      expect(at(post), post).toBeNull()
+  })
+  it('is one for questions too when the resume goes there', () => {
+    expect(at('Send your CV to ana@harborhouse.example, and write there with any questions.')).toBe('ana@harborhouse.example')
+    expect(at('For more information or to submit your resume, email jobs@harborhouse.example.')).toBe('jobs@harborhouse.example')
+    expect(at('Interested candidates can share their profile at hr@harborhouse.example. For queries call 98765 43210.')).toBe('hr@harborhouse.example')
+    // Copied without its line breaks.
+    expect(at('Work location: Pune Please note Email Id: hr@harborhouse.example Please reach us on 98765 43210 For more information log on to harborhouse.example')).toBe('hr@harborhouse.example')
+    expect(at('Please reach me if you have any queries. Interested? Refer your friends ASAP. Regards, Priya hr@harborhouse.example')).toBe('hr@harborhouse.example')
   })
   it('is the right one of two', () => {
     expect(at('For accommodations write to hr@harborhouse.example. To apply, send your resume to kitchen@harborhouse.example. Privacy: privacy@harborhouse.example')).toBe('kitchen@harborhouse.example')
     expect(at('Contact Ben (ben@harborhouse.example) with questions about the job. Send applications to jobs@harborhouse.example.')).toBe('jobs@harborhouse.example')
+    expect(at('For adjustments write to recruitment@harborhouse.example. Send your CV to ana@harborhouse.example.')).toBe('ana@harborhouse.example')
   })
 })
 
@@ -33,6 +54,12 @@ describe('what the subject has to say', () => {
     expect(askedSubject('Use the subject: "Night Baker"')).toBe('Night Baker')
     expect(askedSubject('Subject matter experts in “food safety” are welcome.')).toBe('')
     expect(askedSubject('Please put the job title in the subject line.')).toBe('')
+  })
+  it('is not the one for another mail', () => {
+    const asks = 'If you need an accommodation, email hr@harborhouse.example with the subject line "Accommodation Request".'
+    expect(askedSubject(asks)).toBe('')
+    expect(askedSubject(`${asks} To apply, send your resume to jobs@harborhouse.example with the subject "Night Baker".`)).toBe('Night Baker')
+    expect(askedSubject('To leave our mailing list, reply with "Remove" in the subject.')).toBe('')
   })
   it('has their name and the job where the post leaves them open', () => {
     const put = (said: string, role = 'Office Manager'): string => filledSubject(said, 'Dana Whitfield', role)
@@ -46,9 +73,17 @@ describe('what the subject has to say', () => {
       ['Application from YourName', 'Application from Dana Whitfield'],
       ['Office Manager - <Location>', 'Office Manager - [Location]'],
       ['Office Manager - [years of experience]', 'Office Manager - [years of experience]'],
+      ['Office Manager - First Last', 'Office Manager - Dana Whitfield'],
+      ['Lastname, Firstname - Job Title', 'Dana Whitfield - Office Manager'],
+      ['FirstName_LastName_Position', 'Dana Whitfield_Office Manager'],
+      ['Office Manager_Your Location', 'Office Manager_[your location]'],
+      ['Office Manager_Exp_CTC_Notice Period', 'Office Manager_[exp]_[CTC]_[notice period]'],
+      ['Office Manager - Total Experience - Current CTC', 'Office Manager - [total experience] - [current CTC]'],
       // Nothing open.
       ['Host 2026', 'Host 2026'],
       ['Brand Name Manager', 'Brand Name Manager'],
+      ['Last Mile Driver', 'Last Mile Driver'],
+      ['Customer Experience Lead', 'Customer Experience Lead'],
       ['Sales Executive (Nagpur)', 'Sales Executive (Nagpur)'],
       ['', '']
     ])

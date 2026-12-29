@@ -71,6 +71,9 @@ const pct = (a: number, b: number): number => (b ? a / b : 0)
 const SOFTWARE =
   /\b(?:software|front[ -]?end|back[ -]?end|full[ -]?stack|web|mobile|ios|android|data|machine learning|ml|ai|platform|cloud|infrastructure|site reliability|security|qa|embedded|firmware) (?:engineer|developer|architect)\b|\b(?:programmer|data scientist|devops|sre)\b/i
 const OTHER_ENGINEER = /\b(?:civil|environmental|mechanical|electrical|chemical|structural|industrial|process|manufacturing|biomedical|aerospace|materials|petroleum|geotechnical|project|field|sales|quality|audio|sound|business|real estate|property|land|curriculum) (?:engineer|developer)/i
+/** An engineer by rank alone, or by what the code is in. Those of networks, controls or highways may know Python too, and have none to show. */
+const CODING_ENGINEER =
+  /^\W*(?:(?:senior|sr\.?|junior|jr\.?|lead|staff|principal|associate|graduate|trainee|assistant) )*engineer\b|(?<![\w.])(?:software|devsecops|mlops|apis?|build|release|kernel|sdk|ui|python|java|javascript|typescript|php|ruby|golang|go|rust|scala|node(?:\.js)?|react|\.net|dotnet|salesforce|database) (?:[\w&]+ ){0,2}engineer\b/i
 
 const WORK_SECTION = /experience|employment|work|project|leadership|volunteer|appointments|positions/i
 /** Schools and papers have no results to show. */
@@ -222,14 +225,18 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const tools = techNamed(all)
   const found = tools.length
   const code = tools.filter((t) => /^(?:language|framework|cloud|ai)$/.test(t.kind)).length
-  const technical = SOFTWARE.test(titles) || (/\b(engineer|developer)\b/i.test(titles) && !OTHER_ENGINEER.test(titles) && code >= 4)
+  const called = (what: RegExp): string[] => titles.split('\n').filter((t) => what.test(t))
+  const engineer = called(/\bengineer\b/i)
+  // A Java Developer who began as a Systems Engineer writes code. A Senior Engineer does, unless another title says of what.
+  const codes = called(/\bdeveloper\b/i).some((t) => !OTHER_ENGINEER.test(t)) || (engineer.length > 0 && engineer.every((t) => CODING_ENGINEER.test(t)))
+  const technical = SOFTWARE.test(titles) || (codes && code >= 4)
   cats.push({
     key: 'evidence',
     where,
     label: 'Links & evidence',
     max: 15,
     // Any professional profile counts; GitHub is only expected for technical roles.
-    score: clamp((projects.length && technical ? 7 * pct(linked, projects.length) : technical ? 5 : 7) + (hasLinkedin || hasGithub || hasSite ? 6 : 0) + (technical ? (hasGithub ? 2 : 0) : 2), 15),
+    score: clamp((technical ? 5 + 2 * pct(linked, projects.length) : 7) + (hasLinkedin || hasGithub || hasSite ? 6 : 0) + (technical ? (hasGithub ? 2 : 0) : 2), 15),
     tips: [
       ...(technical && projects.length && linked < projects.length ? [at(`${projects.length - linked} project${projects.length - linked === 1 ? ' has' : 's have'} no link. A link to the code or a demo lets reviewers check the work.`, projects.filter((e) => !e.url.trim()).map((e) => place(e.id, 'url')))] : []),
       ...(!hasLinkedin && !hasGithub && !hasSite ? [at('Add your LinkedIn profile, or a page that shows your work.', ['basics.links'])] : []),

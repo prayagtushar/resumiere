@@ -69,6 +69,31 @@ describe('offline score', () => {
     expect(s.total).toBeGreaterThanOrEqual(70)
   })
 
+  it('takes nothing off for one more skill or one more project', () => {
+    const score = (titles: string[], skills: string, projects: string[] = []) => {
+      const d = doc()
+      const entry = (id: string, title: string, url = '') => ({ id, title, subtitle: 'Juniper Foods', date: '2020 – 2023', location: '', url, urlLabel: '', bullets: ['Served 40 sites and 900 people', 'Cut outages by 30% in one year'] })
+      d.data.basics.headline = titles[0]
+      d.data.basics.links = [{ id: 'in', label: 'LinkedIn', url: 'https://linkedin.com/in/dana-whitlock' }]
+      d.data.sections = [
+        { id: 'e', kind: 'entries', title: 'Experience', items: titles.map((t, i) => entry(`e${i}`, t)) },
+        { id: 'p', kind: 'entries', title: 'Projects', items: projects.map((url, i) => entry(`p${i}`, 'Exam planner', url)) },
+        { id: 's', kind: 'skills', title: 'Skills', items: [{ id: 'r', label: '', value: skills }] }
+      ]
+      const { total, categories } = offlineScore(d, full)
+      return { total, code: categories.some((c) => c.tips.some((t) => t.includes('GitHub'))) }
+    }
+    const some = 'Troubleshooting, Documentation, Python, SQL, AWS'
+    // They script, and have no code to show for it.
+    for (const t of ['Network Engineer', 'IT Support Engineer', 'Systems Engineer', 'Automation Engineer', 'Controls Engineer', 'Solutions Engineer', 'Test Engineer', 'NOC Engineer', 'Design Engineer', 'Highway Engineer'])
+      expect([t, score([t], `${some}, Bash`)]).toEqual([t, { total: score([t], some).total, code: false }])
+    for (const titles of [['Senior Engineer'], ['Python Engineer'], ['Software Test Engineer'], ['Application Developer'], ['Java Developer', 'Systems Engineer']]) expect([titles, score(titles, `${some}, Bash`).code]).toEqual([titles, true])
+    expect(score(['Senior Engineer', 'Highway Engineer'], `${some}, Bash`).code).toBe(false)
+    const dev = (...projects: string[]): number => score(['Software Developer'], some, projects).total
+    expect(dev('')).toBeGreaterThanOrEqual(dev())
+    expect(dev('https://planner.example')).toBeGreaterThan(dev(''))
+  })
+
   it('treats a full second page as a choice and a small spill as a fix', () => {
     const spill = offlineScore(doc(), { pages: 2, lastPageLines: 4, lastPageFill: 0.05 })
     const two = offlineScore(doc(), { pages: 2, lastPageLines: 50, lastPageFill: 0.9 })
@@ -79,6 +104,8 @@ describe('offline score', () => {
     expect(len(two)).toBeGreaterThan(len(spill))
   })
 })
+
+import { lacking } from '../src/shared/resume/roles'
 
 describe('AI rubric', () => {
   const role = ROLES.find((r) => r.id === 'hackerrank-swe-intern')!
@@ -107,6 +134,29 @@ describe('AI rubric', () => {
     expect(r.deductions[0].points).toBe(-3)
     expect(r.total).toBe(35 + 20 - 3)
     expect(r.topFixes).toHaveLength(3)
+  })
+
+  it('takes an answer that isn’t what was asked for, and says what it lacks', () => {
+    const [first, ...others] = role.categories
+    const scores = (of: (c: (typeof role.categories)[number]) => object): object[] => role.categories.map((c) => ({ evidence: 'e', improve: 'i', ...of(c) }))
+    const read = (over: object): (string | number)[] => {
+      const r = normalizeScore(role, { categories: scores((c) => ({ key: c.key, score: c.max - 4 })), bonuses: [], deductions: [], summary: 's', topFixes: ['a'], ...over })
+      expect(JSON.stringify([r.categories, r.bonuses, r.deductions, r.total])).not.toContain('null')
+      return [r.total, lacking(r)]
+    }
+    const [whole] = read({})
+    expect(read({})[1]).toBe('')
+    // The same in other words.
+    expect(read({ categories: scores((c) => ({ key: c.label, score: `${c.max - 4}/${c.max}` })) })).toEqual([whole, ''])
+    expect(read({ bonuses: [{ label: 'LinkedIn', points: '+1' }], deductions: [{ label: 'Padding', points: '3' }], summary: null })).toEqual([Number(whole) - 2, ''])
+    // A score is missing, or is out of something else.
+    expect(read({ categories: scores((c) => (c === first ? {} : { key: c.key, score: 1 })) })).toEqual([others.length, `a score for “${first.label}”`])
+    expect(read({ categories: scores((c) => ({ key: c.key, score: c === first ? '80/100' : c === others[0] ? {} : 1 })) })).toEqual([others.length - 1, '2 of its scores'])
+    for (const categories of [undefined, 'none', { impact: { score: 24 } }, [null, 'impact']]) expect(read({ categories })).toEqual([0, 'any scores'])
+    // What can't be read isn't shown.
+    expect(read({ topFixes: [{ fix: 'Add numbers' }], summary: { text: 'Solid' }, bonuses: { label: 'LinkedIn', points: 1 }, deductions: [{ label: 'Padding', points: 'many' }, null] })).toEqual([whole, 'the bonuses, the deductions, the top fixes and the summary'])
+    // Never less than nothing.
+    expect(read({ deductions: [{ label: 'Padding', points: -500, reason: '' }] })).toEqual([0, ''])
   })
 })
 

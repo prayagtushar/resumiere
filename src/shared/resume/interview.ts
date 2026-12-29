@@ -34,7 +34,7 @@ function pause(dates: string[], now: Date): string | null {
   if (!dates.every(inMonths)) return null
   const spans = dates.flatMap((d) => [span(d, now) ?? []]).filter((s) => s.length) as [number, number][]
   if (!spans.length || spans.length < dates.length) return null
-  spans.sort((a, b) => b[0] - a[0])
+  spans.sort((a, b) => b[1] - a[1])
   const today = now.getFullYear() * 12 + now.getMonth()
   let start = today
   for (const [from, to] of spans) {

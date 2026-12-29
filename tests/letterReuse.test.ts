@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { emptyJob } from '../src/shared/resume/job'
 import { letterOutline, newLetter } from '../src/shared/resume/letter'
-import { goesAlong, isFinished, isWritten, reuseLetter, strayCompany, strayInResume } from '../src/shared/resume/letterReuse'
+import { employersOf, goesAlong, isFinished, isWritten, reuseLetter, strayCompany, strayInResume } from '../src/shared/resume/letterReuse'
+import { toMarkdown } from '../src/shared/resume/exports'
 import { blankData } from '../src/shared/resume/blank'
 import type { JobInfo, Letter, ResumeData } from '../src/shared/resume/types'
 
@@ -112,6 +113,51 @@ describe('a company that goes by a short name', () => {
     expect(stray('What I admire about Marlow is its staff.', 'Harbor Worldwide', ['Marlow International'])).toBe('Marlow International')
     expect(stray('I would love to join Harbor House.', 'Harbor House', ['Harbor Foods', 'Harbor'])).toBeNull()
     expect(stray('I grew up in Cedar Rapids.', 'Harbor House', ['Cedar Clinic'])).toBeNull()
+  })
+})
+
+describe('a company that is also the name of a tool on the resume', () => {
+  const tools = (value: string, title = 'Marketing Assistant'): ResumeData => {
+    const d = worked('Juniper Foods')
+    const [summary, jobs] = d.sections
+    return { ...d, sections: [summary, { ...jobs, items: [{ ...(jobs.kind === 'entries' ? jobs.items[0] : null)!, title }] } as (typeof d.sections)[number], { id: 'k', kind: 'skills', title: 'Skills', items: [{ id: 'k1', label: 'Tools', value }] }] }
+  }
+  const again = (company: string, body: string, data: ResumeData): { all: string; stray: string | null; left: string | null } => {
+    const was = { ...newLetter(body), greeting: `Dear ${company} team,` }
+    const { letter } = reuseLetter(was, job(company, ''), job('Harbor Dental', ''), toMarkdown(data), employersOf(data))
+    return { all: `${letter.greeting} ${letter.body}`, stray: strayCompany(letter, job('Harbor Dental', ''), [company], data), left: strayCompany(was, job('Harbor Dental', ''), [company], data) }
+  }
+  it('is still changed, and is a slip when it stays', () => {
+    expect(again('Google', 'I am applying for the Analyst position at Google. Google’s maps are the best.', tools('Google Analytics, Canva'))).toEqual({
+      all: 'Dear Harbor Dental team, I am applying for the Analyst position at Harbor Dental. Harbor Dental’s maps are the best.',
+      stray: null,
+      left: 'Google'
+    })
+    // A job with the name in its title was at somebody else’s.
+    expect(again('Google', 'I would love to join Google.', tools('Canva', 'Google Ads Specialist')).all).toContain('join Harbor Dental.')
+  })
+  it('keeps the tool', () => {
+    expect(again('Google', 'I built twelve dashboards in Google Analytics.', tools('Google Analytics')).all).toContain('dashboards in Google Analytics.')
+    expect(again('Microsoft', 'I build models in Microsoft Excel. I would love to join Microsoft.', tools('Excel')).all).toContain('I build models in Microsoft Excel. I would love to join Harbor Dental.')
+    const { all, stray, left } = again('Salesforce', 'As a Salesforce administrator I kept our Salesforce clean, and I have five years of Salesforce experience. I would like to grow at Salesforce, and Salesforce is known for its people.', tools('Salesforce, Excel'))
+    expect(all).toContain('As a Salesforce administrator I kept our Salesforce clean, and I have five years of Salesforce experience. I would like to grow at Harbor Dental, and Harbor Dental is known for its people.')
+    expect([stray, left]).toEqual([null, 'Salesforce'])
+    expect(strayCompany(newLetter('I know Excel, Salesforce and Canva.'), job('Harbor Dental', ''), ['Salesforce'], tools('Salesforce'))).toBeNull()
+  })
+  it('doesn’t go along to the next application', () => {
+    const along = (body: string): boolean => goesAlong(newLetter(body), 'Harbor Dental', toMarkdown(tools('Google Analytics, Excel')), employersOf(tools('Google Analytics, Excel')))
+    expect(along('I would love to join Google.')).toBe(false)
+    expect(along('At Juniper Foods I built dashboards in Google Analytics, and I am good at Excel.')).toBe(true)
+  })
+  it('is one they worked at wherever the resume says so', () => {
+    const at = (title: string, subtitle: string): string => {
+      const d = tools('Canva', title)
+      const [, jobs] = d.sections
+      if (jobs.kind === 'entries') jobs.items[0].subtitle = subtitle
+      return employersOf(d)
+    }
+    for (const [title, subtitle] of [['Receptionist', 'Cedar Clinic'], ['Cedar Clinic', 'Receptionist'], ['Receptionist at Cedar Clinic', ''], ['Receptionist, Cedar Clinic', 'Portland']]) expect(at(title, subtitle), title).toContain('Cedar Clinic')
+    expect(at('Google Ads Specialist', 'Juniper Foods')).not.toContain('Google')
   })
 })
 

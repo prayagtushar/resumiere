@@ -19,8 +19,18 @@ const GROUPS: Record<string, string> = {
   NEW: 'new(?! (?:\\w+ )?(?:models?|networks?|algorithms?|systems?|jobs))',
   GUESTS: 'customers?|guests?|clients?|shoppers?|visitors?|patrons?|callers?|diners?|members?|buyers?|tenants?|passengers?|users?|students?|families',
   STORE: '(?<!(?:to|app|play|data|key|value|object|machine|job|weld|welding|body|repair|fabrication|fab|tool|paint|print|wood|maintenance|electrical) )(?:stores?|shops?)',
-  MONEY: '[$£€]\\d[\\d,.]*[kmb]?'
+  MONEY: '[$£€]\\d[\\d,.]*[kmb]?',
+  TONGUES: 'english|spanish|french|german|italian|portuguese|mandarin|cantonese|chinese|arabic|hindi|urdu|punjabi|tamil|telugu|bengali|marathi|gujarati|kannada|malayalam|japanese|korean|russian|polish|vietnamese|tagalog|turkish|sign language'
 }
+
+/** Good relationships with colleagues or suppliers are none with clients, unless those are named too. */
+const RELATIONS =
+  "relationships? (?:with|between|among|across) (?:[^\\s.;]+ ){0,8}(?:clients?|customers?|guests?|patients?|famil(?:y|ies)|residents?|donors?|buyers?|tenants?|owners?|prospects?)|" +
+  "(?<!(?:vendor|supplier|contractor|internal|team|staff|working) )relationships?(?! (?:with|between|among|across) (?:[^\\s.;]+ ){0,5}(?:colleagues?|co-?workers?|team(?:s|mates)?|staff|peers|employees|subordinates|management|managers?|supervisors?|departments?|vendors?|suppliers?|(?:sub)?contractors?)\\b)"
+/** Those of code, deals or candidates move no data. */
+const PIPELINES =
+  '(?<!\\b(?:ci/cd|cd|jenkins|devops|github actions|deployment|delivery|release|build|test|testing|sales|talent|hiring|recruiting|candidate|donor|lead|project) )pipelines?' +
+  '(?! of (?:[^\\s.;]+ ){0,5}(?:leads?|candidates?|prospects?|talent|donors?|sponsors?|deals?|opportunities|sales)\\b)'
 
 const TABLE = `
   calendar management: RUN|~juggle|~maintain … calendars?|diary|diaries
@@ -92,7 +102,7 @@ const TABLE = `
   customer retention: ~retain|~keep|~renew|~win back … GUESTS|accounts?|contracts? / churn|renewals?|regulars
   contract negotiation: ~negotiate|~renegotiate … contracts?|leases?|terms|agreements?|deals?|rates?|prices?
   negotiation: ~negotiate|~renegotiate
-  client relationships: ~manage|~build|~grow|~advise|~keep|~look after|~win|~develop|~maintain … clients?|accounts?|relationships? / ~retain|~win|~keep … customers
+  client relationships: ~manage|~build|~grow|~advise|~keep|~look after|~win|~develop|~maintain … clients?|(?<!(?:user|media|email|bank|expense) )accounts?(?! (?:payable|receivable|records?|information|permissions?))|${RELATIONS} / ~retain|~win|~keep … customers
   product demonstrations: ~demo / ~demonstrate … products?|features?|equipment|software|devices?|machines?|tools?|vehicles?|cars? / demos?
   product knowledge: ~recommend|~explain|~demo|~demonstrate|~present … products?|wines? / right products?|right size / ~train|~teach … products? / ~know … menus?|products?|catalog
   quoting: ~quote / ~write|~prepare|~give|~send … quotes?|estimates?|bids?
@@ -175,7 +185,7 @@ const TABLE = `
   coaching: ~mentor|~coach|~tutor / ~guide|~develop → STAFF / ~train|~teach … graduates?|interns?|trainees?|apprentices?|reps?|juniors? / one-on-ones? / ~train|~teach … STAFF / (?:hire|hired|hiring) and (?:train|trained|training)
   team leadership: ~manage|~lead|~oversee|~supervise|~direct|~head|~grow|~build|~motivate|responsible for|in charge of → STAFF|shifts?|department|unit(?! tests?) / ~run → shifts?|crews?|teams?|department|unit(?! tests?) / ~promote (?:\\d+|two|three|four|five|six|several|some) (?:of|team|staff|crew|people|employees|associates|reps|nurses|cooks|servers) / promoted to … lead|leader|supervisor|manager|foreman|head|director / and a (?:team|staff|crew) of / hire(?:,| and) (?:train|lead|manage|coach|schedule|develop)|hired(?:,| and) (?:trained|led|managed|coached|scheduled|developed)|hiring(?:,| and) (?:training|leading|managing|coaching|scheduling|developing) / (?<!\\b(?:the|with|under|for|to|by|from|notif\\w+|inform\\w*|assist\\w*|support\\w*|help\\w*|told|alert\\w*) (?:\\w+ ){0,4})(?:supervisor(?!:)|foreman|(?:team|shift|crew|group) lead|(?:team|shift|crew) leader|crew chief|charge nurse) / (?<![^\\n])(?:(?:assistant|senior|deputy|area) )?(?:store|shop|branch|restaurant|general|warehouse|plant|kitchen|floor|duty|night|nurse) manager
   scheduling: ~schedule / RUN|MAKE … schedules?|rotas?|rosters? / ~fill|~cover|~assign|~plan … shifts? / ~arrange|~book|~set up|~coordinate … meetings?|appointments?|interviews? / RUN|~maintain|~juggle … calendars?|diary|diaries
-  project management: RUN|~deliver|~complete|~finish|~launch|~plan … projects? / project manager|project coordinator|project lead / projects? … on time|on budget|under budget|on schedule
+  project management: RUN|~deliver|~complete|~finish|~launch|~plan … projects?(?! (?:manager|lead|coordinator)) / (?<!\\b(?:with|under|for|to|by|from|notif\\w+|inform\\w*|assist\\w*|support\\w*|help\\w*|told):? (?:(?!as )\\w+ ){0,3})project (?:manager|coordinator|lead) / promoted to (?:\\w+ )?project (?:manager|coordinator|lead) / projects? … on time|on budget|under budget|on schedule
   program management: RUN|~start|~build|~launch|~create … programs?|programmes? / program manager|programme manager|program coordinator|program director
   project planning: ~plan … projects?|work|rollouts?|builds?|launch|launches|moves? / project plans?|timelines?|milestones?|gantt
   project scheduling: timelines?|milestones?|gantt / ~schedule … projects?|crews?|trades|work|jobs
@@ -319,7 +329,7 @@ const TABLE = `
   litigation: (?:jury|bench|civil|criminal|court|mock) trials?|(?:to|at|for|through|\\d+) trials?(?! (?:runs?|periods?|balances?|users?|versions?|orders?|batch|lessons?))|depositions?|lawsuits?|hearings? / ~litigate / ~win|~settle|~argue|~try|~defend … cases?|lawsuits? / court (?:papers|filings?|cases?) / ~draft|~write|~file|~argue … motions?|pleadings?
   hair styling: ~cut|~color|~colour|~style … hair|clients? / hairdresser|hairstylist|barber|stylist
   personal training: ~train|~coach … clients?|(?<!(?:team|crew|staff|family|board) )members?
-  translation: ~translate / translator
+  translation: ~translate … TONGUES|documents?|letters?|contracts?|books?|menus?|articles?|manuals?|brochures?|leaflets?|forms|subtitles?|websites?|emails?|calls?|interviews?|conversations? / ~translate for … GUESTS|patients?|residents?|parents|people|court / translator
   language interpretation: ~interpret … patients?|clients?|families|customers?|parents|visitors|court|hearings?|spanish|sign language / interpreter
   troubleshooting: ~troubleshoot|~diagnose|~debug / ~fix|~repair|~resolve|~solve|~trace … problems?|issues?|faults?|outages?|errors?|bugs?|breakdowns?|failures?|machines?|equipment|networks?|printers?|computers?|jams?|leaks? / ~solve|~resolve|~close … tickets?|requests?|incidents? / ~find … faults?|bugs?|cause
   technical support: ~fix|~solve|~resolve|~answer|~handle|~close|~support|~help … tickets?|users?|laptops?|computers?|printers?|passwords?
@@ -355,8 +365,8 @@ const TABLE = `
   scripting: ~script / scripts?
   database administration: ~manage|~tune|~migrate|~back up|~maintain|~run … databases?
   data migration: ~migrate … data|databases?|records?|accounts|customers?|mailboxes|servers?|tables? / ~move … data|databases?|records?|accounts|customers?|mailboxes|servers?|tables?|files … to|into|onto|online
-  data engineering: ~build|~maintain|~run … pipelines?|data warehouse|etl
-  data pipelines: ~build|~maintain|~run|~move … pipelines?
+  data engineering: ~build|~maintain|~run … ${PIPELINES}|data warehouse|etl
+  data pipelines: ~build|~maintain|~run|~move … ${PIPELINES}
   disaster recovery: ~restore|~recover|~back up
   backups: ~back up|~restore
   scalability: ~scale / ~handle|~serve|~process|~move|~make … requests?|transactions?|events?|messages?|records?|queries|predictions?|users? … a day|a second|per second|per day|an hour|a minute|daily

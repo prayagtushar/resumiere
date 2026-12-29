@@ -131,7 +131,7 @@ export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = [])
     },
     withdraw: {
       subject: 'Withdrawing my application',
-      body: [`I would like to withdraw my application for ${post}, as I have accepted another position.`, 'Thank you for considering me and for your time. I wish you every success in finding the right person.']
+      body: [`I would like to withdraw my application for ${post}.`, 'Thank you for considering me and for your time. I wish you every success in finding the right person.']
     }
   }
   const other = OTHERS[kind]

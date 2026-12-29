@@ -39,6 +39,9 @@ export const CREDENTIALS = `
   BDS: B.D.S, B.D.S.
   DMLT: diploma in medical laboratory technology
   nursing council registration: registered with the nursing council, state nursing council
+  AHPRA registration: AHPRA, AHPRA registered, registered with AHPRA, registration with AHPRA, Australian Health Practitioner Regulation Agency
+  NMC registration: NMC PIN, NMC registered, registered with the NMC, registered with NMC, registration with the NMC, Nursing and Midwifery Council
+  HCPC registration: HCPC, HCPC registered, registered with the HCPC, registration with the HCPC, Health and Care Professions Council
   DEA license: DEA registration, DEA certification, DEA
   board certification: board certified, board eligible, board-eligible
   LCSW: licensed clinical social worker, LICSW

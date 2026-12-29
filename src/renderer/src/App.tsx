@@ -2876,7 +2876,8 @@ export default function App(): React.JSX.Element {
                   tex={tex}
                   templates={templates}
                   contact={contact}
-                  design={resume ? `template ${resume.template}, color ${resume.accent ?? 'default'}, size ${resume.page?.size ?? 'normal'}, paper ${resume.page?.paper ?? 'letter'}, one page ${resume.page?.onePage ? 'on' : 'off'}, ${layout ? `prints on ${layout.pages} page${layout.pages === 1 ? '' : 's'}` : 'length not known'}. Templates: ${templates.map((x) => x.id).join(', ')}` : ''}
+                  design={resume ? `template ${resume.template}, color ${resume.accent ?? 'default'}, size ${resume.page?.size ?? 'normal'}, paper ${resume.page?.paper ?? 'letter'}, one page ${resume.page?.onePage ? 'on' : 'off'}, ${layout ? `prints on ${layout.pages} page${layout.pages === 1 ? '' : 's'}` : 'length not known'}. Templates: ${templates.map((x) => x.id).join(', ')}` : layout ? `prints on ${layout.pages} page${layout.pages === 1 ? '' : 's'}` : ''}
+                  broken={status.kind === 'error' ? diagnostics.filter((d) => d.severity === 'error').map((d) => `${d.line ? `Line ${d.line}: ` : ''}${d.message}`).join('\n') : ''}
                   jd={jd}
                   settings={settings}
                   chatKey={doc.path ?? doc.key}

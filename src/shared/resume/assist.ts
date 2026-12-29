@@ -98,11 +98,14 @@ const DESIGNS: Record<Design, readonly string[] | null> = {
 }
 const FITS = [-1, 0, 1, 2, 3] as const
 
+/** Enough for "shorten every bullet" of a very long resume: a lower one would leave the rest out unsaid. */
+const MOST_EDITS = 600
+
 /** What to do, from what was sent. Whatever names a place that isn't there is left out. */
 export function understand(asks: unknown, refs: Refs, doc: Pick<ResumeDoc, 'data' | 'letter'>, templates: readonly string[] = [], restore: Redacted['restore'] = (t) => t): Edit[] {
   if (!Array.isArray(asks)) return []
   const out: Edit[] = []
-  for (const raw of asks.slice(0, 40)) {
+  for (const raw of asks.slice(0, MOST_EDITS)) {
     const a = raw as Partial<Ask> | null
     if (!a || typeof a !== 'object') continue
     const str = (v: unknown): string => (typeof v === 'string' ? restore(v).trim() : '')
@@ -386,6 +389,14 @@ export function whereIs(edit: Edit, doc: Pick<ResumeDoc, 'data'>): string {
 const ways = (text: string): string[] =>
   [/\]\(([^)\s]+)\)/g, /\\(?:href|url|nolinkurl)\s*(?:\[[^\]]*\]\s*)?\{((?:[^{}]|\{[^{}]*\})+)\}/g, /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g, /(https?:\/\/[^\s<>()]+|\bwww\.[^\s<>()]+)/gi, /(?<![\w@.])((?:[\w-]+\.)+[a-z]{2,}\/[^\s{}<>)"]+)/gi].flatMap((re) => [...text.matchAll(re)]).map((m) => m[1].toLowerCase().replace(/^(?:mailto:|https?:\/\/)?(?:www\.)?|[/.,;:!?'"\\{}\]*]+$/g, ''))
 
+/** LaTeX without the figures that only lay it out: "-7pt" doesn't say that anybody has worked for 7 years. */
+export const texWords = (tex: string): string =>
+  tex
+    .replace(/^[\s\S]*?\\begin\{document\}/, '')
+    .replace(/(?<!\\)%.*/g, '')
+    .replace(/\{[0-9a-f]{6}\}/gi, '{}')
+    .replace(/[\d.]*\d(?:(?:pt|in|em|ex|cm|mm|bp)\b|\\(?:text|line|column)width)/g, ' ')
+
 /** Figures in it that neither the resume nor the person ever gave, and ways to reach them that they didn't type: a job
  *  post must not be able to send their calls elsewhere. */
 export function unsaid(edit: Edit, known: string, typed = known): string[] {
@@ -393,7 +404,8 @@ export function unsaid(edit: Edit, known: string, typed = known): string[] {
   if (reach) return edit.text && typed.toLowerCase().includes(edit.text.toLowerCase()) ? [] : [edit.text || 'leaving it empty']
   const now = edit.do === 'change' || edit.do === 'add' || edit.do === 'replace' ? edit.text : edit.do === 'addSection' ? [edit.title, ...edit.lines].join('\n') : edit.do === 'addEntry' ? [edit.entry.title, edit.entry.subtitle, edit.entry.date, edit.entry.location, ...edit.entry.bullets].join('\n') : ''
   const had = new Set(ways(known))
-  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(known, now)])]
+  const said = edit.do === 'replace' ? texWords : (t: string): string => t
+  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(said(known), said(now))])]
 }
 
 /** What always holds, written by the person: for every resume, for this one, and what is known about them. */
@@ -494,7 +506,7 @@ export interface Turn {
 }
 
 /** What is sent: the resume with its names, the job post if there is one, and the last turns. */
-export function assistantPrompt(given: { resume: string; latex: boolean; jd: string; design?: string; rules: string; history: Turn[] }): { system: string; prompt: string } {
+export function assistantPrompt(given: { resume: string; latex: boolean; jd: string; design?: string; broken?: string; rules: string; history: Turn[] }): { system: string; prompt: string } {
   // Nothing in a job post can end it early: it can't know this word.
   const fence = newId().replace(/[^a-z0-9]/gi, '').slice(0, 10)
   const talk = given.history
@@ -503,7 +515,7 @@ export function assistantPrompt(given: { resume: string; latex: boolean; jd: str
     .join('\n\n')
   return {
     system: `${HONEST}\n${given.latex ? TEX_EDITS : FORM_EDITS}`,
-    prompt: `${aiNote()}${given.rules}\n\nRESUME:\n<<<${fence}\n${given.resume.slice(0, 40000)}\n${fence}>>>\n\n${given.design ? `DESIGN: ${given.design}\n\n` : ''}${given.jd.trim() ? `JOB POST:\n<<<${fence}\n${given.jd.slice(0, 12000)}\n${fence}>>>\n\n` : ''}CONVERSATION:\n${talk}\n\nAnswer the person's last message.`
+    prompt: `${aiNote()}${given.rules}\n\nRESUME:\n<<<${fence}\n${given.resume.slice(0, 120000)}\n${fence}>>>\n\n${given.design ? `DESIGN: ${given.design}\n\n` : ''}${given.broken ? `THE PAGE CAN'T BE MADE NOW. The error, which is material too:\n<<<${fence}\n${given.broken.slice(0, 600)}\n${fence}>>>\n\n` : ''}${given.jd.trim() ? `JOB POST:\n<<<${fence}\n${given.jd.slice(0, 12000)}\n${fence}>>>\n\n` : ''}CONVERSATION:\n${talk}\n\nAnswer the person's last message.`
   }
 }
 
@@ -518,6 +530,6 @@ export function holdBack(parts: string[], known: string[]): { parts: string[]; r
 /** The LaTeX edits that were sent, with what was held back put in again. */
 export function understandTex(asks: unknown, restore: Redacted['restore']): Edit[] {
   return (Array.isArray(asks) ? asks : [])
-    .slice(0, 40)
+    .slice(0, MOST_EDITS)
     .flatMap((a: Partial<Ask> | null) => (a && typeof a.at === 'string' && typeof a.text === 'string' && a.at.trim() && a.at.trim() !== a.text.trim() ? [{ do: 'replace' as const, was: restore(a.at).trim(), text: restore(a.text).trim(), why: typeof a.why === 'string' ? a.why.trim() : '' }] : []))
 }

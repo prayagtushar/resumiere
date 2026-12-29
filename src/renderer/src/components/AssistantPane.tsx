@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, BookText, Check, Plus, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
-import { ASSISTANT_SCHEMA, assistantPrompt, holdBack, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, rulesText, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
+import { ASSISTANT_SCHEMA, assistantPrompt, holdBack, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, rulesText, texWords, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
 import { isJobPost } from '../../../shared/resume/readPost'
 import type { ResumeDoc } from '../../../shared/resume/types'
 import { aiLabel, aiReady } from '../lib/ai'
@@ -26,6 +26,8 @@ interface Props {
   /** Told apart from what is written about them: it stays on this Mac. */
   contact: string[]
   design: string
+  /** Why the page can't be made at the moment. */
+  broken: string
   jd: string
   settings: Settings | null
   chatKey: string
@@ -49,6 +51,7 @@ const IN_TEX = ['Make my three weakest bullets stronger', 'Fix spelling and gram
 
 const KEEP = 40
 const UNDO = /^(?:please |no,? |ok,? )*(?:undo|revert|go back|take (?:it|that|this|them) back|put (?:it|that) back)(?: (?:that|it|this|them|all|please|the last (?:change|changes|one|edit)|those(?: changes)?))*[.!]*$/i
+const MEND = 'The page can’t be made since that change. Find out why and fix it, and keep what I asked for.'
 const CHANGED_SINCE = 'You changed something since. Press ⌘Z to go back step by step, or use File → Version History.'
 const load = (key: string): Msg[] => {
   try {
@@ -75,6 +78,7 @@ export function AssistantPane(p: Props) {
   const request = useRef<string | null>(null)
   /** Only while the app is open: after that, the version history has it. */
   const undos = useRef(new Map<number, () => boolean>())
+  const wasBroken = useRef(false)
   const latest = useRef(p)
   latest.current = p
   useStartIn(box, ready)
@@ -129,16 +133,16 @@ export function AssistantPane(p: Props) {
     setBusy(true)
     setError(null)
     box.current?.focus({ preventScroll: true })
-    const { doc, tex, jd, contact, settings, design } = p
+    const { doc, tex, jd, contact, settings, design, broken } = p
     const seen = doc ? outline(doc) : null
     const keep = { always: settings?.instructions ?? '', here: doc?.instructions ?? '', memory }
     const talk = history.map((m) => (m.role === 'assistant' && m.steps?.length ? `${m.text}\n(${m.steps.length} edits: ${m.steps.filter((s) => s.state === 'done').length} made)` : m.text))
-    const { parts, restore } = holdBack([seen?.text ?? tex, jd, ...talk, ...history.map((m) => m.quote ?? '')], contact)
-    const turns: Turn[] = history.map((m, i) => ({ role: m.role, text: parts[i + 2], quote: parts[i + 2 + history.length] }))
+    const { parts, restore } = holdBack([seen?.text ?? tex, jd, broken, ...talk, ...history.map((m) => m.quote ?? '')], contact)
+    const turns: Turn[] = history.map((m, i) => ({ role: m.role, text: parts[i + 3], quote: parts[i + 3 + history.length] }))
     try {
       const rid = crypto.randomUUID()
       request.current = rid
-      const { system, prompt } = assistantPrompt({ resume: parts[0], latex: !doc, jd: parts[1], design, rules: rulesText(keep, contact), history: turns })
+      const { system, prompt } = assistantPrompt({ resume: parts[0], latex: !doc, jd: parts[1], broken: parts[2], design, rules: rulesText(keep, contact), history: turns })
       const r = await window.api.aiJson<{ reply?: string; edits?: Ask[]; remember?: string[] }>(system, prompt, ASSISTANT_SCHEMA, rid)
       if (id !== run.current) return
       const edits = doc && seen ? understand(r.edits, seen.refs, doc, p.templates.map((t) => t.id), restore) : understandTex(r.edits, restore)
@@ -148,7 +152,7 @@ export function AssistantPane(p: Props) {
       const facts = [seen?.text ?? tex, ...contact, keep.always, ...memory, typed].join('\n')
       let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, facts, typed) }))
       if (direct) steps = carry(steps, (s) => !s.check.length, history.length)
-      const remembered = toRemember(r.remember, memory, isJobPost(q) ? '' : q, seen?.text ?? tex)
+      const remembered = toRemember(r.remember, memory, isJobPost(q) ? '' : q, seen?.text ?? texWords(tex))
       if (remembered.length) void latest.current.onSettings({ memory: [...memory, ...remembered] })
       setMsgs((m) => [...m, { role: 'assistant', text: restore(String(r.reply ?? '')).trim() || (steps.length ? 'Done.' : 'I have nothing to add to that.'), ...(steps.length ? { steps } : {}), ...(remembered.length ? { remembered } : {}) }])
     } catch (e) {
@@ -164,6 +168,7 @@ export function AssistantPane(p: Props) {
     if (!todo.some(Boolean)) return steps
     const { done, undo } = latest.current.onEdits(steps.filter((_, i) => todo[i]).map((s) => s.edit))
     undos.current.clear()
+    wasBroken.current = !!p.broken
     if (done.some(Boolean)) undos.current.set(at, undo)
     let n = 0
     return steps.map((s, i) => (todo[i] ? { ...s, state: done[n++] ? ('done' as const) : ('missing' as const) } : s))
@@ -287,6 +292,19 @@ export function AssistantPane(p: Props) {
                       onShow={p.onShow}
                     />
                   )}
+                  {p.broken && !wasBroken.current && !busy && undos.current.has(at) && (
+                    <div className="anim-rise rounded-xl bg-danger-soft px-3 py-2 text-[12px]" role="alert">
+                      <p className="[overflow-wrap:anywhere]">The page can’t be made since this change.</p>
+                      <div className="mt-2 flex gap-1.5">
+                        <button className="btn btn-primary h-6 px-2 text-[11.5px]" onClick={() => void send(MEND)}>
+                          Have it fixed
+                        </button>
+                        <button className="btn h-6 px-2 text-[11.5px]" onClick={() => !undo(at) && setError(CHANGED_SINCE)}>
+                          <Undo2 size={12} /> Undo
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {m.remembered?.map((f) =>
                     memory.includes(f) ? (
                       <div key={f} className="flex items-start gap-2 text-[11.5px] text-fg-muted">
@@ -303,7 +321,7 @@ export function AssistantPane(p: Props) {
             )}
             {busy && (
               <div className="anim-rise flex items-center gap-2 text-[12px] text-fg-muted" role="status">
-                <Spinner size={11} /> Working on it…
+                <Spinner size={11} /> <Waiting />
                 <button className="ml-auto rounded-md px-2 py-0.5 text-[11.5px] text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg" onClick={stop}>
                   Stop
                 </button>
@@ -379,6 +397,26 @@ export function AssistantPane(p: Props) {
   )
 }
 
+/** How long it has been: an AI app can take minutes, and then nothing should look stuck. */
+function Waiting() {
+  const [s, setS] = useState(0)
+  useEffect(() => {
+    const from = Date.now()
+    const t = window.setInterval(() => setS(Math.round((Date.now() - from) / 1000)), 1000)
+    return () => window.clearInterval(t)
+  }, [])
+  return (
+    <span>
+      {s < 45 ? 'Working on it…' : 'Still working. This can take a few minutes, and you can go on editing.'}
+      {s >= 5 && (
+        <span aria-hidden className="ml-1.5 tabular-nums">
+          {s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}
+        </span>
+      )}
+    </span>
+  )
+}
+
 const DESIGN_SAYS: Record<string, string> = { template: 'Template', color: 'Color', size: 'Text size', spacing: 'Spacing', paper: 'Paper', 'one page': 'Keep on one page' }
 
 /** What an edit does, to read before or after. */
@@ -422,10 +460,17 @@ function says(edit: Edit, templates: Props['templates']): ReactNode {
 const VERB: Record<Edit['do'], string> = { change: 'Changed', replace: 'Changed', add: 'Added', addEntry: 'Added', addSection: 'Added', hide: 'Taken off the page', show: 'Back on the page', move: 'Moved', design: 'Design' }
 const WOULD: Record<Edit['do'], string> = { change: 'Change', replace: 'Change', add: 'Add', addEntry: 'Add', addSection: 'Add', hide: 'Take off the page', show: 'Bring back', move: 'Move', design: 'Design' }
 
+/** A long answer shows this many of its changes at first. */
+const FOLD = 8
+const calm = (s: Step): boolean => s.state === 'done' || s.state === 'skipped' || s.state === 'undone'
+
 function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShow }: { steps: Step[]; templates: Props['templates']; canUndo: boolean; onDo(which: (s: Step, i: number) => boolean): void; onSkip(i: number): void; onUndo(): void; onShow(edit: Edit): void }) {
   const done = steps.filter((s) => s.state === 'done').length
   const open = steps.filter((s) => !s.state).length
   const undone = steps.some((s) => s.state === 'undone')
+  const [all, setAll] = useState(false)
+  // What waits for an answer, or didn't work, is never folded away.
+  const folded = all || steps.length <= FOLD + 4 ? 0 : steps.filter((s, i) => i >= FOLD && calm(s)).length
   return (
     <section className="overflow-hidden rounded-xl border border-line bg-surface text-[12px]" aria-label="Changes" data-testid="assistant-steps">
       <header className="flex min-h-9 items-center gap-2 border-b border-line px-3 py-1.5 text-[11.5px]">
@@ -449,7 +494,7 @@ function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShow }: { st
         </span>
       </header>
       <ul className="divide-y divide-line">
-        {steps.map((s, i) => (
+        {steps.map((s, i) => folded > 0 && i >= FOLD && calm(s) ? null : (
           <li key={i} className={`px-3 py-2 transition-opacity duration-200 ${s.state === 'skipped' || s.state === 'undone' ? 'opacity-50' : ''}`}>
             <div className="mb-1 flex items-baseline gap-1.5 text-[11px] text-fg-muted">
               <span className={s.state === 'done' ? 'font-medium text-success' : 'font-medium'}>{s.state === 'done' ? VERB[s.edit.do] : WOULD[s.edit.do]}</span>
@@ -479,6 +524,11 @@ function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShow }: { st
           </li>
         ))}
       </ul>
+      {(folded > 0 || (all && steps.length > FOLD + 4)) && (
+        <button className="w-full border-t border-line px-3 py-2 text-left text-[11.5px] text-accent transition-colors hover:bg-surface-2" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+          {all ? 'Show fewer' : `Show ${folded} more change${folded === 1 ? '' : 's'}`}
+        </button>
+      )}
     </section>
   )
 }

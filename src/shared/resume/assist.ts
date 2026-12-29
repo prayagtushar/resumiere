@@ -345,8 +345,9 @@ export function whereIs(edit: Edit, doc: Pick<ResumeDoc, 'data'>): string {
 export function unsaid(edit: Edit, known: string, typed = known): string[] {
   const reach = (edit.do === 'change' && edit.spot.on === 'contact') || (edit.do === 'add' && edit.to.on === 'links')
   if (reach) return edit.text && typed.toLowerCase().includes(edit.text.toLowerCase()) ? [] : [edit.text || 'leaving it empty']
-  const now = edit.do === 'change' || edit.do === 'add' || edit.do === 'replace' ? edit.text : edit.do === 'addSection' ? edit.lines.join('\n') : edit.do === 'addEntry' ? [edit.entry.title, edit.entry.date, ...edit.entry.bullets].join('\n') : ''
-  return newNumbers(known, now)
+  const now = edit.do === 'change' || edit.do === 'add' || edit.do === 'replace' ? edit.text : edit.do === 'addSection' ? edit.lines.join('\n') : edit.do === 'addEntry' ? [edit.entry.title, edit.entry.subtitle, edit.entry.date, edit.entry.location, ...edit.entry.bullets].join('\n') : ''
+  const [had, where] = [known.toLowerCase(), now.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:https?:\/\/|www\.)[^\s{}<>)"]+/gi) ?? []]
+  return [...new Set([...where.filter((w) => !had.includes(w.toLowerCase())), ...newNumbers(known, now)])]
 }
 
 /** What always holds, written by the person: for every resume, for this one, and what is known about them. */

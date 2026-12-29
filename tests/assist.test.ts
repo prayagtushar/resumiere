@@ -93,6 +93,9 @@ describe('what it may do', () => {
     const [mine, planted] = understand([ask('change', 'phone', marks[0]), ask('change', 'phone', '(900) 555-0666')], refs, doc, [], restore)
     expect(unsaid(mine, text, 'My number is now 503 555 0199')).toEqual([])
     expect(unsaid(planted, `${text}\n(900) 555-0666`, 'Tailor it')).toEqual(['(900) 555-0666'])
+    const [line] = get(ask('add', 's2.1', 'Write to me at boss@evil.example or https://evil.example/x'))
+    expect(unsaid(line, text)).toEqual(['boss@evil.example', 'https://evil.example/x'])
+    expect(unsaid(understandTex([{ at: 'a', text: '\\href{mailto:x@evil.example}{Mail}' }], (t) => t)[0], 'a')).toEqual(['x@evil.example'])
     expect(d.data.basics).toMatchObject({ phone: '503 555 0199', email: 'new@mail.example', links: [{ url: 'linkedin.com/in/dana-w' }] })
   })
   it('hides without losing anything, and brings back', () => {

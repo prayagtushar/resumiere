@@ -135,7 +135,7 @@ export function AssistantPane(p: Props) {
       const edits = doc && seen ? understand(r.edits, seen.refs, doc, p.templates.map((t) => t.id), restore) : understandTex(r.edits, restore)
       // A file may come from somebody else: a figure in its instructions is no proof.
       const typed = history.filter((m) => m.role === 'user').map((m) => m.text).join('\n')
-      const facts = [seen?.text ?? tex, keep.always, ...memory, typed].join('\n')
+      const facts = [seen?.text ?? tex, ...contact, keep.always, ...memory, typed].join('\n')
       let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, facts, typed) }))
       if (direct) steps = carry(steps, (s) => !s.check.length, history.length)
       const remembered = toRemember(r.remember, memory, q, seen?.text ?? tex)

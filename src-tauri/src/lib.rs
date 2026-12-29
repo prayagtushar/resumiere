@@ -21,6 +21,7 @@ mod page;
 mod paths;
 mod pdf_text;
 mod print;
+mod programs;
 mod quit;
 mod seal;
 mod services;
@@ -125,6 +126,7 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
     }
     let dir = std::env::temp_dir().join(format!("rb-smoke-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dir = dir.canonicalize().map_err(|e| e.to_string())?;
     let path = dir.join("Résumé – test.resume");
     let content = "{\"format\":\"resume-builder\",\"version\":1,\"note\":\"🚀 日本\"}";
     let granted = app.state::<files::Granted>();
@@ -140,31 +142,48 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
     )
     .await?;
     let recents = files::read_recents(app);
-    let opened = files::open_path_impl(app, &path);
+    // Finder writes an accent as two characters.
+    let asked = dir.join("Re\u{301}sume\u{301} – test.resume");
+    let opened = files::open_path_impl(app, &asked);
     let listed = menu::recents_shown(app);
     files::write_recents(app, &recents);
-    if opened?.content != content {
-        return Err("reopened file differs".into());
+    let opened = opened?;
+    if opened.content != content || opened.path != p {
+        return Err(format!("reopened file differs: {}", opened.path));
     }
     if listed.first().map(String::as_str) != Some("Résumé – test") {
         return Err(format!("File > Open Recent shows {listed:?}"));
     }
     // Written again as long as it is this app's, and left alone once it was signed.
-    let beside = || {
+    let beside = |known: bool| {
         files::write_pdf_beside(
             app.state(),
             app.state(),
             "smoke-glyphs".into(),
             p.clone(),
             false,
-            false,
+            known,
         )
     };
-    beside().await?;
-    let pdf = beside().await?;
-    let pdf_ok = std::fs::read(&pdf).is_ok_and(|b| b == seal::sealed(resume.clone()));
-    std::fs::write(&pdf, [&resume[..], b"signed"].concat()).map_err(|e| e.to_string())?;
-    let signed_kept = beside().await.is_err_and(|e| e == "EXISTS");
+    beside(false).await?;
+    let pdf = beside(false).await?;
+    let ours = seal::sealed(resume.clone());
+    let pdf_ok = std::fs::read(&pdf).is_ok_and(|b| b == ours);
+    let mut signed_kept = true;
+    for one in [&ours, &resume] {
+        let signed = [
+            one,
+            &b"9 0 obj <</Type/Sig>> endobj\nstartxref\n9\n%%EOF\n"[..],
+        ]
+        .concat();
+        std::fs::write(&pdf, signed).map_err(|e| e.to_string())?;
+        for known in [false, true] {
+            signed_kept &= beside(known).await.is_err_and(|e| e == "EXISTS");
+        }
+    }
+    // One from before version 1.2.1.
+    std::fs::write(&pdf, &resume).map_err(|e| e.to_string())?;
+    beside(true).await?;
     let export = files::export_bytes(&state, "pdf", Some("smoke-glyphs"), None, None)?;
     let printed = dir.join("printed.pdf");
     let sent = print::To::File(printed.clone());
@@ -246,6 +265,7 @@ fn fn_paths(nodes: &[workspace::Node]) -> Vec<String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    fontfmt::end_on_panic();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -307,7 +327,9 @@ pub fn run() {
             menu::show_recents(app.handle(), &files::read_recents(app.handle()));
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                versions::prune(&handle);
+                // Fonts under a name that LaTeX can't read get another one. A resume may use one before the list is opened.
+                fonts::list_installed_in(&paths::fonts(&handle));
+                versions::tidy(&handle);
                 let _ = std::fs::remove_dir_all(trash::aside(&handle));
             });
             if std::env::var("RB_SMOKE").as_deref() == Ok("1") {
@@ -357,6 +379,7 @@ pub fn run() {
             files::list_templates,
             files::list_recents,
             files::take_pending_opens,
+            files::take_failed_opens,
             browser::take_sent_job,
             browser::job_button,
             fonts::list_fonts,
@@ -418,6 +441,9 @@ pub fn run() {
             if code.is_none() && quit::first_save(handle) {
                 api.prevent_exit();
             }
+        }
+        if let RunEvent::Exit = &event {
+            programs::end_all();
         }
         let _ = (handle, event);
     });

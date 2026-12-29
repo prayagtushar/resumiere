@@ -1,4 +1,7 @@
 use serde::Serialize;
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use tauri::{AppHandle, Runtime};
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -14,16 +17,14 @@ pub struct Misspelling {
     pub guesses: Vec<String>,
 }
 
-#[cfg(target_os = "macos")]
-pub fn check(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
+/// The words macOS doesn't know. That takes a few milliseconds for a whole resume.
+fn find(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
     use objc2_app_kit::NSSpellChecker;
-    use objc2_foundation::{ns_string, NSArray, NSRange, NSString};
+    use objc2_foundation::{ns_string, NSArray, NSString};
     let sc = NSSpellChecker::sharedSpellChecker();
     let tag = NSSpellChecker::uniqueSpellDocumentTag();
     let words: Vec<_> = ignore.iter().map(|w| NSString::from_str(w)).collect();
     sc.setIgnoredWords_inSpellDocumentWithTag(&NSArray::from_retained_slice(&words), tag);
-    // The language is always given. Left to guess it, macOS takes "adress" and "hopsital" for words of another one.
-    let english = ns_string!("en");
     let next = |s: &NSString, at: usize, language: &NSString| unsafe {
         sc.checkSpellingOfString_startingAt_language_wrap_inSpellDocumentWithTag_wordCount(
             s,
@@ -34,19 +35,8 @@ pub fn check(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
             std::ptr::null_mut(),
         )
     };
-    let guesses = |s: &NSString, at: NSRange| -> Vec<String> {
-        sc.guessesForWordRange_inString_language_inSpellDocumentWithTag(at, s, Some(english), tag)
-            .map(|all| all.iter().take(3).map(|g| g.to_string()).collect())
-            .unwrap_or_default()
-    };
-    // Its correction and its best guess are found in different ways. When they differ, neither is to be trusted:
-    // "keeped" would be "keeper" or "keeled".
-    let fix = |s: &NSString, at: NSRange, best: Option<&String>| {
-        let sure = sc
-            .correctionForWordRange_inString_language_inSpellDocumentWithTag(at, s, english, tag)?
-            .to_string();
-        (best == Some(&sure)).then_some(sure)
-    };
+    // The language is always given. Left to guess it, macOS takes "adress" and "hopsital" for words of another one.
+    let english = ns_string!("en");
     // "Organised" is no typo, and neither is "organized", whichever English the Mac speaks.
     let englishes = [ns_string!("en_US"), ns_string!("en_GB")];
     let mut out = Vec::new();
@@ -65,14 +55,13 @@ pub fn check(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
             if englishes.iter().any(|l| next(&alone, 0, l).length == 0) {
                 continue;
             }
-            let guesses = guesses(&s, r);
             out.push(Misspelling {
                 text: i,
                 start: r.location,
                 len: r.length,
                 word,
-                fix: fix(&s, r, guesses.first()),
-                guesses,
+                fix: None,
+                guesses: Vec::new(),
             });
         }
     }
@@ -80,32 +69,101 @@ pub fn check(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
     out
 }
 
-#[cfg(not(target_os = "macos"))]
-pub fn check(_texts: &[String], _ignore: &[String]) -> Vec<Misspelling> {
-    Vec::new()
+/// What macOS has to offer for a word: its correction, and what else it could be.
+type Offer = (Option<String>, Vec<String>);
+
+/// In its line, as that tells what was meant: "adress" alone would be "dress".
+fn offer(line: &str, start: usize, len: usize) -> Offer {
+    use objc2_app_kit::NSSpellChecker;
+    use objc2_foundation::{ns_string, NSRange, NSString};
+    let sc = NSSpellChecker::sharedSpellChecker();
+    let (s, english) = (NSString::from_str(line), ns_string!("en"));
+    let at = NSRange::new(start, len);
+    let guesses: Vec<String> = sc
+        .guessesForWordRange_inString_language_inSpellDocumentWithTag(at, &s, Some(english), 0)
+        .map(|g| g.iter().take(3).map(|g| g.to_string()).collect())
+        .unwrap_or_default();
+    // Its correction and its best guess are found in different ways. When they differ, neither is to be trusted:
+    // "keeped" would be "keeper" or "keeled".
+    let fix = sc
+        .correctionForWordRange_inString_language_inSpellDocumentWithTag(at, &s, english, 0)
+        .map(|f| f.to_string())
+        .filter(|f| guesses.first() == Some(f));
+    (fix, guesses)
+}
+
+async fn on_main<R: Runtime, T: Send + 'static>(
+    app: &AppHandle<R>,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(work());
+    })
+    .map_err(|e| e.to_string())?;
+    rx.await.map_err(|e| e.to_string())
+}
+
+/// macOS takes a twentieth of a second over a word, on the main thread, and nobody can type meanwhile. So it is asked
+/// about one after the other, and again only when something in the line has changed.
+async fn offered<R: Runtime>(
+    app: &AppHandle<R>,
+    line: &str,
+    at: (usize, usize),
+) -> Result<Offer, String> {
+    static KNOWN: Mutex<BTreeMap<(String, usize), Offer>> = Mutex::new(BTreeMap::new());
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let key = (line.to_string(), at.0);
+    let at_hand = || KNOWN.lock().unwrap().get(&key).cloned();
+    if let Some(offer) = at_hand() {
+        return Ok(offer);
+    }
+    let _mine = TURN.lock().await;
+    if let Some(offer) = at_hand() {
+        return Ok(offer);
+    }
+    let line = line.to_string();
+    let answer = on_main(app, move || offer(&line, at.0, at.1)).await?;
+    {
+        let mut known = KNOWN.lock().unwrap();
+        if known.len() > 2000 {
+            known.clear();
+        }
+        known.insert(key, answer.clone());
+    }
+    // Room for what was typed.
+    tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+    Ok(answer)
 }
 
 #[tauri::command]
-pub async fn spell_check<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
+pub async fn spell_check<R: Runtime>(
+    app: AppHandle<R>,
     texts: Vec<String>,
     ignore: Vec<String>,
 ) -> Result<Vec<Misspelling>, String> {
     if texts.iter().map(String::len).sum::<usize>() > 400_000 {
         return Err("Too much text to spell check.".into());
     }
-
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    app.run_on_main_thread(move || {
-        let _ = tx.send(check(&texts, &ignore));
-    })
-    .map_err(|e| e.to_string())?;
-    rx.await.map_err(|e| e.to_string())
+    let look = move || (find(&texts, &ignore), texts);
+    let (mut found, texts) = on_main(&app, look).await?;
+    for m in &mut found {
+        (m.fix, m.guesses) = offered(&app, &texts[m.text], (m.start, m.len)).await?;
+    }
+    Ok(found)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn check(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
+        let mut found = find(texts, ignore);
+        for m in &mut found {
+            (m.fix, m.guesses) = offer(&texts[m.text], m.start, m.len);
+        }
+        found
+    }
 
     #[test]
     fn flags_typos_but_not_ignored_terms() {

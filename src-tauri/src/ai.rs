@@ -103,10 +103,13 @@ pub async fn ai_rewrite<R: Runtime>(app: AppHandle<R>, req: AiRequest) -> AiResu
     }
 }
 
+/// Without the quotes that a model puts around the whole of its answer. Those of a title in it stay.
 fn clean(t: &str) -> String {
-    t.trim()
-        .trim_matches(|c| c == '"' || c == '“' || c == '”')
-        .to_string()
+    let quote = |c: char| "\"“”".contains(c);
+    let t = t.trim();
+    let inside = t.strip_prefix(quote).and_then(|t| t.strip_suffix(quote));
+    let inside = inside.filter(|t| !t.contains(quote));
+    inside.map_or(t, str::trim).to_string()
 }
 
 #[tauri::command]
@@ -224,6 +227,24 @@ mod tests {
 
     #[test]
     fn strips_quotes_the_model_adds() {
-        assert_eq!(clean(" “Led the team” "), "Led the team");
+        for said in [
+            " “Led the team” ",
+            "\"Led the team\"",
+            "“ Led the team ”",
+            "Led the team",
+        ] {
+            assert_eq!(clean(said), "Led the team");
+        }
+        // Quotes that belong to the line.
+        for line in [
+            "Won the regional award \"Best Newcomer\"",
+            "\"Employee of the Month\" three times in 2023",
+            "“Best Newcomer” and “Employee of the Month”",
+            "Wrote “Caring for the Elderly”",
+            "A 12\" cake",
+            "\"",
+        ] {
+            assert_eq!(clean(line), line);
+        }
     }
 }

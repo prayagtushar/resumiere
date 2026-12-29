@@ -288,6 +288,25 @@ describe('files changed by other programs', () => {
     await wait(60)
     expect([...w.files.values()].filter((t) => t.includes('An hour of work'))).toHaveLength(1)
   })
+  it('it is said once, not after every pause in typing, and stays to be seen beside the name', async () => {
+    let shut = true
+    const w = await launch({ [A]: dana, [B]: ben }, A, { over: (_w, api) => ({ saveFile: async (p: string, c: string) => { if (shut) throw 'Harbor.resume is read-only.'; return api.saveFile(p, c) } }) })
+    await type(at('basics.headline'), 'Night')
+    await wait(1700)
+    expect([toast(), state()]).toEqual([expect.stringContaining('read-only'), 'Not savedSave as…'])
+    await click('Dismiss')
+    await type(at('basics.headline'), 'Night Shift')
+    await wait(1700)
+    expect([toast(), state()]).toEqual(['', 'Not savedSave as…'])
+    // Whoever asks for it hears it again.
+    await w.menu('save')
+    await wait(60)
+    expect(toast()).toContain('read-only')
+    shut = false
+    await type(at('basics.headline'), 'Night Shift Lead')
+    await wait(2000)
+    expect([headline(w, A), state(), toast()]).toEqual(['Night Shift Lead', 'Saved', ''])
+  })
 
   const newer = (mood: string): string => JSON.stringify({ ...JSON.parse(dana), version: 3, mood }, null, 2)
   it('one with content the app can’t keep, changed here and on another Mac: both stay in Version history', async () => {
@@ -484,5 +503,59 @@ describe('and the rest', () => {
     await wait(300)
     expect(field('basics.name')).toBe('Ben Okafor')
     expect(document.body.textContent).not.toContain('let me go in May')
+  })
+
+  describe('a file dragged out of an email', () => {
+    const T = '/private/var/folders/x/T/resumiere-drop-1'
+    /** Lets go of it over the window. */
+    const start = async (name: string, content: string, open: string | null, more: { ws?: boolean; settings?: Record<string, unknown> } = {}): Promise<{ w: World; drop(): Promise<void> }> => {
+      let let_go: (paths: string[], x: number, y: number) => void = () => {}
+      const w = await launch(open ? { [A]: dana } : {}, open, {
+        ...more,
+        over: (_w, api: Api) => ({
+          openPath: async (p: string) => (p.startsWith(T) ? { path: p, content, temporary: true } : api.openPath(p)),
+          onDropPaths: (cb: typeof let_go) => ((let_go = cb), () => {})
+        })
+      })
+      document.elementFromPoint = () => null
+      return { w, drop: async () => (await act(async () => let_go([`${T}/${name}`], 5, 5)), wait(120)) }
+    }
+    it('gets a file of its own in the folder, where the edits go', async () => {
+      const { w, drop } = await start('Ben Okafor.resume', ben, A)
+      await drop()
+      expect([titled(), field('basics.name'), names(w)]).toEqual(['Ben Okafor', 'Ben Okafor', ['Ben Okafor.resume', 'Dana.resume']])
+      expect(toast()).toContain('Put a copy of “Ben Okafor” in your folder.')
+      await type(at('basics.headline'), 'Baker')
+      await wait(1700)
+      expect(headline(w, `${ROOT}/Ben Okafor.resume`)).toBe('Baker')
+      expect([...w.files.keys()].filter((k) => k.startsWith(T))).toEqual([])
+      // The same one once more doesn't touch the first.
+      await drop()
+      expect(names(w)).toEqual(['Ben Okafor 2.resume', 'Ben Okafor.resume', 'Dana.resume'])
+      expect(headline(w, `${ROOT}/Ben Okafor.resume`)).toBe('Baker')
+    })
+    it('is left to be saved where there is no folder, and LaTeX too', async () => {
+      const { w, drop } = await start('Ben.resume', ben, null, { ws: false })
+      await drop()
+      expect([field('basics.name'), state(), w.log]).toEqual(['Ben Okafor', expect.stringMatching(/Edited|Not saved|Unsaved/i), []])
+      expect(toast()).toContain('Save it to keep it.')
+      await stop()
+      const tex = await start('cv.tex', '\\documentclass{article}\\begin{document}Hi\\end{document}', A)
+      await tex.drop()
+      expect(state()).toMatch(/Edited|Not saved|Unsaved/i)
+      expect(names(tex.w)).toEqual(['Dana.resume'])
+    })
+    it('says so when it is no resume', async () => {
+      const { w, drop } = await start('Ben.resume', '{"a":1}', A)
+      await drop()
+      expect([toast(), titled(), names(w)]).toEqual([expect.stringContaining('Ben.resume is not a valid resume file.'), 'Dana', ['Dana.resume']])
+    })
+  })
+
+  it('a file from Finder that can’t be opened is told about', async () => {
+    let failed: (why: string) => void = () => {}
+    await launch({ [A]: dana }, A, { over: () => ({ onOpenFailed: (cb: typeof failed) => ((failed = cb), () => {}) }) })
+    await act(async () => failed('“Old CV.resume” is still in iCloud. Try again once it has been downloaded.'))
+    expect([toast(), titled()]).toEqual([expect.stringContaining('still in iCloud'), 'Dana'])
   })
 })

@@ -69,7 +69,12 @@ pub fn recents_shown<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
 
 /// The Mac's own lists of recent files: the Dock icon's menu, and Recent Items.
 pub fn note_recent<R: Runtime>(app: &AppHandle<R>, path: &str) {
-    if Path::new(path).starts_with(std::env::temp_dir()) {
+    let passing = std::env::temp_dir();
+    if [passing.canonicalize().ok(), Some(passing)]
+        .iter()
+        .flatten()
+        .any(|p| Path::new(path).starts_with(p))
+    {
         return;
     }
     let path = path.to_string();

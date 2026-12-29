@@ -120,10 +120,8 @@ fn keep(path: &std::path::Path, s: &Stored) -> Result<(), String> {
     if std::fs::read(path).is_ok_and(|b| serde_json::from_slice::<Stored>(&b).is_err()) {
         let _ = std::fs::rename(path, path.with_extension("damaged.json"));
     }
-    let part = path.with_extension("part");
-    std::fs::write(&part, serde_json::to_string_pretty(s).unwrap())
-        .and_then(|()| std::fs::rename(&part, path))
-        .map_err(|e| e.to_string())
+    let text = serde_json::to_string_pretty(s).unwrap();
+    crate::files::write_whole(path, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 /// One at a time, as each change reads the file and writes it back.
@@ -246,7 +244,7 @@ mod tests {
 
     #[test]
     fn one_that_is_damaged_is_set_aside() {
-        let dir = std::env::temp_dir().join(format!("rb-settings-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rb-damaged-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.json");
         std::fs::write(&path, r#"{"memory":["Led 14 people"#).unwrap();

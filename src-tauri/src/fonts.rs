@@ -71,16 +71,58 @@ pub fn slug(family: &str) -> String {
     }
 }
 
+/// The name a font's file gets here. Some characters mean something to LaTeX, and `fonts.ts` leaves them out: a document
+/// asks for "Inter18pt-Regular.ttf" where "Inter_18pt-Regular.ttf" was added. So the file is called that.
+fn plain_name(file: &str) -> String {
+    let odd = |c: char| r#"\{}%#&$^_~[],=/":*<>"#.contains(c) || c.is_control();
+    let name = file.replace(odd, "");
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let mut name = words.join(" ");
+    while name.contains("..") {
+        name = name.replace("..", ".");
+    }
+    if name.starts_with('.') {
+        name.insert_str(0, "font");
+    }
+    name
+}
+
 fn read_manifest(dir: &Path) -> Option<InstalledFont> {
     serde_json::from_str(&std::fs::read_to_string(dir.join("font.json")).ok()?).ok()
 }
 
 fn write_manifest(fonts: &Path, font: &InstalledFont) -> Result<(), String> {
-    std::fs::write(
-        fonts.join(&font.dir).join("font.json"),
-        serde_json::to_string_pretty(font).unwrap(),
-    )
-    .map_err(|e| e.to_string())
+    let text = serde_json::to_string_pretty(font).unwrap();
+    crate::files::write_whole(&fonts.join(&font.dir).join("font.json"), text.as_bytes())
+        .map_err(|e| e.to_string())
+}
+
+/// Up to version 1.2.0 files were kept under whatever name they came with. They get a plain one as well; the old one
+/// stays for whoever has typed it into a LaTeX file.
+fn plainly_named(fonts: &Path, mut font: InstalledFont) -> InstalledFont {
+    let dir = fonts.join(&font.dir);
+    let f = &mut font.files;
+    let all = [
+        Some(&mut f.regular),
+        f.bold.as_mut(),
+        f.italic.as_mut(),
+        f.bold_italic.as_mut(),
+    ];
+    let mut changed = false;
+    for file in all.into_iter().flatten() {
+        let name = plain_name(file);
+        if name != *file {
+            let _ = std::fs::hard_link(dir.join(&*file), dir.join(&name));
+            if dir.join(&name).is_file() {
+                *file = name;
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        let _ = write_manifest(fonts, &font);
+    }
+    font
 }
 
 pub fn list_installed_in(fonts: &Path) -> Vec<InstalledFont> {
@@ -89,6 +131,7 @@ pub fn list_installed_in(fonts: &Path) -> Vec<InstalledFont> {
             it.flatten()
                 .filter(|e| e.path().is_dir())
                 .filter_map(|e| read_manifest(&e.path()))
+                .map(|f| plainly_named(fonts, f))
                 .collect()
         })
         .unwrap_or_default();
@@ -215,7 +258,7 @@ pub fn import_into(fonts: &Path, paths: &[PathBuf]) -> ImportResult {
                 };
                 format!("{}-{style}.{}", slug(&stem), crate::fontfmt::sfnt_ext(sfnt))
             } else {
-                file.clone()
+                plain_name(&file)
             };
             let dir = format!("custom-{}", slug(&family));
             let font = touched.entry(dir.clone()).or_insert_with(|| {
@@ -227,7 +270,7 @@ pub fn import_into(fonts: &Path, paths: &[PathBuf]) -> ImportResult {
                 })
             });
             let _ = std::fs::create_dir_all(fonts.join(&dir));
-            if let Err(e) = std::fs::write(fonts.join(&dir).join(&out_name), sfnt) {
+            if let Err(e) = crate::files::write_whole(&fonts.join(&dir).join(&out_name), sfnt) {
                 result.skipped.push(Skipped {
                     file: file.clone(),
                     reason: e.to_string(),
@@ -299,7 +342,7 @@ async fn download(url: &str, to: &Path) -> Result<(), String> {
     if crate::fontfmt::faces(&bytes).is_err() {
         return Err(format!("{url} did not return a font file."));
     }
-    tokio::fs::write(to, bytes).await.map_err(|e| e.to_string())
+    crate::files::write_whole(to, &bytes).map_err(|e| e.to_string())
 }
 
 const MAX_FONT_BYTES: u64 = 40 * 1024 * 1024;
@@ -660,6 +703,42 @@ mod tests {
         assert_eq!(g.files.italic.as_deref(), Some("Georgia Italic.ttf"));
         assert_eq!(r.skipped.len(), 1);
         assert_eq!(list_installed_in(&tmp).len(), 1);
+    }
+
+    #[test]
+    fn font_files_get_names_that_latex_can_read() {
+        for (was, is) in [
+            ("Inter_18pt-Regular.ttf", "Inter18pt-Regular.ttf"),
+            ("Inter[opsz,wght].ttf", "Interopszwght.ttf"),
+            ("Johnson & Gill  #2...otf", "Johnson Gill 2.otf"),
+            ("_.ttf", "font.ttf"),
+            ("Müller Grotesk 日本.ttf", "Müller Grotesk 日本.ttf"),
+        ] {
+            assert_eq!(plain_name(was), is);
+        }
+        let tmp = std::env::temp_dir().join(format!("rb-font-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let (odd, plain) = ("Georgia_18pt,x.ttf", "Georgia18ptx.ttf");
+        std::fs::copy(
+            "/System/Library/Fonts/Supplemental/Georgia.ttf",
+            tmp.join(odd),
+        )
+        .unwrap();
+        let fonts = tmp.join("fonts");
+        let mut font = import_into(&fonts, &[tmp.join(odd)]).installed.remove(0);
+        assert_eq!(font.files.regular, plain);
+
+        // One that is here since an earlier version.
+        let dir = fonts.join(&font.dir);
+        std::fs::rename(dir.join(plain), dir.join(odd)).unwrap();
+        font.files.regular = odd.into();
+        write_manifest(&fonts, &font).unwrap();
+        for _ in 0..2 {
+            assert_eq!(list_installed_in(&fonts)[0].files.regular, plain);
+            assert!(dir.join(plain).is_file() && dir.join(odd).is_file());
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

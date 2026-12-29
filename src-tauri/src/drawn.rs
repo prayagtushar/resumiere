@@ -117,10 +117,7 @@ impl OnDisk {
         bytes.extend_from_slice(&page.synctex);
         std::fs::create_dir_all(&self.dir)?;
         std::fs::set_permissions(&self.dir, std::fs::Permissions::from_mode(0o700))?;
-        let path = self.file(&page.source);
-        let part = path.with_extension("part");
-        std::fs::write(&part, bytes)?;
-        std::fs::rename(part, path)
+        crate::files::write_whole(&self.file(&page.source), &bytes)
     }
 }
 

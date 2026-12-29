@@ -1,7 +1,9 @@
+use regex::Regex;
 use serde::Serialize;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -53,6 +55,53 @@ fn display_name(id: &str) -> &'static str {
     }
 }
 
+/// Where those who have several versions of Node have what npm installs. A Terminal hears of these folders from
+/// ~/.zshrc, which nobody else reads. A star stands for the rest of a name, the newest version first.
+const BY_NPM: [&str; 18] = [
+    ".nvm/versions/node/*/bin",
+    ".config/nvm/versions/node/*/bin",
+    ".volta/tools/image/packages/*/bin",
+    ".volta/tools/image/packages/*/*/bin",
+    ".volta/tools/image/node/*/bin",
+    "Library/pnpm",
+    "Library/pnpm/bin",
+    ".asdf/installs/nodejs/*/bin",
+    ".asdf/shims",
+    ".local/share/mise/installs/node/*/bin",
+    ".local/share/mise/installs/npm-*/*/bin",
+    ".local/share/mise/shims",
+    ".local/share/fnm/node-versions/*/installation/bin",
+    "Library/Application Support/fnm/node-versions/*/installation/bin",
+    ".fnm/node-versions/*/installation/bin",
+    ".nodenv/versions/*/bin",
+    ".npm-packages/bin",
+    "n/bin",
+];
+
+fn folders(home: &Path, pattern: &str) -> Vec<PathBuf> {
+    let version = |d: &PathBuf| -> Vec<u64> {
+        let name = d.file_name().unwrap_or_default().to_string_lossy();
+        let numbers = name.split(|c: char| !c.is_ascii_digit());
+        numbers.filter_map(|n| n.parse().ok()).collect()
+    };
+    let named = |d: &Path, start: &str| -> Vec<PathBuf> {
+        let all = std::fs::read_dir(d).into_iter().flatten().flatten();
+        let fits = |e: &std::fs::DirEntry| e.file_name().to_string_lossy().starts_with(start);
+        let mut all: Vec<PathBuf> = all.filter(fits).map(|e| e.path()).collect();
+        all.sort_by_key(|d| std::cmp::Reverse(version(d)));
+        all
+    };
+    let mut found = vec![home.to_path_buf()];
+    for part in pattern.split('/') {
+        found = match part.strip_suffix('*') {
+            Some(start) => found.iter().flat_map(|d| named(d, start)).collect(),
+            None => found.iter().map(|d| d.join(part)).collect(),
+        };
+    }
+    found.retain(|d| d.is_dir());
+    found
+}
+
 fn login_path() -> &'static str {
     static PATH: OnceLock<String> = OnceLock::new();
     PATH.get_or_init(|| {
@@ -87,16 +136,23 @@ fn login_path() -> &'static str {
                 parts.push(extra);
             }
         }
+        for more in BY_NPM.iter().flat_map(|p| folders(Path::new(&home), p)) {
+            let more = more.to_string_lossy().into_owned();
+            if !parts.contains(&more) {
+                parts.push(more);
+            }
+        }
         parts.join(":")
     })
 }
 
 pub(crate) fn find(id: &str) -> Option<PathBuf> {
     let name = binary_name(id);
-    login_path()
-        .split(':')
-        .map(|d| Path::new(d).join(name))
-        .find(|p| p.is_file())
+    let all = login_path().split(':').map(|d| Path::new(d).join(name));
+    let mut all = all.filter(|p| p.is_file()).peekable();
+    let first = all.peek().cloned();
+    all.find(|p| name == "claude" || program(name, p).is_some())
+        .or(first)
 }
 
 fn work_dir<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
@@ -119,49 +175,109 @@ fn sb_quote(p: &Path) -> String {
     )
 }
 
-fn sandbox_profile(bin: &Path, cwd: &Path) -> String {
-    let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
-    let real = bin.canonicalize().unwrap_or_else(|_| bin.to_path_buf());
-    let writable = [
-        cwd.to_path_buf(),
-        home.join(".codex"),
-        home.join(".local/share/opencode"),
-        home.join(".local/state/opencode"),
-        home.join(".cache"),
-        home.join(".gemini"),
-        PathBuf::from("/private/var/folders"),
-        PathBuf::from("/private/tmp"),
-    ];
-    let private = [
-        "Documents",
-        "Desktop",
-        "Downloads",
-        "Pictures",
-        "Movies",
-        "Music",
-        "Library/Mail",
-        "Library/Messages",
-        "Library/Keychains",
-        "Library/Mobile Documents",
-        ".ssh",
-        ".aws",
-        ".gnupg",
-        ".kube",
-        ".docker",
-        ".netrc",
-        ".npmrc",
-        ".git-credentials",
-        ".config/gh",
-    ];
-    let w: Vec<String> = writable
-        .iter()
-        .map(|p| format!("(subpath {})", sb_quote(p)))
-        .collect();
+/// The program itself. What npm installs is a script that looks for it and starts it, but the sandbox lets one program
+/// start and nothing from there. So it is looked for here, in the places where the script would find it. None: this one
+/// only starts others, like what Volta, mise and asdf put in its place.
+fn program(name: &str, bin: &Path) -> Option<PathBuf> {
+    use std::io::Read;
+    // pnpm has one more script before that one.
+    static NEXT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#""\$basedir/([^"]*node_modules/[^"]+)""#).unwrap());
+    let places: &[&str] = match name {
+        "codex" => &[
+            "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex",
+            "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex/codex",
+            "vendor/aarch64-apple-darwin/bin/codex",
+            "vendor/aarch64-apple-darwin/codex/codex",
+        ],
+        "opencode" => &["node_modules/@opencode/cli-darwin-arm64/bin/opencode"],
+        _ => &[],
+    };
+    let is = bin.canonicalize().ok()?;
+    let mut start = Vec::new();
+    let file = std::fs::File::open(&is).ok()?;
+    file.take(16 << 10).read_to_end(&mut start).ok()?;
+    if !start.starts_with(b"#!") {
+        let other = ["volta-shim", "mise"].iter().any(|o| is.ends_with(o));
+        return (!other).then_some(is);
+    }
+    let script = match NEXT.captures(&String::from_utf8_lossy(&start)) {
+        Some(c) => is.with_file_name(&c[1]).canonicalize().ok()?,
+        None => is,
+    };
+    let mut all = script
+        .ancestors()
+        .flat_map(|d| places.iter().map(|p| d.join(p)));
+    all.find(|p| p.is_file())?.canonicalize().ok()
+}
+
+/// What these keep in the home folder: settings, sign-in, what they have fetched.
+fn theirs(name: &str) -> &'static [&'static str] {
+    match name {
+        "codex" => &[".codex"],
+        "opencode" => &[
+            "opencode.json",
+            "opencode.jsonc",
+            ".config/opencode",
+            ".local/share/opencode",
+            ".local/state/opencode",
+            ".cache/opencode",
+            ".opencode",
+            // The sign-in for Google Vertex, left there by Google's own tool.
+            ".config/gcloud/application_default_credentials.json",
+        ],
+        _ => &[".gemini", ".gemini/antigravity-cli"],
+    }
+}
+
+/// The same as they are on the disk, which is what the sandbox goes by. Some people have their settings in a folder of
+/// their own and links to them here, or name a file in them: `"{file:~/.secrets/openai}"`, `model_catalog_json = "…"`.
+fn followed(theirs: &[&str], home: &Path) -> Vec<PathBuf> {
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?:\{file:|_(?:file|json)\s*=\s*["'])((?:~|/Users)/[^"'{}\n]+)"#).unwrap()
+    });
+    let mut all = Vec::new();
+    for one in theirs.iter().map(|p| home.join(p)) {
+        let inside = std::fs::read_dir(&one).into_iter().flatten().flatten();
+        let links = inside.map(|e| e.path()).filter(|p| p.is_symlink());
+        all.extend(links.filter_map(|p| p.canonicalize().ok()));
+        let settings = ["", "config.toml", "opencode.json", "opencode.jsonc"].map(|f| one.join(f));
+        for text in settings.iter().flat_map(std::fs::read_to_string) {
+            let named = NAMED
+                .captures_iter(&text)
+                .map(|c| match c[1].strip_prefix("~/") {
+                    Some(rest) => home.join(rest),
+                    None => c[1].into(),
+                });
+            all.extend(named.filter(|p| p.is_file()).flat_map(|p| p.canonicalize()));
+        }
+        all.push(one.canonicalize().unwrap_or(one));
+    }
+    all
+}
+
+/// `real` is the program itself, `name` what it is called on the PATH. Everything as it is on the disk, without links.
+fn sandbox_profile(name: &str, real: &Path, cwd: &Path, home: &Path) -> String {
+    let all = |paths: &[PathBuf]| -> String {
+        let one = |p: &PathBuf| format!("(subpath {})", sb_quote(p));
+        paths.iter().map(one).collect::<Vec<_>>().join(" ")
+    };
+    let at_home =
+        |names: &[&str]| -> String { all(&names.iter().map(|n| home.join(n)).collect::<Vec<_>>()) };
+    let own = all(&followed(theirs(name), home));
+    let (cwd, real) = (sb_quote(cwd), sb_quote(real));
+    let writable = at_home(&[
+        ".codex",
+        ".local/share/opencode",
+        ".local/state/opencode",
+        ".cache",
+        ".gemini",
+    ]);
     // Agents keep sign-in and history in these folders, but the files that
     // configure them (hooks, plugins, settings, instructions) must stay
     // read-only, or a hijacked run could plant something that runs later
     // outside the sandbox.
-    let protected: Vec<String> = [
+    let protected = at_home(&[
         ".codex/config.toml",
         ".codex/hooks.json",
         ".codex/AGENTS.md",
@@ -180,29 +296,75 @@ fn sandbox_profile(bin: &Path, cwd: &Path) -> String {
         ".gemini/antigravity-cli/plugins",
         ".gemini/antigravity-cli/updater",
         ".local/bin",
-    ]
-    .iter()
-    .map(|p| format!("(subpath {})", sb_quote(&home.join(p))))
-    .collect();
-    let agy = bin.file_name().is_some_and(|n| n == "agy");
-    let r: Vec<String> = private
-        .iter()
-        // Antigravity keeps its sign-in in the (encrypted) login keychain.
-        .filter(|p| !(agy && **p == "Library/Keychains"))
-        .map(|p| format!("(subpath {})", sb_quote(&home.join(p))))
-        .collect();
+    ]);
+    let mut private = at_home(&[
+        "Documents",
+        "Desktop",
+        "Downloads",
+        "Pictures",
+        "Movies",
+        "Music",
+        "Library/Mail",
+        "Library/Messages",
+        "Library/Mobile Documents",
+        ".ssh",
+        ".aws",
+        ".gnupg",
+        ".kube",
+        ".docker",
+        ".netrc",
+        ".npmrc",
+        ".git-credentials",
+        ".config/gh",
+    ]);
+    let keys = at_home(&["Library/Keychains"]);
+    let agy = name == "agy";
+    // Codex and OpenCode are shut out of the home folder and of other drives. Whether Antigravity can still answer
+    // then can't be tried without using up somebody's plan, so it is only shut out of what people have there themselves
+    // (what doesn't begin with a dot, except the Library) and of what else is known to be private.
+    let shut = if agy {
+        format!(
+            "(require-all (regex #\"^{}/[^.]\") (require-not {})) (subpath \"/Users/Shared\") {}",
+            regex::escape(&home.to_string_lossy()),
+            at_home(&["Library"]),
+            at_home(&[
+                "Library/CloudStorage",
+                "Library/Containers",
+                "Library/Group Containers",
+                "Library/Safari",
+                "Library/Cookies",
+                "Library/Calendars",
+                "Library/Application Support/AddressBook",
+                "Library/Application Support/Google/Chrome",
+                "Library/Application Support/Firefox",
+                "Library/Application Support/com.resumebuilder.app",
+                ".zsh_history",
+                ".bash_history",
+                ".env",
+            ])
+        )
+    } else {
+        format!("(subpath \"/Users\") (subpath {})", sb_quote(home))
+    };
+    // Antigravity has its sign-in in the (encrypted) login keychain, and reads it with macOS's own tool for that.
+    let mut runs = format!("(literal {real})");
+    if agy {
+        runs.push_str(" (literal \"/usr/bin/security\")");
+    } else {
+        private = format!("{private} {keys}");
+    }
     format!(
-        "(version 1)\n(allow default)\n(deny process-exec)\n(allow process-exec (literal {}){})\n(deny file-write*)\n(allow file-write* {} (literal \"/dev/null\") (literal \"/dev/tty\"))\n(deny file-write* {})\n(deny file-read* {})\n",
-        sb_quote(&real),
-        // Antigravity reads its sign-in token through the keychain tool.
-        if agy {
-            " (literal \"/usr/bin/security\")"
-        } else {
-            ""
-        },
-        w.join(" "),
-        protected.join(" "),
-        r.join(" ")
+        "(version 1)
+(allow default)
+(deny process-exec)
+(allow process-exec {runs})
+(deny file-write*)
+(allow file-write* (subpath {cwd}) {writable} (subpath \"/private/var/folders\") (subpath \"/private/tmp\") (literal \"/dev/null\") (literal \"/dev/tty\"))
+(deny file-write* {protected})
+(deny file-read-data {shut} (subpath \"/Volumes\"))
+(allow file-read-data (literal {real}) (subpath {cwd}) {own})
+(deny file-read* {private})
+"
     )
 }
 
@@ -220,17 +382,19 @@ async fn run(
     limit: Duration,
     cancel: Option<&Arc<Notify>>,
 ) -> Result<Output, String> {
-    let sandboxed = bin
-        .file_name()
-        .is_some_and(|n| n == "opencode" || n == "codex" || n == "agy");
-    let mut cmd = if sandboxed {
+    let name = bin.file_name().unwrap_or_default().to_string_lossy();
+    let mut cmd = if ["opencode", "codex", "agy"].contains(&&*name) {
+        let real = |p: PathBuf| p.canonicalize().unwrap_or(p);
+        let home = real(std::env::var_os("HOME").unwrap_or_default().into());
+        let program = program(&name, bin).unwrap_or_else(|| real(bin.into()));
+        let profile = sandbox_profile(&name, &program, &real(cwd.into()), &home);
         let mut c = Command::new("/usr/bin/sandbox-exec");
-        c.arg("-p").arg(sandbox_profile(bin, cwd)).arg(bin);
+        c.arg("-p").arg(profile).arg(program);
         c
     } else {
         Command::new(bin)
     };
-    if bin.file_name().is_some_and(|n| n == "opencode") {
+    if name == "opencode" {
         cmd.env("OPENCODE_CONFIG_CONTENT", OPENCODE_LOCKDOWN)
             .env("OPENCODE_DISABLE_AUTOUPDATE", "1");
     }
@@ -249,6 +413,7 @@ async fn run(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Couldn't start {}: {e}", bin.display()))?;
+    let _running = crate::programs::running(&child);
     if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
         let text = text.to_string();
         tokio::spawn(async move {
@@ -439,6 +604,15 @@ async fn antigravity_models(bin: &Path, cwd: &Path) -> Result<Vec<String>, Strin
         .unwrap_or_default())
 }
 
+/// The answer, among one event per line.
+fn antigravity_said(out: &str) -> String {
+    let events = out.lines().filter_map(|l| serde_json::from_str(l).ok());
+    let mut done = events.filter(|e: &serde_json::Value| e["result"]["status"] == "SUCCESS");
+    let last = done.next_back().unwrap_or_default();
+    let said = last["result"]["response"].as_str();
+    said.unwrap_or_default().to_string()
+}
+
 fn pick_antigravity_model(models: &[String]) -> Option<String> {
     models
         .iter()
@@ -543,9 +717,12 @@ pub fn agent_page(id: String) -> Result<(), String> {
     Ok(())
 }
 
-fn failure(id: &str, o: &Output) -> String {
-    let raw = format!("{}\n{}", o.stderr, o.stdout);
-    let lower = raw.to_lowercase();
+/// `asked` is what it was given: Codex prints that again, and the words of a resume don't say what went wrong.
+fn failure(id: &str, o: &Output, asked: &str) -> String {
+    let asked: HashSet<&str> = asked.lines().map(str::trim).collect();
+    let said = o.stderr.lines().chain(o.stdout.lines()).map(str::trim);
+    let said: Vec<&str> = said.filter(|l| !asked.contains(l)).collect();
+    let lower = said.join("\n").to_lowercase();
     if lower.contains("not logged in")
         || lower.contains("authentication required")
         || lower.contains("please run") && lower.contains("login")
@@ -568,15 +745,20 @@ fn failure(id: &str, o: &Output) -> String {
             display_name(id)
         );
     }
-    let line = raw
-        .lines()
-        .map(str::trim)
-        .rfind(|l| !l.is_empty() && !l.starts_with('{'))
-        .unwrap_or("no details");
+    // Often it comes wrapped up: "ERROR: {"error":{"message":"…"}}"
+    let reason = |l: &&str| match extract_json(l) {
+        Some(v) => v["error"]["message"].as_str().map(String::from),
+        None => (!l.is_empty() && !l.starts_with('{')).then(|| l.to_string()),
+    };
+    let line = said.iter().rev().find_map(reason);
     format!(
         "{} failed: {}",
         display_name(id),
-        line.chars().take(300).collect::<String>()
+        line.as_deref()
+            .unwrap_or("no details")
+            .chars()
+            .take(300)
+            .collect::<String>()
     )
 }
 
@@ -597,6 +779,14 @@ fn extract_json(text: &str) -> Option<serde_json::Value> {
     serde_json::from_str::<serde_json::Value>(&t[start..=end])
         .ok()
         .filter(|v| v.is_object())
+}
+
+/// Claude Code's result, which is the last of all its messages for those who have “verbose” switched on.
+fn result_of(out: &str) -> Option<serde_json::Value> {
+    match serde_json::from_str(out.trim()).ok()? {
+        serde_json::Value::Array(all) => all.into_iter().rfind(|m| m["type"] == "result"),
+        one => Some(one),
+    }
 }
 
 pub async fn ask_in(
@@ -639,8 +829,7 @@ pub async fn ask_in(
                 args.extend(["--json-schema", s.as_str()]);
             }
             let o = run(&bin, &args, Some(prompt), &cwd, RUN_TIMEOUT, cancel).await?;
-            let v: serde_json::Value =
-                serde_json::from_str(o.stdout.trim()).map_err(|_| failure(id, &o))?;
+            let v = result_of(&o.stdout).ok_or_else(|| failure(id, &o, prompt))?;
             if v["is_error"].as_bool().unwrap_or(false) {
                 return Err(failure(
                     id,
@@ -649,6 +838,7 @@ pub async fn ask_in(
                         stdout: String::new(),
                         stderr: v["result"].as_str().unwrap_or("unknown error").into(),
                     },
+                    "",
                 ));
             }
             if schema.is_some() {
@@ -696,7 +886,7 @@ pub async fn ask_in(
             let _ = std::fs::remove_file(&schema_file);
             let o = o?;
             if !o.ok || text.trim().is_empty() {
-                return Err(failure(id, &o));
+                return Err(failure(id, &o, &full));
             }
             if schema.is_some() {
                 return extract_json(&text)
@@ -724,12 +914,30 @@ pub async fn ask_in(
                 .unwrap_or_default();
             let message =
                 format!("{system}\n\n{prompt}{shape}\n\nDo not use any tools. Answer directly.");
-            let print = format!("--print={message}");
-            let args = [print.as_str(), "--sandbox", "--model", model.as_str()];
-            let o = run(&bin, &args, None, &cwd, RUN_TIMEOUT, cancel).await?;
-            let text = o.stdout.trim();
-            if text.is_empty() || text.contains("Available models:") {
-                return Err(failure(id, &o));
+            // Not on the command line, where every program on the Mac could read it.
+            let args = [
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "--sandbox",
+                "--model",
+                model.as_str(),
+            ];
+            let line = serde_json::json!({"event": "user", "message": {"content": message}});
+            let o = run(
+                &bin,
+                &args,
+                Some(&format!("{line}\n")),
+                &cwd,
+                RUN_TIMEOUT,
+                cancel,
+            )
+            .await?;
+            let text = antigravity_said(&o.stdout);
+            let text = text.trim();
+            if text.is_empty() {
+                return Err(failure(id, &o, &message));
             }
             if schema.is_some() {
                 return extract_json(text)
@@ -746,8 +954,7 @@ pub async fn ask_in(
             if !model.is_empty() {
                 args.extend(["-m", model]);
             }
-            args.extend(["--", message.as_str()]);
-            let o = run(&bin, &args, None, &cwd, RUN_TIMEOUT, cancel).await?;
+            let o = run(&bin, &args, Some(&message), &cwd, RUN_TIMEOUT, cancel).await?;
             let text: String = o
                 .stdout
                 .lines()
@@ -757,7 +964,7 @@ pub async fn ask_in(
                 .collect::<Vec<_>>()
                 .join("");
             if text.trim().is_empty() {
-                return Err(failure(id, &o));
+                return Err(failure(id, &o, &message));
             }
             if schema.is_some() {
                 return extract_json(&text)
@@ -836,7 +1043,7 @@ mod tests {
         assert!(t.elapsed() < Duration::from_secs(10), "{:?}", t.elapsed());
         assert!(!o.ok);
         assert_eq!(
-            failure("antigravity", &o),
+            failure("antigravity", &o, ""),
             "Antigravity isn't signed in. Use Sign in in Settings → AI."
         );
     }
@@ -854,6 +1061,7 @@ mod tests {
         assert!(answer_of("fine", "echo ok").await.ok);
     }
 
+    /// All that are installed, or the one in RB_AGENT.
     #[tokio::test]
     #[ignore]
     async fn live_agents_answer_with_json() {
@@ -866,7 +1074,7 @@ mod tests {
             ("antigravity", ""),
             ("opencode", "opencode/big-pickle"),
         ] {
-            if find(id).is_none() {
+            if find(id).is_none() || std::env::var("RB_AGENT").is_ok_and(|only| only != id) {
                 continue;
             }
             let t = std::time::Instant::now();
@@ -945,20 +1153,292 @@ mod tests {
         assert_eq!(s["properties"]["a"]["required"], serde_json::json!(["b"]));
     }
 
+    fn said(stderr: &str, stdout: &str) -> Output {
+        Output {
+            ok: false,
+            stdout: stdout.into(),
+            stderr: stderr.into(),
+        }
+    }
+
     #[test]
     fn explains_sign_in_and_limits() {
-        let o = |e: &str| Output {
-            ok: false,
-            stdout: String::new(),
-            stderr: e.into(),
-        };
-        assert!(failure("codex", &o("Error: Not logged in")).contains("isn't signed in"));
-        assert!(failure("claude-code", &o("Claude usage limit reached")).contains("usage limit"));
+        let of = |id: &str, e: &str| failure(id, &said(e, ""), "");
+        assert!(of("codex", "Error: Not logged in").contains("isn't signed in"));
+        assert!(of("claude-code", "Claude usage limit reached").contains("usage limit"));
+        assert!(
+            of("opencode", "Free usage limit reached. Connect a provider")
+                .contains("connect a provider")
+        );
+    }
+
+    #[test]
+    fn the_words_of_a_resume_do_not_say_what_went_wrong() {
+        let asked = "You rewrite resume lines.\n\nRewrite:\n- Added a rate limit to the API\n  - Blocked unauthorized access";
+        let printed = format!("workdir: /x\n--------\nuser\n{asked}\nERROR: stream disconnected");
+        assert_eq!(
+            failure("codex", &said(&printed, ""), asked),
+            "Codex failed: ERROR: stream disconnected"
+        );
         assert!(failure(
-            "opencode",
-            &o("Free usage limit reached. Connect a provider")
+            "codex",
+            &said(&format!("{printed}\nERROR: 401 Unauthorized"), ""),
+            asked
         )
-        .contains("connect a provider"));
+        .contains("isn't signed in"));
+        let json = r#"{"type":"error","error":{"type":"unknown","message":"The model is busy."}}"#;
+        assert_eq!(
+            failure("opencode", &said("", json), asked),
+            "OpenCode failed: The model is busy."
+        );
+        assert_eq!(
+            failure("codex", &said(&format!("ERROR: {json}"), ""), asked),
+            "Codex failed: The model is busy."
+        );
+    }
+
+    #[test]
+    fn a_result_is_found_among_messages() {
+        let result = r#"{"type":"result","is_error":false,"result":"Built the API"}"#;
+        let all = format!(r#"[{{"type":"system"}},{{"type":"assistant"}},{result}]"#);
+        for out in [result, &all] {
+            assert_eq!(result_of(out).unwrap()["result"], "Built the API");
+        }
+        assert!(result_of("[]").is_none() && result_of("Error: no").is_none());
+        let of = |status: &str| {
+            format!(
+                "{}\n{}\nnot json\n{}\n",
+                r#"{"event":"init","init":{"cwd":"/x"}}"#,
+                r#"{"event":"step_update","step_update":{"text_delta":"Bui"}}"#,
+                format_args!(
+                    r#"{{"event":"result","result":{{"status":"{status}","response":"Built it\n"}}}}"#
+                )
+            )
+        };
+        assert_eq!(antigravity_said(&of("SUCCESS")), "Built it\n");
+        assert_eq!(antigravity_said(&of("ERROR")), "");
+    }
+
+    struct Home(PathBuf);
+
+    impl Home {
+        fn new(name: &str) -> Home {
+            let d = std::env::temp_dir().join(format!("rb-home {name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(&d).unwrap();
+            Home(d.canonicalize().unwrap())
+        }
+        fn file(&self, path: &str, text: &str) -> PathBuf {
+            let p = self.0.join(path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, text).unwrap();
+            p
+        }
+        fn link(&self, path: &str, to: &str) -> PathBuf {
+            let p = self.0.join(path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(to, &p).unwrap();
+            p
+        }
+    }
+
+    impl Drop for Home {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn what_npm_installed_is_found_the_newest_first() {
+        let home = Home::new("npm");
+        for v in ["v9.1.0", "v22.3.0", "v22.11.0"] {
+            home.file(&format!(".nvm/versions/node/{v}/bin/codex"), "");
+        }
+        home.file(".nvm/versions/node/.DS_Store", "");
+        home.file(
+            ".local/share/mise/installs/npm-openai-codex/1.2/bin/codex",
+            "",
+        );
+        home.file(".local/share/mise/installs/python/3.12/bin/pip", "");
+        let found = |pattern: &str| -> Vec<String> {
+            let of = |d: PathBuf| d.strip_prefix(&home.0).unwrap().display().to_string();
+            folders(&home.0, pattern).into_iter().map(of).collect()
+        };
+        assert_eq!(
+            found(".nvm/versions/node/*/bin"),
+            ["v22.11.0", "v22.3.0", "v9.1.0"].map(|v| format!(".nvm/versions/node/{v}/bin"))
+        );
+        assert_eq!(
+            found(".local/share/mise/installs/npm-*/*/bin"),
+            [".local/share/mise/installs/npm-openai-codex/1.2/bin"]
+        );
+        assert!(found("Library/pnpm").is_empty());
+    }
+
+    #[test]
+    fn the_program_behind_a_script_is_found() {
+        const NODE: &str = "#!/usr/bin/env node\nspawn()";
+        const ARM: &str = "codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex";
+        let home = Home::new("programs");
+        let at = |p: &str| Some(home.0.join(p));
+
+        // npm
+        let lib = ".nvm/versions/node/v24.0.0/lib/node_modules/@openai/codex";
+        home.file(&format!("{lib}/bin/codex.js"), NODE);
+        let bin = home.link(
+            ".nvm/versions/node/v24.0.0/bin/codex",
+            "../lib/node_modules/@openai/codex/bin/codex.js",
+        );
+        assert_eq!(program("codex", &bin), None);
+        home.file(&format!("{lib}/node_modules/@openai/{ARM}"), "\u{1}");
+        assert_eq!(
+            program("codex", &bin),
+            at(&format!("{lib}/node_modules/@openai/{ARM}"))
+        );
+
+        // pnpm, with links between its folders
+        let bin = home.file(
+            "Library/pnpm/codex",
+            "#!/bin/sh\nbasedir=$(dirname \"$0\")\nexport NODE_PATH=\"/x/node_modules/y\"\nexec node  \"$basedir/global/5/node_modules/@openai/codex/bin/codex.js\" \"$@\"\n",
+        );
+        let all = "Library/pnpm/global/5/.pnpm";
+        home.file(
+            &format!("{all}/codex@1/node_modules/@openai/codex/bin/codex.js"),
+            NODE,
+        );
+        home.file(&format!("{all}/arm@1/node_modules/@openai/{ARM}"), "\u{1}");
+        home.link(
+            "Library/pnpm/global/5/node_modules/@openai/codex",
+            "../../.pnpm/codex@1/node_modules/@openai/codex",
+        );
+        home.link(
+            &format!("{all}/codex@1/node_modules/@openai/codex-darwin-arm64"),
+            "../../../arm@1/node_modules/@openai/codex-darwin-arm64",
+        );
+        assert_eq!(
+            program("codex", &bin),
+            at(&format!("{all}/arm@1/node_modules/@openai/{ARM}"))
+        );
+
+        // The program itself, and what only starts others
+        home.file(".codex/releases/1/codex", "\u{1}");
+        let bin = home.link(".local/bin/codex", "../../.codex/releases/1/codex");
+        assert_eq!(program("codex", &bin), at(".codex/releases/1/codex"));
+        home.file(".volta/bin/volta-shim", "\u{1}");
+        let volta = home.link(".volta/bin/codex", "volta-shim");
+        let asdf = home.file(
+            ".asdf/shims/codex",
+            "#!/bin/sh\nexec asdf exec \"codex\" \"$@\"\n",
+        );
+        assert_eq!(program("codex", &volta), None);
+        assert_eq!(program("codex", &asdf), None);
+    }
+
+    /// Whether a program in the sandbox can read this file, tried with `cat` in the place of the AI app.
+    fn reads(name: &str, home: &Home, file: &str) -> bool {
+        let cat = Path::new("/bin/cat");
+        let profile = sandbox_profile(name, cat, &home.0.join("Library/Caches/agent"), &home.0);
+        let out = std::process::Command::new("/usr/bin/sandbox-exec")
+            .args(["-p", &profile, "/bin/cat"])
+            .arg(home.0.join(file))
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            out.status.success() || err.contains("Operation not permitted"),
+            "{file}: {err}"
+        );
+        out.status.success() && out.stdout == b"sample"
+    }
+
+    #[test]
+    fn an_agent_reads_its_own_folders_and_no_others() {
+        // What means something in a regular expression must not in the name of a home folder.
+        let home = Home::new("a.b-c (d)+[e]");
+        for f in [
+            ".codex/auth.json",
+            ".config/opencode/style.md",
+            ".local/share/opencode/auth.json",
+            ".gemini/oauth.json",
+            ".secrets/openai",
+            ".secrets/models",
+            ".secrets/other",
+            ".env",
+            ".ssh/id",
+            "dotfiles/config",
+            "dotfiles/other",
+            "Projects/plan.md",
+            "Documents/Resumes/a.tex",
+            "Library/Caches/agent/out.txt",
+            "Library/CloudStorage/Dropbox/a.tex",
+            "Library/Preferences/x.plist",
+        ] {
+            home.file(f, "sample");
+        }
+        home.link(".codex/hooks.json", "../dotfiles/config");
+        home.link(".gemini/GEMINI.md", "../dotfiles/config");
+        home.file(
+            ".config/opencode/opencode.json",
+            r#"{"provider":{"openai":{"options":{"apiKey":"{file:~/.secrets/openai}"}}}}"#,
+        );
+        home.file(
+            ".codex/config.toml",
+            "model_catalog_json = \"~/.secrets/models\"\n[projects.\"~/Projects/plan.md\"]\ntrust_level = \"trusted\"\n",
+        );
+        for (name, may) in [
+            (
+                "codex",
+                &[
+                    ".codex/auth.json",
+                    ".codex/hooks.json",
+                    "dotfiles/config",
+                    ".secrets/models",
+                ][..],
+            ),
+            (
+                "opencode",
+                &[
+                    ".config/opencode/style.md",
+                    ".local/share/opencode/auth.json",
+                    ".secrets/openai",
+                ],
+            ),
+        ] {
+            for f in may.iter().chain(&["Library/Caches/agent/out.txt"]) {
+                assert!(reads(name, &home, f), "{name} can't read {f}");
+            }
+            for f in [
+                ".gemini/oauth.json",
+                ".secrets/other",
+                ".env",
+                ".ssh/id",
+                "dotfiles/other",
+                "Projects/plan.md",
+                "Documents/Resumes/a.tex",
+                "Library/CloudStorage/Dropbox/a.tex",
+                "Library/Preferences/x.plist",
+            ] {
+                assert!(!reads(name, &home, f), "{name} can read {f}");
+            }
+        }
+        for f in [
+            ".gemini/oauth.json",
+            ".gemini/GEMINI.md",
+            "Library/Preferences/x.plist",
+            "Library/Caches/agent/out.txt",
+        ] {
+            assert!(reads("agy", &home, f), "agy can't read {f}");
+        }
+        for f in [
+            ".env",
+            ".ssh/id",
+            "dotfiles/other",
+            "Projects/plan.md",
+            "Documents/Resumes/a.tex",
+            "Library/CloudStorage/Dropbox/a.tex",
+        ] {
+            assert!(!reads("agy", &home, f), "agy can read {f}");
+        }
     }
 
     #[test]

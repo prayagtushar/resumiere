@@ -22,6 +22,7 @@ async fn run(helper: &Path, task: &str, input: &Value) -> Result<Value, String> 
         .kill_on_drop(true)
         .spawn()
         .map_err(|_| "unsupported".to_string())?;
+    let _running = crate::programs::running(&child);
     if let Some(mut pipe) = child.stdin.take() {
         let _ = pipe.write_all(input.to_string().as_bytes()).await;
     }

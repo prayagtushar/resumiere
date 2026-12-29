@@ -659,6 +659,30 @@ export default function App(): React.JSX.Element {
       })
       .finally(() => (filing.current = null)))
   }
+  /** A resume that comes from elsewhere: it gets a file in the open folder at once. Without a folder it is left to be saved. */
+  const takeIn = async (made: ResumeDoc, called: string): Promise<boolean> => {
+    const content = fileText(made)
+    const rel = autosave && ws && !ws.missing ? await wsOp('new-resume', '', { name: called, content }) : null
+    loadForm(made, rel ? absOf(rel) : null)
+    if (rel) diskRef.current = content
+    else setSaved('')
+    return !!rel
+  }
+  /** Dragged out of an email, a file lies where macOS clears up after some days. */
+  const takeFromMail = async (f: OpenedFile): Promise<void> => {
+    const known = Object.keys(renderers)
+    const made = f.path.endsWith('.resume') ? parseResume(f.content, known) : null
+    if (!made) {
+      if (f.path.endsWith('.resume')) return notify(`${basename(f.path)} is not a valid resume file.`, true)
+      loadTex(f.content, null)
+      setSaved('')
+      return notify('This is a copy of the file in your email. Save it to keep it.', 'hint')
+    }
+    const kept = await takeIn(made, stem(f.path))
+    const lost = resumeLosses(f.content, known)
+    if (lost.length) notify(`${basename(f.path)} has content this app can’t keep: ${lost.join('; ')}. The file in your email still has it.`, true)
+    else notify(kept ? `Put a copy of “${stem(f.path)}” in your folder.` : 'This is a copy of the file in your email. Save it to keep it.', kept ? undefined : 'hint')
+  }
   /** Puts what is typed in its file, which a new resume gets first. False where that takes a question. */
   const settle = async (): Promise<boolean> => {
     if (files) await fileIt()
@@ -1012,6 +1036,10 @@ export default function App(): React.JSX.Element {
     owedPdf.current = { key: doc.key, path, source }
     setOwes(true)
   }
+  /** Why the open file can't be saved, until it can. The app tries again after every pause in typing, and says it once. */
+  const [stuck, setStuck] = useState('')
+  const bySelf = useRef(false)
+  useEffect(() => setStuck(''), [doc?.key, doc?.path])
   const actions = useRef({} as Record<MenuCommand, () => Promise<void> | void>)
   Object.assign(actions.current, {
     new: () => setDialog('templates'),
@@ -1036,6 +1064,7 @@ export default function App(): React.JSX.Element {
     },
     save: async () => {
       if (!doc) return
+      const told = bySelf.current && stuck
       if (!doc.path) return (await fileIt()) ? undefined : actions.current['save-as']()
       const lost = lossy.current.get(doc.path)
       if (lost) {
@@ -1058,10 +1087,13 @@ export default function App(): React.JSX.Element {
           await write
         } catch (e) {
           if (docKeyRef.current === key) diskRef.current = was
-          notify(String(e), true, { label: 'Save as…', run: () => void actions.current['save-as']() })
+          if (told !== String(e)) notify(String(e), true, { label: 'Save as…', run: () => void actions.current['save-as']() })
+          if (docKeyRef.current === key) setStuck(String(e))
           throw e
         }
         if (docKeyRef.current !== key) return
+        if (stuck) dismissToast(null)
+        setStuck('')
         freshVersion.current = false
         savedPaths.current.add(path)
         owePdf(path)
@@ -1289,7 +1321,7 @@ export default function App(): React.JSX.Element {
       setView('doc')
       return void diskState.current.outside(f.path, diskState.current.mine).catch(() => {})
     }
-    if (await confirmDiscard()) loadFile(f)
+    if (await confirmDiscard()) f.temporary ? await takeFromMail(f) : loadFile(f)
   }
   const openWaiting = (): void => {
     const path = toOpen.current
@@ -1300,6 +1332,7 @@ export default function App(): React.JSX.Element {
     if (!dialog && !starting.current) openWaiting()
   }, [dialog])
   useEffect(() => window.api.onOpenRequest((f) => openRef.current(f)), [])
+  useEffect(() => window.api.onOpenFailed((why) => notify(why, true)), [])
   /** Not a copy of our own that comes back, nor what the window for fonts or the file list takes by itself. */
   const taken = (paths: string[], x: number, y: number): string | null | undefined => {
     if (!paths.length || dialogRef.current === 'fonts' || paths.every((p) => OWN_COPY.test(p))) return null
@@ -1478,7 +1511,13 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (!autosave || !dirty || (doc?.path ? lossy.current.has(doc.path) : !files)) return
     // A new resume waits for its name to be typed: the file is called after it.
-    const save = (): unknown => (doc?.path ? actions.current.save()?.catch?.(() => {}) : typingName() ? arm() : fileIt())
+    const save = (): unknown => {
+      if (!doc?.path) return typingName() ? arm() : fileIt()
+      bySelf.current = true
+      const done = actions.current.save()
+      bySelf.current = false
+      return done?.catch?.(() => {})
+    }
     let t = 0
     const arm = (): void => void (t = window.setTimeout(save, 1500))
     arm()
@@ -2605,7 +2644,8 @@ export default function App(): React.JSX.Element {
     </button>
   )
 
-  const savedLabel = !doc?.path ? 'Not saved yet' : dirty ? 'Edited' : 'Saved'
+  const unsavable = dirty && stuck
+  const savedLabel = !doc?.path ? 'Not saved yet' : unsavable ? 'Not saved' : dirty ? 'Edited' : 'Saved'
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg text-fg">
@@ -2628,11 +2668,11 @@ export default function App(): React.JSX.Element {
                 {doc.path ? basename(doc.path).replace(/\.resume$/, '') : name}
               </h1>
               <span data-tauri-drag-region className="flex items-center gap-1 text-[11px] text-fg-muted">
-                {dirty && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
-                {savedLabel}
-                {!doc.path && (
-                  <button className="rounded px-1 font-medium text-accent hover:underline" title="Save it as a file (⌘S)" onClick={() => runSafe(() => actions.current.save())}>
-                    {files ? 'Save' : 'Save…'}
+                {dirty && <span className={`h-1.5 w-1.5 rounded-full ${unsavable ? 'bg-danger' : 'bg-warning'}`} />}
+                <span title={unsavable || undefined}>{savedLabel}</span>
+                {(!doc.path || unsavable) && (
+                  <button className="rounded px-1 font-medium text-accent hover:underline" title={unsavable ? 'Save it somewhere else (⇧⌘S)' : 'Save it as a file (⌘S)'} onClick={() => runSafe(() => actions.current[unsavable ? 'save-as' : 'save']())}>
+                    {unsavable ? 'Save as…' : files ? 'Save' : 'Save…'}
                   </button>
                 )}
               </span>
@@ -3229,12 +3269,8 @@ export default function App(): React.JSX.Element {
             if (!(await confirmDiscard())) return
             setDialog(null)
             const made = withTemplate({ ...newResume(template, importing.paper ?? settings?.paper), data }, template)
-            const content = fileText(made)
-            const rel = autosave && ws && !ws.missing ? await wsOp('new-resume', '', { name: resumeFileName(data.basics.name) ?? stem(importing.file.name), content }) : null
-            loadForm(made, rel ? absOf(rel) : null)
-            if (rel) diskRef.current = content
-            else setSaved('')
-            notify(rel ? 'Imported. Check that everything landed in the right place.' : 'Imported. Check each section, then save.')
+            const kept = await takeIn(made, resumeFileName(data.basics.name) ?? stem(importing.file.name))
+            notify(kept ? 'Imported. Check that everything landed in the right place.' : 'Imported. Check each section, then save.')
           }}
         />
       )}

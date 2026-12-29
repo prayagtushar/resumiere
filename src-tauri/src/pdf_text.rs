@@ -101,6 +101,13 @@ fn trailer_key(dict: &[u8], key: &str) -> Option<String> {
         .map(|c| String::from_utf8_lossy(&c[1]).into_owned())
 }
 
+/// How many times this app itself has added to the end of a PDF: once, or never.
+pub fn additions(pdf: &[u8]) -> usize {
+    static OURS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"<< /Type /XRef /Size \d+ /W \[1 4 2\] /Index \[").unwrap());
+    OURS.find_iter(pdf).count()
+}
+
 /// Returns the PDF with plain hyphens in its text layer, or the input unchanged
 /// when nothing needs fixing or the file is not in the expected shape.
 pub fn plain_hyphens(pdf: Vec<u8>) -> Vec<u8> {

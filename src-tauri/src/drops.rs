@@ -2,8 +2,17 @@
 //! could be dropped into a text box, nor moved from one place in it to another. Words and links go to the page again.
 //! And Tauri knows only files that exist. Those attached to an email are written when they are let go of.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{Emitter, Manager, WebviewWindow};
+
+/// What the folders for files that were only promised are called. macOS clears them away after some days.
+const FOR_NOW: &str = "resumiere-drop-";
+
+/// Whether it lies in one of those.
+pub fn for_now(path: &Path) -> bool {
+    path.components()
+        .any(|c| c.as_os_str().to_string_lossy().starts_with(FOR_NOW))
+}
 
 pub fn listen(window: &WebviewWindow) {
     let main = window.clone();
@@ -99,7 +108,7 @@ mod mac {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default();
-        let dir = std::env::temp_dir().join(format!("resumiere-drop-{}", now.as_nanos()));
+        let dir = std::env::temp_dir().join(format!("{}{}", super::FOR_NOW, now.as_nanos()));
         let (Some(window), Ok(())) = (MAIN.get(), std::fs::create_dir_all(&dir)) else {
             return;
         };
@@ -198,5 +207,19 @@ mod mac {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn knows_what_lies_there_for_now() {
+        let there = "/private/var/folders/x/T/resumiere-drop-17/cv.resume";
+        assert!(for_now(Path::new(there)));
+        assert!(!for_now(Path::new(
+            "/Users/dana/Documents/resumiere/cv.resume"
+        )));
     }
 }

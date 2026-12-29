@@ -90,6 +90,33 @@ fn extract_face(d: &[u8], dir: usize, budget: &mut usize) -> Result<Vec<u8>, Str
 
 const MAX_DECODED: usize = 64 * 1024 * 1024;
 
+thread_local! {
+    /// What runs now may panic without the app ending.
+    static MAY_PANIC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A panic ends the app: going on with who knows what half done would be worse.
+pub fn end_on_panic() {
+    let say = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if !MAY_PANIC.get() {
+            say(info);
+            std::process::abort();
+        }
+    }));
+}
+
+#[cfg(panic = "abort")]
+compile_error!("a damaged web font would end the app: `or_none` needs a panic to unwind");
+
+/// The WOFF2 reader panics on some damaged files. It holds nothing of ours, so there it is just a font that can't be read.
+fn or_none<T>(work: impl FnOnce() -> Option<T> + std::panic::UnwindSafe) -> Option<T> {
+    MAY_PANIC.set(true);
+    let done = std::panic::catch_unwind(work);
+    MAY_PANIC.set(false);
+    done.ok().flatten()
+}
+
 fn decode_woff1(d: &[u8]) -> Result<Vec<u8>, String> {
     let mut total = 0usize;
     let flavor = u32_at(d, 4)?;
@@ -144,8 +171,8 @@ pub fn faces(data: &[u8]) -> Result<Vec<Vec<u8>>, String> {
             if u32_at(data, 16)? as usize > MAX_DECODED {
                 return Err("font is too large".into());
             }
-            let ttf = woff2_patched::decode::convert_woff2_to_ttf(&mut &data[..])
-                .map_err(|e| format!("bad WOFF2 data: {e:?}"))?;
+            let ttf = or_none(|| woff2_patched::decode::convert_woff2_to_ttf(&mut &data[..]).ok())
+                .ok_or("bad WOFF2 data")?;
             if ttf.starts_with(b"ttcf") {
                 faces(&ttf)
             } else {
@@ -174,6 +201,16 @@ mod tests {
         d.extend_from_slice(&[0; 4]);
         d.resize(72, 0);
         assert!(decode_woff1(&d).unwrap_err().contains("too large"));
+    }
+
+    #[test]
+    fn a_damaged_web_font_is_only_a_font_that_cannot_be_read() {
+        let mut d = b"wOF2\0\x01\0\0".to_vec();
+        d.resize(48, 0);
+        // One table, "cmap", which is said to have ten bytes. There are none, and the reader panics.
+        d[13] = 1;
+        d.extend([0, 10, 6]);
+        assert_eq!(faces(&d).unwrap_err(), "bad WOFF2 data");
     }
 
     fn family(sfnt: &[u8]) -> String {

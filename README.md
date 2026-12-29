@@ -307,7 +307,7 @@ Open a PDF, Word (.docx or the older .doc), RTF, OpenDocument, plain text or JSO
 - **A job post is fetched only when you paste, drop or open its link** (`src-tauri/src/page.rs`): over HTTPS, without cookies, from public internet addresses only, so a link can't reach into your home or office network, not even after a redirect. At most 8 MB are read, as text; nothing on the page runs.
 - **Font downloads are HTTPS-only**, capped at 40 MB, and kept only if the file parses as a real font.
 - **Web page lock-down:** a strict CSP (no inline scripts, no `eval`, no frames or objects), a frozen JS prototype, and a minimal set of Tauri permissions.
-- **Agents run headless and locked down.** Claude Code gets no tools; Codex, Antigravity and OpenCode run in a macOS sandbox that blocks running commands, writing outside their own folders and reading your documents. Only the text you choose is sent, and only when you ask.
+- **Agents run headless and locked down.** Claude Code gets no tools; Codex, Antigravity and OpenCode run in a macOS sandbox that blocks running commands, writing outside their own folders and reading your files. Of your home folder, Codex and OpenCode can read only their own settings. Only the text you choose is sent, and only when you ask.
 
 ## Layout
 

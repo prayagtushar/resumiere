@@ -11,20 +11,35 @@ const MAX_ENTRIES: usize = 5000;
 
 const MAX_VISITS: usize = 200_000;
 
-const SKIP_DIRS: [&str; 12] = [
+/// Made by tools for programmers, and never a place for a resume.
+const SKIP_DIRS: [&str; 7] = [
     "node_modules",
-    "target",
-    "build",
-    "dist",
-    "out",
     "venv",
     "__pycache__",
     "Pods",
     "DerivedData",
-    "vendor",
     "bower_components",
     "site-packages",
 ];
+/// So are these, but only beside one of the files below. Elsewhere "out" may be what somebody has sent out.
+const BUILT_DIRS: [&str; 5] = ["target", "build", "dist", "out", "vendor"];
+const BUILT_FROM: [&str; 9] = [
+    "package.json",
+    "Cargo.toml",
+    "go.mod",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "composer.json",
+    "pyproject.toml",
+    "CMakeLists.txt",
+];
+
+fn skipped(parent: &Path, name: &str) -> bool {
+    SKIP_DIRS.contains(&name)
+        || BUILT_DIRS.contains(&name) && BUILT_FROM.iter().any(|f| parent.join(f).is_file())
+        || name.ends_with(".app") && parent.join(name).join("Contents").is_dir()
+}
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -135,7 +150,7 @@ impl Ws {
                     .unwrap_or(0.0)
             };
             if ft.is_dir() {
-                if SKIP_DIRS.contains(&name.as_str()) || name.ends_with(".app") {
+                if skipped(dir, &name) {
                     continue;
                 }
                 let children = if depth < MAX_DEPTH {
@@ -431,20 +446,24 @@ pub fn copy_tree(from: &Path, to: &Path, budget: &mut Budget) -> Result<(), Stri
     }
     budget.files -= 1;
     budget.bytes -= meta.len();
-    std::fs::copy(from, to)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    std::fs::copy(from, to).map(|_| ()).map_err(|e| {
+        // Half of one would look like a whole one in the list.
+        let _ = std::fs::remove_file(to);
+        e.to_string()
+    })
 }
 
 pub fn current<R: Runtime>(app: &AppHandle<R>) -> Result<Ws, String> {
     ws(app)
 }
 
+/// The open folder, as it was chosen.
+pub fn folder<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    settings::stored(app).workspace.map(PathBuf::from)
+}
+
 fn ws<R: Runtime>(app: &AppHandle<R>) -> Result<Ws, String> {
-    let root = settings::stored(app)
-        .workspace
-        .ok_or("Choose a folder for your resumes first.")?;
-    let root = PathBuf::from(root);
+    let root = folder(app).ok_or("Choose a folder for your resumes first.")?;
     if !root.is_dir() {
         return Err("Your folder was moved or deleted. Choose it again.".into());
     }
@@ -455,11 +474,10 @@ fn snapshot<R: Runtime>(
     app: &AppHandle<R>,
     granted: &Granted,
 ) -> Result<Option<Workspace>, String> {
-    let Some(root) = settings::stored(app).workspace else {
+    let Some(root) = folder(app) else {
         granted.clear_roots();
         return Ok(None);
     };
-    let root = PathBuf::from(root);
     let name = root
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
@@ -749,6 +767,45 @@ mod tests {
         let apps = w.root.join("Apps").to_string_lossy().to_string();
         assert!(w.bring_in("Apps", &[apps]).is_err());
         let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn folders_are_listed_unless_a_programmers_tool_made_them() {
+        let w = tmp();
+        for f in [
+            "out/Acme.resume",
+            "Build/build/a.tex",
+            "Pack my.app/b.tex",
+            "Site/package.json",
+            "Site/cv.tex",
+            "Site/build/c.tex",
+            "Site/out/d.tex",
+            "node_modules/e.tex",
+            "Real.app/Contents/f.tex",
+        ] {
+            let p = w.root.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "").unwrap();
+        }
+        fn files(nodes: &[Node]) -> Vec<String> {
+            let of = |n: &Node| match n.is_dir {
+                true => files(&n.children),
+                false => vec![n.path.clone()],
+            };
+            nodes.iter().flat_map(of).collect()
+        }
+        let mut all = files(&w.tree());
+        all.sort();
+        assert_eq!(
+            all,
+            [
+                "Build/build/a.tex",
+                "Pack my.app/b.tex",
+                "Site/cv.tex",
+                "out/Acme.resume"
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&w.root);
     }
 
     #[test]

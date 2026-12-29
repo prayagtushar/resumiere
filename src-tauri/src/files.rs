@@ -29,9 +29,37 @@ pub fn inside(root: &Path, path: &Path) -> bool {
         && path != root
 }
 
+/// The one name a file goes by here. macOS hands an accent over in another form than it has on the disk, and a folder can
+/// be reached through a link: taken for two files, one that was renamed would come back with the next save.
+/// In the open folder that is the name the list has for it.
+pub fn one_name(folder: Option<&Path>, path: &Path) -> PathBuf {
+    let Ok(real) = path.canonicalize() else {
+        return path.to_path_buf();
+    };
+    let listed = folder.and_then(|f| {
+        let rest = real.strip_prefix(f.canonicalize().ok()?).ok()?;
+        Some(f.components().chain(rest.components()).collect())
+    });
+    listed.unwrap_or(real)
+}
+
+fn named<R: Runtime>(app: &AppHandle<R>, path: &Path) -> PathBuf {
+    one_name(crate::workspace::folder(app).as_deref(), path)
+}
+
 impl Granted {
     pub fn grant(&self, path: &Path) {
-        self.files.lock().unwrap().insert(path.to_path_buf());
+        let mut files = self.files.lock().unwrap();
+        if !files.contains(path) {
+            files.extend(path.canonicalize().ok());
+            files.insert(path.to_path_buf());
+        }
+    }
+    /// Under whichever of its names it is asked for.
+    fn granted(&self, path: &Path) -> bool {
+        let real = path.canonicalize().ok();
+        let files = self.files.lock().unwrap();
+        files.contains(path) || real.is_some_and(|p| files.contains(&p))
     }
     pub fn grant_root(&self, root: &Path) {
         let mut r = self.roots.lock().unwrap();
@@ -65,7 +93,7 @@ impl Granted {
         if !is_doc(path) {
             return Err(format!("{} is not a .resume or .tex file.", called(path)));
         }
-        if self.files.lock().unwrap().contains(path) || self.in_root(path) {
+        if self.granted(path) || self.in_root(path) {
             Ok(())
         } else {
             Err(format!("Open {} with File → Open first.", called(path)))
@@ -75,7 +103,7 @@ impl Granted {
 
 impl Granted {
     pub fn check_any(&self, path: &Path) -> Result<(), String> {
-        if self.files.lock().unwrap().contains(path) || self.in_root(path) {
+        if self.granted(path) || self.in_root(path) {
             Ok(())
         } else {
             Err(format!("Open {} with File → Import first.", called(path)))
@@ -98,11 +126,20 @@ pub async fn import_dropped(
         .map_err(|e| e.to_string())?
 }
 
-pub fn decode(bytes: Vec<u8>) -> String {
-    match String::from_utf8(bytes) {
-        Ok(s) => s,
-        Err(e) => e.into_bytes().iter().map(|&b| b as char).collect(),
+/// Text from before everything was UTF-8, as older Windows and many an old website still write it. Such a letter can't
+/// be mistaken for UTF-8, so a text that is part one and part the other is read right, too.
+pub fn decode(bytes: &[u8]) -> String {
+    const FROM_0X80: &str = "€�‚ƒ„…†‡ˆ‰Š‹Œ�Ž��‘’“”•–—˜™š›œ�žŸ";
+    let old = |&b: &u8| match b {
+        0x80..=0x9f => FROM_0X80.chars().nth(usize::from(b - 0x80)).unwrap(),
+        _ => char::from(b),
+    };
+    let mut text = String::with_capacity(bytes.len());
+    for part in bytes.utf8_chunks() {
+        text.push_str(part.valid());
+        text.extend(part.invalid().iter().map(old));
     }
+    text
 }
 
 fn is_doc(path: &Path) -> bool {
@@ -116,6 +153,9 @@ fn is_doc(path: &Path) -> bool {
 pub struct OpenedFile {
     pub path: String,
     pub content: String,
+    /// Dragged here out of an email or the like. It lies where macOS clears up after some days, so what is typed into it
+    /// needs a file somewhere else.
+    pub temporary: bool,
 }
 
 #[derive(Serialize)]
@@ -150,20 +190,22 @@ pub fn read_recents<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
 }
 
 pub fn write_recents<R: Runtime>(app: &AppHandle<R>, list: &[String]) {
-    let _ = std::fs::write(
-        recents_file(app),
-        serde_json::to_string(list).unwrap_or_default(),
-    );
+    let text = serde_json::to_string(list).unwrap_or_default();
+    let _ = write_whole(&recents_file(app), text.as_bytes());
     crate::menu::show_recents(app, list);
 }
 
 fn add_recent<R: Runtime>(app: &AppHandle<R>, path: &str) {
+    if crate::drops::for_now(Path::new(path)) {
+        return;
+    }
     let was = read_recents(app);
     // Every autosave comes by here; only another file changes the list.
     if was.first().is_some_and(|p| p == path) {
         return;
     }
-    let mut list: Vec<String> = was.into_iter().filter(|p| p != path).collect();
+    let other = |p: &String| named(app, Path::new(p)) != Path::new(path);
+    let mut list: Vec<String> = was.into_iter().filter(other).collect();
     list.insert(0, path.to_string());
     list.truncate(MAX_RECENTS);
     write_recents(app, &list);
@@ -194,6 +236,7 @@ pub fn open_path_impl<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<Ope
     if !is_doc(path) {
         return Err(format!("{} is not a .resume or .tex file.", called(path)));
     }
+    let path = &named(app, path);
     let size = std::fs::metadata(path)
         .map_err(|e| cannot_open(app, path, e))?
         .len();
@@ -205,11 +248,16 @@ pub fn open_path_impl<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<Ope
         ));
     }
     let bytes = std::fs::read(path).map_err(|e| cannot_open(app, path, e))?;
-    let content = decode(bytes);
+    let content = decode(&bytes);
     app.state::<Granted>().grant(path);
+    let temporary = crate::drops::for_now(path);
     let path = path.to_string_lossy().to_string();
     add_recent(app, &path);
-    Ok(OpenedFile { path, content })
+    Ok(OpenedFile {
+        path,
+        content,
+        temporary,
+    })
 }
 
 fn filter(kind: &str) -> (&'static str, &'static [&'static str]) {
@@ -302,49 +350,109 @@ pub async fn open_path<R: Runtime>(
     open_path_impl(&app, Path::new(&path))
 }
 
+/// Written beside its place and then put there, so that a file is the old one or the new one, never half of it.
+pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let part = path.with_extension("part");
+    std::fs::write(&part, bytes)
+        .and_then(|()| std::fs::rename(&part, path))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&part);
+        })
+}
+
+/// The same for a document of somebody's: it is on the disk when this returns, and whatever goes wrong is said.
+/// (Not with tokio's own files: those write in the background, and an error at the end of that goes unnoticed.)
 pub async fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
-    let mode = match tokio::fs::symlink_metadata(path).await {
+    let (path, bytes) = (path.to_path_buf(), bytes.to_vec());
+    tauri::async_runtime::spawn_blocking(move || replace(&path, &bytes))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let name = called(path);
+    let old = match std::fs::symlink_metadata(path) {
         Ok(m) if m.file_type().is_symlink() => {
             return Err(format!(
-                "{} is a link. Save it under a new name instead.",
-                called(path)
+                "{name} is a link. Save it under a new name instead."
             ))
         }
-        Ok(m) if !m.is_file() => return Err(format!("{} is not a regular file.", called(path))),
-        Ok(m) => m.permissions().mode() & 0o777,
-        Err(_) => 0o644,
+        Ok(m) if !m.is_file() => return Err(format!("{name} is not a regular file.")),
+        // A new file in its place would get around that.
+        Ok(_) if read_only(path) => {
+            return Err(format!(
+                "{name} is read-only. Save it under a new name, or allow changes in Finder with Get Info."
+            ))
+        }
+        Ok(m) => Some(m),
+        Err(_) => None,
     };
-    let name = path
-        .file_name()
-        .ok_or("bad path")?
-        .to_string_lossy()
-        .to_string();
-    let tmp = path.with_file_name(format!(".{name}.part"));
-    let _ = tokio::fs::remove_file(&tmp).await;
-    let mut f = tokio::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&tmp)
-        .await
-        .map_err(|e| format!("Could not save {name}: {e}"))?;
-    let written = async {
-        tokio::io::AsyncWriteExt::write_all(&mut f, bytes).await?;
-        f.sync_all().await?;
-        f.set_permissions(std::fs::Permissions::from_mode(mode))
-            .await
+    if name.is_empty() {
+        return Err("bad path".into());
     }
-    .await;
-    drop(f);
-    if let Err(e) = match written {
-        Ok(()) => tokio::fs::rename(&tmp, path).await,
-        Err(e) => Err(e),
-    } {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(format!("Could not save {name}: {e}"));
+    let part = path.with_file_name(format!(".{name}.part"));
+    let _ = std::fs::remove_file(&part);
+    let written = || -> std::io::Result<()> {
+        let mut f = std::fs::File::options()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&part)?;
+        f.write_all(bytes)?;
+        if let Some(old) = &old {
+            hand_down(path, old, &f);
+        }
+        let mode = old
+            .as_ref()
+            .map_or(0o644, |m| m.permissions().mode() & 0o777);
+        f.set_permissions(std::fs::Permissions::from_mode(mode))?;
+        f.sync_all()?;
+        std::fs::rename(&part, path)
+    };
+    written().map_err(|e| {
+        let _ = std::fs::remove_file(&part);
+        format!("Could not save {name}: {e}")
+    })
+}
+
+/// The file, that is. A disk that takes nothing has an error of its own.
+fn read_only(path: &Path) -> bool {
+    let open = std::fs::File::options().write(true).open(path);
+    open.is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
+/// What Finder has with a file goes on to the one that takes its place: its tags and comment, who else may use it, the
+/// day it was made. Not every disk can hold all of that, and that is no reason not to save.
+fn hand_down(path: &Path, old: &std::fs::Metadata, new: &std::fs::File) {
+    use std::os::{fd::AsRawFd, macos::fs::FileTimesExt};
+    if let Ok(from) = std::fs::File::open(path) {
+        let what = libc::COPYFILE_XATTR | libc::COPYFILE_ACL;
+        let to = new.as_raw_fd();
+        unsafe { libc::fcopyfile(from.as_raw_fd(), to, std::ptr::null_mut(), what) };
+        leave_out_of_date(to);
     }
-    Ok(())
+    if let Ok(made) = old.created() {
+        let _ = new.set_times(std::fs::FileTimes::new().set_created(made));
+    }
+}
+
+/// Some of it belongs to the old text alone, such as its encoding: TextEdit goes by that. macOS knows which.
+fn leave_out_of_date(file: std::os::fd::RawFd) {
+    const SAVE: u32 = 2;
+    extern "C" {
+        fn xattr_preserve_for_intent(name: *const libc::c_char, intent: u32) -> libc::c_int;
+    }
+    let mut names = vec![0_u8; 64 << 10];
+    let len = unsafe { libc::flistxattr(file, names.as_mut_ptr().cast(), names.len(), 0) };
+    for name in names[..len.max(0) as usize].split_inclusive(|b| *b == 0) {
+        let finders = [&b"com.apple.FinderInfo\0"[..], b"com.apple.ResourceFork\0"];
+        let stays = unsafe { xattr_preserve_for_intent(name.as_ptr().cast(), SAVE) } != 0;
+        if !stays && !finders.contains(&name) {
+            unsafe { libc::fremovexattr(file, name.as_ptr().cast(), 0) };
+        }
+    }
 }
 
 #[tauri::command]
@@ -360,7 +468,7 @@ pub async fn peek_file(granted: State<'_, Granted>, path: String) -> Result<Stri
         return Err("too large".into());
     }
     let bytes = tokio::fs::read(p).await.map_err(|e| e.to_string())?;
-    Ok(decode(bytes))
+    Ok(decode(&bytes))
 }
 
 #[tauri::command]
@@ -418,7 +526,7 @@ pub async fn write_pdf_beside(
         // Somebody's own PDF can have that name, and one of ours may have been signed since.
         Ok(_) if !replace => {
             let there = tokio::fs::read(&target).await.unwrap_or_default();
-            if !(crate::seal::is_ours(&there) || known && crate::seal::from_the_engine(&there)) {
+            if !crate::seal::may_go(&there, known) {
                 return Err("EXISTS".into());
             }
         }
@@ -442,6 +550,8 @@ pub async fn save_file_as<R: Runtime>(
         return Ok(None);
     };
     atomic_write(&path, content.as_bytes()).await?;
+    let path = named(&app, &path);
+    app.state::<Granted>().grant(&path);
     let p = path.to_string_lossy().to_string();
     add_recent(&app, &p);
     Ok(Some(p))
@@ -485,11 +595,16 @@ pub async fn export_file<R: Runtime>(
     };
     *elsewhere.0.lock().unwrap() = path
         .parent()
-        .filter(|p| folder.as_deref().map(Path::new) != Some(*p))
-        .map(Path::to_path_buf);
-    tokio::fs::write(&path, bytes)
-        .await
-        .map_err(|e| e.to_string())?;
+        .map(|p| named(&app, p))
+        .filter(|p| folder.as_deref().map(Path::new) != Some(p));
+    let new = !path.exists();
+    if let Err(e) = tokio::fs::write(&path, bytes).await {
+        // Half a PDF looks like a whole one in Finder.
+        if new {
+            let _ = tokio::fs::remove_file(&path).await;
+        }
+        return Err(e.to_string());
+    }
     Ok(Some(path.to_string_lossy().to_string()))
 }
 
@@ -575,8 +690,10 @@ pub fn list_recents<R: Runtime>(app: AppHandle<R>) -> Vec<String> {
 
 #[derive(Default)]
 pub struct PendingOpens {
-    pub ready: Mutex<bool>,
-    pub paths: Mutex<Vec<PathBuf>>,
+    ready: Mutex<bool>,
+    paths: Mutex<Vec<PathBuf>>,
+    /// Why some of them couldn't be opened, until the window asks.
+    failed: Mutex<Vec<String>>,
 }
 
 #[tauri::command]
@@ -586,10 +703,23 @@ pub fn take_pending_opens<R: Runtime>(
 ) -> Vec<OpenedFile> {
     *pending.ready.lock().unwrap() = true;
     let paths: Vec<PathBuf> = pending.paths.lock().unwrap().drain(..).collect();
-    paths
-        .iter()
-        .filter_map(|p| open_path_impl(&app, p).ok())
-        .collect()
+    paths.iter().filter_map(|p| open_asked(&app, p)).collect()
+}
+
+/// Opened by somebody in Finder, who is to hear why if it can't be.
+fn open_asked<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Option<OpenedFile> {
+    open_path_impl(app, path)
+        .map_err(|why| {
+            let failed = &app.state::<PendingOpens>().failed;
+            failed.lock().unwrap().push(why);
+            let _ = app.emit("open-failed", ());
+        })
+        .ok()
+}
+
+#[tauri::command]
+pub fn take_failed_opens(pending: State<'_, PendingOpens>) -> Vec<String> {
+    std::mem::take(&mut *pending.failed.lock().unwrap())
 }
 
 pub fn handle_open_request<R: Runtime>(app: &AppHandle<R>, path: PathBuf) {
@@ -599,8 +729,9 @@ pub fn handle_open_request<R: Runtime>(app: &AppHandle<R>, path: PathBuf) {
         pending.paths.lock().unwrap().push(path);
         return;
     }
-    if let Ok(file) = open_path_impl(app, &path) {
-        crate::bring_up(app);
+    let file = open_asked(app, &path);
+    crate::bring_up(app);
+    if let Some(file) = file {
         let _ = app.emit("open-request", file);
     }
 }
@@ -654,6 +785,124 @@ mod tests {
             0o644
         );
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Tried in a process of its own, in which no file can grow beyond 4 KB: the same as a disk with no more room.
+    #[tokio::test]
+    async fn a_save_without_room_for_it_leaves_the_file_as_it_was() {
+        if let Some(d) = std::env::var_os("RB_TEST_NO_ROOM") {
+            let f = Path::new(&d).join("cv.resume");
+            let e = atomic_write(&f, &[b'x'; 100_000]).await.unwrap_err();
+            assert!(e.starts_with("Could not save cv.resume: "), "{e}");
+            return;
+        }
+        let d = scratch("room");
+        std::fs::write(d.join("cv.resume"), "old").unwrap();
+        let again = "trap '' XFSZ; ulimit -f 8; exec \"$0\" a_save_without_room_for_it";
+        let out = std::process::Command::new("/bin/sh")
+            .args(["-c", again])
+            .arg(std::env::current_exe().unwrap())
+            .env("RB_TEST_NO_ROOM", &d)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(std::fs::read_to_string(d.join("cv.resume")).unwrap(), "old");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn what_finder_has_with_a_file_stays_with_it() {
+        let d = scratch("finder");
+        let f = d.join("cv.resume");
+        std::fs::write(&f, "old").unwrap();
+        let run = |program: &str, args: &[&str]| {
+            let out = std::process::Command::new(program)
+                .args(args)
+                .arg(&f)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        let mark = |name: &str, value: &str| run("/usr/bin/xattr", &["-w", name, value]);
+        mark("com.apple.metadata:kMDItemFinderComment", "Sent on Monday");
+        mark("com.apple.TextEncoding", "windows-1252;1280");
+        // Its extension is hidden.
+        let hidden = format!("{:016}0010{:044}", 0, 0);
+        run("/usr/bin/xattr", &["-wx", "com.apple.FinderInfo", &hidden]);
+        run("/bin/chmod", &["+a", "everyone allow read"]);
+        let made = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        let times = std::os::macos::fs::FileTimesExt::set_created(std::fs::FileTimes::new(), made);
+        let file = std::fs::File::options().write(true).open(&f).unwrap();
+        file.set_times(times).unwrap();
+        atomic_write(&f, b"new").await.unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "new");
+        let marks = run("/usr/bin/xattr", &["-l"]);
+        assert!(marks.contains("Sent on Monday") && marks.contains("com.apple.FinderInfo"));
+        assert!(!marks.contains("TextEncoding"), "{marks}");
+        assert!(run("/bin/ls", &["-le"]).contains("everyone allow read"));
+        assert_eq!(std::fs::metadata(&f).unwrap().created().unwrap(), made);
+
+        // Read-only, or locked in Finder.
+        for (on, off) in [
+            (["/bin/chmod", "444"], ["/bin/chmod", "644"]),
+            (["/usr/bin/chflags", "uchg"], ["/usr/bin/chflags", "nouchg"]),
+        ] {
+            run(on[0], &on[1..]);
+            let e = atomic_write(&f, b"newer").await.unwrap_err();
+            run(off[0], &off[1..]);
+            assert!(e.starts_with("cv.resume is read-only. "), "{e}");
+            assert_eq!(std::fs::read_to_string(&f).unwrap(), "new");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_has_one_name_however_it_is_reached() {
+        let d = scratch("name");
+        let (folder, link) = (d.join("Résumés"), d.join("link"));
+        std::fs::create_dir(&folder).unwrap();
+        std::os::unix::fs::symlink(&folder, &link).unwrap();
+        std::fs::write(folder.join("Café.resume"), "").unwrap();
+        let real = folder.join("Café.resume").canonicalize().unwrap();
+        let ways = [
+            "Résumés/Café.resume",
+            "Re\u{301}sume\u{301}s/Cafe\u{301}.resume",
+            "link/Cafe\u{301}.resume",
+        ];
+        for way in ways {
+            assert_eq!(one_name(None, &d.join(way)), real);
+            assert_eq!(one_name(Some(Path::new("/usr")), &d.join(way)), real);
+            // In the open folder, as the list has it.
+            let listed = one_name(Some(&link), &d.join(way));
+            assert_eq!(listed, link.join(real.file_name().unwrap()));
+        }
+        assert_eq!(
+            one_name(Some(&link), &d.join("gone.tex")),
+            d.join("gone.tex")
+        );
+
+        let g = Granted::default();
+        g.grant(&d.join(ways[2]));
+        for way in ways {
+            assert!(g.check(&d.join(way)).is_ok(), "{way}");
+        }
+        assert!(g.check(&folder.join("Other.resume")).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn text_from_older_windows_is_read_right() {
+        assert_eq!(
+            decode(b"Caf\xe9 M\xfcller \x96 \x93Led\x94 a team, \x80 5"),
+            "Café Müller – “Led” a team, € 5"
+        );
+        assert_eq!(decode("Café “x” 日本 🚀".as_bytes()), "Café “x” 日本 🚀");
+        assert_eq!(decode("naïve \u{fffd}".as_bytes()), "naïve \u{fffd}");
+        // Part one, part the other
+        assert_eq!(decode(b"caf\xc3\xa9 caf\xe9"), "café café");
+        assert_eq!(decode(b""), "");
     }
 
     #[tokio::test]

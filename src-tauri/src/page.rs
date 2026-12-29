@@ -145,7 +145,7 @@ async fn get(client: &Client, url: Url) -> Result<String, String> {
         }
         page.extend_from_slice(&part);
     }
-    Ok(String::from_utf8_lossy(&page).into_owned())
+    Ok(crate::files::decode(&page))
 }
 
 /// The page at a link, as the site sends it. Asked for once, without cookies.
@@ -168,14 +168,14 @@ mod tests {
     use std::net::TcpListener;
 
     /// Answers each request with the next of these.
-    fn site(answers: Vec<String>) -> Url {
+    fn site(answers: Vec<impl AsRef<[u8]> + Send + 'static>) -> Url {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let at = format!("http://{}/job", listener.local_addr().unwrap());
         std::thread::spawn(move || {
             for a in answers {
                 let (mut s, _) = listener.accept().unwrap();
                 let _ = s.read(&mut [0; 4096]);
-                let _ = s.write_all(a.as_bytes());
+                let _ = s.write_all(a.as_ref());
             }
         });
         Url::parse(&at).unwrap()
@@ -277,6 +277,17 @@ mod tests {
                 .await
                 .unwrap_err(),
             REFUSED
+        );
+    }
+
+    #[tokio::test]
+    async fn reads_a_page_that_is_not_utf8() {
+        let page = b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=windows-1252\r\nConnection: close\r\n\r\nCaf\xe9 manager \x96 \x8045,000";
+        assert_eq!(
+            get(&client(|_| true).unwrap(), site(vec![page]))
+                .await
+                .unwrap(),
+            "Café manager – €45,000"
         );
     }
 

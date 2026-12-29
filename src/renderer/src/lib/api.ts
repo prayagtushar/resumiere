@@ -131,6 +131,10 @@ export const api: RendererApi = {
     invoke<OpenedFile[]>('take_pending_opens').then((files) => files.forEach(cb))
     return subscribe(() => listen<OpenedFile>('open-request', (e) => cb(e.payload)))
   },
+  onOpenFailed: (cb) => {
+    const take = (): Promise<unknown> => invoke<string[]>('take_failed_opens').then((all) => all.forEach((why) => cb(plain(why))))
+    return subscribe(() => listen('open-failed', () => void take()).then((un) => (void take(), un)))
+  },
   onSentJob: (cb) => {
     const take = (): Promise<unknown> => invoke<{ link: string; page: string } | null>('take_sent_job').then((job) => job && cb(job))
     // Once somebody listens: the app may have been started for one.

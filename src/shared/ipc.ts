@@ -18,6 +18,8 @@ export type CompileResult =
 export interface OpenedFile {
   path: string
   content: string
+  /** Dragged out of an email: it lies where macOS clears up by itself, so nothing is to be saved there. */
+  temporary?: boolean
 }
 
 export interface FileVersion {
@@ -340,6 +342,8 @@ export interface RendererApi {
   importDropped(path: string): Promise<ImportFile>
 
   onOpenRequest(cb: (file: OpenedFile) => void): () => void
+  /** Why a file that somebody opened in Finder can't be read here. */
+  onOpenFailed(cb: (message: string) => void): () => void
   /** The page of a job that “Save to Résumière” in the browser sent, as simple HTML, and where it is. */
   onSentJob(cb: (job: { link: string; page: string }) => void): () => void
   /** Opens the page in the browser that button is dragged from. */

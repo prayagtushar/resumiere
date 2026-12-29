@@ -4,6 +4,10 @@ use tauri_plugin_updater::UpdaterExt;
 
 pub const UPDATE_URL: Option<&str> = option_env!("RB_UPDATE_URL");
 
+/// How long a server may keep silent, also halfway through. (`timeout` of the builder is only for the look, not for the
+/// download, and it would cut off a slow one.)
+const ANSWER: std::time::Duration = std::time::Duration::from_secs(45);
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase", tag = "status")]
 pub enum UpdateStatus {
@@ -30,6 +34,7 @@ pub async fn update<R: Runtime>(app: AppHandle<R>, install: bool) -> Result<Upda
 
     let updater = app
         .updater_builder()
+        .configure_client(|c| c.connect_timeout(ANSWER).read_timeout(ANSWER))
         .endpoints(vec![url])
         .map_err(|e| e.to_string())?
         .build()
@@ -59,6 +64,11 @@ pub async fn update<R: Runtime>(app: AppHandle<R>, install: bool) -> Result<Upda
     update
         .download_and_install(|_, _| {}, || {})
         .await
-        .map_err(|e| format!("Update failed: {e}"))?;
+        .map_err(|e| match e {
+            tauri_plugin_updater::Error::Reqwest(_) => {
+                "The download stopped. Check your internet connection and try again.".into()
+            }
+            e => format!("Update failed: {e}"),
+        })?;
     Ok(UpdateStatus::Installed { version })
 }

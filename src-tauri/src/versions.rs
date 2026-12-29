@@ -47,6 +47,45 @@ pub fn key(name: &str) -> String {
     format!("{h:016x}")
 }
 
+/// Which document the versions in a folder are of.
+fn noted(dir: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(dir.join("path")).ok()?;
+    (!text.is_empty()).then(|| text.into())
+}
+
+fn note(dir: &Path, doc: &Path) -> std::io::Result<()> {
+    if noted(dir).as_deref() == Some(doc) {
+        return Ok(());
+    }
+    crate::files::write_whole(&dir.join("path"), doc.to_string_lossy().as_bytes())
+}
+
+/// Deleted or moved away. One on a drive that isn't connected may be as it was, and so may one that can't be looked at.
+fn is_gone(doc: &Path) -> bool {
+    let there = |p: &Path| p.try_exists().unwrap_or(true);
+    let mut from_top = doc.ancestors().collect::<Vec<_>>().into_iter().rev();
+    // "/Volumes/USB", "~/Library/CloudStorage/Dropbox", or iCloud Drive
+    let drives = |d: &Path| {
+        d == Path::new("/Volumes")
+            || d.ends_with("Library/CloudStorage")
+            || d.ends_with("Library/Mobile Documents")
+    };
+    let drive = from_top.find(|p| p.parent().is_some_and(drives));
+    !there(doc) && drive.map_or(true, there)
+}
+
+/// Oldest first.
+fn ids_in(dir: &Path) -> Vec<u64> {
+    let mut ids: Vec<u64> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse().ok())
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
 struct Store(PathBuf);
 
 impl Store {
@@ -54,16 +93,8 @@ impl Store {
         self.0.join(key(&doc.to_string_lossy()))
     }
 
-    /// Oldest first.
     fn ids(&self, doc: &Path) -> Vec<u64> {
-        let mut ids: Vec<u64> = std::fs::read_dir(self.dir(doc))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|e| e.file_name().to_str()?.parse().ok())
-            .collect();
-        ids.sort_unstable();
-        ids
+        ids_in(&self.dir(doc))
     }
 
     fn write(&self, doc: &Path, id: u64, content: &[u8]) -> std::io::Result<()> {
@@ -71,10 +102,8 @@ impl Store {
         let dir = self.dir(doc);
         std::fs::create_dir_all(&dir)?;
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-        std::fs::write(dir.join("path"), doc.to_string_lossy().as_bytes())?;
-        let tmp = dir.join(".part");
-        std::fs::write(&tmp, content)?;
-        std::fs::rename(tmp, dir.join(id.to_string()))
+        note(&dir, doc)?;
+        crate::files::write_whole(&dir.join(id.to_string()), content)
     }
 
     /// Records a save. `before` is what the file held until now. When that is not
@@ -149,7 +178,7 @@ impl Store {
         }
         // An old LaTeX file isn't always UTF-8.
         std::fs::read(self.dir(doc).join(id))
-            .map(crate::files::decode)
+            .map(|b| crate::files::decode(&b))
             .map_err(|_| "That version is no longer available.".into())
     }
 
@@ -160,10 +189,10 @@ impl Store {
             return;
         }
         for d in std::fs::read_dir(&self.0).into_iter().flatten().flatten() {
-            let Ok(p) = std::fs::read_to_string(d.path().join("path")) else {
+            let Some(p) = noted(&d.path()) else {
                 continue;
             };
-            let Ok(rest) = Path::new(&p).strip_prefix(from) else {
+            let Ok(rest) = p.strip_prefix(from) else {
                 continue;
             };
             let new = if rest.as_os_str().is_empty() {
@@ -175,16 +204,35 @@ impl Store {
             // Left over from another file that used to have this name.
             let _ = std::fs::remove_dir_all(&dir);
             if std::fs::rename(d.path(), &dir).is_ok() {
-                let _ = std::fs::write(dir.join("path"), new.to_string_lossy().as_bytes());
+                let _ = note(&dir, &new);
+            }
+        }
+    }
+
+    /// Up to version 1.2.0 a file could have two histories, under two forms of its name (see `files::one_name`).
+    /// They become one, under the name it goes by now.
+    fn bring_together(&self, name: impl Fn(&Path) -> PathBuf) {
+        for d in std::fs::read_dir(&self.0).into_iter().flatten().flatten() {
+            let from = d.path();
+            let Some(old) = noted(&from) else { continue };
+            let new = name(&old);
+            let to = self.dir(&new);
+            if new == old || std::fs::create_dir_all(&to).is_err() || note(&to, &new).is_err() {
+                continue;
+            }
+            for id in ids_in(&from) {
+                let free = (id..).map(|n| to.join(n.to_string())).find(|p| !p.exists());
+                let _ = free.map(|p| std::fs::rename(from.join(id.to_string()), p));
+            }
+            if ids_in(&from).is_empty() {
+                let _ = std::fs::remove_dir_all(from);
             }
         }
     }
 
     fn prune(&self) {
         for d in std::fs::read_dir(&self.0).into_iter().flatten().flatten() {
-            let gone = std::fs::read_to_string(d.path().join("path"))
-                .map(|p| !Path::new(&p).exists())
-                .unwrap_or(true);
+            let gone = noted(&d.path()).map_or(true, |p| is_gone(&p));
             let old = d
                 .metadata()
                 .and_then(|m| m.modified())
@@ -224,8 +272,12 @@ pub fn moved<R: Runtime>(app: &AppHandle<R>, from: &Path, to: &Path) {
     store(app).moved(from, to);
 }
 
-pub fn prune<R: Runtime>(app: &AppHandle<R>) {
-    store(app).prune();
+/// Once at every start.
+pub fn tidy<R: Runtime>(app: &AppHandle<R>) {
+    let folder = crate::workspace::folder(app);
+    let store = store(app);
+    store.bring_together(|p| crate::files::one_name(folder.as_deref(), p));
+    store.prune();
 }
 
 #[tauri::command]
@@ -393,6 +445,58 @@ mod tests {
         // Renamed to the very name it has.
         s.moved(b, b);
         assert_eq!(texts(&s, b), ["b"]);
+    }
+
+    #[test]
+    fn a_drive_that_is_not_connected_keeps_its_history() {
+        let s = tmp("drives");
+        let dropbox = s.0.join("home/Library/CloudStorage/Dropbox");
+        std::fs::create_dir_all(&dropbox).unwrap();
+        let (here, unplugged) = (dropbox.join("a.resume"), "/Volumes/rb-not-there/b.resume");
+        std::fs::write(&here, "").unwrap();
+        let signed_out = dropbox.with_file_name("Drive").join("c.resume");
+        let stay = [&here, Path::new(unplugged), &signed_out];
+        let go = [
+            &dropbox.join("gone.resume"),
+            Path::new("/Users/rb-nobody/d.resume"),
+        ];
+        for doc in stay.iter().chain(&go) {
+            s.write(doc, 1, b"x").unwrap();
+            let year = Duration::from_secs(365 * 24 * 3600);
+            let dir = std::fs::File::open(s.dir(doc)).unwrap();
+            dir.set_modified(SystemTime::now() - year).unwrap();
+        }
+        s.prune();
+        for doc in stay {
+            assert_eq!(texts(&s, doc), ["x"], "{}", doc.display());
+        }
+        for doc in go {
+            assert!(!s.dir(doc).exists(), "{}", doc.display());
+        }
+        let _ = std::fs::remove_dir_all(&s.0);
+    }
+
+    #[test]
+    fn two_histories_of_one_file_become_one() {
+        let s = tmp("together");
+        let (one, two) = (Path::new("/r/Café.tex"), Path::new("/r/Cafe\u{301}.tex"));
+        let other = Path::new("/r/b.tex");
+        for (doc, id, text) in [
+            (one, 5, "a"),
+            (one, 9, "c"),
+            (two, 5, "b"),
+            (two, 12, "d"),
+            (other, 7, "o"),
+        ] {
+            s.write(doc, id, text.as_bytes()).unwrap();
+        }
+        for _ in 0..2 {
+            s.bring_together(|p| if p == two { one.into() } else { p.into() });
+            assert_eq!(texts(&s, one), ["d", "c", "b", "a"]);
+            assert_eq!(texts(&s, other), ["o"]);
+            assert!(!s.dir(two).exists());
+        }
+        let _ = std::fs::remove_dir_all(&s.0);
     }
 
     #[test]

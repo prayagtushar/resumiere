@@ -1,8 +1,9 @@
 use crate::diagnostics::{self, Diagnostic};
 use crate::drawn::{self, AtHand, OnDisk, Page};
-use crate::paths;
+use crate::{paths, programs};
 use serde::Serialize;
 use std::collections::HashMap;
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -82,6 +83,43 @@ const SANDBOX: &str = r#"(version 1)
 
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
+/// What no document comes near, not even a book on a slow Mac. LaTeX that calls itself goes on for ever, and what it
+/// writes on the way fills the memory first and then the disk.
+#[derive(Clone, Copy)]
+struct Limits {
+    /// Of work, not of waiting. The system sees to this one and the next, also when the app is gone.
+    seconds: u64,
+    file: u64,
+    memory: u64,
+}
+const LIMITS: Limits = Limits {
+    seconds: 90,
+    file: 512 << 20,
+    memory: 2 << 30,
+};
+const TOO_LONG: &str =
+    "This takes too long to draw, so it was stopped. Something in it may repeat without an end.";
+const TOO_LARGE: &str =
+    "This grew too large to draw, so it was stopped. Something in it may repeat without an end.";
+
+fn keep_to(limits: Limits, cmd: &mut Command) {
+    let set = move || {
+        for (what, most) in [
+            (libc::RLIMIT_CPU, limits.seconds),
+            (libc::RLIMIT_FSIZE, limits.file),
+        ] {
+            let limit = libc::rlimit {
+                rlim_cur: most,
+                rlim_max: most,
+            };
+            unsafe { libc::setrlimit(what, &limit) };
+        }
+        Ok(())
+    };
+    // Between the start of the new process and its program, where nothing may be done that takes memory.
+    unsafe { cmd.pre_exec(set) };
+}
+
 fn engine(tectonic: &Path, cache: &Path, work_dir: &Path) -> Command {
     if !Path::new(SANDBOX_EXEC).exists() {
         return Command::new(tectonic);
@@ -123,6 +161,17 @@ pub async fn run(
     source: &str,
     cancel: Arc<Notify>,
 ) -> (Outcome, Option<Vec<u8>>) {
+    run_within(LIMITS, tectonic, cache, work_dir, source, cancel).await
+}
+
+async fn run_within(
+    limits: Limits,
+    tectonic: &Path,
+    cache: &Path,
+    work_dir: &Path,
+    source: &str,
+    cancel: Arc<Notify>,
+) -> (Outcome, Option<Vec<u8>>) {
     let started = Instant::now();
     if let Err(e) = tokio::fs::create_dir_all(work_dir).await {
         return (err(e.to_string(), started), None);
@@ -131,7 +180,9 @@ pub async fn run(
         return (err(e.to_string(), started), None);
     }
     link_emoji_font(work_dir, cache);
-    let mut child = match engine(tectonic, cache, work_dir)
+    let mut engine = engine(tectonic, cache, work_dir);
+    keep_to(limits, &mut engine);
+    let mut child = match engine
         .args([
             "--only-cached",
             "--keep-intermediates",
@@ -158,6 +209,7 @@ pub async fn run(
             )
         }
     };
+    let running = programs::running(&child);
     let mut stdout = child.stdout.take().unwrap();
     let mut stderr = child.stderr.take().unwrap();
     let read_out = tokio::spawn(async move {
@@ -171,13 +223,27 @@ pub async fn run(
         s
     });
 
+    let too_large = async {
+        while running.memory() < limits.memory {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    };
     let status = tokio::select! {
         status = child.wait() => status,
         _ = cancel.notified() => {
             let _ = child.kill().await;
             return (Outcome::Cancelled, None);
         }
+        _ = too_large => {
+            let _ = child.kill().await;
+            return (err(TOO_LARGE.into(), started), None);
+        }
     };
+    match status.as_ref().ok().and_then(|s| s.signal()) {
+        Some(libc::SIGXCPU) => return (err(TOO_LONG.into(), started), None),
+        Some(libc::SIGXFSZ) => return (err(TOO_LARGE.into(), started), None),
+        _ => {}
+    }
     let log = format!(
         "{}{}",
         read_err.await.unwrap_or_default(),
@@ -443,6 +509,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn what_has_no_end_is_stopped() {
+        let few = Limits {
+            seconds: 20,
+            file: 64 << 20,
+            memory: 400 << 20,
+        };
+        let why = |name: &'static str, limits: Limits, source: String| async move {
+            let work = std::env::temp_dir().join(format!("rb-{name}-{}", std::process::id()));
+            let (o, pdf) = run_within(
+                limits,
+                &root().join("src-tauri/binaries/tectonic-aarch64-apple-darwin"),
+                &root().join("resources/tex-cache"),
+                &work,
+                &source,
+                Arc::new(Notify::new()),
+            )
+            .await;
+            let _ = std::fs::remove_dir_all(&work);
+            assert!(pdf.is_none(), "{name}");
+            match o {
+                Outcome::Error {
+                    mut diagnostics, ..
+                } => diagnostics.remove(0).message,
+                other => panic!("{name}: {other:?}"),
+            }
+        };
+        let endless = |start: &str, again: &str| {
+            format!("\\documentclass{{article}}\\begin{{document}}{start}\\def\\a{{{again}\\a}}\\a\\end{{document}}")
+        };
+        let (start, line) = (r"\newwrite\f\immediate\openout\f=x", "x".repeat(400));
+        let written = endless(start, &format!(r"\immediate\write\f{{{line}}}"));
+        let (time, memory, disk) = tokio::join!(
+            why("time", Limits { seconds: 1, ..few }, endless("", "")),
+            why(
+                "memory",
+                Limits {
+                    memory: 100 << 20,
+                    ..few
+                },
+                written
+            ),
+            why("disk", Limits { file: 2000, ..few }, template("classic")),
+        );
+        assert_eq!((&*time, &*memory, &*disk), (TOO_LONG, TOO_LARGE, TOO_LARGE));
+    }
+
+    #[tokio::test]
     async fn prints_emoji_with_the_bundled_font_inside_the_sandbox() {
         let src = "\\documentclass{article}\\usepackage{fontspec}\\newfontfamily\\e{NotoEmoji.ttf}\\begin{document}{\\e 🚀 👩‍💻 🇯🇵}\\end{document}";
         let (o, pdf) = compile(src, Arc::new(Notify::new())).await;
@@ -468,6 +581,10 @@ mod tests {
                     && tail.ends_with("%%EOF\n"),
                 "{font}"
             );
+            // As it lies beside a resume since a version before 1.2.1: this app's, until somebody signs it.
+            let end = b"9 0 obj <</Type/Sig>> endobj\nstartxref\n9\n%%EOF\n";
+            let signed = [&pdf[..], end].concat();
+            assert!(crate::seal::may_go(&pdf, true) && !crate::seal::may_go(&signed, true));
         }
     }
 

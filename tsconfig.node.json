@@ -9,5 +9,5 @@
     "types": ["node"],
     "allowImportingTsExtensions": false
   },
-  "include": ["vite.config.ts", "vitest.config.mts", "scripts/**/*.ts", "tests/**/*.ts", "src/shared/**/*"]
+  "include": ["vite.config.ts", "vitest.config.mts", "scripts/**/*.ts", "eval/**/*.ts", "tests/**/*.ts", "src/shared/**/*"]
 }

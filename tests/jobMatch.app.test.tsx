@@ -209,6 +209,36 @@ describe('the file of an application', () => {
   })
 })
 
+describe('what the post asks of whoever applies', () => {
+  const ASKS = `${CLINIC}\n\nYour one-page cover letter should say why you like working with patients.\nPlease send your resume as a PDF.\nWe do not accept applications written by "AI".`
+  const quotes = (id: string): string[] => [...document.querySelectorAll(`[data-testid="${id}"] li`)].map((x) => x.textContent!)
+  it('stands under the match in its own words, until it has been sent', async () => {
+    await open({ post: ASKS })
+    expect(quotes('how-to-apply')).toEqual(['“We do not accept applications written by ‘AI’.”', '“Your one-page cover letter should say why you like working with patients.”', '“Please send your resume as a PDF.”'])
+    await stop()
+    await open()
+    expect(document.querySelector('[data-testid="jd-results"]')!.textContent).toMatch(/keyword match/)
+    expect(quotes('how-to-apply')).toEqual([])
+    await stop()
+    await open({ post: ASKS, status: 'sent', sent: today(day(-2)) })
+    expect(quotes('how-to-apply')).toEqual([])
+  })
+  it('stands where the letter is written, before there is one and after, and where the assistant is asked', async () => {
+    const w = await open({ post: ASKS })
+    const about = ['“We do not accept applications written by ‘AI’.”', '“Your one-page cover letter should say why you like working with patients.”']
+    await w.menu('letter')
+    await wait(80)
+    expect(quotes('from-post')).toEqual(about)
+    await click(/^Start from your resume$|^Start with an outline$/)
+    await wait(120)
+    expect(document.querySelector('[data-testid="letter-form"]')).toBeTruthy()
+    expect(quotes('from-post')).toEqual(about)
+    await w.menu('assistant')
+    await wait(80)
+    expect([...document.querySelectorAll('[data-testid="assistant"] li')].map((x) => x.textContent)).toEqual([about[0]])
+  })
+})
+
 describe('another post in a resume that was sent', () => {
   const SENT = { status: 'sent', sent: today(day(-9)), followed: today(day(-2)) } as const
   const cedar = { company: 'Cedar Clinic', role: 'Office Manager', link: 'https://jobs.example.com/cedar', post: CLINIC, ...SENT }

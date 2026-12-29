@@ -21,6 +21,11 @@ export const wait = async (ms = 20): Promise<void> => {
   do await act(async () => void (await new Promise((r) => setTimeout(r, Math.max(0, Math.min(20, end - Date.now()))))))
   while (Date.now() < end)
 }
+/** Until it is so. On a busy Mac the app's own timers can be later than any fixed wait. */
+export const until = async (is: () => boolean, most = 10_000): Promise<void> => {
+  const end = Date.now() + most
+  while (!is() && Date.now() < end) await wait(50)
+}
 export const later = <T,>(): { promise: Promise<T>; answer(v: T): void; fail(e: unknown): void } => {
   let answer!: (v: T) => void
   let fail!: (e: unknown) => void

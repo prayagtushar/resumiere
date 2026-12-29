@@ -3,6 +3,7 @@ import { ArrowUp, Bookmark, BookText, Check, ExternalLink, Plus, Sparkles, Trash
 import type { Settings } from '../../../shared/ipc'
 import { streetOf } from '../../../shared/resume/address'
 import { ASSISTANT_SCHEMA, assistantPrompt, cameWith, GONE, holdBack, inLetter, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, recap, rulesText, texWords, toRemember, understand, understandTex, unsaid, whereIs, wordsIn, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
+import { howToApply } from '../../../shared/resume/howToApply'
 import { justPost, readPost } from '../../../shared/resume/readPost'
 import type { ResumeDoc } from '../../../shared/resume/types'
 import { aiLabel, aiReady } from '../lib/ai'
@@ -10,6 +11,7 @@ import { readChat, saveChat } from '../lib/chats'
 import { against, closedSite, hostOf, isJobSite, jobLinkIn, namedJobLink, onlyLink, postOf } from '../lib/postPage'
 import { agreed, apart, isForOneJob, isPost, needsAJob, saysCopy, saysHere, vouched } from '../lib/wish'
 import { POST_FILE } from './PostBox'
+import { FromPost } from './PostSays'
 import { openPost, Segmented, Spinner, useStartIn } from './ui'
 
 /** What they asked for one job, and the post when it isn't the one this resume has. */
@@ -399,6 +401,7 @@ export function AssistantPane(p: Props) {
   const lastPost = kinds.findLastIndex((k) => k === 'post' || k === 'link')
   const told = msgs[lastPost]?.text ?? ''
   const ideasNow = p.jd.trim() ? (p.doc ? WITH_JOB : WITH_JOB.filter((x) => !/letter/.test(x))) : p.doc ? WITHOUT_JOB : IN_TEX
+  const aboutAi = useMemo(() => howToApply(p.jd).filter((d) => d.about === 'ai'), [p.jd])
   const offers = <Offers own={requests} ideas={ideasNow} onPick={(t) => void send(t)} />
   const kept = useMemo(() => !!p.jd.trim() && !!told && (kinds[lastPost] === 'post' ? !!against(p.jd, justPost(apart(told).post)) : jobLinkIn(told) === (p.jdLink || readFrom)), [p.jd, p.jdLink, readFrom, told])
   if (!ready)
@@ -467,6 +470,7 @@ export function AssistantPane(p: Props) {
                   <h2 className="text-[15px] font-semibold">What should I change?</h2>
                   <p className="mt-0.5 text-[12.5px] leading-relaxed text-fg-muted">{direct ? 'Say it in your own words. I edit the resume, you see each change here and on the page, and one press takes it back.' : 'Say it in your own words. I suggest the changes, and you pick the ones you like.'}</p>
                 </div>
+                <FromPost says={aboutAi} />
                 {!quote && offers}
               </div>
             )}

@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronDown, ClipboardCopy, ClipboardList, Clock, ExternalLink, Mail, MessageCircle, MessagesSquare, Pencil, Plus, Sparkles, TrendingUp, Undo2, X } from 'lucide-react'
 import { isMoreOf, onlyLink, samePost, withPost, type PagePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
+import { PostSays } from './PostSays'
 import { DayField } from './DayField'
 import { addDay, OpenLink, openPost, quoted, Ring, thenNext, useStartIn } from './ui'
 import { worked } from '../../../shared/resume/askedFor'
@@ -10,6 +11,7 @@ import { earlier } from '../../../shared/resume/before'
 import { applyAddress, chatNumber } from '../../../shared/resume/byMail'
 import { and } from '../../../shared/resume/draft'
 import { unmark } from '../../../shared/resume/exports'
+import { howToApply } from '../../../shared/resume/howToApply'
 import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
 import { STATUSES, ahead, closesWhen, emptyJob, interviewWhen, isApplication, needsFollowUp, sentLabel, sentOn, today, webLink, withStatus } from '../../../shared/resume/job'
 import { noteKinds, NOTES, type NoteKind } from '../../../shared/resume/note'
@@ -125,6 +127,7 @@ export function JobMatch({ job, onJobChange, onOtherPost, jd, onJdChange, resume
     const had = written(deferredData, deferredJd, m.keywords, others ?? [])
     return [had, fitFirst(deferredData, deferredJd).filter((t) => !had.some((h) => h.entry === t.entry && (h.line === t.line || h.first)))]
   }, [mine, gone, deferredData, deferredJd, m, others])
+  const asks = useMemo(() => (isPost(deferredJd) && !gone ? howToApply(deferredJd) : []), [deferredJd, gone])
   /** What has been sent to one employer isn't turned into an application to the next: that one gets a copy of its own. */
   const another = (post: string, link = '', page?: PagePost): boolean => {
     const was = last.current.post
@@ -295,6 +298,13 @@ export function JobMatch({ job, onJobChange, onOtherPost, jd, onJdChange, resume
         {step.ways}
       </div>
     )
+
+  const demands = asks.length > 0 && (
+    <section data-testid="how-to-apply">
+      <h2 className="mb-2 text-[12px] font-semibold text-fg-muted">How they want you to apply</h2>
+      <PostSays says={asks} className="panel px-3.5 py-3" />
+    </section>
+  )
 
   return (
     <>
@@ -467,7 +477,12 @@ export function JobMatch({ job, onJobChange, onOtherPost, jd, onJdChange, resume
               Paste the job post above. You get the skills it asks for, which ones your resume already shows, and which are missing. This happens on your Mac, and the post is saved with this resume. It’s sent to an AI only when you use one, such as the assistant.
             </div>
           )}
-          {m && m.keywords.length === 0 && <p className="text-xs text-fg-muted">No skills or repeated terms found yet. Paste more of the post.</p>}
+          {m && m.keywords.length === 0 && (
+            <div className="space-y-5">
+              <p className="text-xs text-fg-muted">No skills or repeated terms found yet. Paste more of the post.</p>
+              {demands}
+            </div>
+          )}
           {m && m.keywords.length > 0 && (
             <div
               className="anim-rise space-y-5"
@@ -499,6 +514,7 @@ export function JobMatch({ job, onJobChange, onOtherPost, jd, onJdChange, resume
                   )}
                 </div>
               </div>
+              {demands}
               {onPutIn && had.length > 0 && (
                 <Own id="written" title="Already written" tips={had} onPutIn={onPutIn}>
                   {had.length > 1 ? 'You wrote these before, but they aren’t in this resume. Each shows' : 'You wrote this before, but it isn’t in this resume. It shows'} something that is missing here.

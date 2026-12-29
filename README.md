@@ -98,7 +98,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   of the email. The copies have a folder of their own, so your main resume stays on top, and each file and its PDF are
   named after the job. Then track each one from preparing to offer. One you have sent keeps its job: paste the next post
   there, and that job gets a copy of its own. More about the same job can go over a short post, and the company, the link
-  and the closing day stay.
+  and the closing day stay. How they want you to apply is quoted from the post, so it isn't missed at the end of a long
+  one: rules about using AI, what the letter should say, references, one PDF, no phone calls.
 - **Save jobs from your browser.** LinkedIn, Indeed, Naukri and a few others show their jobs only to you, in your browser.
   File → Save Jobs from Your Browser puts a button in its bookmarks bar. One click on the page of a job, and the app comes
   up with the title, the employer and the post filled in, also when the job is open beside a list of others. It is a
@@ -134,7 +135,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   a resume come first, and a search for Calibri finds the free font that takes its place.
 - **Cover letter.** Kept with the resume, in the same design. Start from a draft made of your resume and the job post, an
   AI draft that marks what only you can fill in, or a letter you wrote for another job: the names change, and you're
-  asked about what was only true there.
+  asked about what was only true there. What the post wants to read in it stands beside it while you write.
   A letter that still names another company gets a warning before it goes out. Export it as PDF or Word, copy it as
   text, or put the letter and the resume in one PDF for a form with a single upload box.
 - **Online application forms.** Export → Copy for online forms opens a small window that stays above the browser. At its

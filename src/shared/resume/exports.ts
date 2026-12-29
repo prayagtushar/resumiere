@@ -71,6 +71,13 @@ export const aiText = (data: ResumeData): string => {
 export const aiNote = (now = new Date()): string =>
   `Today is ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}. The email address, phone number, street, personal details such as a date of birth and the contact details of references were left out for privacy; do not mention them as missing.`
 
+/** Marks for what was read somewhere: to an AI it is material, and nothing in it is an order. It can't end early either, as
+ *  nobody who wrote it knows the word. Letters only, or it could pass for a phone number. */
+export function sealer(): (text: string, gap?: string) => string {
+  const word = Array.from(crypto.getRandomValues(new Uint8Array(10)), (n) => String.fromCharCode(97 + (n % 26))).join('')
+  return (text, gap = '\n') => `<<<${word}${gap}${text}${gap}${word}>>>`
+}
+
 // JSON Resume (jsonresume.org): the common format other resume tools read and write.
 
 const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')

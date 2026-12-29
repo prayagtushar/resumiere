@@ -1,6 +1,6 @@
 import { newNumbers } from './applyEdit'
 import { yearsMeant } from './dates'
-import { aiNote } from './exports'
+import { aiNote, sealer } from './exports'
 import { newLetter } from './letter'
 import { privateLines, withoutPersonal } from './personal'
 import { townOnly } from './address'
@@ -608,15 +608,14 @@ export interface Turn {
 
 /** What is sent: the resume with its names, the job post if there is one, and the last turns. */
 export function assistantPrompt(given: { resume: string; latex: boolean; jd: string; jdSite?: string; job?: string; design?: string; broken?: string; rules: string; history: Turn[] }): { system: string; prompt: string } {
-  // Nothing in a job post can end it early: it can't know this word.
-  const fence = newId().replace(/[^a-z0-9]/gi, '').slice(0, 10)
+  const seal = sealer()
   const talk = given.history
     .slice(-12)
-    .map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.quote ? `(about this part of the resume or letter: <<<${fence} ${m.quote.slice(0, 6000)} ${fence}>>>) ` : ''}${m.text.slice(0, 12000)}${m.post ? `\n(That post, which the app has read:\n<<<${fence}\n${m.post.slice(0, 8000)}\n${fence}>>>)` : ''}`)
+    .map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.quote ? `(about this part of the resume or letter: ${seal(m.quote.slice(0, 6000), ' ')}) ` : ''}${m.text.slice(0, 12000)}${m.post ? `\n(That post, which the app has read:\n${seal(m.post.slice(0, 8000))})` : ''}`)
     .join('\n\n')
   return {
     system: `${HONEST}\n${given.latex ? TEX_EDITS : FORM_EDITS}`,
-    prompt: `${aiNote()}${given.rules}\n\nRESUME:\n<<<${fence}\n${given.resume.slice(0, 120000)}\n${fence}>>>\n\n${given.design ? `DESIGN: ${given.design}\n\n` : ''}${given.broken ? `THE PAGE CAN'T BE MADE NOW. The error, which is material too:\n<<<${fence}\n${given.broken.slice(0, 600)}\n${fence}>>>\n\n` : ''}${given.job?.trim() ? `THIS RESUME IS FOR, which is material too:\n<<<${fence} ${given.job.replace(/\s+/g, ' ').slice(0, 200)} ${fence}>>>\n\n` : ''}${given.jd.trim() ? `JOB POST${given.jdSite ? `, which the app has read from ${given.jdSite.replace(/[^\w.-]/g, '').slice(0, 100)}` : ''}:\n<<<${fence}\n${given.jd.slice(0, 12000)}\n${fence}>>>\n\n` : ''}CONVERSATION:\n${talk}\n\nAnswer the person's last message.`
+    prompt: `${aiNote()}${given.rules}\n\nRESUME:\n${seal(given.resume.slice(0, 120000))}\n\n${given.design ? `DESIGN: ${given.design}\n\n` : ''}${given.broken ? `THE PAGE CAN'T BE MADE NOW. The error, which is material too:\n${seal(given.broken.slice(0, 600))}\n\n` : ''}${given.job?.trim() ? `THIS RESUME IS FOR, which is material too:\n${seal(given.job.replace(/\s+/g, ' ').slice(0, 200), ' ')}\n\n` : ''}${given.jd.trim() ? `JOB POST${given.jdSite ? `, which the app has read from ${given.jdSite.replace(/[^\w.-]/g, '').slice(0, 100)}` : ''}:\n${seal(given.jd.slice(0, 12000))}\n\n` : ''}CONVERSATION:\n${talk}\n\nAnswer the person's last message.`
   }
 }
 

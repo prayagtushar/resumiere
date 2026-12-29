@@ -3,7 +3,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JobInfo, ResumeDoc } from '../src/shared/resume/types'
-import { at, button, click, dialog, file, key, launch, open, person, rename, ROOT, row, saved, sleep, state, stop, titled, toast, type, wait, type World } from './helpers/app'
+import { at, button, click, dialog, file, key, launch, open, person, rename, ROOT, row, saved, sleep, state, stop, titled, toast, type, until, wait, type World } from './helpers/app'
 
 const q = vi.hoisted(() => ({ said: [] as string[], yes: true as boolean, message: 'Save' }))
 vi.mock('../src/renderer/src/components/PdfPreview', () => ({ PdfPreview: ({ info }: { info?: unknown }) => info ?? null }))
@@ -244,7 +244,7 @@ describe('typing while a file is on its way', () => {
     await act(async () => void window.dispatchEvent(new Event('focus')))
     await wait(60)
     await type(at('basics.headline'), 'Typed as the window came back')
-    await wait(1900)
+    await until(() => !!q.said.length && headline(w, A) === 'Typed as the window came back')
     expect(q.said.join()).toMatch(/changed outside the app/i)
     expect(field('basics.headline')).toBe('Typed as the window came back')
     expect(headline(w, A)).toBe('Typed as the window came back')
@@ -428,7 +428,7 @@ describe('their own PDFs', () => {
     const log: string[] = []
     const w = await launch({ [B]: ben }, null, { over: pdfs(log) })
     await blank(w)
-    await wait(2300)
+    await until(() => log.length > 0)
     const pdf = `${ROOT}/Dana Whitlock Resume.pdf`
     expect(names(w)).toEqual(['Ben.resume', 'Dana Whitlock Resume.pdf', 'Dana Whitlock Resume.resume'])
     await key(row('Dana Whitlock Resume.resume'), 'Backspace', { metaKey: true })
@@ -450,11 +450,11 @@ describe('their own PDFs', () => {
     const log: string[] = []
     const w = await launch({ [A]: dana }, A, { over: pdfs(log) })
     await type(at('basics.headline'), 'Night Shift Lead')
-    await wait(2300)
+    await until(() => log.length > 0)
     w.files.set(`${ROOT}/Dana.pdf`, 'signed in Preview')
     await w.focus()
     await type(at('basics.location'), 'Salem, OR')
-    await wait(2300)
+    await until(() => /Dana\.pdf/.test(toast()))
     expect(w.files.get(`${ROOT}/Dana.pdf`)).toBe('signed in Preview')
     expect(log).toEqual(['new'])
     expect(toast()).toMatch(/Dana\.pdf/)

@@ -41,6 +41,8 @@ describe('escaping user text for LaTeX', () => {
 
   it('gives a link typed without https:// a real address, and prints one that goes nowhere as plain text', () => {
     expect(inline('[site](example.com/a) [mail](ana@example.com) [no](javascript:x) [none](notes)')).toBe('\\href{https://example.com/a}{site} \\href{mailto:ana@example.com}{mail} no none')
+    // A pasted link can carry a blank line in its words; inside \href that ends the paragraph and nothing compiles.
+    expect(inline('See [the\n\npost](example.com/post) and [**bold**\r\nwords](example.com/b)')).toBe('See \\href{https://example.com/post}{the post} and \\href{https://example.com/b}{\\textbf{bold} words}')
     for (const template of Object.keys(renderers)) {
       const tex = renderResume({
         format: 'resume-builder', version: 1, template, font: null,

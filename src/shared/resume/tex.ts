@@ -136,23 +136,25 @@ export function inline(text: string, marks = MARKS): string {
 
 /** "- Led a team of 4", "2) Night shifts": a line of its own, whatever stands above it. */
 const ITEM = /^(?:[-–—•*·▪◦‣]\s|\d{1,2}[.)]\s)/
+/** Nobody stops a line there: "…the shops in Leeds, York and". */
+const OPEN = /(?:[,&]|\b(?:an?|and|as|at|by|for|from|in|into|its|my|of|on|or|our|than|that|the|their|to|which|while|with))$/i
 /** The lines of a paragraph, without the breaks a paste brought along: those of a page that was narrower. */
 function unwrapped(p: string): string {
   const lines = p.split('\n').map((l) => l.trim())
   const widest = lines.reduce((n, l) => Math.max(n, l.length), 0)
   const long = (i: number): boolean => lines[i].length >= 50
-  const ends = (i: number): boolean => /[.!?:;]$/.test(lines[i])
-  // The next word had no room there. Two sentences on two lines say the same, so one line has to stop in the middle.
-  const full = (i: number): boolean => long(i) && lines[i].length + 1 + lines[i + 1].split(' ')[0].length > widest
-  const cut = lines.some((_, i) => i < lines.length - 1 && full(i) && !ends(i))
+  // A small letter goes on, unless it starts an address.
+  const small = (i: number): boolean => /^\p{Ll}/u.test(lines[i]) && !/^(?:\S+@\S|\S+\.\p{L}{2,}(?:[/\s]|$))/u.test(lines[i])
+  const goesOn = (i: number): boolean => i > 0 && !ITEM.test(lines[i]) && long(i - 1) && (small(i) || OPEN.test(lines[i - 1]))
+  // Where one line was cut, so were those whose next word had no room. Three facts on three lines are left alone.
+  const cut = lines.some((_, i) => goesOn(i))
+  const full = (i: number): boolean => cut && long(i) && lines[i].length + 1 + lines[i + 1].split(' ')[0].length > widest
   const out = [lines[0]]
-  for (const [i, line] of lines.entries()) {
-    if (!i) continue
-    // A small letter goes on, unless it starts an address. Under a short item of a list, it is what comes after the list.
-    const small = /^\p{Ll}/u.test(line) && !/^(?:\S+@\S|\S+\.\p{L}{2,}(?:[/\s]|$))/u.test(line)
-    const mid = !ends(i - 1) && (long(i - 1) || (small && !ITEM.test(out.at(-1)!)))
-    if (!ITEM.test(line) && (mid || (small && long(i - 1)) || (cut && full(i - 1)))) out[out.length - 1] += ` ${line}`
-    else out.push(line)
+  for (let i = 1; i < lines.length; i++) {
+    // Under a short item of a list, a small letter is what comes after the list.
+    const short = small(i) && !/[.!?:;]$/.test(lines[i - 1]) && !ITEM.test(out.at(-1)!)
+    if (!ITEM.test(lines[i]) && (goesOn(i) || short || full(i - 1))) out[out.length - 1] += ` ${lines[i]}`
+    else out.push(lines[i])
   }
   return out.join('\n')
 }

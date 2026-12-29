@@ -139,6 +139,11 @@ describe('a text of more lines', () => {
     // Sentences somebody put on lines of their own.
     const own = 'Led a team of 14 across two shifts in a regional distribution centre.\nTrained 60 new hires.\nKept the yard log.'
     expect(paragraphs(own)).toEqual([own])
+    // So are facts without a full stop, however long. A line that stops at "the" or at a comma is a cut one.
+    const facts = 'Registered nurse with 8 years in intensive care units\nCertified in advanced life support and wound care, since 2021\nFluent in English and Hindi'
+    expect(paragraphs(facts)).toEqual([facts])
+    const nurse = ['Registered nurse with eight years in the intensive care unit of the', 'Leeds General Hospital, and before that at the Royal Infirmary in', 'York and at a hospice']
+    expect(paragraphs(nurse.join('\n'))).toEqual([nurse.join(' ')])
     expect(paragraphs('Own car\n\n \n  Nights \n and weekends\n')).toEqual(['Own car', 'Nights and weekends'])
     expect(paragraphs(' \n ')).toEqual([])
     // A list under a long line is still one.

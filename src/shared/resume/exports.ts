@@ -4,12 +4,12 @@ import { clean, visible } from './templates/common'
 import { kindOf } from './headings'
 import { withoutPersonal } from './personal'
 import { redactContacts } from './redact'
-import { linkTo, paragraphs, prettyUrl, unstar } from './tex'
+import { LINKED, linkTo, paragraphs, prettyUrl, unstar } from './tex'
 import { newId, type Entry, type ResumeData, type Section } from './types'
 
 /** **bold**, *italic* and [text](url) as plain words. */
 export const unmark = (t: string): string =>
-  unstar(t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, url: string) => (label === url || prettyUrl(url) === label ? label : `${label} (${prettyUrl(url)})`)))
+  unstar(t.replace(new RegExp(LINKED, 'g'), (_m, label: string, url: string) => (label === url || prettyUrl(url) === label ? label : `${label} (${prettyUrl(url)})`)))
 
 const line = (...parts: string[]): string => parts.map((p) => p.trim()).filter(Boolean).join(' | ')
 

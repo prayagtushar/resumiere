@@ -4,6 +4,7 @@ import { samples, sampleFor } from '../src/shared/resume/samples'
 import { renderers, renderResume } from '../src/shared/resume/templates'
 import { cases as edgeCases } from './helpers/edgeCases'
 import { inline, paragraphs } from '../src/shared/resume/tex'
+import { letterBlocks } from '../src/shared/resume/letter'
 import type { ResumeData, Section } from '../src/shared/resume/types'
 import { toWebPage } from '../src/shared/resume/webpage'
 
@@ -173,4 +174,23 @@ describe('stars', () => {
     const d: ResumeData = { basics: { name: 'Ana', headline: '', email: '', phone: '', location: '', links: [] }, sections: [{ id: 's', kind: 'text', title: 'Summary', body: typed }] }
     expect(toWebPage(d)).toContain(`<p>${web}</p>`)
   })
+})
+
+it('takes a link whose address has brackets in it, as those of Wikipedia do', () => {
+  const t = 'Set of [Alien](https://en.wikipedia.org/wiki/Alien_(film)) (see [the list](https://films.example/1))'
+  expect(inline(t)).toBe('Set of \\href{https://en.wikipedia.org/wiki/Alien_(film)}{Alien} (see \\href{https://films.example/1}{the list})')
+  expect(unmark(t)).toBe('Set of Alien (en.wikipedia.org/wiki/Alien_(film)) (see the list (films.example/1))')
+})
+
+it('is quick with whatever somebody pastes', () => {
+  const started = performance.now()
+  for (const t of ['[', '[a](', 'wa.me/', 'Gender\nFather\n12\n', '**a ', 'a\n']) {
+    const long = t.repeat(60_000 / t.length)
+    letterBlocks(long)
+    const d = made([{ kind: 'text', title: 'Summary', body: long }])
+    toPlainText(d)
+    toWebPage(d)
+  }
+  // Under half a second by itself. Brackets alone once took twelve.
+  expect(performance.now() - started).toBeLessThan(4000)
 })

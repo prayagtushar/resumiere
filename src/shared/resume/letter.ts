@@ -53,13 +53,13 @@ const BULLET = /^\s*[-•*]\s+/
 export function letterBlocks(body: string): Block[] {
   const out: Block[] = []
   for (const part of paragraphs(body)) {
-    for (const line of part.split('\n').map((l) => l.trimEnd()).filter((l) => l.trim())) {
+    for (const [i, line] of part.split('\n').map((l) => l.trimEnd()).filter((l) => l.trim()).entries()) {
       const item = BULLET.test(line)
       const last = out.at(-1)
       const text = item ? line.replace(BULLET, '') : line.trim()
       if (item && last && 'list' in last) last.list.push(text)
       else if (item) out.push({ list: [text] })
-      else if (last && 'lines' in last && line !== part.split('\n').find((l) => l.trim())?.trimEnd()) last.lines.push(text)
+      else if (i && last && 'lines' in last) last.lines.push(text)
       else out.push({ lines: [text] })
     }
   }

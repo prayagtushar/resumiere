@@ -110,8 +110,10 @@ function bareUrl(url: string): string {
 /** A star behind a letter or a digit is only a star, as in "Physics A*" and "a 4* hotel". */
 const BOLD = String.raw`(?:(?<![\p{L}\p{N}])\*\*|\*\*(?=[\p{L}\p{N}]))(?!\s)(.+?)\*\*(?!\*)`
 const ITALIC = String.raw`(?<![\p{L}\p{N}*])\*(?![\s*])((?:[^*]|\*\*)+?)\*(?![\p{L}\p{N}*])`
+/** [text](url). The address may have a pair of brackets in it, as those of Wikipedia do. */
+export const LINKED = String.raw`\[([^[\]]+)\]\(((?:[^()\s]|\([^()\s]{0,200}\)|\(){1,2000})\)`
 /** What the form writes inside a text: **bold**, *italic*, [text](url) and bare links. */
-export const MARKS = new RegExp(String.raw`${BOLD}|${ITALIC}|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])`, 'gu')
+export const MARKS = new RegExp(String.raw`${BOLD}|${ITALIC}|${LINKED}|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])`, 'gu')
 /** The words of a link can be bold as well, but have no link in them. */
 export const STYLES = new RegExp(`${BOLD}|${ITALIC}`, 'gu')
 /** Without the stars of bold and italic. */
@@ -137,7 +139,7 @@ const ITEM = /^(?:[-–—•*·▪◦‣]\s|\d{1,2}[.)]\s)/
 /** The lines of a paragraph, without the breaks a paste brought along: those of a page that was narrower. */
 function unwrapped(p: string): string {
   const lines = p.split('\n').map((l) => l.trim())
-  const widest = Math.max(...lines.map((l) => l.length))
+  const widest = lines.reduce((n, l) => Math.max(n, l.length), 0)
   const long = (i: number): boolean => lines[i].length >= 50
   const ends = (i: number): boolean => /[.!?:;]$/.test(lines[i])
   // The next word had no room there. Two sentences on two lines say the same, so one line has to stop in the middle.

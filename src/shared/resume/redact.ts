@@ -20,7 +20,7 @@ export const EMAIL = new RegExp(`(?:[\\p{L}\\p{N}._%+&#-]${TEX}){1,80}@(?:${TEX}
 // runs are left alone, since resumes are full of dates and amounts.
 export const PHONE = /(?<=tel:)[+\d][\d().\s-]{5,}\d|\+1[ ().~-]{0,3}\d{3}[ ().~-]{0,3}\d{3}[ .~-]{0,3}\d{4}(?!\d)|(?<![\d.,$€£-])1[-. ]\d{3}[-. ]\d{3}[-. ]\d{4}(?!\d|[.-]\d)|\+\d(?:[\d()~-]|[^\S\n]|\.(?!\s)){5,}\d\d|\(\d{2,4}\)[\s~-]*\d{3,4}[\s.~-]*\d{3,5}|(?<!\d|\d[.-])(?:\d{3}(?:[-.\s~/]|\s?[·•∙]\s?)\d{3,4}(?:[-.\s~]|\s?[·•∙]\s?)\d{4}|(?!\d{3}00[-\s~]\d{3,4}00(?!\d))\d{5}[-\s~]\d{5,6})(?!\d|[.-]\d)/g
 
-const CHAT = String.raw`(?:https?:\/\/)?(?:[\w-]+\.)*(?:(?:wa\.me|whatsapp\.com|signal\.me|viber\.com)\/|t\.me\/(?=\+|%2B))[^\s()[\]{}<>"]*\d{7}[^\s()[\]{}<>"]*`
+const CHAT = String.raw`(?:https?:\/\/)?(?:[\w-]{1,30}\.){0,3}(?:(?:wa\.me|whatsapp\.com|signal\.me|viber\.com)\/|t\.me\/(?=\+|%2B))[^\s()[\]{}<>"]{0,200}?\d{7}[^\s()[\]{}<>"]*`
 /** A phone number that is a link: "https://wa.me/919876543210". */
 export const CHAT_LINK = new RegExp(CHAT, 'gi')
 /** Whether an address only leads to somebody's phone. */

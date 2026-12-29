@@ -1,7 +1,7 @@
 import { newNumbers } from './applyEdit'
 import { gapsIn } from './gaps'
 import { mend } from './grammar'
-import { MARKS, unstar } from './tex'
+import { LINKED, MARKS, unstar } from './tex'
 
 /**
  * What the language model on the Mac is asked, and which of its answers are good enough to use. It is a small one:
@@ -52,7 +52,7 @@ const shortenSummary = (words: number): string => `You shorten the summary at th
 Original: I am a friendly and hard working person and I have 5 years experience as a cook in busy kitchens, I love food and people. I want to work in a hotel.
 Shorter summary: Cook with 5 years in busy kitchens, looking for a role in a hotel.`
 
-const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g
+const LINK = new RegExp(LINKED, 'g')
 const words = (t: string): number => t.split(/\s+/).filter(Boolean).length
 /** What it gets to read: without marks, which it would copy to where they don't belong. */
 export const plain = (t: string): string => unstar(t.replace(LINK, '$1')).trim()

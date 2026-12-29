@@ -2,7 +2,7 @@ import { townOnly } from './address'
 import { clean, visible } from './templates/common'
 import { isReferees, withoutPersonal } from './personal'
 import { CHAT_LINK, eachPhone, isCall, PHONE } from './redact'
-import { linkTo, MARKS, paragraphs, prettyUrl, STYLES, unstar } from './tex'
+import { LINKED, linkTo, MARKS, paragraphs, prettyUrl, STYLES, unstar } from './tex'
 import type { ResumeData, Section } from './types'
 
 const esc = (t: string): string => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -96,7 +96,7 @@ dd:only-child{grid-column:1/-1}
 function without(number: RegExp, text: string): string {
   const mark = '\uE000'
   const marked = text
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (whole, label: string, url: string) => (isCall(url) ? label : whole))
+    .replace(new RegExp(LINKED, 'g'), (whole, label: string, url: string) => (isCall(url) ? label : whole))
     .replace(CHAT_LINK, mark)
     // The number in any other link belongs to its address.
     .split(/(\]\([^)\s]*\)|https?:\/\/[^\s)]+)/)
@@ -165,7 +165,7 @@ export function toWebPage(raw: ResumeData, accent = '1E4E9C'): string {
   const name = b.name.trim() || 'Resume'
   const title = [name, b.headline.trim()].filter(Boolean).join(' – ')
   const summary = data.sections.find((s) => s.kind === 'text' && s.body.trim())
-  const about = summary?.kind === 'text' ? unstar(summary.body.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')).replace(/\s+/g, ' ').trim() : ''
+  const about = summary?.kind === 'text' ? unstar(summary.body.replace(new RegExp(LINKED, 'g'), '$1')).replace(/\s+/g, ' ').trim() : ''
   const contact = [
     b.email.trim() && link(`mailto:${b.email.trim()}`, b.email.trim()),
     esc(townOnly(b.location)),

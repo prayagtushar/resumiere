@@ -94,6 +94,7 @@ function job(v: unknown): { job?: JobInfo } {
     link: str(j.link, 2000),
     status: STATUSES.find((s) => s.id === j.status)?.id ?? 'preparing',
     sent: day(j.sent),
+    ...(day(j.sent) && day(j.unsent) && { unsent: day(j.unsent) }),
     ...(day(j.closes) && { closes: day(j.closes) }),
     ...(day(j.followed) && { followed: day(j.followed) }),
     ...(day(j.interview) && { interview: day(j.interview), ...(typeof j.interviewAt === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(j.interviewAt) && { interviewAt: j.interviewAt }) }),

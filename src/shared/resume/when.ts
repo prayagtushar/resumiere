@@ -66,7 +66,15 @@ export function readDay(text: string, dayFirst = false, past = false, now = new 
  * the one within a working day: 9 is in the morning, 2 in the afternoon.
  */
 export function readTime(text: string): string {
-  const said = text.toLowerCase().replace(/\s+/g, '').replace(/^(?:at|from)/, '').replace(/^(\d.*?)(?:[-–—]|to|until)\d.*$/, '$1')
+  const whole = text.toLowerCase().replace(/\s+/g, '').replace(/^(?:at|from)/, '')
+  const [, first = whole, end = ''] = whole.match(/^(\d.*?)(?:[-–—]|to|until)(\d.*)$/) ?? []
+  // "7-8 pm" is all in the evening, "11-1 pm" isn't.
+  const half = /\d$/.test(first) && end.match(/\d([ap])\.?(?:m\.?)?$/)?.[1]
+  if (half) {
+    const [same, other] = [half, half === 'p' ? 'a' : 'p'].map((x) => readTime(first + x))
+    return same && same > readTime(end) ? other : same
+  }
+  const said = first
   if (/^(?:12)?(?:noon|midday)$/.test(said)) return '12:00'
   const m = said.match(/^(\d\d??)(?:[:.h]?([0-5]\d))?(?:([ap])\.?(?:m\.?)?|h|hrs?|o['’]?clock)?$/)
   const h = Number(m?.[1] ?? 24)

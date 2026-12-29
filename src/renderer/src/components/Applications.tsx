@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Briefcase, Copy, FolderOpen, Mail, MessagesSquare, Plus } from 'lucide-react'
 import type { FileNode } from '../../../shared/ipc'
-import { applicationTable, closesWhen, closingSoon, daysSince, hasFollowed, interviewed, interviewWhen, isApplication, needsFollowUp, sentLabel, STATUSES, today, webLink, withStatus } from '../../../shared/resume/job'
+import { applicationTable, closesWhen, closingSoon, daysSince, hasFollowed, interviewed, interviewWhen, isApplication, needsFollowUp, sentLabel, sentOn, STATUSES, today, webLink, withStatus } from '../../../shared/resume/job'
 import { matchJob, resumeText } from '../../../shared/resume/jd'
 import { shownResume } from '../../../shared/resume/shown'
 import { afterNote, noteKinds, type NoteKind } from '../../../shared/resume/note'
@@ -82,7 +82,7 @@ export function Applications(p: Props) {
           const job = changed[abs]?.doc === doc ? changed[abs].job : doc.job
           return isApplication(job) ? [{ abs, file: abs.split('/').pop()!.replace(/\.resume$/, ''), job, doc }] : []
         })
-        .sort((a, b) => (b.job.sent || '9').localeCompare(a.job.sent || '9') || a.job.company.localeCompare(b.job.company)),
+        .sort((a, b) => (sentOn(b.job) || '9').localeCompare(sentOn(a.job) || '9') || a.job.company.localeCompare(b.job.company)),
     [p.docs, p.open, changed]
   )
 
@@ -110,7 +110,7 @@ export function Applications(p: Props) {
   const wanted = filter.toLowerCase().split(/\s+/).filter(Boolean)
   const shown = rows.filter((r) => wanted.every((w) => `${r.job.company} ${r.job.role} ${r.file} ${r.job.notes}`.toLowerCase().includes(w)))
 
-  const sentLately = rows.filter((r) => r.job.status !== 'preparing' && (daysSince(r.job.sent) ?? 7) < 7).length
+  const sentLately = rows.filter((r) => (daysSince(sentOn(r.job)) ?? 7) < 7).length
   const copyList = async (): Promise<void> => {
     const { html, text } = applicationTable(shown.map((r) => ({ ...r.job, company: r.job.company || r.file })))
     try {

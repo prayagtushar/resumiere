@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyAddress, askedReference, askedSubject, chatNumber, shownNumber, wholeNumber } from '../src/shared/resume/byMail'
+import { applyAddress, askedReference, askedSubject, chatNumber, filledSubject, shownNumber, wholeNumber } from '../src/shared/resume/byMail'
 
 describe('the address to apply at', () => {
   const at = (post: string): string | null => applyAddress(post)
@@ -33,6 +33,28 @@ describe('what the subject has to say', () => {
     expect(askedSubject('Use the subject: "Night Baker"')).toBe('Night Baker')
     expect(askedSubject('Subject matter experts in “food safety” are welcome.')).toBe('')
     expect(askedSubject('Please put the job title in the subject line.')).toBe('')
+  })
+  it('has their name and the job where the post leaves them open', () => {
+    const put = (said: string, role = 'Office Manager'): string => filledSubject(said, 'Dana Whitfield', role)
+    for (const [said, is] of [
+      ['Office Manager - Your Name', 'Office Manager - Dana Whitfield'],
+      ['Your Full Name – Job Title', 'Dana Whitfield – Office Manager'],
+      ['[Your Name] - [Position]', 'Dana Whitfield - Office Manager'],
+      ['Application for <Job Title>: <Name>', 'Application for Office Manager: Dana Whitfield'],
+      ['Name_Position Applied For', 'Dana Whitfield_Office Manager'],
+      ['Chef (your name)', 'Chef Dana Whitfield'],
+      ['Application from YourName', 'Application from Dana Whitfield'],
+      ['Office Manager - <Location>', 'Office Manager - [Location]'],
+      ['Office Manager - [years of experience]', 'Office Manager - [years of experience]'],
+      // Nothing open.
+      ['Host 2026', 'Host 2026'],
+      ['Brand Name Manager', 'Brand Name Manager'],
+      ['Sales Executive (Nagpur)', 'Sales Executive (Nagpur)'],
+      ['', '']
+    ])
+      expect(put(said), said).toBe(is)
+    expect(put('Name - Position', '')).toBe('Dana Whitfield - [job title]')
+    expect(filledSubject('Host - Your Name', '', '')).toBe('Host - [your name]')
   })
   it('has the reference they ask for', () => {
     expect(askedReference('Please quote reference HR/204 when applying.')).toBe('HR/204')

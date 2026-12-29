@@ -150,6 +150,8 @@ export async function again(files: Record<string, string>, open: string, setting
       return typeof p === 'string' ? p : p()
     },
     pasteboardFiles: async () => [],
+    mailApp: async () => ({ name: 'Mail', attaches: true }),
+    answers: async () => [],
     onMenuCommand: (cb: (c: string) => void) => ((onMenu = cb), () => {}),
     onOpenRequest: (cb: typeof onOpen) => ((onOpen = cb), () => {})
   }

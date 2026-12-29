@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { applicationTable, applicationName, closesWhen, closingSoon, daysSince, emptyJob, isApplication, needsFollowUp, webLink, withStatus } from '../src/shared/resume/job'
+import { applicationTable, applicationName, closesWhen, closingSoon, daysSince, emptyJob, isApplication, needsFollowUp, sentLabel, sentOn, webLink, withStatus } from '../src/shared/resume/job'
 import { applyAddress } from '../src/shared/resume/byMail'
 import { extractKeywords } from '../src/shared/resume/jd'
 import { closingDay, justPost, readPost } from '../src/shared/resume/readPost'
-import { parseResume, resumeLosses } from '../src/shared/resume/parse'
+import { fileText, parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { sampleFor } from '../src/shared/resume/samples'
 import type { JobInfo } from '../src/shared/resume/types'
 
@@ -26,8 +26,25 @@ describe('job applications', () => {
   })
   it('dates it the day it is sent, and keeps a date already there', () => {
     expect(withStatus(emptyJob(), 'sent', now).sent).toBe('2026-12-24')
-    expect(withStatus({ ...emptyJob(), sent: '2026-12-01' }, 'sent', now).sent).toBe('2026-12-01')
+    expect(withStatus({ ...emptyJob(), status: 'sent', sent: '2026-12-01' }, 'interview', now).sent).toBe('2026-12-01')
     expect(withStatus(emptyJob(), 'preparing', now).sent).toBe('')
+  })
+  it('reads who is wanted in a recruiter’s mail, not who sent it', () => {
+    const mail = (sign: string, text = 'I came across your resume on Indeed and think you would be a great fit for a Medical Assistant position at Cedar Clinic in Reno, NV.'): string => `Hi Dana,\n\n${text}\n\nAre you available for a call this week?\n\n${sign}`
+    for (const sign of ['Thanks,\nTom Beck\nTalent Acquisition Specialist | Cedar Clinic', 'Best regards\nTom Beck\nSenior Recruiter\nOrbit Staffing\n(303) 555-0142', 'Thanks & Regards,\nPriya N\nHR Executive'])
+      expect(readPost(mail(sign)), sign).toEqual({ role: 'Medical Assistant', company: 'Cedar Clinic' })
+    expect(readPost(mail('Kind regards,\nTom Beck\nHead of People\nHarbor House', 'We are looking for a Line Cook to join our kitchen.'))).toEqual({ role: 'Line Cook', company: 'Harbor House' })
+  })
+  it('forgets the day of one that was marked sent by mistake', () => {
+    const later = new Date(2026, 11, 29)
+    const back = withStatus(withStatus(emptyJob(), 'sent', now), 'preparing', now)
+    expect([sentOn(back), sentLabel(back, later), applicationTable([back]).text.includes('2026')]).toEqual(['', '', false])
+    expect(withStatus(back, 'sent', later)).toEqual({ ...emptyJob(), status: 'sent', sent: '2026-12-29' })
+    // "Preparing" was the slip, and is put right at once.
+    const slip = withStatus({ ...emptyJob(), status: 'sent', sent: '2026-12-01' }, 'preparing', later)
+    expect(withStatus(slip, 'sent', later)).toEqual({ ...emptyJob(), status: 'sent', sent: '2026-12-01' })
+    const doc = { format: 'resume-builder' as const, version: 1 as const, template: 'classic', font: null, data: sampleFor('classic') }
+    expect(parseResume(fileText({ ...doc, job: slip }), ['classic'])!.job).toEqual(slip)
   })
   it('knows when one closes, as long as it is not sent', () => {
     const j = { ...emptyJob(), company: 'Acme', closes: '2026-12-26' }

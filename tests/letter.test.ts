@@ -29,7 +29,7 @@ describe('cover letter', () => {
   })
   it('is dated the day it was sent, in the paper’s style', () => {
     const d = make()
-    expect(letterDate({ ...d, job: { ...d.job!, sent: '2026-12-01' } }, NOW)).toBe('December 1, 2026')
+    expect(letterDate({ ...d, job: { ...d.job!, status: 'sent', sent: '2026-12-01' } }, NOW)).toBe('December 1, 2026')
     expect(letterDate({ ...d, page: { paper: 'a4', fit: 0 } }, NOW)).toBe('24 December 2026')
   })
   it('reads paragraphs, line breaks and bullets', () => {
@@ -40,7 +40,10 @@ describe('cover letter', () => {
     expect(letterGaps(letterOutline({ company: 'Acme', role: 'SRE' }))).toHaveLength(3)
   })
   it('offers a greeting by name when it is addressed to a person', () => {
-    const to = (first: string, greeting = 'Dear Hiring Manager,'): string | null => greetingFor({ ...newLetter(), to: `${first}\nHead of Operations\nWillow Bank`, greeting })
+    const to = (first: string, greeting = 'Dear Hiring Manager,', company = ''): string | null => greetingFor({ ...newLetter(), to: `${first}\nHead of Operations\nWillow Bank`, greeting }, company)
+    // The company isn't somebody.
+    for (const [firm, company] of [['Harbor House', ''], ['Copper Kettle', 'Copper Kettle'], ['Alder & Finch', 'Alder & Finch'], ['Copper Kettle', 'Copper Kettle Foods Ltd'], ['Juniper Freight', '']]) expect(to(firm, undefined, company), firm).toBeNull()
+    expect(to('Ms. Jane House', undefined, 'Harbor House')).toBe('Dear Ms. House,')
     expect(to('Ms. Dana Whitfield')).toBe('Dear Ms. Whitfield,')
     expect(to('Dr Lee')).toBe('Dear Dr. Lee,')
     expect(to('Professor Ana de la Cruz')).toBe(null)

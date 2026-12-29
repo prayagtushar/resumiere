@@ -71,9 +71,16 @@ export function interviewWhen(j: JobInfo, a4 = false, now = new Date()): string 
   return when && j.interviewAt ? `${when} at ${clock(j.interviewAt, a4).replace(':00 ', ' ')}` : when
 }
 
-/** Moving to "Sent" fills in today, unless a date is already there. */
+/** The day it was sent, or empty while it isn't. */
+export const sentOn = (j: JobInfo | undefined): string => (j && j.status !== 'preparing' ? j.sent : '')
+
+/** Moving to "Sent" fills in today, unless a date is already there. One that was taken back keeps its date for the rest of
+ *  that day, in case "Preparing" was the slip; after that it was never sent. */
 export function withStatus(j: JobInfo, status: JobStatus, now = new Date()): JobInfo {
-  return { ...j, status, sent: status !== 'preparing' && !j.sent && j.status === 'preparing' ? today(now) : j.sent }
+  const { unsent, ...rest } = j
+  if (status === j.status) return j
+  if (status === 'preparing') return { ...rest, status, ...(j.sent ? { unsent: today(now) } : {}) }
+  return { ...rest, status, sent: j.status === 'preparing' && (!j.sent || unsent !== today(now)) ? today(now) : j.sent }
 }
 
 /** The web address in a saved link, or null when it is something else ("LinkedIn", "from Ana"). */
@@ -101,7 +108,7 @@ export function applicationTable(jobs: JobInfo[]): { html: string; text: string 
   const closes = jobs.some((j) => j.status === 'preparing' && j.closes)
   const rows = [
     ['Company', 'Role', 'Status', ...(closes ? ['Closes'] : []), 'Sent', 'Followed up', 'Interview', 'Job post', 'Notes'],
-    ...jobs.map((j) => [j.company, j.role, statusLabel(j.status), ...(closes ? [(j.status === 'preparing' && j.closes) || ''] : []), j.sent, j.followed && j.followed >= j.sent ? j.followed : '', [j.interview, j.interview && j.interviewAt].filter(Boolean).join(' '), webLink(j.link) ?? j.link, j.notes].map(one))
+    ...jobs.map((j) => [j.company, j.role, statusLabel(j.status), ...(closes ? [(j.status === 'preparing' && j.closes) || ''] : []), sentOn(j), j.followed && j.followed >= j.sent ? j.followed : '', [j.interview, j.interview && j.interviewAt].filter(Boolean).join(' '), webLink(j.link) ?? j.link, j.notes].map(one))
   ]
   const cell = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   return {

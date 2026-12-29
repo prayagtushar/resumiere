@@ -1,9 +1,10 @@
 import type { FormAnswer } from '../ipc'
 import { detailLines, detailsFor } from './askedFor'
-import { applyAddress, askedReference, askedSubject, chatNumber, shownNumber, signedBy, wholeNumber } from './byMail'
+import { mentions, saysKind } from './company'
+import { applyAddress, askedReference, askedSubject, chatNumber, filledSubject, shownNumber, signedBy, wholeNumber } from './byMail'
 import { draftChat, draftMail } from './draft'
 import { daysSince, hasFollowed, interviewed, today, withStatus } from './job'
-import { greetingFor, letterGaps, letterText } from './letter'
+import { greetingFor, isAnybody, letterGaps, letterText } from './letter'
 import { isFinished } from './letterReuse'
 import { signedName } from './name'
 import { refereesOf } from './personal'
@@ -56,11 +57,13 @@ export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = [])
     const [y, m, d] = iso.split('-').map(Number)
     return y && m && d ? ` on ${new Date(y, m - 1, d).toLocaleDateString(doc.page?.paper === 'a4' ? 'en-GB' : 'en-US', { month: 'long', day: 'numeric' })}` : ''
   }
-  // "today" the same evening, the date after that.
-  const met = daysSince(job?.interview ?? '')
   const post = role ? `the ${role} position${company ? ` at ${company}` : ''}` : company ? `a position at ${company}` : 'the position'
-  const named = letter ? (greetingFor(letter) ?? letter.greeting.trim()) : ''
-  const hello = named && !/hiring manager/i.test(named) ? named : ''
+  const named = letter ? (greetingFor(letter, company) ?? letter.greeting.trim()) : ''
+  // Nobody writes "Dear Harbor House" or "To Whom It May Concern" to somebody they have met.
+  const nobody = isAnybody(named) || letterGaps(named).length > 0 || (company !== '' && mentions(named, company).length > 0)
+  const met = daysSince(job?.interview ?? '')
+  const first = ['apply', 'chat'].includes(kind) || (['follow-up', 'withdraw'].includes(kind) && !job?.interview)
+  const hello = named && !/hiring manager/i.test(named) && (first ? !letterGaps(named).length : !nobody) ? named : ''
   const name = signedName(data.basics.name)
   const phone = data.basics.phone.trim()
   const sign = ['Kind regards,', name, phone].filter(Boolean).join('\n')
@@ -68,7 +71,8 @@ export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = [])
   const to = `${job?.notes ?? ''} ${letter?.to ?? ''}`.match(EMAIL)?.[0].replace(/\.$/, '') ?? ''
   if (kind === 'apply' || kind === 'chat') {
     const ref = askedReference(job?.post ?? '')
-    const from = signedBy(job?.post ?? '')
+    const signed = signedBy(job?.post ?? '')
+    const from = saysKind(signed) || (company && (mentions(signed, company).length || mentions(company, signed).length)) ? '' : signed
     const asked = detailsFor(job?.post ?? '', data, answers)
     const details = asked.length ? `The details you asked for:\n${detailLines(asked)}` : ''
     // A chat is read on a phone: who, for what, and the file.
@@ -80,7 +84,7 @@ export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = [])
       }
     return {
       to: applyAddress(job?.post ?? '') ?? to,
-      subject: askedSubject(job?.post ?? '') || `${role ? `Application for ${role}` : 'Job application'}${ref ? ` (${ref})` : ''}${name ? `: ${name}` : ''}`,
+      subject: filledSubject(askedSubject(job?.post ?? ''), name, role) || `${role ? `Application for ${role}` : 'Job application'}${ref ? ` (${ref})` : ''}${name ? `: ${name}` : ''}`,
       // A finished letter is the message. It has no phone number on it, for the page around it does.
       body: isFinished(letter)
         ? [[letterText(doc).trim(), phone].filter(Boolean).join('\n'), details].filter(Boolean).join('\n\n')

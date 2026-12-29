@@ -111,9 +111,9 @@ import {
 import type { PageSetup } from '../../shared/resume/types'
 import { IMPORTS, OPENS, OWN_COPY, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MacModel, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
 import type { FontChoice, JobInfo, ResumeData, ResumeDoc } from '../../shared/resume/types'
-import { letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
+import { gapsIn, letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
 import { putIn } from '../../shared/resume/ownLines'
-import { isFinished, isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
+import { goesAlong, isFinished, isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
 import { formPieces, PROFILE, profilePieces } from '../../shared/resume/pieces'
 import { LetterPane, type EarlierLetter } from './components/LetterPane'
 import { FIT_STEPS, renderResume, renderers, TEXT_SIZES, withTemplate } from '../../shared/resume/templates'
@@ -852,8 +852,8 @@ export default function App(): React.JSX.Element {
   /** Letters that name another company on purpose. That is asked once. */
   const meantIt = useRef(new Set<string>())
   const letterReady = async (): Promise<boolean> => {
-    const gaps = letterGaps(resume?.letter?.body ?? '')
-    if (gaps.length && !(await confirm(`The letter still has ${gaps.length === 1 ? 'a gap' : `${gaps.length} gaps`} to fill in.\n\n${gaps.slice(0, 3).map((g) => g.text).join('\n')}`, 'Use it anyway'))) return false
+    const gaps = resume?.letter ? gapsIn(resume.letter) : []
+    if (gaps.length && !(await confirm(`The letter still has ${gaps.length === 1 ? 'a gap' : `${gaps.length} gaps`} to fill in.\n\n${gaps.slice(0, 3).join('\n')}`, 'Use it anyway'))) return false
     const meant = `${docKeyRef.current} ${stray}`
     if (!stray || meantIt.current.has(meant)) return true
     if (!(await confirm(`The letter names ${stray}.\n\nThat is another application${job.company.trim() ? `; this one is for ${job.company.trim()}` : ''}.`, 'Use it anyway'))) return false
@@ -2114,9 +2114,10 @@ export default function App(): React.JSX.Element {
       const { base: _base, closes, ...details } = input
       // One that was sent a while ago can have a phone number that is no longer yours.
       const gone = outdated(base, oldDetails)
-      // A letter written for one company doesn't go along to the next.
+      // A letter written for one company doesn't go along to the next, whether or not they said which it was for.
       const { letter, ...rest } = withDetails(base, gone)
-      const made: ResumeDoc = { ...rest, ...(letter && !base.job?.company.trim() ? { letter } : {}), job: { ...emptyJob(), ...details, ...(closes && { closes }) } }
+      const along = letter && !base.job?.company.trim() && goesAlong(letter, input.company, toMarkdown(base.data))
+      const made: ResumeDoc = { ...rest, ...(along ? { letter } : {}), job: { ...emptyJob(), ...details, ...(closes && { closes }) } }
       const file = await wsOp('new-application', rel?.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: applicationName(input.company, input.role), content: fileText(made) })
       if (!file) return
       setDialog(null)
@@ -2128,6 +2129,7 @@ export default function App(): React.JSX.Element {
         setPane('assistant')
       } else openReview('job')
       if (gone.length) notify(`It has your new ${calledDetails(gone)}. ${from ? `“${stem(from)}”` : 'The resume it comes from'} still had the old.`, 'hint')
+      else if (!along && !base.job?.company.trim() && isWritten(letter)) notify(`The cover letter in ${from ? `“${stem(from)}”` : 'the resume it comes from'} stays there, as it was written for another job. You can start from it under Letter.`, 'hint')
     } catch (e) {
       notify(String(e), true)
     }

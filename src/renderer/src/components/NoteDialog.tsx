@@ -60,6 +60,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const to = useRef<HTMLInputElement>(null)
+  const subject = useRef<HTMLInputElement>(null)
   const text = useRef<HTMLTextAreaElement>(null)
   // "Send your resume with your current CTC and notice period": what you answered before is filled in.
   const applying = first === 'apply' || first === 'chat'
@@ -84,11 +85,16 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
     text.current!.setSelectionRange(...(gap ?? [0, 0]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mine])
-  const gaps = letterGaps(v.body)
+  // "Office Manager - [location]": what a post wants in the subject can be left open too.
+  const inSubject = kind === 'chat' ? [] : letterGaps(v.subject)
+  const inText = letterGaps(v.body)
+  const gaps = [...inSubject, ...inText]
   const whole = kind === 'chat' ? chatWhole(doc, v.to) : ''
   const nextGap = (): void => {
-    const el = text.current!
-    const gap = gaps.find((g) => g.at >= el.selectionEnd) ?? gaps[0]
+    const line = inSubject.length > 0 && document.activeElement !== subject.current
+    const el = line || !inText.length ? subject.current! : text.current!
+    const here = el === subject.current ? inSubject : inText
+    const gap = here.find((g) => g.at >= el.selectionEnd!) ?? here[0]
     el.focus()
     el.setSelectionRange(gap.at, gap.at + gap.text.length)
   }
@@ -169,7 +175,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
           ) : (
             <label className="block">
               <span className="label">Subject</span>
-              <input className="field" value={v.subject} title={v.subject} onChange={(e) => setV({ ...v, subject: e.target.value })} />
+              <input ref={subject} className="field" value={v.subject} title={v.subject} onChange={(e) => setV({ ...v, subject: e.target.value })} />
             </label>
           )}
         </div>

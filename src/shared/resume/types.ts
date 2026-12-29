@@ -113,6 +113,8 @@ export interface JobInfo {
   status: JobStatus
   /** YYYY-MM-DD, or empty. */
   sent: string
+  /** The day it was set back to "Preparing": the one above doesn't count then. */
+  unsent?: string
   /** The last day to apply, if there is one. */
   closes?: string
   /** The last day you followed up, once you have. */

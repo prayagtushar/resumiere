@@ -1,4 +1,4 @@
-import { daysSince, statusLabel, webLink, whenIs } from './job'
+import { daysSince, sentOn, statusLabel, webLink, whenIs } from './job'
 import type { JobInfo } from './types'
 
 export interface Application {
@@ -59,7 +59,7 @@ export function earlier(apps: Application[], now: Pick<JobInfo, 'company' | 'rol
     if (!company || plain(a.job.company) !== company) continue
     // A chain looks for the same people in many towns: two posts on one site are two jobs.
     if (role && plain(a.job.role) === role && !onSite) return { ...a, same: true }
-    if (!there || a.job.sent > there.job.sent) there = a
+    if (!there || sentOn(a.job) > sentOn(there.job)) there = a
   }
   return there && { ...there, same: false }
 }

@@ -6,7 +6,8 @@ import type { Settings } from '../../../shared/ipc'
 import { newNumbers } from '../../../shared/resume/applyEdit'
 import { aiText, canDraft } from '../../../shared/resume/exports'
 import { replaceAll } from '../../../shared/resume/find'
-import { greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
+import { gapsIn, greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
+import { sentOn } from '../../../shared/resume/job'
 import { reuseLetter } from '../../../shared/resume/letterReuse'
 import { calledDetails, type Detail } from '../../../shared/resume/details'
 import type { JobInfo, Letter, ResumeDoc } from '../../../shared/resume/types'
@@ -143,6 +144,13 @@ export function LetterPane(p: Props) {
 
   /** The gap after the caret, or the first one. */
   const nextGap = (): void => {
+    if (!letterGaps(letter?.body ?? '').length) {
+      // Only above or below the text: "Dear [Name],".
+      for (const el of form.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-letter-to], [data-letter-greeting], [data-letter-closing]') ?? []) {
+        const [gap] = letterGaps(el.value)
+        if (gap) return (el.focus(), el.setSelectionRange(gap.at, gap.at + gap.text.length))
+      }
+    }
     const el = form.current?.querySelector<HTMLTextAreaElement>('[data-letter-body] textarea')
     const after = el ? letterGaps(el.value).findIndex((g) => g.at >= el.selectionEnd) : -1
     selectGap(Math.max(after, 0))
@@ -232,11 +240,11 @@ export function LetterPane(p: Props) {
     )
 
   const set = (patch: Partial<Letter>): void => p.onChange({ ...letter, ...patch })
-  const gaps = letterGaps(letter.body)
+  const gaps = gapsIn(letter)
   const words = wordCount(letter.body)
   const added = drafted ? newNumbers(aiText(doc.data) + job.post, letter.body) : []
   const company = job.company.trim()
-  const hello = greetingFor(letter)
+  const hello = greetingFor(letter, company)
   const show = (text: string): void => {
     const at = letter.body.indexOf(text)
     if (at >= 0) select(at, text.length)
@@ -345,7 +353,7 @@ export function LetterPane(p: Props) {
           </div>
           <label className="block">
             <span className="label">Sign-off</span>
-            <input className="field" placeholder="Sincerely," value={letter.closing} onChange={(e) => set({ closing: e.target.value })} />
+            <input data-letter-closing className="field" placeholder="Sincerely," value={letter.closing} onChange={(e) => set({ closing: e.target.value })} />
           </label>
           {tips.length > 0 && (
             <ul className="space-y-1.5" data-testid="letter-tips">
@@ -362,7 +370,7 @@ export function LetterPane(p: Props) {
               ))}
             </ul>
           )}
-          <p className="text-[11.5px] text-fg-faint">Dated {job.sent ? 'the day you marked it sent' : 'today, until you mark it sent in Job match'}.</p>
+          <p className="text-[11.5px] text-fg-faint">Dated {sentOn(job) ? 'the day you marked it sent' : 'today, until you mark it sent in Job match'}.</p>
         </div>
       </div>
     </div>

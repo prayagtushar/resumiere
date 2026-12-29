@@ -38,6 +38,9 @@ describe('an hour as people type it', () => {
   it('stays within a working day where AM or PM is left out', () => {
     expect(['7', '8:15', '11', '12', '1', '6:45', '19', '0:30', '12am', '12pm', '6am', '8pm', 'noon', '12 noon'].map(readTime)).toEqual(['07:00', '08:15', '11:00', '12:00', '13:00', '18:45', '19:00', '00:30', '00:00', '12:00', '06:00', '20:00', '12:00', '12:00'])
   })
+  it('takes the start of a time span, on the right side of noon', () => {
+    for (const [said, is] of [['7-8 pm', '19:00'], ['7pm-8pm', '19:00'], ['9-10 AM', '09:00'], ['11-1 pm', '11:00'], ['11-12 pm', '11:00'], ['12-1 pm', '12:00'], ['10 to 2pm', '10:00'], ['7:30–8:15 p.m.', '19:30'], ['10–11', '10:00'], ['2-3', '14:00'], ['9 to 5', '09:00']]) expect(readTime(said), said).toBe(is)
+  })
   it('is nothing until it says one', () => {
     for (const t of ['', '2:', '2:3', '25', '2:75', 'pm', 'later', '2:30 ET', '12345']) expect(readTime(t), t).toBe('')
   })

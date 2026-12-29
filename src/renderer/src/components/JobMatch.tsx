@@ -10,7 +10,7 @@ import { applyAddress, chatNumber } from '../../../shared/resume/byMail'
 import { and } from '../../../shared/resume/draft'
 import { unmark } from '../../../shared/resume/exports'
 import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
-import { STATUSES, ahead, closesWhen, interviewWhen, isApplication, needsFollowUp, sentLabel, today, webLink, withStatus } from '../../../shared/resume/job'
+import { STATUSES, ahead, closesWhen, interviewWhen, isApplication, needsFollowUp, sentLabel, sentOn, today, webLink, withStatus } from '../../../shared/resume/job'
 import { noteKinds, NOTES, type NoteKind } from '../../../shared/resume/note'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
 import type { JobInfo, JobStatus, ResumeData, ResumeDoc } from '../../../shared/resume/types'
@@ -90,7 +90,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
 
   // A general resume isn't for one job, so the job post comes first and the
   // tracking fields wait until they're used or asked for.
-  const tracked = !!job && (!!(job.sent || job.link || job.notes) || isApplication(job))
+  const tracked = !!job && (!!(sentOn(job) || job.link || job.notes) || isApplication(job))
   const [track, setTrack] = useState(tracked)
   /** Where the post was read from. A resume that isn't for one job doesn't keep it. */
   const [postAt, setPostAt] = useState('')
@@ -307,7 +307,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
               <span className="label">Status</span>
               {status('h-9 w-full')}
             </label>
-            {job.status === 'preparing' && !job.sent ? (
+            {job.status === 'preparing' ? (
               <DayField key="closes" label="Closes on" value={job.closes ?? ''} empty="No date given" a4={a4} onChange={(closes) => onJobChange({ ...job, closes: closes || undefined })} />
             ) : (
               <DayField key="sent" label="Sent on" value={job.sent} empty="Not sent yet" a4={a4} past onChange={(sent) => onJobChange({ ...job, sent })} />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyJob } from '../src/shared/resume/job'
 import { letterOutline, newLetter } from '../src/shared/resume/letter'
-import { isFinished, isWritten, reuseLetter, strayCompany, strayInResume } from '../src/shared/resume/letterReuse'
+import { goesAlong, isFinished, isWritten, reuseLetter, strayCompany, strayInResume } from '../src/shared/resume/letterReuse'
 import { blankData } from '../src/shared/resume/blank'
 import type { JobInfo, Letter, ResumeData } from '../src/shared/resume/types'
 
@@ -27,6 +27,7 @@ describe('starting from an earlier letter', () => {
     expect(isFinished(short)).toBe(true)
     expect(isFinished(newLetter(letterOutline(from)))).toBe(false)
     expect(isFinished(newLetter(' \n'))).toBe(false)
+    for (const gap of [{ greeting: 'Dear [Name],' }, { to: '[Company]' }, { closing: '[Your name]' }]) expect(isFinished({ ...short, ...gap })).toBe(false)
     expect(isFinished(undefined)).toBe(false)
   })
   it('changes the company, and the role where it is the one applied for', () => {
@@ -87,6 +88,47 @@ const worked = (subtitle = 'Brightside Dental', summary = ''): ResumeData => {
     ]
   }
 }
+
+describe('a company that goes by a short name', () => {
+  const said = (body: string, was: string, now: string, resume = ''): { body: string; check: string[]; stray: string | null } => {
+    const { letter, check } = reuseLetter(newLetter(body), job(was, ''), job(now, ''), resume)
+    return { body: letter.body, check, stray: strayCompany(letter, job(now, ''), [was], worked()) }
+  }
+  it('gets the new name there too, and is asked about', () => {
+    expect(said('I would like to work at Marlow International. I have stayed at Marlow hotels since I was a child, and what I admire about Marlow is its staff.', 'Marlow International', 'Harbor Worldwide')).toEqual({
+      body: 'I would like to work at Harbor Worldwide. I have stayed at Harbor Worldwide hotels since I was a child, and what I admire about Harbor Worldwide is its staff.',
+      check: ['I would like to work at Harbor Worldwide.', 'I have stayed at Harbor Worldwide hotels since I was a child, and what I admire about Harbor Worldwide is its staff.'],
+      stray: null
+    })
+    expect(said('Northwind Foods buys here. Northwind opened a store.', 'NORTHWIND FOODS', 'Alder Foods').body).toBe('Alder Foods buys here. Alder Foods opened a store.')
+    expect(said('The University of Westbrook teaches well. Westbrook has a strong record.', 'University of Westbrook', 'Larkfield College').body).toBe('The Larkfield College teaches well. Larkfield College has a strong record.')
+  })
+  it('is left where it means something else', () => {
+    expect(said('I grew up in Cedar Rapids. Cedar Clinic is close.', 'Cedar Clinic', 'Harbor Dental').body).toBe('I grew up in Cedar Rapids. Harbor Dental is close.')
+    expect(said('I ran the Marlow branch of Alder. Marlow International is known.', 'Marlow International', 'Harbor', 'Alder, Marlow, 2019').body).toBe('I ran the Marlow branch of Alder. Harbor is known.')
+  })
+  it('is a slip in a letter, but not when it is this company', () => {
+    const stray = (body: string, own: string, others: string[]): string | null => strayCompany(newLetter(body), job(own, ''), others, worked())
+    expect(stray('What I admire about Marlow is its staff.', 'Harbor Worldwide', ['Marlow International'])).toBe('Marlow International')
+    expect(stray('I would love to join Harbor House.', 'Harbor House', ['Harbor Foods', 'Harbor'])).toBeNull()
+    expect(stray('I grew up in Cedar Rapids.', 'Harbor House', ['Cedar Clinic'])).toBeNull()
+  })
+})
+
+describe('a letter in the resume a new application starts from', () => {
+  const along = (letter: Partial<Letter>, company = 'Cedar Clinic'): boolean => goesAlong({ ...newLetter('I am looking for work at a front desk. At Brightside Dental I saw 60 patients a day in Excel.'), ...letter }, company, 'Receptionist, Brightside Dental. Excel')
+  it('goes along when it was written to nobody in particular, or to them', () => {
+    expect(along({})).toBe(true)
+    expect(along({ greeting: 'Hello,' })).toBe(true)
+    expect(along({ body: 'I would love to join Cedar Clinic as an Office Manager.', to: 'Ana Ruiz', greeting: 'Dear Ana Ruiz,' })).toBe(true)
+    expect(along({ body: 'On Monday I can start. I speak English. [Name the Company here.]' })).toBe(true)
+  })
+  it('stays when it was written to somebody else', () => {
+    expect(along({ body: 'I am applying for the Office Manager position at Harbor House.' })).toBe(false)
+    expect(along({ to: 'Ms. Ana Ruiz\nHarbor House' })).toBe(false)
+    expect(along({ greeting: 'Dear Ms. Ruiz,' })).toBe(false)
+  })
+})
 
 describe('another company left in the letter', () => {
   const letter: Letter = { ...newLetter('I would love to join Cedar Clinic. Our team wrote it all down in Notion.') }

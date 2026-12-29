@@ -33,6 +33,15 @@ export function askedSubject(post: string): string {
   const m = post.match(new RegExp(`\\bsubject(?: line| of (?:the|your) e-?mail)?\\b(?! matter)[^.\\n"“‘]{0,30}${quoted}`, 'i')) ?? post.match(new RegExp(`${quoted}[^.\\n"“‘]{0,30}\\b(?:in|as|for) (?:the |your )?(?:e-?mail )?subject\\b`, 'i'))
   return m?.[1].replace(/[.,;]$/, '').trim() ?? ''
 }
+/** That line with what they know put in: "Office Manager - Your Name". The rest of what it leaves open is a [gap]. */
+export function filledSubject(said: string, name: string, role: string): string {
+  const open = (words: string): RegExp => new RegExp(`(^|[-–—|/,:_&+(\\[<{]\\s*|\\bfrom )(?:your|applicant['’]?s?|candidate['’]?s?|the|my)?\\s*(?:${words})(?=\\s*(?:$|[-–—|/,:_&+)\\]>}]))`, 'gi')
+  const put = (t: string, words: string, by: string, gap: string): string => t.replace(open(words), (_, before: string) => `${before}${by || `[${gap}]`}`)
+  const named = put(said.replace(/yourname/gi, 'your name'), '(?:full |first (?:(?:and|&) last )?|last |sur)?name(?: of (?:the )?(?:applicant|candidate))?|first name,? last name', name, 'your name')
+  const all = put(named, '(?:(?:job|position|role) title|job ?title|(?:position|role|job|post)(?: (?:you are )?(?:applied|applying) for)?|title of (?:the )?(?:job|position|role))', role, 'job title')
+  // What is still in brackets of any kind is theirs to fill in, and what has been isn't.
+  return all.replace(/[[<({]\s*([^[\]<>(){}]{1,60})\s*[\])>}]/g, (whole, inner: string) => (inner === name || inner === role ? inner : /^[<{]/.test(whole) ? `[${inner.trim()}]` : whole)).replace(/\[{2}([^[\]]*)\]{2}/g, '[$1]')
+}
 
 /** What could be a phone number, or a few of them in a row. */
 const DIGITS = /(?:\+\s?|\b00)?\(?\d[\d() .-]*\d/g
@@ -118,8 +127,10 @@ export const shownNumber = (digits: string): string =>
 export function signedBy(post: string): string {
   const [, name = ''] = post.match(/(?:^|\n)[ \t]*(?:(?:thanks|thank you|many thanks|best|kind|warm)[^\n]{0,20}|regards|sincerely|cheers)[,.!]*[ \t]*\n\s*([^\n]{2,40})/i) ?? []
   const said = name.replace(/^(?:mr|ms|mrs|dr)\.? /i, '').replace(/\s*[|,(–-].*$/, '').trim()
-  return /^[A-Z][\p{L}'’.]*(?: [A-Z][\p{L}'’.]*){0,2}$/u.test(said) && !/\b(?:hr|human|team|recruit\w*|talent|manager|executive|hiring|department|consult\w*|staffing|services|solutions|technolog\w*|pvt|ltd|inc|llc|group|company|careers|admin|office|mob(?:ile)?|phone|contact|email)\b/i.test(said) ? said : ''
+  return /^[A-Z][\p{L}'’.]*(?: [A-Z][\p{L}'’.]*){0,2}$/u.test(said) && !/\b(?:hr|human|team|recruit\w*|talent|manager|executive|hiring|department|consult\w*|staffing|services|solutions|technolog\w*|pvt|ltd|inc|llc|group|company|careers|admin|office|mob(?:ile)?|phone|contact|email)\b/i.test(said) && !isFirmIn(post, said) ? said : ''
 }
+/** "Thank you,\nCopper Kettle", from a post that says what it's like to work at Copper Kettle. */
+const isFirmIn = (post: string, name: string): boolean => new RegExp(`\\b(?:[Aa]t|[Jj]oin|[Jj]oining|[Aa]bout) (?:the )?${name}\\b|\\b${name}(?: is (?:hiring|a|an|the|one of)\\b| are\\b| (?:offers|provides|has|needs|welcomes)\\b)`).test(post)
 
 /** The number an employer asks to be quoted: "Please quote reference HR/204". */
 export const askedReference = (post: string): string =>

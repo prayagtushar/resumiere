@@ -1,24 +1,30 @@
 import { streetOf } from './address'
+import { mentions, saysKind } from './company'
 import { aiNote, aiText, unmark } from './exports'
 import { redactContacts } from './redact'
 import { renderResume, TEXT_SIZES, withFallback } from './templates'
 import { signedName } from './name'
 import { bullets, esc, inline, tidyAll } from './templates/common'
 import { prettyUrl } from './tex'
+import { sentOn } from './job'
 import type { JobInfo, Letter, ResumeDoc } from './types'
 
 export const GREETING = 'Dear Hiring Manager,'
 export const newLetter = (body = ''): Letter => ({ to: '', greeting: GREETING, body, closing: 'Sincerely,' })
 
+/** "Dear Hiring Team," and "Hello,": meant for whoever reads it. */
+export const isAnybody = (greeting: string): boolean => !/\p{Lu}/u.test(greeting.trim().slice(1)) || /\b(?:team|hiring|recruit\w*|manager|committee|department|sir|madam|whom)\b/i.test(greeting)
+
 /** A greeting for the person the letter is addressed to, while it still greets nobody in particular.
  *  With no title to go by, the whole name is used: it is never wrong. */
-export function greetingFor(letter: Letter): string | null {
+export function greetingFor(letter: Letter, company = ''): string | null {
   if (letter.greeting.trim() !== GREETING) return null
   const m = /^(?:(Mr|Ms|Mrs|Miss|Mx|Dr|Prof(?:essor)?)\.?\s+)?(\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’.-]*){0,3})(?:,.*)?$/u.exec(letter.to.trim().split('\n')[0].trim())
   if (!m) return null
   const [, title, name] = m
   const words = name.split(/\s+/)
-  // "Willow Bank" and "Hiring Team" have capitals too.
+  // "Willow Bank" and "Hiring Team" have capitals too, and so has the company.
+  if (!title && (saysKind(name) || (company.trim() && (mentions(name, company).length || mentions(company, name).length)))) return null
   if ((!title && words.length < 2) || /\b(?:team|department|dept|hiring|recruit\w*|human|resources|committee|manager|director|head|office|bank|group|inc|llc|ltd|company|corp\w*|university|college|school|hospital|clinic|center|centre|services?|solutions|studio|labs?|the|street|avenue|road)\b/i.test(name)) return null
   return title ? `Dear ${/^(?:miss|prof(?:essor)?)$/i.test(title) ? title.replace(/^prof$/i, 'Prof.') : `${title}.`} ${words.at(-1)},` : `Dear ${name},`
 }
@@ -36,6 +42,9 @@ export const letterOutline = (job?: Pick<JobInfo, 'company' | 'role'>): string =
 
 /** Bits still in [brackets]. A [text](link) is not a gap. */
 export const letterGaps = (body: string): { text: string; at: number }[] => [...body.matchAll(/\[[^\][]+\](?!\()/g)].map((m) => ({ text: m[0], at: m.index }))
+
+/** What is left to fill in anywhere on the page: "Dear [Name]," too. */
+export const gapsIn = (l: Letter): string[] => [l.to, l.greeting, l.body, l.closing].flatMap((t) => letterGaps(t).map((g) => g.text))
 
 export const wordCount = (t: string): number => unmark(t).match(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu)?.length ?? 0
 
@@ -59,7 +68,7 @@ export function letterBlocks(body: string): Block[] {
 
 /** The day it was marked sent, or today. Written the way the paper size's readers write dates. */
 export function letterDate(doc: ResumeDoc, now = new Date()): string {
-  const [y, m, d] = (doc.job?.sent || '').split('-').map(Number)
+  const [y, m, d] = sentOn(doc.job).split('-').map(Number)
   const when = y && m && d ? new Date(y, m - 1, d) : now
   return when.toLocaleDateString(doc.page?.paper === 'a4' ? 'en-GB' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' })
 }

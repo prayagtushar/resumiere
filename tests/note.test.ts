@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { emptyJob, needsFollowUp } from '../src/shared/resume/job'
-import { afterNote, chatWhole, firstGap, note, noteKinds, type NoteKind } from '../src/shared/resume/note'
+import { newLetter } from '../src/shared/resume/letter'
+import { afterNote, chatWhole, firstGap, note, noteKinds, type Note, type NoteKind } from '../src/shared/resume/note'
 import { parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { blankData } from '../src/shared/resume/blank'
-import type { JobInfo, ResumeDoc } from '../src/shared/resume/types'
+import type { JobInfo, Letter, ResumeDoc } from '../src/shared/resume/types'
 
 const doc = (job: Partial<JobInfo>, more: Partial<ResumeDoc> = {}): ResumeDoc => ({
   format: 'resume-builder',
@@ -35,6 +36,23 @@ describe('notes to an employer', () => {
     expect(note('follow-up', doc({ role: '', company: '' })).body).toContain('I applied for the position on December 10.')
   })
 
+  it('greets a person, or leaves the name open, once they have met', () => {
+    const hello = (kind: NoteKind, letter: Partial<Letter>, job: Partial<JobInfo> = { status: 'interview', interview: '2026-12-20' }): string => note(kind, doc(job, { letter: { ...newLetter('Hello.'), ...letter } })).body.split('\n')[0]
+    for (const letter of [{ greeting: 'To Whom It May Concern:' }, { greeting: 'Dear Hiring Team,' }, { greeting: 'Dear Sir or Madam,' }, { greeting: 'Hello,' }, { greeting: 'Dear Northwind,' }, { greeting: 'Dear [Ms. Ruiz],' }, { to: 'Northwind\n12 Dock Road' }, { to: 'Harbor House' }])
+      for (const kind of ['thanks', 'accept', 'follow-up', 'references'] as const) expect(hello(kind, letter), `${kind} ${JSON.stringify(letter)}`).toBe('Dear [Name],')
+    expect(hello('thanks', { to: 'Ms. Ana Ruiz\nNorthwind' })).toBe('Dear Ms. Ruiz,')
+    expect(hello('thanks', { greeting: 'Dear Ana Ruiz,' })).toBe('Dear Ana Ruiz,')
+    // Before that, whoever reads it is fine.
+    expect(hello('follow-up', { greeting: 'Dear Hiring Team,' }, {})).toBe('Dear Hiring Team,')
+    expect(hello('follow-up', { greeting: 'Dear [Name],' }, {})).toBe('Dear Hiring Manager,')
+  })
+  it('does not greet a company that signed its post, and fills in the subject it asks for', () => {
+    const apply = (post: string, more: Partial<JobInfo> = {}): Note => note('apply', doc({ status: 'preparing', sent: '', company: 'Copper Kettle', role: 'Line Cook', post, ...more }))
+    expect(apply('Send your resume to jobs@kettle.example.\n\nThank you,\nCopper Kettle').body).toMatch(/^Dear Hiring Manager,/)
+    expect(apply('Join Copper Kettle today. Send your resume to jobs@kettle.example.\n\nThank you,\nCopper Kettle', { company: '' }).body).toMatch(/^Dear Hiring Manager,/)
+    expect(apply('Send your resume to jobs@kettle.example.\n\nThanks,\nTom Beck').body).toMatch(/^Dear Tom Beck,/)
+    expect(apply('Email your resume to jobs@kettle.example with the subject line “Line Cook - Your Name”.').subject).toBe('Line Cook - Dana Whitfield')
+  })
   it('thanks them, with a gap for what only you can say', () => {
     const { subject, body } = note('thanks', doc({ status: 'interview' }))
     expect(subject).toBe('Thank you for the interview: Clinic Coordinator')

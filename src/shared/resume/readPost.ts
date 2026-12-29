@@ -91,7 +91,7 @@ const WHEN_TAIL = /\s*(?:[-–,|(]\s*)*(?:(?:with\s+)?\d{1,2}\+?\s*(?:yrs?\s*)?(
 const TITLE_TAIL =
   /(?:\s*\([^)]*\b(?:remote|hybrid|on-?site|in-?office|m\/f\/d|m\/w\/d|f\/m\/x|full[- ]time|part[- ]time|contract|temporary|permanent|shift|nights?|days?|evenings?|weekends?)\b[^)]*\)|\s*[-–] ?job post(?:ing)?)\s*$/i
 /** "Acme, Inc.", "Acme (India) Pvt. Ltd.", "Acme Private Limited". */
-const LEGAL = /(?<!&),?\s+(?:\((?:india|i|p|pvt|opc)\.?\)\s*|(?:pvt|private|opc|p)(?:\.\s*|\s+))*(?:incorporated|inc|l\.?l\.?c|ltd|limited|l\.?l\.?p|plc|corp|co|p\.?c|n\.a|pvt)\.?$|\s+\((?:india|pvt)\.?\)$/i
+export const LEGAL = /(?<!&),?\s+(?:\((?:india|i|p|pvt|opc)\.?\)\s*|(?:pvt|private|opc|p)(?:\.\s*|\s+))*(?:incorporated|inc|l\.?l\.?c|ltd|limited|l\.?l\.?p|plc|corp|co|p\.?c|n\.a|pvt)\.?$|\s+\((?:india|pvt)\.?\)$/i
 /** Words that name an employer even with a town after them: "Rosemount Lodge Care Home, Harrogate". */
 const ORG =
   /\b(?:home|school|schools|academy|college|university|hospital|clinic|cent(?:re|er)|group|services|trust|council|hotel|restaurant|surgery|practice|house|store|stores|solutions|systems?|company|agency|bank|foundation|library|museum|studios?|partners|associates|consultants|architects|engineers|designers|advisors|advisers|planners|producers|solicitors|warehouse|health|healthcare|medical|staffing|technologies|industries|international|logistics|district|county|inc|llc|llp|ltd|co|corp)\.?$/i
@@ -184,6 +184,7 @@ function namedInText(text: string): string {
     [`(?:^|[.!?:]\\s+)(?:The )?(${NAME})${tail}(?:, [^.\\n]{4,80},)? (?:${DOES})\\b(?! (?:required|preferred|desirable|essential|needed|not|also|an? (?:plus|must|bonus|advantage|asset)))`, 2],
     [`\\b(?:[Oo]ur|[Tt]he) (?:esteemed |prestigious |direct |end )?[Cc]lient,? (${NAME})`, 3],
     [`\\b[Gg]reetings (?:of the day )?from (${NAME})`, 2],
+    [`\\p{Lu}[\\p{L}-]+ (?:position|role|opening|vacancy|job) (?:at|with) (${NAME})`, 2],
     [`\\b(?:[Jj]oin|[Ww]ork(?:ing)? (?:at|for|with)|[Cc]areers? (?:at|with)|[Pp]osition (?:at|with)|team at|benefits at) (${NAME})`, 1],
     [`(?:^|[^\\w-])(${NAME})['’]s (?:mission|team|commitment|culture|values|customers|clients|success|growth|vision)\\b`, 1]
   ] as [string, number][])
@@ -221,7 +222,8 @@ const OPENING =
   /\b(?:(?:hiring|recruiting|looking|searching|openings?|requirements?|vacanc(?:y|ies)|positions?|posts?|profile|role|opportunit(?:y|ies)|interviews?|walk-? ?ins?|drive|invited|required)\s+(?:for|of|as)|hiring|recruiting|appointing|requires?|needs?|seeking)\s+(?:(?:the\s+)?(?:following\s+)?(?:post|position|role|profile|job)s?\s+(?:of|for|as)\s*:?\s+)?(?:(?:an?|the|our(?:\s+(?:next|first))?|multiple|\d+)\s+)*["“'‘]?([A-Z][^\n.;!?:]{2,90})/g
 /** The job in "We have an urgent requirement for Java Developers with our client" and "Applications are invited for the post of Clerk". */
 function openingIn(post: string): string {
-  for (const m of post.matchAll(OPENING)) {
+  // "…a great fit for a Medical Assistant position at Cedar Clinic"
+  for (const m of [...post.matchAll(OPENING), ...post.matchAll(/\b(?:an?|our|the|this)\s+((?:\p{Lu}[\p{L}&/-]*\s+){1,5})(?:position|role|opening|opportunity|vacancy|job)\b/gu)]) {
     const [said] = m[1].split(/\s+(?:with|at|in|for|to|who|having|from|based|on|which|that|is|are|by|as|role|position|post|profile|job|openings?|vacancy|candidates?|professionals?|we|will)\b|[,("”’|–]|\s-\s/i)
     const role = said.trim()
     // It ends in what somebody is, or begins with it: "Accounts Executive", "Head of Sales".
@@ -234,6 +236,9 @@ function openingIn(post: string): string {
 /** A post without the stars a chat puts around bold words. */
 export const unstarred = (post: string): string => post.replace(/(?<![\w*])\*{1,3}(?=\S)([^*\n]*[^*\s])\*{1,3}(?!\w)/g, '$1').replace(/(?<![\w_])_(?=\S)([^_\n]*[^_\s])_(?!\w)/g, '$1')
 
+/** How somebody ends a mail. */
+const SIGNED = /^(?:(?:(?:many|best|kind|kindest|warm|warmest|with) )*(?:thanks|thank you|regards|wishes|sincerely|cheers|best)(?: (?:and|&) (?:(?:best|kind|warm) )?regards)?|yours (?:sincerely|truly|faithfully)|thanks in advance)[\s,.!–-]*$/i
+
 /** The company and job title a post names, each empty unless it is plain. */
 export function readPost(post: string): { company: string; role: string } {
   post = unstarred(post.replace(/[^\S\r\n]{3,}/g, '  '))
@@ -243,7 +248,10 @@ export function readPost(post: string): { company: string; role: string } {
     // "(Affiliated to CBSE)" stands between a school and what it is looking for.
     .filter((l) => l && !/^\([^()]*\)$/.test(l))
   // A post that came as one paragraph says who and what at its start or in its sentences.
-  const lines = whole.map((l) => l.slice(0, 300))
+  const all = whole.map((l) => l.slice(0, 300))
+  // "Thanks,\nTom Beck\nTalent Acquisition Specialist": who sent it is not who they are looking for.
+  const bye = all.findIndex((l, i) => i > 1 && i >= all.length - 9 && SIGNED.test(l))
+  const [lines, sender] = bye < 0 ? [all, []] : [all.slice(0, bye), all.slice(bye + 1)]
   const said = (re: RegExp, n: number): string => lines.slice(0, n).map((l) => l.match(re)?.[1].trim() ?? '').find((x) => x && x.length < 80) ?? ''
   // Job sites say who and what outright: in a label, on a button, over a logo, before the stars.
   const saved = lines.map((l) => l.match(/^Save (.{3,90}?)\s+at (.{2,60})$/)).find(Boolean)
@@ -339,6 +347,7 @@ export function readPost(post: string): { company: string; role: string } {
   // No title of its own: "We're looking for a Junior Data Engineer to join…".
   role ||= openingIn(whole.join('\n'))
   company ||= nameIn(said(/^(?:school|hospital|hotel|client)(?: name)?\s*:\s*(.+)$/i, 15)) || namedInText(whole.join('\n'))
+  if (!company && sender.length) company = sender.flatMap((l) => bars(l)).map((l) => (firmLike(l) || ORG.test(l) ? nameIn(l) : '')).find(Boolean) ?? ''
   return { company: company === role ? '' : company, role }
 }
 

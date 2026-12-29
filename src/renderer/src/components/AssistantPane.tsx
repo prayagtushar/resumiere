@@ -768,7 +768,7 @@ function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShow }: { st
             {s.edit.why && <p className="mt-1 text-[11px] text-fg-muted [overflow-wrap:anywhere]">{s.edit.why}</p>}
             {!s.state && (
               <>
-                {s.check.length > 0 && <p className="mt-1 text-[11px] text-warning">{s.check[0] === GONE ? 'Shall that come off? You haven’t asked for it.' : `Is ${s.check.join(', ')} right? ${s.from === 'post' ? 'It came with the job post.' : s.from ? 'I can’t tell whether it’s yours.' : 'You haven’t said that.'}`}</p>}
+                {s.check.length > 0 && <p className="mt-1 text-[11px] text-warning [overflow-wrap:anywhere]">{s.check[0] === GONE ? 'Shall that come off? You haven’t asked for it.' : `Is ${s.check.join(', ')} right? ${s.from === 'post' ? 'It came with the job post.' : s.from ? 'I can’t tell whether it’s yours.' : 'You haven’t said that.'}`}</p>}
                 <div className="mt-2 flex gap-1.5">
                   <button className="btn btn-primary h-6 px-2 text-[11.5px]" onClick={() => onDo((_, n) => n === i)}>
                     <Check size={12} /> Apply

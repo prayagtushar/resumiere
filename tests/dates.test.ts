@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ended, endsOf, goesOn, inMonths, moment, span } from '../src/shared/resume/dates'
+import { ended, endsOf, goesOn, inMonths, moment, span, yearsMeant } from '../src/shared/resume/dates'
 
 const now = new Date(2026, 11, 27)
 const month = (year: number, m: number): number => year * 12 + m - 1
@@ -65,6 +65,20 @@ describe('dates, however they are written', () => {
   it('knows whether both ends say the month', () => {
     for (const d of ['June 2019 – August 2021', '06/19 – Present', 'June – August 2019', '06/15/2019 – 08/30/2021']) expect([d, inMonths(d)]).toEqual([d, true])
     for (const d of ['2019 – 2021', 'June 2019 – 2021', '2019', '2019 – Present']) expect([d, inMonths(d)]).toEqual([d, false])
+  })
+})
+
+describe('a year that is said in words', () => {
+  const at = new Date(2026, 11, 29)
+  const meant = (t: string, day = at): number[] => yearsMeant(t, day)
+  it('is one all the same', () => {
+    for (const [t, y] of [['I trained 12 new hires last year', [2025]], ['This year we opened two stores', [2026]], ['I start next year', [2027]], ['It was two years ago', [2024]], ['A year ago', [2025]], ['10 years ago', [2016]], ['a couple of years back', [2024]], ['the year before last', [2024]], ['last summer', [2026]], ['Since March', [2026]], ['next May', [2027]], ['I finish by June', [2027, 2026]], ['last month', [2026]]] as [string, number[]][]) expect([t, meant(t)]).toEqual([t, y])
+    // In January, last summer was the year before.
+    const january = new Date(2027, 0, 5)
+    for (const [t, y] of [['last summer', [2026]], ['last month', [2026]], ['in October', [2026]], ['last year', [2026]]] as [string, number[]][]) expect([t, meant(t, january)]).toEqual([t, y])
+  })
+  it('is none where the words say it already, or nothing about when', () => {
+    for (const t of ['last summer 2019', 'in March 2020', 'since May 4, 2021', 'for 5 years', 'the last of 12', 'I may lead a team', 'Fall protection training', '']) expect([t, meant(t)]).toEqual([t, []])
   })
 })
 

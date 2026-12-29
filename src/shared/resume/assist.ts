@@ -1,4 +1,5 @@
 import { newNumbers } from './applyEdit'
+import { yearsMeant } from './dates'
 import { aiNote } from './exports'
 import { newLetter } from './letter'
 import { privateLines, withoutPersonal } from './personal'
@@ -477,6 +478,8 @@ export const GONE = ''
 export function unsaid(edit: Edit, known: string, typed = known, post = '', tex = '', figures = ''): string[] {
   const reach = (edit.do === 'change' && edit.spot.on === 'contact') || (edit.do === 'add' && edit.to.on === 'links')
   if (reach) return (edit.text ? typed.toLowerCase().includes(bare(edit.text)) : TAKE_OFF.test(typed)) ? [] : [edit.text || GONE]
+  // "Last year" says 2025 as well as a figure does.
+  const meant = yearsMeant(`${typed}\n${figures}`).join(' ')
   const now = edit.do === 'change' || edit.do === 'add' || edit.do === 'replace' ? edit.text : edit.do === 'addSection' ? [edit.title, ...edit.lines].join('\n') : edit.do === 'addEntry' ? [edit.entry.title, edit.entry.subtitle, edit.entry.date, edit.entry.location, ...edit.entry.bullets].join('\n') : ''
   const had = new Set(ways(`${known}\n${tex}`))
   if (inLetter(edit)) {
@@ -484,9 +487,9 @@ export function unsaid(edit: Edit, known: string, typed = known, post = '', tex 
     const theirs = (known.match(CALLABLE) ?? []).map(digits)
     const years = (t: string): boolean => /^(?:(?:19|20)\d\d\D*)+$/.test(t)
     const calls = (now.match(CALLABLE) ?? []).filter((c) => !years(c) && !theirs.some((k) => k.endsWith(digits(c)) || digits(c).endsWith(k)))
-    return [...new Set([...ways(now).filter((w) => !had.has(w)), ...calls, ...newNumbers(`${known}\n${figures}\n${post.replace(CALLABLE, ' ')}`, now.replace(CALLABLE, (c) => (years(c) ? c : ' ')))])]
+    return [...new Set([...ways(now).filter((w) => !had.has(w)), ...calls, ...newNumbers(`${known}\n${figures}\n${meant}\n${post.replace(CALLABLE, ' ')}`, now.replace(CALLABLE, (c) => (years(c) ? c : ' ')))])]
   }
-  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(`${known}\n${figures}\n${texWords(tex)}`, edit.do === 'replace' ? texWords(now) : now)])]
+  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(`${known}\n${figures}\n${meant}\n${texWords(tex)}`, edit.do === 'replace' ? texWords(now) : now)])]
 }
 
 /** Whether all that is asked about stands in a post, or in the message around one. */

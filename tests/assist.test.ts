@@ -203,6 +203,12 @@ describe('what it may do', () => {
     expect(put('Led 12 people', 'I managed twelve people')).toEqual([])
     expect(put('Led twenty-five people and a hundred temps', 'I managed 25 people and 100 temps')).toEqual([])
     expect(put('Led a team of twenty', 'I managed a team')).toEqual(['twenty'])
+    // "Last year" is a year somebody gave, and the one after isn't.
+    const year = new Date().getFullYear()
+    expect(put(`Trained 12 new hires in ${year - 1}`, 'I trained 12 new hires last year')).toEqual([])
+    expect(put(`Trained 12 new hires in ${year}`, 'I trained 12 new hires last year')).toEqual([`${year}`])
+    // Not the employer's: "last year we served 40 schools".
+    expect(unsaid(get(ask('add', 's2.1', `Trained new hires in ${year - 1}`))[0], 'I trained new hires', 'I trained new hires', 'Last year we opened 3 stores')).toEqual([`${year - 1}`])
     expect(put('Two of the three docks', 'I ran docks')).toEqual([])
     expect(put('Built it in Node.js/Express and ASP.NET/C#', 'I built it')).toEqual([])
     const link = get(ask('add', 'links', 'https://www.linkedin.com/in/dana-w/'))[0]

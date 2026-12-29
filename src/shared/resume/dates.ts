@@ -67,6 +67,34 @@ export function moment(text: string, now: Date): number | null {
   const d = read(text.trim())
   return d && d.year * 12 + (d.month ?? 0)
 }
+const COUNTS = 'one two three four five six seven eight nine ten eleven twelve'.split(' ')
+const SEASONS = 'spring|summer|fall|autumn|winter'
+/** The years that words stand for on this day: "last year", "two years ago", "this summer", "since March". */
+export function yearsMeant(text: string, now = new Date()): number[] {
+  const [year, month] = [now.getFullYear(), now.getMonth()]
+  const out = new Set<number>()
+  const all = (re: string, of: (m: RegExpMatchArray) => number | undefined): void => {
+    for (const m of text.toLowerCase().matchAll(new RegExp(re, 'g'))) {
+      const y = of(m)
+      if (y) out.add(y)
+    }
+  }
+  const at = (word: string): number => TIMES[word] ?? MONTHS.indexOf(word.slice(0, 3))
+  const named = `(${MONTHS.join('|')}|january|february|march|april|june|july|august|sept|september|october|november|december)`
+  all('\\b(this|last|next|previous|current|coming) year\\b(?! before)', (m) => year + (/last|prev/.test(m[1]) ? -1 : /next|com/.test(m[1]) ? 1 : 0))
+  all('\\byear before last\\b', () => year - 2)
+  all(`\\b(\\d\\d?|an?|${COUNTS.join('|')}|a couple of) years? (?:ago|back)\\b`, (m) => year - (Number(m[1]) || COUNTS.indexOf(m[1]) + 1 || (/couple/.test(m[1]) ? 2 : 1)))
+  all('\\b(this|last) (?:month|week)\\b', (m) => (m[1] === 'last' && !month ? year - 1 : year))
+  // "Last summer", "in March": the one that was latest. "Next May" has yet to come.
+  all(`\\b(?:(this|last|next|in|since|from|until|till|by|during|of)(?: the| early| late| mid)? )(?:${named}|(${SEASONS}))\\b(?!\\.?,? (?:\\d\\d?,? )?(?:19|20)\\d\\d)`, (m) => {
+    const when = at(m[2] ?? m[3])
+    const next = year + (when <= month ? 1 : 0)
+    if (/by|till|until/.test(m[1])) out.add(next)
+    return m[1] === 'this' ? year : m[1] === 'next' ? next : year - (when > month ? 1 : 0)
+  })
+  return [...out]
+}
+
 /** Whether both ends of a range say their month, or that it still goes on. */
 export const inMonths = (date: string): boolean => {
   const ends = endsOf(date)

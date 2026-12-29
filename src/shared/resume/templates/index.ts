@@ -2,7 +2,7 @@ import type { PageSetup, ResumeDoc, Section } from '../types'
 import { accentTex } from '../accent'
 import { mainFontLine } from '../fonts'
 import { plainName } from '../name'
-import { EMOJI_PREAMBLE, esc, FALLBACK_PREAMBLE } from '../tex'
+import { EMOJI_PREAMBLE, esc, FALLBACK_PREAMBLE, tidy } from '../tex'
 import { clean, LONG_LABEL, type TemplateRenderer } from './common'
 import { classic } from './classic'
 import { executive } from './executive'
@@ -83,7 +83,7 @@ const stretchy = (tex: string): string =>
 
 /** What the PDF says about itself: the title a browser puts on its tab, and the language a screen reader speaks. */
 function about(tex: string, person: string, what: string): string {
-  const name = person.replace(/[\\{}%#$&^_~]/g, ' ').replace(/\s+/g, ' ').trim()
+  const name = tidy(person).replace(/[\\{}%#$&^_~]/g, ' ').replace(/\s+/g, ' ').trim()
   const title = [name, what].filter(Boolean).join(' – ')
   return tex.replace('\\begin{document}', () => `\\hypersetup{pdftitle={${title}},${name ? `pdfauthor={${name}},` : ''}pdflang={en}}\n\\begin{document}`)
 }

@@ -734,10 +734,12 @@ function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShow }: { st
   const [all, setAll] = useState(false)
   // What waits for an answer, or didn't work, is never folded away.
   const folded = all || steps.length <= FOLD + 4 ? 0 : steps.filter((s, i) => i >= FOLD && calm(s)).length
+  // An answer can speak of a change as made while that still waits.
+  const yet = open > 0 && steps.every((s) => !s.state || s.state === 'missing')
   return (
     <section className="overflow-hidden rounded-xl border border-line bg-surface text-[12px]" aria-label="Changes" data-testid="assistant-steps">
       <header className="flex min-h-9 items-center gap-2 border-b border-line px-3 py-1.5 text-[11.5px]">
-        <span className="font-medium">{[done > 0 && `${done} change${done === 1 ? '' : 's'} made`, open > 0 && `${open} to decide`, undone && 'Undone'].filter(Boolean).join(' · ') || 'Nothing changed'}</span>
+        <span className="font-medium">{[yet && 'Nothing changed yet', done > 0 && `${done} change${done === 1 ? '' : 's'} made`, open > 0 && `${open} to decide`, undone && 'Undone'].filter(Boolean).join(' · ') || 'Nothing changed'}</span>
         <span className="ml-auto flex gap-1">
           {done > 0 && canUndo && (
             <button className="btn h-6 px-2 text-[11.5px]" onClick={onUndo}>

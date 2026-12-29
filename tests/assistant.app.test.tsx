@@ -140,7 +140,7 @@ describe('an answer that comes in later', () => {
     await reply(w, { reply: 'Done.', edits: [edit('change', 's2.1.1', 'Led 14 pickers')], remember: ['Ran a budget of $1.2M in 2023.'] })
     expect(w.settings.memory).toEqual(['Speaks fluent Spanish.', 'Holds a trainer certificate', 'Ran a budget of $1.2M in 2023.'])
     await click('Back to the chat')
-    expect(steps()).toMatch(/^1 to decide/)
+    expect(steps()).toMatch(/^Nothing changed yet · 1 to decide/)
     expect(bullets(await now(w))[0]).toBe('Lead 14 pickers')
   })
   it('never lands in another file', async () => {

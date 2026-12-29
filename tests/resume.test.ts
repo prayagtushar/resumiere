@@ -113,6 +113,8 @@ describe('generators', () => {
     expect(named('José Núñez')).toBe('pdftitle={José Núñez – Resume},pdfauthor={José Núñez},pdflang={en}')
     expect(named('$& \\input{x} 100%')).toBe('pdftitle={input x 100 – Resume},pdfauthor={input x 100},pdflang={en}')
     expect(named(' ')).toBe('pdftitle={Resume},pdflang={en}')
+    // Copied from a PDF, with a sign in it that nobody sees and TeX can't take.
+    expect(named('Ana\u0002 Ruiz\u0000')).toBe('pdftitle={Ana Ruiz – Resume},pdfauthor={Ana Ruiz},pdflang={en}')
   })
 })
 

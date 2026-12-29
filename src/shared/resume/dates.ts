@@ -44,7 +44,7 @@ export function endsOf(date: string): [string, string] | null {
 }
 
 /** The year of a date and its month from 0, or null for a year by itself. */
-function read(text: string): { year: number; month: number | null } | null {
+export function read(text: string): { year: number; month: number | null } | null {
   const short = text.match(/(?:['’/]|\p{L}-)(\d\d)$/u)?.[1]
   const year = text.match(new RegExp(Y))?.[0] ?? (short && (Number(short) < 50 ? '20' : '19') + short)
   if (!year) return null

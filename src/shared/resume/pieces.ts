@@ -3,7 +3,7 @@ import { endsOf } from './dates'
 import { draftAbout, draftHeadline } from './draft'
 import { unmark } from './exports'
 import { kindOf } from './headings'
-import { plainName } from './name'
+import { bareName } from './name'
 import { isReferees, refereesOf } from './personal'
 import { eachPhone, EMAIL } from './redact'
 import { COUNTRIES, STATES } from './regions'
@@ -29,7 +29,7 @@ const piece = (label: string, text: string): Piece[] => (text.trim() ? [{ label,
 const PARTICLE = /^(?:van|von|de|del|della|der|den|la|le|da|dos|du|di|al|el|bin|ibn|st\.?|ter|ten)$/i
 /** Forms want first and last name apart, and not in capitals. "Jane Doe, RN" and "John Smith Jr." have more than that. */
 function nameParts(name: string): Piece[] {
-  const full = plainName(name)
+  const full = bareName(name)
   const words = full.split(/\s+/).filter(Boolean)
   if (words.length > 2 && /^(?:jr|sr|ii|iii|iv)\.?$/i.test(words.at(-1)!)) words.pop()
   if (words.length < 2) return piece('Full name', full)

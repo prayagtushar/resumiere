@@ -1,4 +1,11 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { inflateSync } from 'node:zlib'
+
+/** The app's own list: "2010" and "2011" are hyphens to it, "FB000069" is "ffi". */
+const FIXES = new Map(
+  [...readFileSync(resolve(__dirname, '../../src-tauri/src/pdf_text.rs'), 'utf8').matchAll(/^ {4}\("([0-9A-F]{4,8})", "([0-9A-F]{4,12})"\),$/gm)].map(([, from, to]) => [from, to])
+)
 
 /** Mirrors src-tauri/src/pdf_text.rs: rewrites text maps that record "-" as U+2010/U+2011
  *  through an appended incremental update, so tests see the PDF the app produces. */
@@ -19,9 +26,9 @@ export function plainHyphens(pdf: Uint8Array): Uint8Array {
     }
     if (!cmap.includes('begincmap')) continue
     const out = cmap
-      .replace(/beginbfchar([\s\S]*?)endbfchar/g, (_, b: string) => `beginbfchar${b.replace(/(<[0-9A-Fa-f]+>\s*)<20(?:10|11)>/g, '$1<002D>')}endbfchar`)
+      .replace(/beginbfchar([\s\S]*?)endbfchar/g, (_, b: string) => `beginbfchar${b.replace(/(<[0-9A-Fa-f]+>\s*)<([0-9A-Fa-f]+)>/g, (r, a: string, to: string) => (FIXES.has(to.toUpperCase()) ? `${a}<${FIXES.get(to.toUpperCase())}>` : r))}endbfchar`)
       .replace(/beginbfrange([\s\S]*?)endbfrange/g, (_, b: string) =>
-        `beginbfrange${b.replace(/<([0-9A-Fa-f]+)>(\s*)<([0-9A-Fa-f]+)>(\s*)<20(?:10|11)>/g, (r, a: string, s1: string, z: string, s2: string) => (a.toLowerCase() === z.toLowerCase() ? `<${a}>${s1}<${z}>${s2}<002D>` : r))}endbfrange`
+        `beginbfrange${b.replace(/<([0-9A-Fa-f]+)>(\s*)<([0-9A-Fa-f]+)>(\s*)<([0-9A-Fa-f]+)>/g, (r, a: string, s1: string, z: string, s2: string, to: string) => (a.toLowerCase() === z.toLowerCase() && FIXES.has(to.toUpperCase()) ? `<${a}>${s1}<${z}>${s2}<${FIXES.get(to.toUpperCase())}>` : r))}endbfrange`
       )
     if (out !== cmap) fixed.push({ num: m[1], gen: m[2], cmap: out })
   }

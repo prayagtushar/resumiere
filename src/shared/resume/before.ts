@@ -24,14 +24,24 @@ function plain(name: string): string {
   return words.replace(/\b(?:inc|incorporated|llc|llp|lp|ltd|limited|plc|corp|corporation|co|company|group|gmbh|the)\b/g, ' ').replace(/ +/g, ' ').trim() || words
 }
 
+/** The name of a site, which has three parts in "harborhouse.co.uk". */
+const base = (host: string): string => host.split('.').slice(/\.(?:co|com|org|net|gov|ac|edu|nhs|ltd|plc)\.[a-z]{2}$/.test(host) ? -3 : -2).join('.')
+/** Without what only says which door it is: "uk.linkedin.com" is "linkedin.com". "harbor.bamboohr.com" and "cedar.bamboohr.com" are two employers. */
+function siteOf(host: string): string {
+  const inner = host.replace(/^(?:www\d?|m|mobile|(?:job-?)?boards?|jobs?|careers?|apply|[a-z]{2}(?:-[a-z]{2})?)\./, '')
+  return inner.length < host.length && host !== base(host) ? siteOf(inner) : host
+}
+
 /** What stays the same in a link however somebody came to it: the site and the number of the post, or else its address. */
 function post(link: string): { site: string; id: string } | null {
   const l = webLink(link)
   if (!l) return null
   try {
     const u = new URL(l)
-    const site = u.hostname.toLowerCase().split('.').slice(-2).join('.')
-    const id = u.href.match(/[?&](?:currentJobId|gh_jid|jobId|job_id|jk|vjk)=([\w-]{6,})/i)?.[1] ?? u.pathname.match(/\d{6,}(?!.*\d{6})/)?.[0]
+    const host = u.hostname.toLowerCase()
+    const named = u.href.match(/[?&](?:currentJobId|gh_jid|jobId|job_id|jk|vjk)=([\w-]{6,})/i)?.[1]
+    const site = named ? base(host) : siteOf(host)
+    const id = named ?? u.pathname.match(/\d{6,}(?!.*\d{6})/)?.[0]
     if (id) return { site, id: id.toLowerCase() }
     const path = u.pathname.replace(/\/+$/, '').toLowerCase()
     return path ? { site, id: path } : null

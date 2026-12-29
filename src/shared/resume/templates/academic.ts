@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { CSEP, RNEED, blankPage, breakable, bullets, columnDate, contactLine, esc, font, href, inline, joined, linkLabel, nonEmpty, skillText, visible } from './common'
+import { CSEP, RNEED, blankPage, bullets, columnDate, contactLine, esc, font, href, joined, labelRow, linkLabel, nonEmpty, running, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.5in,bottom=0.45in,left=0.7in,right=0.7in]{geometry}
@@ -45,21 +45,22 @@ export const academic: TemplateRenderer = {
     ]
     for (const s of visible(sections)) {
       out.push(nonEmpty(s.title) ? `\n\\sect{${esc(s.title)}}\n` : '\n\\par\\vspace{6pt}\n')
-      if (s.kind === 'text') out.push(`${inline(s.body)}\\par\n`)
+      if (s.kind === 'text') out.push(`${running(s.body)}\\par\n`)
       else if (s.kind === 'entries')
         s.items.forEach((e, i) => {
           if (i) out.push('\\gap\n')
           const head = joined(' \\textbullet{} ', joined(', ', nonEmpty(e.title) ? `\\textbf{${esc(e.title)}}` : '', esc(e.subtitle), esc(e.location)), nonEmpty(e.url) ? href(e.url, linkLabel(e)) : '')
           // CV notes ("Dissertation: …", "Advisor: …") stay plain lines under the heading;
-          // results get list markers, so a reader or an ATS sees separate points.
+          // results get list markers, so a reader or an ATS sees separate points, and what comes after them stays there.
           const note = (b: string): boolean => /^\s*\*{0,2}[A-Z][\w .'-]{1,24}:\*{0,2}\s/.test(b)
-          const lines = [...(head ? [head] : []), ...e.bullets.filter(note).map((t) => inline(t))]
-          const points = e.bullets.filter((b) => !note(b))
+          const from = e.bullets.findIndex((b) => !note(b))
+          const points = from < 0 ? [] : e.bullets.slice(from)
+          const lines = [...(head ? [head] : []), ...(from < 0 ? e.bullets : e.bullets.slice(0, from)).map(running)]
           if (lines.length || nonEmpty(e.date)) out.push(`\\${points.length ? 'datedhead' : 'dated'}{${columnDate(e.date)}}{${lines.join('\\\\ ')}}\n`)
           out.push(bullets(points))
         })
       else if (s.kind === 'skills')
-        out.push(s.items.map((r) => (nonEmpty(r.label) && nonEmpty(r.value) ? `\\dated{${breakable(r.label)}}{${inline(r.value)}}\n` : `${skillText(r)}\\par\n`)).join('\\gap\n'))
+        out.push(s.items.map((r) => labelRow(r, (label, value) => (label ? `\\dated{${label}}{${value}}` : `${value}\\par`))).join('\\gap\n'))
       else
         out.push(
           bullets(

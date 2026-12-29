@@ -28,7 +28,7 @@ const HEADINGS: [RegExp, Kind, string][] = [
   [/^(?:(?:core|key|technical|professional|clinical|computer|software|language|functional|personal) )?(?:competenc(?:ies|e|y)|strengths?|proficienc(?:ies|y)|expertise)$|^areas? of (?:expertise|strengths?|knowledge|speciali[sz]ation|competence|proficiency|focus)$|^(?:technical|computer|software|it) (?:knowledge|summary|literacy|exposure)$|^software (?:known|packages)$|^(?:tools|technologies) known$|^special(?:ties|i[sz]ations)$|^(?:laboratory|lab|research) techniques$/i, 'skills', ''],
   [/^volunteer(ing)? experience$/i, 'list', ''],
   [/^honou?rs-awards$/i, 'list', 'Honors & Awards'],
-  [/^(additional|other) (information|details)$/i, 'list', ''],
+  [/^(additional|other) (information|details)$|^(?:(?:work|my|current|general) )?availability$/i, 'list', ''],
   [/^(?!.*\bwith\b)(?:[\p{L}'’]+(?:\s*[&/,-]\s*|\s+)){1,6}experiences?$/iu, 'experience', ''],
   [/^(?:(?:relevant|related|selected|academic|student|campus|community|civic|(?:extra|co)[- ]?curricular|professional|leadership|athletic|volunteer|and|&) )*(?:coursework|course work|courses|involvement|organi[sz]ations|associations|activities|memberships|affiliations)$/i, 'list', ''],
   [/^(certifications?|certificates?|licen[sc]es?|awards?( (and|&) honou?rs)?|honou?rs|achievements|publications|talks|languages|interests|activities|volunteer(ing)?( experience)?|leadership|extra[- ]?curriculars?|(career |key |selected |professional )?(highlights|accomplishments|achievements)|volunteer work|hobbies|training|professional development|community( involvement| service)?|courses|coursework|(invited )?talks|speaking( (and|&) .*)?|presentations|grants( (and|&) awards)?|(selected )?publications|service|patents|memberships|affiliations|assessments|references)$/i, 'list', ''],
@@ -2347,7 +2347,9 @@ export function parseResumeText(input: string, wrapped = true): ResumeData {
   const given = joinLoneBullets(input.slice(0, LONGEST_TEXT).split(/\r?\n/).flatMap((l) => (l.length > LONGEST ? l.match(new RegExp(`.{1,${LONGEST}}`, 'gsu'))! : [l])))
   const tidied = joinWrappedDates((wrapped ? given : unwrap(given)).map(tidy).filter((l) => /[\p{L}\p{N}]/u.test(l) && !RULE.test(l)))
   const lines = (wrapped ? tidied.flatMap((l, i) => (i ? splitHeading(withoutNote(l)) : [l])) : sideHeadings(tidied)).map((l, i) => (i ? withoutNote(l) : l))
-  const found = lines.findIndex((l, i) => i > 0 && headingKind(l, false))
+  // Right under the contact details, a heading that isn't known by name is told by how it ends: "KEY ATTRIBUTES AND INTERESTS".
+  const reached = lines.findIndex((l) => EMAIL.test(l) || PHONE.test(l))
+  const found = lines.findIndex((l, i) => i > 0 && headingKind(l, i > 1 && reached >= 0 && i > reached && HEADING_ENDS.test(l)))
   const firstHeading = found < 0 ? Math.min(lines.length, 6) : found
   const above = wholeAddress(tidyTop(lines.slice(0, firstHeading)))
   // Contact details with a heading of their own (a side column) belong with the ones at the top.

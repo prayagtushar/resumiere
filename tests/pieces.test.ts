@@ -49,6 +49,10 @@ describe('pieces for online forms', () => {
     // Set in capitals on the resume, which no form wants.
     expect(name('MARIA DE LA CRUZ, RN')).toEqual(['Maria', 'de la Cruz', 'Maria de la Cruz'])
     expect(name('JT MILLER')).toEqual(['JT', 'Miller', 'JT Miller'])
+    // A title in front and letters behind are no part of it.
+    for (const n of ['Dr. Jane Doe', 'Jane Doe RN', 'Jane Doe PhD', 'Jane Doe MBA PMP', 'DR JANE DOE', 'Prof. Jane Doe, PhD', 'Ms Jane Doe M.Sc.']) expect([n, name(n)]).toEqual([n, ['Jane', 'Doe', 'Jane Doe']])
+    expect(name('Dr Dre')).toEqual(['Dr', 'Dre', 'Dr Dre'])
+    expect(name('Er Ling Ma')).toEqual(['Er', 'Ling', 'Ma', 'Er Ling Ma'])
   })
   it('leaves a place it can’t split alone', () => {
     const at = (location: string): string[] => group('Contact', data({ name: '', location, links: [], email: '', phone: '' }))?.items[0].small.map((p) => p.text) ?? []

@@ -1,6 +1,6 @@
 import type { Basics, Entry, ListItem, ResumeData, Section, SkillRow } from '../types'
 import { shownData } from '../shown'
-import { esc, href, inline, nonEmpty, prettyUrl, tidy } from '../tex'
+import { esc, href, inline, nonEmpty, prettyUrl, running, tidy } from '../tex'
 
 export interface RenderInput {
   data: ResumeData
@@ -70,7 +70,7 @@ export const contactLine = (b: Basics, sep: string): string =>
 export function bullets(items: string[], env = 'itemize', options = ''): string {
   const list = items.filter(nonEmpty)
   if (!list.length) return ''
-  return `\\begin{${env}}${options}\n${list.map((b) => `  \\item ${inline(b)}`).join('\n')}\n\\end{${env}}\n`
+  return `\\begin{${env}}${options}\n${list.map((b) => `  \\item ${running(b)}`).join('\n')}\n\\end{${env}}\n`
 }
 
 export const linkLabel = (e: Entry): string =>
@@ -117,6 +117,20 @@ export function skillText(r: SkillRow, bold = (s: string): string => `\\textbf{$
   return `${bold(`${esc(r.label)}:`)} ${inline(r.value)}`
 }
 
+/** A skill row with its label in a narrow column of \\datew. A long word may go beyond that: \\longlabel measures it, in
+ *  the font and size of this page, and has the row without a column ready. */
+export function labelRow(r: SkillRow, row: (label: string, value: string) => string, size = ''): string {
+  const plain = `${row('', skillText(r))}\n`
+  if (!nonEmpty(r.label) || !nonEmpty(r.value)) return plain
+  const word = r.label.split(/(?<=[./@\-_])|\s+/).reduce((a, b) => (b.length > a.length ? b : a), '')
+  const inColumn = `${row(breakable(r.label), inline(r.value))}\n`
+  return word.length > 10 ? `\\longlabel{${size}${esc(word)}}{%\n${plain}}{%\n${inColumn}}` : inColumn
+}
+/** Preamble for \\longlabel, added only to documents that use it. */
+export const LONG_LABEL = `\\newsavebox\\labelbox
+\\newcommand\\longlabel[3]{\\sbox\\labelbox{#1}\\ifdim\\wd\\labelbox>\\datew #2\\else #3\\fi}
+`
+
 /** Skill rows with their labels in a column of their own, unless a label is missing or so long
  *  that it would eat the line. Needs tabularx. */
 export function skillTable(items: SkillRow[], at = ''): string {
@@ -138,7 +152,8 @@ export function clean(raw: ResumeData): ResumeData {
     basics: { ...data.basics, links: data.basics.links.filter((l) => nonEmpty(l.url)) },
     sections: data.sections.map((s): Section => {
       if (s.kind === 'entries') return { ...s, items: s.items.filter((e) => !blankEntry(e)).map((e) => ({ ...e, bullets: e.bullets.filter(nonEmpty) })) }
-      if (s.kind === 'skills') return { ...s, items: s.items.filter((r) => nonEmpty(r.label) || nonEmpty(r.value)) }
+      // A colon typed after a label is the one the page puts there.
+      if (s.kind === 'skills') return { ...s, items: s.items.map((r) => ({ ...r, label: r.label.replace(/\s*:\s*$/, '') })).filter((r) => nonEmpty(r.label) || nonEmpty(r.value)) }
       if (s.kind === 'list') return { ...s, items: s.items.filter((l) => nonEmpty(l.text)) }
       return s
     })
@@ -156,4 +171,4 @@ export function visible(sections: Section[]): Section[] {
   })
 }
 
-export { esc, href, inline, nonEmpty }
+export { esc, href, inline, nonEmpty, running }

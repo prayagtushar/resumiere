@@ -1,6 +1,7 @@
 import type { TemplateRenderer } from './common'
 import type { Entry } from '../types'
-import { CSEP, SPREAD, blankPage, bullets, contactLine, esc, font, href, inline, joined, linkLabel, linkOnly, nonEmpty, place, skillText, slim, visible } from './common'
+import { kindOf } from '../headings'
+import { CSEP, SPREAD, blankPage, bullets, contactLine, esc, font, href, joined, linkLabel, linkOnly, nonEmpty, running, place, skillText, slim, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
 \\usepackage[top=0.4in,bottom=0.35in,left=0.6in,right=0.6in]{geometry}
@@ -43,18 +44,19 @@ export const executive: TemplateRenderer = {
     ]
     for (const s of visible(sections)) {
       out.push(nonEmpty(s.title) ? `\n\\sect{${esc(s.title)}}\n` : '\n\\par\\vspace{6pt}\n')
-      if (s.kind === 'text') out.push(`${inline(s.body)}\\par\n`)
+      if (s.kind === 'text') out.push(`${running(s.body)}\\par\n`)
       else if (s.kind === 'entries') {
         let prev: Entry | null = null
+        const projects = kindOf(s.title) === 'projects'
         s.items.forEach((e, i) => {
-          const more = prev && nonEmpty(e.title) && nonEmpty(e.subtitle) && e.subtitle === prev.subtitle && !nonEmpty(e.url) && [prev.location, ''].includes(e.location.trim())
+          const more = prev && !projects && nonEmpty(e.title) && nonEmpty(e.subtitle) && e.subtitle === prev.subtitle && !nonEmpty(e.url) && [prev.location, ''].includes(e.location.trim())
           if (i) out.push(more || slim(s.items, i) ? '\\smallgap\n' : '\\gap\n')
           const where = place(e)
           const date = esc(e.date)
           // Another role at the same company and place sits under the one heading.
           if (more) out.push(`\\role{${esc(e.title)}}{${date}}\n`)
-          else if (nonEmpty(e.url)) {
-            // A linked entry (a project) leads with its own name, then the link.
+          else if (nonEmpty(e.title) && (nonEmpty(e.url) || projects)) {
+            // A project leads with its own name, then the link.
             const sub = nonEmpty(e.subtitle) ? ` {\\normalfont\\itshape\\textbar\\ ${esc(e.subtitle)}}` : ''
             out.push(`\\entry{${esc(e.title)}${sub}}{${linkOnly(e) ? href(e.url, linkLabel(e)) : joined(' \\textbar{} ', where, date)}}\n`)
           } else if (nonEmpty(e.subtitle) && nonEmpty(e.title)) {
@@ -62,7 +64,7 @@ export const executive: TemplateRenderer = {
           } else if (nonEmpty(e.title) || nonEmpty(e.subtitle) || date || where) {
             out.push(`\\entry{${esc(e.title) || esc(e.subtitle)}}{${joined(' \\textbar{} ', where, date)}}\n`)
           }
-          if (!more) prev = linkOnly(e) ? null : e
+          if (!more) prev = nonEmpty(e.url) ? null : e
           out.push(bullets(e.bullets))
         })
       } else if (s.kind === 'skills') out.push(s.items.map((r) => `${skillText(r)}\\par\n`).join(''))

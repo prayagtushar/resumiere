@@ -1,6 +1,6 @@
 import type { Section } from '../types'
 import type { TemplateRenderer } from './common'
-import { SPREAD, blankPage, breakable, bullets, esc, font, headOf, href, inline, nonEmpty, skillText, slim, visible } from './common'
+import { SPREAD, blankPage, breakable, bullets, esc, font, headOf, href, inline, nonEmpty, running, skillText, slim, visible } from './common'
 import { prettyUrl } from '../tex'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
@@ -35,7 +35,7 @@ ${SPREAD}
 
 function side(s: Section): string {
   const out = [`${nonEmpty(s.title) ? `\\sidesect{${esc(s.title)}}` : '\\par\\vspace{6pt}'}\n{\\small\n`]
-  if (s.kind === 'text') out.push(`${inline(s.body)}\\par\n`)
+  if (s.kind === 'text') out.push(`${running(s.body)}\\par\n`)
   else if (s.kind === 'entries')
     s.items.forEach((e, i) => {
       if (i) out.push('\\vspace{6pt}\n')
@@ -54,7 +54,7 @@ function side(s: Section): string {
 
 function main(s: Section): string {
   const out = [`${nonEmpty(s.title) ? `\\sect{${esc(s.title)}}` : '\\par\\vspace{6pt}'}\n`]
-  if (s.kind === 'text') out.push(`${inline(s.body)}\\par\n`)
+  if (s.kind === 'text') out.push(`${running(s.body)}\\par\n`)
   else if (s.kind === 'entries')
     s.items.forEach((e, i) => {
       if (i) out.push(slim(s.items, i) ? '\\smallgap\n' : '\\gap\n')

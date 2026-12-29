@@ -132,6 +132,34 @@ export function inline(text: string, marks = MARKS): string {
   return out.join('')
 }
 
+/** The lines of a paragraph, without the breaks a paste brought along: those of a page that was narrower. */
+function unwrapped(p: string): string {
+  const lines = p.split('\n').map((l) => l.trim())
+  const widest = Math.max(...lines.map((l) => l.length))
+  const long = (i: number): boolean => lines[i].length >= 50
+  const ends = (i: number): boolean => /[.!?:;]$/.test(lines[i])
+  // The next word had no room there. Two sentences on two lines say the same, so one line has to stop in the middle.
+  const full = (i: number): boolean => long(i) && lines[i].length + 1 + lines[i + 1].split(' ')[0].length > widest
+  const cut = lines.some((_, i) => i < lines.length - 1 && full(i) && !ends(i))
+  return lines.reduce((text, line, i) => {
+    // A small letter goes on, unless it starts an address.
+    const small = /^\p{Ll}/u.test(line) && !/^(?:\S+@\S|\S+\.\p{L}{2,}(?:[/\s]|$))/u.test(line)
+    return text + ((long(i - 1) && !ends(i - 1)) || (small && (long(i - 1) || !ends(i - 1))) || (cut && full(i - 1)) ? ' ' : '\n') + line
+  })
+}
+/** A longer text as paragraphs. A line break stays, unless it only wraps a pasted sentence. */
+export const paragraphs = (text: string): string[] =>
+  text
+    .replace(/\r\n?|[\v\f\u0085\u2028\u2029]/g, '\n')
+    .split(/\n\s*\n/)
+    .filter((p) => p.trim())
+    .map((p) => unwrapped(p.trim()))
+/** That for the page. */
+export const running = (text: string): string =>
+  paragraphs(text)
+    .map((p) => p.split('\n').map((l) => inline(l)).filter(nonEmpty).join('\\\\\n'))
+    .join('\n\n')
+
 export function prettyUrl(url: string): string {
   return url.replace(/^https?:\/\/(www\.)?/, '').replace(/^mailto:/, '').replace(/\/$/, '')
 }

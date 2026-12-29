@@ -1,5 +1,5 @@
 import type { TemplateRenderer } from './common'
-import { CSEP, SPREAD, blankPage, bullets, contactLine, esc, font, headOf, href, inline, joined, linkLabel, nonEmpty, skillText, slim, visible } from './common'
+import { CSEP, SPREAD, blankPage, bullets, contactLine, esc, font, headOf, href, joined, linkLabel, nonEmpty, running, skillText, slim, visible } from './common'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[11pt,letterpaper]{article}
 \\usepackage[top=0.45in,bottom=0.45in,left=0.5in,right=0.5in]{geometry}
@@ -44,7 +44,7 @@ export const engineer: TemplateRenderer = {
     ]
     for (const s of visible(sections)) {
       out.push(nonEmpty(s.title) ? `\n\\section{${esc(s.title)}}\n` : '\n\\par\\vspace{6pt}\n')
-      if (s.kind === 'text') out.push(`{\\small ${inline(s.body)}\\par}\n`)
+      if (s.kind === 'text') out.push(`{\\small ${running(s.body)}\\par}\n`)
       else if (s.kind === 'entries')
         s.items.forEach((e, i) => {
           if (i) out.push(slim(s.items, i) ? '\\smallgap\n' : '\\gap\n')

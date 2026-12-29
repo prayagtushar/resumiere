@@ -5,16 +5,51 @@ import type { ResumeData, Section } from './types'
 /** "Age: 25", "Age - 25" and "Age- 25", but not "Age-appropriate lessons" and "Mother-baby care". */
 const IS = String.raw`(?:\s*:|\s+[–-]|[–-](?=\s))\s*\S`
 const PERSONAL = new RegExp(
-  String.raw`^\W*(?:(?:date|year|place) of birth\b|d\.? ?o\.? ?b\.?\s*[:–-]|birth ?(?:date|year|place)\b|born(?: on| in)?\s*[:–-]?\s*\d|marital status\b|(?:gender|sex|religion|age|caste|category|blood group|mother tongue)${IS}|` +
-    String.raw`age[–-]\d\d\b|(?:gender|sex)[–-](?:male|female|m|f)\b|religion[–-](?:hindu|muslim|islam|christian|sikh|jain|buddhis)|(?:caste|category)[–-](?:general|gen|obc|sc|st|ews|open|ur)\b|(?:blood group|mother tongue)[–-]\w|` +
+  String.raw`^\W*(?:(?:date|year|place) of birth\b|d\.? ?o\.? ?b\.?\s*[:–-]|birth ?(?:date|year|place)\b|born(?: on| in)?\s*[:–-]?\s*\d|marital status\b|(?:gender|sex|religion|age|caste|category|blood[ -]group|mother[ -]tongue)${IS}|` +
+    String.raw`age[–-]\d\d\b|(?:gender|sex)[–-](?:male|female|m|f)\b|religion[–-](?:hindu|muslim|islam|christian|sikh|jain|buddhis)|(?:caste|category)[–-](?:general|gen|obc|sc|st|ews|open|ur)\b|(?:blood[ -]group|mother[ -]tongue)[–-]\w|` +
+    String.raw`(?:height|weight)(?:\s*:|\s+[–-]|[–-])\s*\d|(?:gender|sex)\s+(?:male|female|m|f)\W*$|` +
     String.raw`(?:father|mother|husband|wife|spouse|guardian)(?:[’']?s)?(?: ?name\b|${IS})|name of (?:father|mother|husband|wife|spouse)\b|aged? \d\d\b\W*$)`,
   'i'
 )
+/** "Religion-Zoroastrian", "caste-brahmin" and "Father-Ramesh Kumar", typed without a space. "Mother-Baby Unit" and "gender-neutral uniforms" are about the work. */
+const JOINED =
+  /^\W*(?:gender|sex|religion|caste|(?:father|mother|husband|wife|spouse|guardian)(?:[’']?s)?(?: ?name)?)[–-](?!(?:ad|affirming|and|appropriate|baby|balanced|based|bias|blind|centered|centred|child|children|creation|critical|daughter|disaggregated|diverse|ed|education|equal|equality|expansive|figure|fluid|friendly|identity|in|inclusive|infant|led|lens|linked|neutral|newborn|nonconforming|offender|or|parity|pay|positive|related|responsive|segregated|sensitive|son|specific|studies|support|to|tongue|trafficking|transformative|wife)\b)(\S.*)$/iu
+const isJoined = (line: string): boolean => {
+  const said = line.match(JOINED)?.[1].trim()
+  return !!said && (/^\p{Lu}/u.test(said) || !/\s/.test(said))
+}
 
 /** "Passport No: Z1234567". */
 export const isSecret = (line: string): boolean => ID_NUMBERS.some((id) => line.search(id) >= 0)
 /** "Date of Birth: 14/08/1996", "Marital status: single": nothing about the work. */
-export const isPersonal = (line: string): boolean => PERSONAL.test(line) || line.search(BIRTHDAY) >= 0
+export const isPersonal = (line: string): boolean => PERSONAL.test(line) || isJoined(line) || line.search(BIRTHDAY) >= 0
+
+/** A label that stands by itself, as the cells of a table do when they are pasted. */
+const OWN_LABEL =
+  /^\W*(?:(?:date|year|place) of birth|d\.? ?o\.? ?b|birth ?(?:date|year|place)|marital status|blood group|mother tongue|(?:father|mother|husband|wife|spouse|guardian)(?:[’']?s)? ?name|name of (?:father|mother|husband|wife|spouse))\W*$/i
+/** One that can be something else too, such as a subject at school. */
+const MAYBE_LABEL = /^\W*(?:gender|sex|religion|age|caste|category|height|weight|(?:father|mother|husband|wife|spouse|guardian)(?:[’']?s)?)\W*$/i
+const ID_LABEL = /^\W*(?:passport|aadhaa?r|pan|voter[’']?s? id|driving licen[cs]e|social security|ssn|national insurance|uan)(?: card)?(?: (?:no|number|id))?\W*$/i
+const OTHER_LABEL = /^\W*(?:nationality|citizenship|languages?(?: known| spoken)?|hobb(?:y|ies)|interests?|strengths?|(?:full )?name|e-?mail(?: id| address)?|(?:tele)?(?:phone|mobile|contact)(?: (?:no|number))?|visa status|notice period)\W*$/i
+/** Those labels, and what they say below them: a value after each, or as many values as there are labels. */
+function tabled(lines: readonly string[], own: boolean): number[] {
+  const sure = own || lines.some((l) => OWN_LABEL.test(l) || PERSONAL.test(l))
+  const isOwn = (t: string): boolean => OWN_LABEL.test(t) || (sure && MAYBE_LABEL.test(t))
+  const isLabel = (t = ''): boolean => isOwn(t) || ID_LABEL.test(t) || OTHER_LABEL.test(t)
+  const out: number[] = []
+  for (let i = 0; i < lines.length; i++) {
+    let end = i
+    while (isLabel(lines[end])) end++
+    for (let n = 0; n < end - i; n++) {
+      const [label, said] = [lines[i + n], lines[end + n]?.trim() ?? '']
+      // "Languages Known: English" has a label of its own.
+      if (!said || said.length > 80 || /^[\p{L}’' .-]{2,30}\s?:/u.test(said) || lines.slice(end, end + n).some((l) => !l.trim())) break
+      if (isOwn(label) || (ID_LABEL.test(label) && /\d(?:[ -]?\d){3}/.test(said))) out.push(i + n, end + n)
+    }
+    if (end > i) i = end - 1
+  }
+  return out
+}
 
 const HOMELY = /\b(?:permanent|present|current|home|residential|residence|native|local|postal|mailing|correspondence|communication|contact) address|\baddress for\b/i
 /** Which of the lines of a section say something private. Under a job, "Address:" is where the work was. */
@@ -22,7 +57,7 @@ export function privateLines(lines: readonly string[], title = '', job = false):
   // "Personal Details" may have an address without a word to say so.
   const own = /\b(?:personal|contact|bio[ -]?data)\b/i.test(title)
   const at = homes(lines).flatMap(({ from, to }) => (job && !own && !HOMELY.test(lines[from]) ? [] : Array.from({ length: to - from + 1 }, (_, i) => from + i)))
-  return new Set([...at, ...lines.flatMap((t, i) => (isSecret(t) || isPersonal(t) || (own && STREET.test(t.trim())) ? [i] : []))])
+  return new Set([...at, ...tabled(lines, own), ...lines.flatMap((t, i) => (isSecret(t) || isPersonal(t) || (own && STREET.test(t.trim())) ? [i] : []))])
 }
 
 /** What a section says, line by line. */
@@ -44,7 +79,7 @@ export const isReferees = (s: Section): boolean => /^\W*(?:[\p{L}&]+ ){0,3}(?:re
 export const refereesOf = (data: ResumeData): string[] =>
   data.sections
     .filter(isReferees)
-    .flatMap((s) => (s.kind === 'entries' ? s.items.map((e) => [e.title, e.subtitle, e.location, ...e.bullets].map((t) => t.trim()).filter(Boolean).join(', ')) : linesOf(s)))
+    .flatMap((s) => (s.kind === 'entries' ? s.items.filter((e) => !e.hidden).map((e) => [e.title, e.subtitle, e.location, ...e.bullets].map((t) => t.trim()).filter(Boolean).join(', ')) : linesOf(s)))
     .map((l) => l.replace(/^\W*?(?=[\p{L}\d(+])/u, '').replace(/^: /, '').trim())
     .filter((l) => !nobody(l))
 

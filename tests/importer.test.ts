@@ -62,6 +62,16 @@ describe('importing resume text', () => {
       'Service'
     ])
   })
+
+  it('finds a heading right under the contact details', () => {
+    const job = 'EXPERIENCE\nClerk, Alder & Finch\t2019 – 2021\n• Filed letters'
+    const top = (heading: string): string[] => titles(`DANA WHITFIELD\nOffice Manager\ndana@mail.example | Reno, NV\n${heading}\nNights and weekends\nOwn car\n${job}`)
+    expect(top('AVAILABILITY')).toEqual(['Availability', 'Experience'])
+    expect(top('KEY ATTRIBUTES & INTERESTS')).toEqual(['Key Attributes & Interests', 'Experience'])
+    // What someone does or where they live is no heading, nor is a name under the contact details.
+    expect(titles(`dana@mail.example | 555-010-0199\nDANA WHITFIELD\nCUSTOMER SERVICE\nFriendly and reliable, with ten years at a front desk.\n${job}`)).toEqual(['Summary', 'Experience'])
+    expect(titles(`DANA WHITFIELD\ndana@mail.example\nGRASS VALLEY\n${job}`)).toEqual(['Experience'])
+  })
 })
 
 describe('AI import drift check', () => {

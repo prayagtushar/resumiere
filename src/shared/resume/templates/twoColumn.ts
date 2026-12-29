@@ -1,6 +1,6 @@
 import type { Entry, Link, Section } from '../types'
 import type { TemplateRenderer } from './common'
-import { SPREAD, blankPage, bullets, esc, font, href, inline, linkLabel, nonEmpty, skillText, slim, visible, whole } from './common'
+import { SPREAD, blankPage, bullets, esc, font, href, inline, linkLabel, nonEmpty, running, skillText, slim, visible, whole } from './common'
 import { escUrl, linkTo, prettyUrl } from '../tex'
 
 const PREAMBLE = (fontLine: string): string => `\\documentclass[10pt,letterpaper]{article}
@@ -86,7 +86,7 @@ function renderSection(s: Section, wide: boolean): string {
   const out = [`${nonEmpty(s.title) ? `\\sect{${esc(s.title)}}` : '\\par\\vspace{6pt}'}\n`]
   // What fits on one line of a boxed row: the right column is about 2.9in wide.
   const room = s.column === 'side' ? 42 : 60
-  if (s.kind === 'text') out.push(`${inline(s.body)}\\par\n`)
+  if (s.kind === 'text') out.push(`${running(s.body)}\\par\n`)
   else if (s.kind === 'entries')
     s.items.forEach((e, i) => {
       if (i) out.push(slim(s.items, i) ? '\\smallgap\n' : '\\gap\n')

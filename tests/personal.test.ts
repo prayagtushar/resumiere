@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { townOnly } from '../src/shared/resume/address'
 import { aiText } from '../src/shared/resume/exports'
 import { aiImport, parseResumeText } from '../src/shared/resume/importer'
-import { isPersonal, isSecret, withoutPersonal } from '../src/shared/resume/personal'
+import { isPersonal, isSecret, refereesOf, withoutPersonal } from '../src/shared/resume/personal'
 import { redactContacts } from '../src/shared/resume/redact'
 import type { ResumeData } from '../src/shared/resume/types'
 import { leftOut, toWebPage } from '../src/shared/resume/webpage'
@@ -145,6 +145,33 @@ describe('what is private about someone', () => {
     expect(toWebPage({ ...data, sections: [{ id: 'c', kind: 'list', title: 'More', items: [{ id: 'a', text: 'Phone: 91234 56781' }, { id: 'b', text: 'Open to travel' }] }] })).not.toMatch(/91234|<li><\/li>/)
   })
 
+  it('is found below its label too, as the cells of a table are pasted', () => {
+    const left = (lines: string[], title = 'Personal Details'): string[] => {
+      const list: ResumeData = { ...data, sections: [{ id: 'p', kind: 'list', title, items: lines.map((text, i) => ({ id: `${i}`, text })) }] }
+      const s = withoutPersonal(list).sections[0]
+      return s?.kind === 'list' ? s.items.map((l) => l.text) : []
+    }
+    expect(left(['Date of Birth', '14/08/1996', 'Father’s Name', 'Mohan Nair', 'Languages Known', 'English, Hindi'])).toEqual(['Languages Known', 'English, Hindi'])
+    // First all the labels, then all they say.
+    expect(left(['Date of Birth', 'Nationality', 'Father’s Name', 'Gender', '14/08/1996', 'Indian', 'Mohan Nair', 'Female', 'Open to travel'])).toEqual(['Nationality', 'Indian', 'Open to travel'])
+    expect(left(['Passport No', 'Z1234567', 'Driving Licence', 'Full UK, clean'])).toEqual(['Driving Licence', 'Full UK, clean'])
+    expect(left(['Gender', 'Languages Known: English'])).toEqual(['Gender', 'Languages Known: English'])
+    // A subject at school, and the next one.
+    expect(left(['English', 'Religion', 'Mathematics', 'Sex', 'Gender'], 'Subjects')).toHaveLength(5)
+    expect(left(['Religion', 'Hindu', 'Marital Status', 'Single'], 'More')).toEqual([])
+    expect(left(['Category', 'Kept the stock of 12 stores in order, and the shelves of all of them filled before 8 every morning'], 'Experience')).toHaveLength(2)
+    // In a text as well.
+    const text: ResumeData = { ...data, sections: [{ id: 'p', kind: 'text', title: 'Personal', body: 'Marital Status\nSingle\nOpen to travel' }] }
+    expect(withoutPersonal(text).sections[0]).toMatchObject({ body: 'Open to travel' })
+    expect(aiText(text)).not.toContain('Single')
+  })
+
+  it('stays with a reference that is hidden', () => {
+    const of = (hidden: boolean): ResumeData => ({ ...data, sections: [{ id: 'r', kind: 'entries', title: 'References', hidden: true, items: [{ id: 'a', title: 'Meera Shah', subtitle: 'Store Manager', date: '', location: '91234 56780', url: '', urlLabel: '', bullets: [], hidden }, { id: 'b', title: 'Tom Beck', subtitle: 'Owner', date: '', location: '', url: '', urlLabel: '', bullets: [] }] }] })
+    expect(refereesOf(of(false))).toHaveLength(2)
+    expect(refereesOf(of(true))).toEqual(['Tom Beck, Owner'])
+  })
+
   it('is told from what only sounds like it', () => {
     for (const t of ['Passport No: Z1234567', 'Aadhaar: 1234 5678 9012', 'PAN: ABCDE1234F', 'Driving Licence No: MH12 20110012345']) expect([t, isSecret(t)]).toEqual([t, true])
     for (const t of ['Passport office clerk, 2019', 'Pan-India sales', 'Driving licence: LMV']) expect([t, isSecret(t)]).toEqual([t, false])
@@ -161,8 +188,8 @@ it('leaves out what it can’t place between a house and a town', () => {
 })
 
 it('tells what is private from work that has such a word in it', () => {
-  for (const t of ['Mother-baby assessments and discharge teaching for 8 families a day', 'Age-appropriate lesson plans for 24 pupils', 'Gender-neutral uniforms', 'Father-and-son shop', 'Category-wise sales reports', 'Category-1 licence', 'Religion-based charities', 'Sex-disaggregated data'])
+  for (const t of ['Mother-baby assessments and discharge teaching for 8 families a day', 'Age-appropriate lesson plans for 24 pupils', 'Gender-neutral uniforms', 'Father-and-son shop', 'Category-wise sales reports', 'Category-1 licence', 'Religion-based charities', 'Sex-disaggregated data', 'Mother-Baby Unit, St. Mary', 'Gender-Affirming Care team', 'Category-C licence', 'Category-Leading brands', 'Guardian-ad-Litem volunteer', 'Father-daughter dance for 200 guests', 'Weight - bearing exercises', 'Sex education for 9th grade'])
     expect([t, isPersonal(t)]).toEqual([t, false])
-  for (const t of ['Age: 25', 'Age - 25', 'Age-25', 'Gender-Male', 'Sex: F', 'Religion-Hindu', 'Category-OBC', 'Category- General', 'Father’s Name: Ramesh', 'Father - Ramesh', 'Marital Status-Single', 'Blood group-B+', 'Mother Tongue: Hindi'])
+  for (const t of ['Age: 25', 'Age - 25', 'Age-25', 'Gender-Male', 'Sex: F', 'Religion-Hindu', 'Category-OBC', 'Category- General', 'Father’s Name: Ramesh', 'Father - Ramesh', 'Marital Status-Single', 'Blood group-B+', 'Mother Tongue: Hindi', 'Religion-Zoroastrian', 'caste-brahmin', 'Father-Ramesh Kumar', 'Gender-Non-binary', 'Husband’s Name-Ramesh', 'Mother-Tongue: Hindi', 'Gender Male', 'Height: 170 cm'])
     expect([t, isPersonal(t)]).toEqual([t, true])
 })

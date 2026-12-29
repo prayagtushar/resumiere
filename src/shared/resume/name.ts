@@ -6,6 +6,16 @@ export const plainName = (person: string): string => calmName(person.split(',')[
 /** What stands after a name and stays the way it is: "KAREN WHITFIELD MBA". */
 const LETTERS = /(?:\s+(?:MBA|RN|LPN|LVN|CNA|BSN|MSN|DNP|NP|PA-C|PA|MD|DDS|DMD|DVM|JD|CPA|CMA|CFA|CFP|PMP|PE|EIT|PHR|SPHR|CISSP|MPH|MPA|MSW|LCSW|LMSW|LPC|LMFT|BCBA|OTR|CCC-SLP|M\.?A\.?|M\.?S\.?|B\.?A\.?|B\.?S\.?))+$/
 
+/** The same with small letters in it. */
+const DEGREES = /(?:\s+(?:Ph\.? ?D|PHD|Ed\.? ?D|Psy\.? ?D|Pharm\.? ?D|D\.?Phil|M\.?Phil|[BM]\.?(?:Tech|Com|Sc|Ed)|Esq|FCCA|ACCA|FCA|CIPD|CCRN|CPhT|EMT(?:-[BP])?)\.?)+$/
+const BEFORE = /^(?:(?:dr|mr|mrs|ms|miss|mx|prof(?:essor)?)\.?|(?:rev|capt|smt|er|adv)\.)\s+(?=\S+\s)/i
+/** Without "Dr." before it and "PhD" behind it, as a form wants it. */
+export function bareName(person: string): string {
+  let name = plainName(person).replace(BEFORE, '')
+  for (let was = ''; was !== name; ) name = (was = name).replace(LETTERS, '').replace(DEGREES, '')
+  return name
+}
+
 /** A name that is set in capitals, as one writes it: JORDAN ELLIS is Jordan Ellis. Initials and "III" stay in capitals; "DE LA" becomes small. */
 export function calmName(who: string): string {
   if (who !== who.toUpperCase() || !/\p{Lu}{3}/u.test(who)) return who

@@ -1,8 +1,8 @@
 import { townOnly } from './address'
 import { clean, visible } from './templates/common'
 import { isReferees, withoutPersonal } from './personal'
-import { eachPhone, PHONE } from './redact'
-import { linkTo, MARKS, prettyUrl, STYLES, unstar } from './tex'
+import { CHAT_LINK, eachPhone, isCall, PHONE } from './redact'
+import { linkTo, MARKS, paragraphs, prettyUrl, STYLES, unstar } from './tex'
 import type { ResumeData, Section } from './types'
 
 const esc = (t: string): string => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -27,15 +27,11 @@ function inline(text: string, marks = MARKS): string {
   return out + esc(text.slice(last))
 }
 
-const paragraphs = (t: string): string =>
-  t
-    .trim()
-    .split(/\n\s*\n/)
-    .map((p) => `<p>${inline(p.trim()).replace(/\n/g, '<br>')}</p>`)
-    .join('\n')
+/** Line breaks as they are on the page. */
+const broken = (p: string): string => p.split('\n').map((l) => inline(l)).join('<br>')
 
 function body(s: Section): string {
-  if (s.kind === 'text') return paragraphs(s.body)
+  if (s.kind === 'text') return paragraphs(s.body).map((p) => `<p>${broken(p)}</p>`).join('\n')
   if (s.kind === 'skills')
     return `<dl>\n${s.items.map((r) => `<div>${r.label.trim() ? `<dt>${esc(r.label.trim())}</dt>` : ''}<dd>${inline(r.value.trim())}</dd></div>`).join('\n')}\n</dl>`
   if (s.kind === 'list') return `<ul>\n${s.items.map((l) => `<li>${inline(l.text.trim())}</li>`).join('\n')}\n</ul>`
@@ -51,7 +47,7 @@ function body(s: Section): string {
         `<div>${title ? `<h3>${inline(title)}</h3>` : ''}${sub ? `<p class="sub">${inline(sub)}</p>` : ''}${url ? `<p class="sub">${url}</p>` : ''}</div>`,
         side.length ? `<p class="when">${side.map((x) => `<span>${x}</span>`).join('')}</p>` : '',
         '</header>',
-        e.bullets.length ? `<ul>\n${e.bullets.map((b) => `<li>${inline(b.trim())}</li>`).join('\n')}\n</ul>` : '',
+        e.bullets.length ? `<ul>\n${e.bullets.map((b) => `<li>${broken(paragraphs(b).join('\n'))}</li>`).join('\n')}\n</ul>` : '',
         '</article>'
       ]
         .filter(Boolean)
@@ -99,7 +95,13 @@ dd:only-child{grid-column:1/-1}
  *  with its label; one inside a sentence leaves a note, or the sentence would break off. */
 function without(number: RegExp, text: string): string {
   const mark = '\uE000'
-  const marked = text.replace(/\[([^\]]+)\]\(tel:[^)\s]*\)/gi, '$1').replace(number, mark)
+  const marked = text
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (whole, label: string, url: string) => (isCall(url) ? label : whole))
+    .replace(CHAT_LINK, mark)
+    // The number in any other link belongs to its address.
+    .split(/(\]\([^)\s]*\)|https?:\/\/[^\s)]+)/)
+    .map((t, i) => (i % 2 ? t : t.replace(number, mark)))
+    .join('')
   if (!marked.includes(mark)) return marked
   return marked
     .split('\n')
@@ -127,12 +129,12 @@ function withoutPhone(data: ResumeData): ResumeData {
     .filter((d) => d.length > 6)
     .flatMap((d) => (d.length > 10 ? [d, d.slice(-10)] : [d]))
     .map(spaced)
-  const mine = own.length ? new RegExp(`\\+?\\(?(?:${own.join('|')})(?!\\d)`, 'g') : null
+  const mine = own.length ? new RegExp(`\\+?\\(?(?:${own.join('|')})(?!\\d|[\\w.%+-]*@)`, 'g') : null
   const strip = <T>(v: T): T =>
-    (typeof v === 'string' ? (mine ? without(mine, v) : v) : Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'id' || k === 'url' ? x : strip(x)])) : v) as T
+    (typeof v === 'string' ? (mine ? without(mine, v) : v) : Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'id' || k === 'url' || k === 'email' ? x : strip(x)])) : v) as T
   const { basics, sections } = strip(data)
   return {
-    basics: { ...basics, phone: '', headline: without(PHONE, basics.headline), links: basics.links.filter((l) => !/^tel:/i.test(l.url.trim())) },
+    basics: { ...basics, phone: '', headline: without(PHONE, basics.headline), links: basics.links.filter((l) => !isCall(l.url)) },
     sections: sections.map((s) => {
       if (s.kind === 'text') return { ...s, body: without(PHONE, s.body) }
       if (s.kind === 'list') return { ...s, items: s.items.map((l) => ({ ...l, text: without(PHONE, l.text) })).filter((l) => l.text.trim()) }
@@ -149,7 +151,8 @@ export function leftOut(raw: ResumeData): string {
   const data = clean(raw)
   const others = data.sections.filter((s) => !isReferees(s))
   const own = JSON.stringify(withoutPersonal({ ...data, sections: others }).sections) !== JSON.stringify(others)
-  const gone = [data.basics.phone.trim() && 'your phone number', own && 'your personal details', others.length < data.sections.length && 'your references'].filter(Boolean)
+  const phone = data.basics.phone.trim() || data.basics.links.some((l) => isCall(l.url))
+  const gone = [phone && 'your phone number', own && 'your personal details', others.length < data.sections.length && 'your references'].filter(Boolean)
   return gone.join(', ').replace(/, ([^,]*)$/, ' and $1')
 }
 

@@ -28,11 +28,11 @@
 % timeline is a row of its own, so a long entry can go on over the page.
 \newlength\datew
 \setlength\datew{1.0in}
-\newcommand{\tlrow}[3]{\par\nointerlineskip\hbox{\parbox[t]{\datew}{\raggedright\small\strut\color{muted}#1}\hspace{8pt}{\color{line}\vrule width 1.2pt}\hspace{-.6pt}\makebox[0pt]{#2}\hspace{.6pt}\hspace{10pt}\parbox[t]{\dimexpr\linewidth-\datew-19.2pt}{\raggedright#3\par}}\par}
+\newcommand{\tlrow}[3]{\par\nointerlineskip\hbox{\parbox[t]{\datew}{\raggedright\strut\small\color{muted}#1}\hspace{8pt}{\color{line}\vrule width 1.2pt}\hspace{-.6pt}\makebox[0pt]{#2}\hspace{.6pt}\hspace{10pt}\parbox[t]{\dimexpr\linewidth-\datew-19.2pt}{\raggedright#3\par}}\par}
 % The dot is drawn, not typed: a "•" in the text layer reads as a bullet to applicant
 % tracking systems and importers, turning every job title into a list item.
 \newcommand{\tldot}{\raisebox{2.6pt}{\color{accent}\special{pdf:literal q 2 0 m 2 1.105 1.105 2 0 2 c -1.105 2 -2 1.105 -2 0 c -2 -1.105 -1.105 -2 0 -2 c 1.105 -2 2 -1.105 2 0 c f Q}}}
-\newcommand{\tl}[2]{\tlrow{#1}{\tldot}{\strut#2\strut\par\vspace{1pt}}}
+\newcommand{\tl}[2]{\tlrow{#1}{\tldot}{#2\strut\par\vspace{1pt}}}
 \newcommand{\tlplain}[2]{\tlrow{#1}{}{\strut#2\strut\par\vspace{2pt}}\penalty0 }
 \newcommand{\tlitem}[1]{\tlrow{}{}{\hangindent=1em\hangafter=1 \makebox[1em][l]{\color{accent}\textendash}\strut#1\strut\par\vspace{1pt}}\penalty0 }
 \newcommand{\tlgap}{\par\nointerlineskip\hbox{\hspace{\dimexpr\datew+8pt}{\color{line}\vrule width 1.2pt height 6pt}}\penalty-50 }

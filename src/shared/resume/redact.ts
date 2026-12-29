@@ -20,6 +20,12 @@ export const EMAIL = new RegExp(`(?:[\\p{L}\\p{N}._%+&#-]${TEX}){1,80}@(?:${TEX}
 // runs are left alone, since resumes are full of dates and amounts.
 export const PHONE = /(?<=tel:)[+\d][\d().\s-]{5,}\d|\+1[ ().~-]{0,3}\d{3}[ ().~-]{0,3}\d{3}[ .~-]{0,3}\d{4}(?!\d)|(?<![\d.,$€£-])1[-. ]\d{3}[-. ]\d{3}[-. ]\d{4}(?!\d|[.-]\d)|\+\d(?:[\d()~-]|[^\S\n]|\.(?!\s)){5,}\d\d|\(\d{2,4}\)[\s~-]*\d{3,4}[\s.~-]*\d{3,5}|(?<!\d|\d[.-])(?:\d{3}(?:[-.\s~/]|\s?[·•∙]\s?)\d{3,4}(?:[-.\s~]|\s?[·•∙]\s?)\d{4}|(?!\d{3}00[-\s~]\d{3,4}00(?!\d))\d{5}[-\s~]\d{5,6})(?!\d|[.-]\d)/g
 
+const CHAT = String.raw`(?:https?:\/\/)?(?:[\w-]+\.)*(?:(?:wa\.me|whatsapp\.com|signal\.me|viber\.com)\/|t\.me\/(?=\+|%2B))[^\s()[\]{}<>"]*\d{7}[^\s()[\]{}<>"]*`
+/** A phone number that is a link: "https://wa.me/919876543210". */
+export const CHAT_LINK = new RegExp(CHAT, 'gi')
+/** Whether an address only leads to somebody's phone. */
+export const isCall = (url: string): boolean => new RegExp(`^\\s*(?:(?:tel|sms|callto|whatsapp|viber|facetime(?:-audio)?):|${CHAT})`, 'i').test(url)
+
 /** As people type them, with fewer signs: "5035550199", "0412 345 678", "503 5550199". No date, and no amount. */
 const TYPED =
   /(?<![\d.,$€£₹/-])(?!\d\d[ -]\d\d[ -](?:19|20)\d\d)(?:\d{10,13}|0(?=(?:[ -]?\d){8})\d{1,4}(?:[ -]\d{2,8}){1,4}|\d{3}[-. ]\d{7}|(?!19|20)\d{4} \d{3} \d{3})(?![\d%]|[.,-]\d)/g
@@ -137,7 +143,7 @@ export function redactContacts(text: string, known: string[] = [], address: stri
   out = lines.join('\n')
   for (const id of ID_NUMBERS) out = out.replace(id, (_, label: string, said: string) => label + hide('id')(said))
   out = out.replace(BIRTHDAY, (_, label: string, said: string) => label + hide('birthday')(said))
-  out = out.replace(PHONE, hide('phone')).replace(TYPED, hide('phone')).replace(DOOR, hide('street'))
+  out = out.replace(CHAT_LINK, hide('phone')).replace(PHONE, hide('phone')).replace(TYPED, hide('phone')).replace(DOOR, hide('street'))
   return {
     text: out,
     // The last first: a street that was hidden may have had an email address in it.

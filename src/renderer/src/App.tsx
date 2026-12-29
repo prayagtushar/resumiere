@@ -3176,7 +3176,7 @@ export default function App(): React.JSX.Element {
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}
       {dialog === 'palette' && <CommandPalette commands={commands.map((c) => ({ ...c, run: () => runSafe(c.run) }))} onClose={() => setDialog(null)} />}
       {dialog === 'application' && (
-        <NewApplication key={applying} files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={posted || (isApplication(job) ? '' : jd)} link={postLink.current} sent={sentPage.current} readLink={readLink.current} general={generalResume} a4={resume?.page?.paper === 'a4'} before={applications} onOpen={(abs) => (setDialog(null), openApplication(abs))} onCreate={newApplication} onClose={() => setDialog(null)} />
+        <NewApplication key={applying} files={onlyResumes} current={doc && resume ? { name, abs: doc.path } : null} post={posted || (isApplication(job) ? '' : jd)} link={postLink.current} sent={sentPage.current} readLink={readLink.current} general={generalResume} a4={(resume ? resume.page?.paper : settings?.paper) === 'a4'} before={applications} onOpen={(abs) => (setDialog(null), openApplication(abs))} onCreate={newApplication} onClose={() => setDialog(null)} />
       )}
       {dialog === 'compare' && doc && (
         <CompareDialog

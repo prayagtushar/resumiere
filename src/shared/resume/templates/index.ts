@@ -3,7 +3,7 @@ import { accentTex } from '../accent'
 import { mainFontLine } from '../fonts'
 import { plainName } from '../name'
 import { EMOJI_PREAMBLE, esc, FALLBACK_PREAMBLE } from '../tex'
-import { clean, type TemplateRenderer } from './common'
+import { clean, LONG_LABEL, type TemplateRenderer } from './common'
 import { classic } from './classic'
 import { executive } from './executive'
 import { twoColumn } from './twoColumn'
@@ -67,11 +67,12 @@ export function withTemplate(doc: ResumeDoc, template: string): ResumeDoc {
   return { ...doc, template, data: { ...doc.data, sections: fillSide(bare, template) ?? bare } }
 }
 
-/** Adds the fallback-font macro to a document that uses it (and only then). */
+/** Adds the macros for other scripts, emoji and long labels to a document that uses them (and only then). */
 export function withFallback(tex: string): string {
   const add = [
     tex.includes('\\rbfb{') && !tex.includes('\\newcommand\\rbfb') ? FALLBACK_PREAMBLE : '',
-    tex.includes('\\rbemoji{') && !tex.includes('\\newcommand\\rbemoji') ? EMOJI_PREAMBLE : ''
+    tex.includes('\\rbemoji{') && !tex.includes('\\newcommand\\rbemoji') ? EMOJI_PREAMBLE : '',
+    tex.includes('\\longlabel{') && !tex.includes('\\newcommand\\longlabel') ? LONG_LABEL : ''
   ].join('')
   return add ? tex.replace('\\begin{document}', `${add}\\begin{document}`) : tex
 }

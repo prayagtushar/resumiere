@@ -4,7 +4,7 @@ import { aiText } from '../src/shared/resume/exports'
 import { emptyJob } from '../src/shared/resume/job'
 import { letterPrompt } from '../src/shared/resume/letter'
 import { scorePrompt, ROLES } from '../src/shared/resume/roles'
-import { toWebPage } from '../src/shared/resume/webpage'
+import { leftOut, toWebPage } from '../src/shared/resume/webpage'
 import type { ResumeData } from '../src/shared/resume/types'
 
 const data = (over: Partial<ResumeData['basics']> = {}, bullets = ['Cut **latency** 40%, see [the post](example.com/post)']): ResumeData => ({
@@ -48,6 +48,20 @@ describe('web page', () => {
     // A company's number in a job is part of the story; your own isn't.
     expect(all).toContain('Ran the (number on request) line and answered 800 555 0123')
     expect(all).not.toMatch(/010[ -]?0199|tel:/)
+  })
+  it('knows a phone number that is a link, and an email address with the number in it', () => {
+    const own = data({ email: 'ana9876543210@mail.example', phone: '98765 43210', links: [{ id: 'w', label: 'WhatsApp', url: 'https://wa.me/919876543210' }, { id: 't', label: '', url: 't.me/+919876543210' }, { id: 'c', label: 'Call', url: 'tel:+919876543210' }, { id: 'g', label: 'Telegram', url: 't.me/ana_ruiz' }, { id: 'p', label: 'Shop', url: 'https://wa.me/message/ABCDEF12' }] }, ['Reach me on [WhatsApp](https://wa.me/919876543210), https://wa.me/919876543210 or ana9876543210@mail.example', 'See [the notes](https://notes.example/9876543210)'])
+    const page = toWebPage(own)
+    expect(page).toContain('<a href="mailto:ana9876543210@mail.example">ana9876543210@mail.example</a>')
+    expect(page).toContain('<li>Reach me on WhatsApp, (number on request) or ana9876543210@mail.example</li>')
+    expect(page).toContain('<a href="https://notes.example/9876543210">the notes</a>')
+    expect(page).not.toMatch(/wa\.me\/9|t\.me\/\+|tel:/)
+    expect(page).toContain('https://t.me/ana_ruiz')
+    expect(page).toContain('https://wa.me/message/ABCDEF12')
+    expect(leftOut(own)).toBe('your phone number')
+    expect(leftOut({ ...own, basics: { ...own.basics, phone: '' } })).toBe('your phone number')
+    // Nor does an AI get it.
+    expect(aiText(own)).not.toMatch(/919876543210/)
   })
   it('leaves the street and postcode out, and keeps the town', () => {
     const at = (location: string): string => townOnly(location)

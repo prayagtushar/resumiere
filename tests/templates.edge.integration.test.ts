@@ -6,7 +6,7 @@ import { runTectonic, type TectonicPaths } from './helpers/tectonic'
 import { renderers, renderResume } from '../src/shared/resume/templates'
 import { newLetter, renderLetter } from '../src/shared/resume/letter'
 import { samples } from '../src/shared/resume/samples'
-import type { ResumeData } from '../src/shared/resume/types'
+import type { Entry, ResumeData } from '../src/shared/resume/types'
 import { cases } from './helpers/edgeCases'
 import { BUNDLED_FONTS } from '../src/shared/resume/fonts'
 import { analyzeAtsText } from '../src/shared/resume/ats'
@@ -141,4 +141,52 @@ describe('every bundled font works in every template', () => {
       expect(problems.flat()).toEqual([])
     }, 300_000)
   }
+})
+
+/** What stands on each line of the first page: the words, and from where to where. */
+async function linesIn(template: string, data: ResumeData): Promise<{ text: string; from: number; to: number }[][]> {
+  const r = await runTectonic(paths, { source: renderResume({ format: 'resume-builder', version: 1, template, font: null, data }), workDir: mkdtempSync(join(tmpdir(), `lines-${template}-`)) })
+  if (r.status !== 'ok') throw new Error(JSON.stringify(r))
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const page = await (await getDocument({ data: r.pdf }).promise).getPage(1)
+  // As other readers get it: pdf.js would mend what isn't plain letters.
+  const { items } = await page.getTextContent({ disableNormalization: true })
+  const rows = new Map<number, { text: string; from: number; to: number }[]>()
+  for (const i of items) {
+    if (!('str' in i) || !i.str.trim()) continue
+    const y = Math.round(i.transform[5])
+    rows.set(y, [...(rows.get(y) ?? []), { text: i.str, from: i.transform[4], to: i.transform[4] + i.width }])
+  }
+  return [...rows].sort((a, b) => b[0] - a[0]).map(([, row]) => row.sort((a, b) => a.from - b.from))
+}
+
+describe('the PDF says what the form says', () => {
+  const entry = (over: Partial<Entry>): Entry => ({ id: Math.random().toString(36), title: '', subtitle: '', date: '', location: '', url: '', urlLabel: '', bullets: [], ...over })
+  const data: ResumeData = {
+    basics: { name: 'Dana Whitfield', headline: 'Office Manager', email: 'dana@mail.example', phone: '', location: 'Reno, NV', links: [] },
+    sections: [
+      { id: 'a', kind: 'text', title: 'Availability', body: 'Nights and weekends\nOwn car\nForklift license until 2029' },
+      { id: 'p', kind: 'entries', title: 'Projects', items: [entry({ title: 'Tidemark', subtitle: 'React, Node.js', date: '2022', url: 'https://tide.example', bullets: ['Built it'] }), entry({ title: 'Harborlight', subtitle: 'React, Node.js', date: '2021', bullets: ['Built that'] })] },
+      { id: 'w', kind: 'entries', title: 'Experience', items: [entry({ title: 'Engineer', subtitle: 'Alder & Finch', date: 'Mar 2020 – Present', bullets: ['Led a team of 4', 'Environment: Java, Spring', 'Result: 40% fewer errors'] })] },
+      { id: 's', kind: 'skills', title: 'Skills', items: [{ id: '1', label: 'Tools:', value: 'Git' }, { id: '2', label: 'Languages/Frameworks', value: 'TypeScript' }, { id: '3', label: 'Telecommunications', value: 'VoIP' }] }
+    ]
+  }
+  it.each(Object.keys(renderers))('%s', async (template) => {
+    const lines = await linesIn(template, data)
+    const text = lines.map((l) => l.map((x) => x.text).join(' '))
+    const at = (words: string): number => text.findIndex((t) => t.includes(words))
+    // Sidebar and Two Column have other things beside them.
+    for (const l of ['Nights and weekends', 'Own car', 'Forklift license until 2029']) expect([l, lines.some((row) => row.some((x) => x.text.trim() === l)) || text.includes(l)]).toEqual([l, true])
+    expect(text.join('\n')).toContain('Office Manager')
+    expect(text.join('\n')).not.toMatch(/Tools: ?:/)
+    // Nothing on top of anything else.
+    for (const row of lines) for (const [i, x] of row.entries()) expect([template, x.text, i ? x.from - row[i - 1].to > -1 : true]).toEqual([template, x.text, true])
+    // What a project is made with stays beside its name, and the bullets in their order.
+    expect(text.filter((t) => t.includes('React, Node.js'))).toHaveLength(2)
+    expect(at('Led a team')).toBeLessThan(at('Environment'))
+    expect(at('Environment')).toBeLessThan(at('Result'))
+    // A date is on the line of its title.
+    expect(text[at('Tidemark')]).toMatch(/2022|tide\.example/)
+    if (template === 'timeline') expect(text[at('Tidemark')]).toContain('2022')
+  }, 60_000)
 })

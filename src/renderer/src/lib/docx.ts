@@ -15,11 +15,10 @@ import {
   type ParagraphChild
 } from 'docx'
 import { layoutDocument } from 'docx/layout'
-import { paragraphs } from '../../../shared/resume/exports'
 import { letterBlocks, letterHead } from '../../../shared/resume/letter'
 import type { Basics, Entry, PageSetup, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { plainName, signedName } from '../../../shared/resume/name'
-import { linkTo, MARKS, prettyUrl, STYLES } from '../../../shared/resume/tex'
+import { linkTo, MARKS, paragraphs, prettyUrl, STYLES } from '../../../shared/resume/tex'
 import { STEP } from '../../../shared/resume/templates'
 import { clean, linkOnly, tidyAll, visible } from '../../../shared/resume/templates/common'
 
@@ -253,7 +252,7 @@ function resumeAt(raw: ResumeData, page: PageSetup, spare: Paragraph[] = []): Do
     else if (s.kind === 'list') children.push(...s.items.map((x) => bullet(x.text)))
     else
       for (const r of s.items) {
-        const [label, value] = [r.label.trim().replace(/:$/, ''), r.value.trim()]
+        const [label, value] = [r.label.trim(), r.value.trim()]
         children.push(new Paragraph({ children: [...plain(label && value ? `${label}: ` : label, { bold: true }), ...runs(value)] }))
       }
   }

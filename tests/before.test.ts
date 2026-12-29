@@ -27,6 +27,12 @@ describe('an application there was before', () => {
     expect(found(apps, now('', '', 'https://jobs.example.com/cedar/dishwasher'))).toBe('none')
     expect(found(apps, now('', '', 'https://jobs.example.com'))).toBe('none')
   })
+  it('tells two employers apart whose pages look alike', () => {
+    for (const [a, b] of [['https://harborhouse.co.uk/careers', 'https://cedarclinic.co.uk/careers'], ['https://www.harborhouse.com.au/jobs/12', 'https://www.cedarclinic.com.au/jobs/12'], ['https://harbor.bamboohr.com/careers/27', 'https://cedar.bamboohr.com/careers/27'], ['https://harbor.wd5.myworkdayjobs.com/en-US/Careers/job/Host_R-012345', 'https://cedar.wd5.myworkdayjobs.com/en-US/Careers/job/Host_R-012345']])
+      expect([a, sameJob(a, b), sameJob(a, a)]).toEqual([a, false, true])
+    for (const [a, b] of [['https://harborhouse.co.uk/careers/12', 'http://www.harborhouse.co.uk/careers/12/'], ['https://secure.indeed.com/viewjob?jk=abc123def456', 'https://uk.indeed.com/viewjob?jk=abc123def456&from=mail'], ['https://boards.greenhouse.io/harbor/jobs/4012345', 'https://job-boards.greenhouse.io/harbor/jobs/4012345'], ['https://m.naukri.com/job-listings-host-reno-120112345678', 'https://www.naukri.com/job-listings-host-reno-120112345678']]) expect([a, sameJob(a, b)]).toEqual([a, true])
+    expect(sameJob('https://hp.co.uk/careers', 'https://ge.co.uk/careers')).toBe(false)
+  })
   it('knows one post from another for the same work in the next town', () => {
     expect(found(apps, now('Harbor House', 'Shift Supervisor', 'https://www.linkedin.com/jobs/view/4099999999'))).toBe('there harbor2')
     // The same job seen on the employer's own page.

@@ -96,7 +96,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   and the skills it asks for are read from it. A recruiter's mail and a message from a WhatsApp group are read as well.
   You can also drag the link from the browser onto the window, or the PDF or Word file a recruiter sent you, straight out
   of the email. The copies have a folder of their own, so your main resume stays on top. Then track each one from
-  preparing to offer.
+  preparing to offer. One you have sent keeps its job: paste the next post there, and that job gets a copy of its own.
 - **Save jobs from your browser.** LinkedIn, Indeed, Naukri and a few others show their jobs only to you, in your browser.
   File → Save Jobs from Your Browser puts a button in its bookmarks bar. One click on the page of a job, and the app comes
   up with the title, the employer and the post filled in, also when the job is open beside a list of others. It is a
@@ -151,8 +151,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
     called after you ("Jane Doe Resume.pdf").
   - Click any other PDF or DOCX to import it.
   - Space shows a file without opening it, as in Finder: a resume as the page it prints as. The arrow keys go on to the next.
-- **Autosave and recovery.** Files save themselves as you type (Settings), and before the app quits. Unsaved work is
-  restored after a crash. The app opens with the window and the resume as you left them.
+- **Autosave and recovery.** Files save themselves as you type (Settings), and before the app quits. One that can't be saved
+  says so beside its name until it can. Unsaved work is restored after a crash. The app opens with the window and the resume as you left them.
 - **Mistakes, found and put right.** Typos, doubled words and "a apple" are underlined where you wrote them; click one
   for the right word. Together with lines about a past job that are still in the present tense, they also show up in
   Review with the correction next to them, one press each or all at once. The spell check knows

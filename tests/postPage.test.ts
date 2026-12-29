@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, test } from 'vitest'
-import { against, closedSite, jobLink, jobLinkIn, namedJobLink, onlyLink, postOf, sameJob, samePost, sentPost, withPost } from '../src/renderer/src/lib/postPage'
+import { against, cameIn, closedSite, jobLink, jobLinkIn, kin, namedJobLink, onlyLink, postOf, samePost, sentPost, withPost } from '../src/renderer/src/lib/postPage'
 import { emptyJob, today } from '../src/shared/resume/job'
 import { readPost } from '../src/shared/resume/readPost'
 import { extractKeywords } from '../src/shared/resume/jd'
@@ -151,21 +151,60 @@ describe('another post in place of the one there was', () => {
     const mine = { ...old, link: 'https://harbor.example/team', closes: today(day(9)) }
     expect(withPost(mine, old, { post: dental, link })).toMatchObject({ company: 'Harbor Dental', link: mine.link, closes: mine.closes })
     expect(withPost({ ...old, link: 'from Ana' }, { ...old, link: 'from Ana' }, { post: dental, link }).link).toBe('from Ana')
-    // Both names are theirs: this may be the same job in other words.
-    const named = { ...old, company: 'Cedar', role: 'Practice Lead' }
-    expect(withPost(named, named, { post: dental.replace(/Apply by.*/, '') })).toMatchObject({ company: 'Cedar', role: 'Practice Lead', link: old.link, closes: old.closes })
-    expect(withPost(named, named, { post: dental, link })).toMatchObject({ company: 'Cedar', link, closes: today(day(5)) })
-    // They wrote them for the new one.
-    expect(withPost(named, old, { post: dental })).toMatchObject({ company: 'Cedar', role: 'Practice Lead', link: '', closes: today(day(5)) })
+    // They wrote them for the new one, which has other names in its post.
+    const next = { company: 'Rosie’s', role: 'Host' }
+    expect(withPost({ ...old, ...next }, old, { post: dental })).toMatchObject({ ...next, link: '', closes: today(day(5)) })
+  })
+  it('never makes one job of two', () => {
+    const now = { company: 'Harbor Dental', role: 'Receptionist', link: '', closes: today(day(5)) }
+    // Both names were theirs, for the last one.
+    const named = { ...old, company: 'Juniper House', role: 'Practice Lead' }
+    expect(withPost(named, named, { post: dental })).toMatchObject(now)
+    expect(withPost({ ...named, role: old.role }, { ...named, role: old.role }, { post: dental })).toMatchObject(now)
+    // The last post didn't say who it was from, so they put it in.
+    const unsaid = { ...old, company: '', post: clinic.replace('Cedar Clinic\n', '') }
+    expect(withPost({ ...unsaid, company: 'Juniper House' }, unsaid, { post: dental })).toMatchObject(now)
+    // Nobody says who the new one is from.
+    expect(withPost(named, named, { post: dental.replace('Harbor Dental\n', '') })).toMatchObject({ company: '', role: 'Receptionist' })
   })
   it('is told from more about the same job', () => {
-    const job = { company: 'Cedar Clinic, LLC', role: 'Office Manager' }
-    const as = (company: string, role: string): boolean | null => sameJob(job, { company, role })
-    expect([as('Cedar Clinic', 'Office manager'), as('Cedar Clinic', '')]).toEqual([true, true])
-    // Who it is from isn’t said: it can be this one.
-    expect([as('', ''), as('', 'Office Manager')]).toEqual([null, null])
-    expect([as('Harbor Dental', 'Office Manager'), as('Cedar Clinic', 'Receptionist'), as('', 'Receptionist')]).toEqual([false, false, false])
-    expect([sameJob({ company: '', role: 'Cook' }, { company: 'Cedar Clinic', role: 'Cook' }), sameJob({ company: '', role: '' }, { company: 'Cedar Clinic', role: 'Cook' })]).toEqual([null, false])
+    const job = { ...old, company: 'Cedar Clinic, LLC' }
+    const text = 'Six doctors, and a team of four at the front desk.'
+    const as = (company: string, role: string, more = {}): string => kin(job, job, text, { company, role, ...more })
+    expect([as('Cedar Clinic', 'Office manager'), as('Cedar Clinic Salem', 'Office Manager (m/f)'), as('The Cedar Clinic', 'Office Manager – Salem')]).toEqual(['same', 'same', 'same'])
+    // Who or what it is for isn’t said: it can be this one.
+    expect([as('', ''), as('', 'Office Manager'), as('Cedar Clinic', '')]).toEqual(['unsure', 'unsure', 'unsure'])
+    expect([as('Harbor Dental', 'Office Manager'), as('Cedar Clinic', 'Receptionist'), as('Cedar Clinic', 'Assistant Office Manager'), as('', 'Receptionist')]).toEqual(Array(4).fill('another'))
+    // A nurse in one ward isn't one in another.
+    const nurse = { company: 'Cedar Clinic', role: 'Registered Nurse – ICU', post: clinic }
+    expect(['Registered Nurse', 'Registered Nurse – ER'].map((role) => kin(nurse, nurse, text, { company: 'Cedar Clinic', role }))).toEqual(['same', 'another'])
+    // One with no name on it gets them from this.
+    const bare = { ...emptyJob(), post: 'Night shifts, weekends off.', link: old.link, closes: old.closes }
+    expect(kin(bare, bare, dental)).toBe('same')
+    expect(withPost(bare, bare, { post: dental })).toMatchObject({ company: 'Harbor Dental', role: 'Receptionist', link: old.link, closes: old.closes })
+    // The names they put in count as well, unless they are for the next one.
+    const bakery = { ...old, company: '', role: '', post: 'Rosie’s bakes bread for all of Salem. We need a hand in the mornings.' }
+    expect(kin(bakery, { company: 'Rosie’s', role: '' }, text, { company: 'Rosie’s', role: '' })).toBe('unsure')
+    expect(kin(old, { company: 'Harbor Dental', role: 'Receptionist' }, dental)).toBe('another')
+  })
+  it('is another job at the same employer, however much of the text they share', () => {
+    const about = 'About Harbor Dental\nHarbor Dental has cared for families in Salem since 1998, with four dentists and two offices.\n\nThe role: '
+    const [desk, chair] = [`${about}Office Manager\nYou keep the desk calm and lead a team of five.`, `${about}Dental Assistant\nYou help at the chair and take X-rays.`]
+    const job = { ...old, company: 'Harbor Dental', role: 'Office Manager', post: desk }
+    expect(kin(job, job, chair)).not.toMatch(/text|same/)
+    // Only the title is different.
+    const shifts = (title: string): string => `${title}\nHarbor Dental\n\n${'We are open from seven to seven, and everybody works four days a week. '.repeat(3)}${end}`
+    const cashier = { ...job, role: 'Cashier', post: shifts('Cashier') }
+    expect(kin(cashier, cashier, shifts('Night Shift Lead'))).toBe('another')
+    expect(kin(cashier, cashier, `${shifts('Cashier')}\nPay: $22 an hour`)).toBe('text')
+    // A chain has one text for all its towns, and a link for each.
+    const town = { ...cashier, link: 'https://www.linkedin.com/jobs/view/4099887766/' }
+    const as = (link: string): string => kin(town, town, shifts('Cashier'), { company: 'Harbor Dental', role: 'Cashier', link })
+    expect([as('https://www.linkedin.com/jobs/view/4099887999/'), as('https://uk.linkedin.com/jobs/view/cashier-at-harbor-4099887766?trk=x'), as('https://harbor.example/jobs/cashier')]).toEqual(['another', 'same', 'text'])
+    expect(withPost(town, town, { post: shifts('Cashier'), link: 'https://www.linkedin.com/jobs/view/4099887999/' })).toMatchObject({ company: 'Harbor Dental', role: 'Cashier', link: 'https://www.linkedin.com/jobs/view/4099887999/' })
+  })
+  it('is told from typing by how much came in at once', () => {
+    expect([cameIn('Cook', 'Cooks'), cameIn('Line cook', 'Lead cook'), cameIn('Cook', ''), cameIn('', 'Cook'), cameIn('aaa', 'aaaa'), cameIn('Cook wanted', 'Host needed')]).toEqual([1, 3, 0, 4, 1, 9])
   })
   it('leaves all as it is when it is more about the same job', () => {
     const about = 'About the role\nYou will lead a front desk team of four and look after six physicians.\n\nRequirements\n- Excel\n- Patient scheduling and medical billing'
@@ -181,7 +220,9 @@ describe('another post in place of the one there was', () => {
     }
   })
   it('only fills what is empty when it is the same one, or the first', () => {
-    expect(withPost({ ...old, role: '', closes: undefined }, old, { post: `${clinic}\n\nPay: $22 an hour`, link })).toEqual({ ...old, post: `${clinic}\n\nPay: $22 an hour` })
+    expect(withPost({ ...old, role: '', closes: undefined }, old, { post: `${clinic}\n\nPay: $22 an hour` })).toEqual({ ...old, post: `${clinic}\n\nPay: $22 an hour` })
+    // The link they gave last is where this text is from.
+    expect(withPost(old, old, { post: `${clinic}\n\nPay: $22 an hour`, link })).toMatchObject({ company: 'Cedar Clinic', link, closes: old.closes })
     expect(withPost({ ...emptyJob(), company: 'Harbor' }, emptyJob(), { post: dental, link })).toMatchObject({ company: 'Harbor', role: 'Receptionist', link, closes: today(day(5)) })
   })
 })

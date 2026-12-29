@@ -3,7 +3,7 @@ import { Check, ClipboardList } from 'lucide-react'
 import type { FormAnswer, FormsContent } from '../../../shared/ipc'
 import type { Piece } from '../../../shared/resume/pieces'
 import { FormAnswers, type Said } from './FormAnswers'
-import { PdfChip, Segmented } from './ui'
+import { FileChip, Segmented } from './ui'
 
 /** The window that floats over the browser while an application form is filled in: the resume in
  *  pieces, one click to copy each. What was copied keeps a tick, so you see how far you got. */
@@ -99,7 +99,7 @@ export function FormsWindow() {
             <div className="space-y-2">
               {content.files.map((f) => (
                 <div key={f.docId} className="relative">
-                  <PdfChip
+                  <FileChip
                     name={f.name}
                     className="w-full justify-start border-line-strong"
                     onDrag={() => window.api.dragPdf(f.docId, f.name).then(() => setCopied((c) => new Set(c).add(f.docId)))}

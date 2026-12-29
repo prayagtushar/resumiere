@@ -4,8 +4,9 @@ import { draftAbout, draftHeadline } from './draft'
 import { unmark } from './exports'
 import { kindOf } from './headings'
 import { bareName } from './name'
-import { isReferees, personIn, refereesOf } from './personal'
+import { isReferees } from './personal'
 import { eachPhone } from './redact'
+import { refereeParts } from './referees'
 import { COUNTRIES, STATES } from './regions'
 import { clean, visible } from './templates/common'
 import { linkTo, prettyUrl } from './tex'
@@ -76,17 +77,11 @@ function entryPieces(e: Entry, title: string): PieceGroup['items'][number] {
   }
 }
 
-const LEADS = /\b(?:manager|director|supervisor|lead(?:er)?|head|chief|officer|president|owner|founder|professor|teacher|lecturer|principal|dean|nurse|doctor|physician|engineer|coordinator|administrator|consultant|partner|chef|foreman|superintendent|captain|editor|analyst|specialist|assistant|associate|colleague|mentor|coach|[CV][EFTOP]O?|HR|HOD)\b/i
 /** "Meera Shah, Store Manager, Big Basket Mart, 404-555-0126" in the boxes a form has for each reference. */
-function personPieces(line: string): PieceGroup['items'][number] {
-  const { who, more, phone, mail } = personIn(line)
-  const job = more.findIndex((t) => LEADS.test(t))
-  const as = job >= 0 ? job : more.length > 1 ? 0 : -1
-  return {
-    small: [...piece('Name', who), ...piece('Job title', more[as] ?? ''), ...piece('Company', more.filter((_, i) => i !== as).join(', ')), ...piece('Phone', phone), ...piece('Email', mail)],
-    long: piece('Reference', line)
-  }
-}
+const personPieces = ({ who, job, company, phones, mails, line }: ReturnType<typeof refereeParts>[number]): PieceGroup['items'][number] => ({
+  small: [...piece('Name', who), ...piece('Job title', job), ...piece('Company', company), ...phones.flatMap((p, i) => piece(i ? 'Second phone' : 'Phone', p)), ...mails.flatMap((m) => piece('Email', m))],
+  long: piece('Reference', line)
+})
 
 /** What to paste into LinkedIn, or Naukri, so that the profile says what the resume says. */
 export const PROFILE = 'For your LinkedIn profile'
@@ -103,7 +98,7 @@ export function formPieces(raw: ResumeData): PieceGroup[] {
   const contact = [...nameParts(b.name), ...piece('Email', b.email), ...eachPhone(b.phone).flatMap((p, i) => piece(i ? 'Second phone' : 'Phone', p)), ...placeParts(b.location), ...b.links.flatMap((l) => piece(l.label.trim() || siteName(l.url), linkTo(l.url) ?? l.url))]
   const out: PieceGroup[] = contact.length ? [{ title: 'Contact', items: [{ small: contact, long: [] }] }] : []
   // Forms ask for references even where the resume, rightly, has none.
-  const people = refereesOf(raw)
+  const people = refereeParts(raw)
   for (const s of visible(data.sections)) {
     if (isReferees(s)) continue
     if (s.kind === 'text') out.push({ title: s.title, items: [{ small: [], long: piece(s.title || 'Text', unmark(s.body)) }] })

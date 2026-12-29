@@ -1,6 +1,7 @@
 import { endsOf, goesOn, moment, span } from './dates'
 import { aiText, jobsIn, unmark } from './exports'
 import { kindOf } from './headings'
+import { howToApply } from './howToApply'
 import { gapsIn } from './gaps'
 import { jobLike } from './ideas'
 import { matchJob, shownBy, SKILLS, skillsLeftOut } from './jd'
@@ -288,6 +289,20 @@ export function draftChat(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role'
   return `I would like to apply for ${role ? `the ${role} position` : 'the position you posted'}${company ? ` at ${company}` : ''}.${person ? ` ${person.said}.` : ''} My resume is attached.`
 }
 
+/** What the post wants to read in the letter and only the person knows, in sentences with their [gaps]. */
+function wantedIn(post: string): string {
+  const asks = howToApply(post).filter((d) => d.about === 'letter').map((d) => d.says).join('\n')
+  const time = asks.match(/\b(?:a|one) (?:time|situation|moment) (?:when |where |in which )?you\b[^.;:,?\n]{4,90}/i)?.[0].replace(/^one/i, 'a')
+  return [
+    time && `[About ${time}: what happened, what you did and how it ended, in two or three sentences.]`,
+    /\b(?:salary|pay|compensation|wages?)\b/i.test(asks) && 'My salary expectation is [amount].',
+    /\bnotice period\b/i.test(asks) && 'My notice period is [weeks].',
+    /\bstart(?:ing)? date\b|\bwhen you (?:can|could|are able to) start\b|\bavailab\w+ to start\b/i.test(asks) ? 'I could start on [date].' : /\bavailab(?:le|ility)\b/i.test(asks) && 'I am available [days and times].'
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
 /** A letter with everything in it that the resume and the job post can say. What only the person knows is a [gap]. */
 export function draftLetter(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role' | 'post'>, now = new Date()): string {
   const sections = visible(clean(raw).sections)
@@ -300,11 +315,13 @@ export function draftLetter(raw: ResumeData, job: Pick<JobInfo, 'company' | 'rol
   while (results.length < 2) results.push(results.length ? '[A second result, or a skill the job asks for and where you used it.]' : '[A result that fits this job, with a number.]')
   const { papers, skills } = post ? askedOf(raw, post, now) : { papers: [], skills: [] }
   const more = skills.filter((n) => !picked.some((b) => b.names.includes(n))).slice(0, 3)
+  const wanted = wantedIn(post)
   const has = [papersSaid(papers), more.length > 1 ? `You ${papers.length ? 'also ask' : 'ask'} for ${and(more.map(inside))}. [One sentence: where you used ${more.length > 2 ? 'them' : 'both'}.]` : ''].filter(Boolean).join(' ')
   return [
     `I am applying for the ${job.role.trim() || '[Role]'} position at ${company}. ${person.said}. [One sentence: why this job, in your own words.]`,
     `${post ? 'What I bring to this job' : 'What I bring'}:\n${results.map((r) => `- ${r}`).join('\n')}`,
     ...(has ? [has] : []),
+    ...(wanted ? [wanted] : []),
     `I would be glad to talk through how I can help ${company}. Thank you for your time.`
   ].join('\n\n')
 }

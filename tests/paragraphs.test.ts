@@ -49,7 +49,29 @@ describe('a text cut by a page', () => {
   })
 })
 
+describe('three lines without a full stop', () => {
+  it('are one text where that was cut, at any width', () => {
+    for (const text of ['Experienced warehouse supervisor with a forklift licence, a safety certificate and nine years of night shifts in two regional distribution centres', 'Friendly barista and shift lead with five years behind the counter, known for fast service, clean stations, careful stock counts and calm mornings'])
+      for (let width = 44; width <= 110; width += 2) expect(paragraphs(cut(text, width)), `${width}`).toEqual([text])
+  })
+  it('are three facts where somebody typed them so', () => {
+    stays('Eight years in intensive care at Maple Ridge Hospital', 'five years in surgery at Lakeside General', 'three years in the community in Salem and Keizer')
+    stays('Night porter at the Marlow Hotel in Portland for six years', 'Own car and a clean licence', 'Free at weekends')
+  })
+})
+
 describe('what somebody typed on lines of its own', () => {
+  it('stays there when each begins like the last', () => {
+    stays('My goals are:', 'to finish my nursing degree', 'to work in intensive care', 'to lead a team one day')
+    stays('My goals', 'to finish my nursing degree', 'to work in intensive care')
+    stays('I can help:', 'at the front desk', 'with billing', 'in the kitchen')
+    stays('I have worked:', 'as a cook in a hotel', 'as a waiter', 'as a driver for two years')
+    stays('Night porter, Marlow Hotel', 'from 2016 to 2019', 'Head porter, Juniper Inn', 'from 2019 to 2024')
+  })
+  it('leaves the name below a closing', () => {
+    stays('With kind regards and many thanks for your consideration,', 'Dana Whitlock')
+    stays('Yours sincerely and with best wishes for the season ahead,', 'dana whitlock')
+  })
   it('stays there in small letters', () => {
     stays('What I can bring:', 'cash handling', 'stock control', 'opening and closing the store')
     stays('My skills are', 'customer service', 'cleaning', 'driving')

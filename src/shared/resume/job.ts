@@ -106,6 +106,7 @@ export const applicationName = (company: string, role: string): string =>
     .filter(Boolean)
     .join(' – ')
     .slice(0, 100)
+    .trim()
 
 /** The list of applications as a table, for a spreadsheet or a work-search report: as cells, and with tabs between. */
 export function applicationTable(jobs: JobInfo[]): { html: string; text: string } {

@@ -1,5 +1,17 @@
 # Roadmap
 
+## Shipped in 1.2.1
+
+- The assistant takes a job post, or its link, right in the chat, tailors in a copy so the main resume stays as it is,
+  and changes just the line, the letter or the LaTeX it is asked about. It is measured: [how often it gets it
+  right](assistant-eval.md).
+- How a post wants people to apply is quoted from it (rules about AI, what the letter should say, references, one PDF),
+  with one click for what the app can do about it. The email and the chat take a Word file where they ask for Word.
+- References on a page of their own, in the design of the resume.
+- An application that was sent keeps its job, and files are named after the job they are for.
+- Emails and letters claim nothing that isn't there yet, and never name the wrong employer.
+- Saving on a full disk, two windows, files moved or damaged while open: nothing typed is lost.
+
 ## Shipped in 1.2
 
 - New layout: Write, Design and Review beside a full-size page that follows as you type. The app opens where it was

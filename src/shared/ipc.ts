@@ -297,13 +297,14 @@ export interface RendererApi {
   writeMail(to: string, subject: string, body: string): Promise<void>
   /** What opens when somebody writes an email, and whether it takes a file along. */
   mailApp(): Promise<{ name: string; attaches: boolean }>
-  /** The same with the finished PDF, called `name`. True when it is attached; otherwise Finder shows it, to be dragged in. */
-  mailPdf(docId: string, name: string, to: string, subject: string, body: string): Promise<boolean>
-  /** A WhatsApp chat with that number and the message typed; Finder shows the PDF, to be dragged in. */
-  chatPdf(docId: string, name: string, to: string, body: string): Promise<void>
-  showPdf(docId: string, name: string): Promise<void>
-  /** Takes the PDF to another window with the pointer, whose button is down. */
-  dragPdf(docId: string, name: string): Promise<void>
+  /** The same with the finished PDF, called `name`, or with a Word file in its place. True when it is attached; otherwise
+   *  Finder shows it, to be dragged in. */
+  mailPdf(docId: string, name: string, to: string, subject: string, body: string, word?: Uint8Array): Promise<boolean>
+  /** A WhatsApp chat with that number and the message typed; Finder shows the file, to be dragged in. */
+  chatPdf(docId: string, name: string, to: string, body: string, word?: Uint8Array): Promise<void>
+  showPdf(docId: string, name: string, word?: Uint8Array): Promise<void>
+  /** Takes the file to another window with the pointer, whose button is down. */
+  dragPdf(docId: string, name: string, word?: Uint8Array): Promise<void>
   /** A web address, in the user's browser. */
   openLink(url: string): Promise<void>
   /** An event for the user's calendar app, which asks before it adds anything. */

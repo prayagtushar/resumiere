@@ -22,6 +22,7 @@ import { FontPanel } from './components/FontPanel'
 import { SettingsDialog } from './components/SettingsDialog'
 import { AssistantPane } from './components/AssistantPane'
 import { ReviewPane, type ReviewTab } from './components/ReviewPane'
+import type { Does } from './components/PostSays'
 import { CommandPalette, type Command } from './components/CommandPalette'
 import { ImportDialog } from './components/ImportDialog'
 import { Start } from './components/Start'
@@ -53,10 +54,10 @@ import { resumeText, texText } from '../../shared/resume/jd'
 import { addSkill } from '../../shared/resume/addSkill'
 import { useCompile, type CompileStatus } from './hooks/useCompile'
 import { gotJob, quoted, Segmented, Spinner, useExit, useMenu } from './components/ui'
-import { jobLink, sentPost, withPost, type PagePost } from './lib/postPage'
+import { jobLink, kin, sentPost, withPost, type PagePost } from './lib/postPage'
 import { aiOff, aiReady, chooseAi, keepRules } from './lib/ai'
 import { keptMoves, newAt } from './lib/chats'
-import { formerJobs, keepFormer, type Former } from './lib/former'
+import { addFormer, formerJobs, keepFormer } from './lib/former'
 import { useProofs } from './lib/proofs'
 import { useTheme } from './lib/theme'
 import {
@@ -113,10 +114,10 @@ import {
 } from 'lucide-react'
 import type { PageSetup } from '../../shared/resume/types'
 import { IMPORTS, OPENS, OWN_COPY, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MacModel, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
-import { newId, type FontChoice, type JobInfo, type ResumeData, type ResumeDoc } from '../../shared/resume/types'
+import { newId, type FontChoice, type JobInfo, type Letter, type ResumeData, type ResumeDoc } from '../../shared/resume/types'
 import { gapsIn, letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
 import { putIn } from '../../shared/resume/ownLines'
-import { employersOf, goesAlong, isFinished, isWritten, strayCompany, strayInResume } from '../../shared/resume/letterReuse'
+import { employersOf, formerOf, goesAlong, isFinished, isWritten, slipIn, strayInResume, withoutFormer, type Former } from '../../shared/resume/letterReuse'
 import { formPieces, PROFILE, profilePieces } from '../../shared/resume/pieces'
 import { LetterPane, type EarlierLetter } from './components/LetterPane'
 import { FIT_STEPS, renderResume, renderers, TEXT_SIZES, withTemplate } from '../../shared/resume/templates'
@@ -124,8 +125,8 @@ import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyTextEdit } from '../../shared/resume/applyEdit'
 import { carryOutAll, inLetter, placeOf, rulesText, type Edit as AssistantEdit } from '../../shared/resume/assist'
 import { bulletPlace, linesPrinting, movedPlace, place } from '../../shared/resume/places'
-import { helpWith, type Demand } from '../../shared/resume/howToApply'
-import { refereesOf } from '../../shared/resume/personal'
+import { helpWith, type Demand, type Help } from '../../shared/resume/howToApply'
+import { refereesOf } from '../../shared/resume/referees'
 import { renderReferences } from '../../shared/resume/references'
 import { SMALL_OVERFLOW_LINES, canFit, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
 import { resumeFileName, sampleFor } from '../../shared/resume/samples'
@@ -257,8 +258,8 @@ interface Doc {
 const basename = (p: string): string => p.split('/').pop() ?? p
 const stem = (p: string): string => basename(p).replace(/\.[^.]+$/, '')
 const typingName = (): boolean => document.activeElement?.getAttribute('data-at') === 'basics.name'
-/** Whether a file is called that. The second of two has a number behind it. */
-const isCalled = (path: string, name: string): boolean => !!name && [stem(path), stem(path).replace(/ \d+$/, '')].some((x) => x.normalize('NFC') === name.normalize('NFC'))
+/** Whether a file is called that. The second of two has a number behind it, and "Harbor Dental 2025" is a name of its own. */
+const isCalled = (path: string, name: string): boolean => !!name && [stem(path), stem(path).replace(/ \d$/, '')].some((x) => x.normalize('NFC') === name.normalize('NFC'))
 
 function newResume(template: string, paper: PageSetup['paper'] = 'letter'): ResumeDoc {
   return { format: 'resume-builder', version: 1, template, font: null, ...(paper === 'a4' && { page: { paper, fit: 0 } }), data: sampleFor(template) }
@@ -275,7 +276,7 @@ export default function App(): React.JSX.Element {
   const [dialog, setDialog] = useState<'templates' | 'fonts' | 'settings' | 'palette' | 'import' | 'application' | 'compare' | 'note' | 'interview' | null>(null)
   /** `on` is the open document whose PDF goes with it. */
   const [note, setNote] = useState<{ kind: NoteKind; doc: ResumeDoc; on?: string; sent(kind: NoteKind): void } | null>(null)
-  const [interview, setInterview] = useState<{ doc: ResumeDoc; keep(job: JobInfo): void } | null>(null)
+  const [interview, setInterview] = useState<{ doc: ResumeDoc; keep(job: JobInfo): void; at?: string | null } | null>(null)
   const [pane, setPane] = useState<Pane>('write')
   const [reviewTab, setReviewTab] = useState<ReviewTab>(() => stored('rb-review-tab', ['score', 'job', 'ats'], 'score'))
   const openLetter = (): void => {
@@ -421,14 +422,16 @@ export default function App(): React.JSX.Element {
     write(job, sent)
     notify('Marked as sent. After a quiet week it moves to “Time to follow up”.', false, { label: 'Undo', run: () => write(sent, job) })
   }
+  const titleOf = (j: JobInfo): string => [j.role.trim(), j.company.trim()].filter(Boolean).join(' at ')
   /** Another post took the place of the one there was: who the job is for now, or that it is still for the one they had. */
-  const otherPost = (was: JobInfo, now: JobInfo): void => {
+  const otherPost = (was: JobInfo, now: JobInfo, is = kin(was, was, now.post)): void => {
+    if (is === 'text' || is === 'same') return
     const write = jobHere()
-    const [company, role] = [now.company.trim(), now.role.trim()]
     if ((['company', 'role'] as const).some((k) => was[k].trim() && was[k].trim() !== now[k].trim()))
-      return notify(`This is now for ${[role, company].filter(Boolean).join(' at ') || 'another job'}.`, false, { label: 'Undo', run: () => write(now, was) })
-    if (!company || mentions(now.post, company).length) return
-    notify(`Still for ${company}, though the new post doesn’t mention it.`, 'hint', {
+      return notify(`This is now for ${titleOf(now) || 'another job'}.`, false, { label: 'Undo', run: () => write(now, was) })
+    const company = now.company.trim()
+    if (is !== 'unsure' || !titleOf(now)) return
+    notify(company && !mentions(now.post, company).length ? `Still for ${company}, though the new post doesn’t mention it.` : `Still for ${titleOf(now)}.`, 'hint', {
       label: 'It’s another job',
       run: () => {
         if (now.status !== 'preparing') {
@@ -440,12 +443,22 @@ export default function App(): React.JSX.Element {
       }
     })
   }
-  const writeNote = (kind: NoteKind, about: ResumeDoc, sent: (kind: NoteKind) => void): void => {
-    setNote({ kind, doc: about, sent })
+  /** One that may be about the job an application was sent for, or about the next. */
+  const unsurePost = (was: JobInfo, now: JobInfo): void => {
+    const write = jobHere()
+    ask(
+      `Is that more about ${titleOf(was) || 'this job'}? You’ve applied there, so its post is still the one you had.`,
+      { label: 'Yes, use it', run: () => write(was, now) },
+      { label: 'No, another job', run: () => void startApplication(now.link === was.link ? '' : now.link, now.post) }
+    )
+  }
+  /** `at` is the file it is about, where that isn't the open one. */
+  const writeNote = (kind: NoteKind, about: ResumeDoc, sent: (kind: NoteKind) => void, at = doc?.path): void => {
+    setNote({ kind, doc: withoutFormer(about, at === doc?.path ? formerNow.current : at ? formerJobs(at) : []), sent })
     setDialog('note')
   }
-  const getReady = (about: ResumeDoc, keep: (job: JobInfo) => void): void => {
-    setInterview({ doc: about, keep })
+  const getReady = (about: ResumeDoc, keep: (job: JobInfo) => void, at = doc?.path): void => {
+    setInterview({ doc: about, keep, at })
     setDialog('interview')
   }
   const readyHere = (): void => {
@@ -928,7 +941,10 @@ export default function App(): React.JSX.Element {
     const page = resume && renderReferences(resume)
     if (!doc || !page) return
     const id = `${doc.key}-references`
-    if ((await window.api.compile(id, page)).status !== 'ok') return notify('The page with your references couldn’t be made. Look for unusual characters in that section.', true)
+    const { status } = await window.api.compile(id, page)
+    // Pressed twice: the second one is at it.
+    if (status === 'cancelled') return
+    if (status !== 'ok') return notify('The page with your references couldn’t be made. Look for unusual characters in that section.', true)
     exported(await window.api.exportFile('pdf', { docId: id }, sentAs('References'), folder))
   }
   /** To the first of them, or to a line for them in a section the resume leaves out. */
@@ -940,20 +956,16 @@ export default function App(): React.JSX.Element {
     reveal({ at: s.kind === 'list' ? bulletPlace(s.id, 0) : place(s.id, 'title') })
   }
   /** What does what a post asks for, where the app can. */
-  const meets = (d: Demand): { label: string; run(): void } | null => {
-    const letter = { label: resume?.letter ? 'Go to the letter' : 'Write the letter', run: openLetter }
-    switch (helpWith(d)) {
-      case 'references':
-        return named ? { label: 'Export your references', run: () => runSafe(exportReferences) } : { label: 'Add your references', run: addReferences }
-      case 'one file':
-        return finished ? { label: 'Export both in one PDF', run: () => runSafe(exportBoth) } : letter
-      case 'word':
-        return { label: 'Export as Word', run: () => actions.current['export-docx']() }
-      case 'letter':
-        return letter
-      default:
-        return null
+  const meets = (d: Demand): Does[] => {
+    const letter: Does = { label: resume?.letter ? 'Go to the letter' : 'Write the letter', run: openLetter }
+    const does: Record<Help, Does> = {
+      letter,
+      references: named ? { label: 'Export your references', run: () => runSafe(exportReferences) } : { label: 'Add your references', run: addReferences },
+      'one file': finished ? { label: 'Export both in one PDF', run: () => runSafe(exportBoth) } : letter,
+      word: { label: 'Export as Word', run: () => actions.current['export-docx']() },
+      'letter in word': finished ? { label: 'Export the letter as Word', run: () => runSafe(() => exportLetter('docx')) } : letter
     }
+    return helpWith(d).map((h) => does[h])
   }
   /** What a file is called that goes to someone: after the person, and the company it was made for. */
   const sentAs = (what: 'Resume' | 'Cover Letter' | 'Cover Letter and Resume' | 'References'): string => {
@@ -980,30 +992,42 @@ export default function App(): React.JSX.Element {
     if (!id || view !== 'doc' || !(await (letterOn ? letterReady() : resumeReady()))) return
     if (await drawnNow(letterOn ? letterPdf.finish : finishPdf, verb)) await give(id)
   }
-  /** Asks before a resume goes out with something still to be filled in, and goes there if it isn't meant to. */
+  /** Asks before a resume goes out with something still to be filled in, or with the name of another employer, and goes there if
+   *  that isn't meant to be. */
   const resumeReady = async (): Promise<boolean> => {
     const gaps = doc?.mode === 'form' ? contentList.find((c) => c.id === 'gaps') : undefined
-    if (!gaps || (await confirm(`The resume still has ${gaps.at!.length === 1 && gaps.title.startsWith('1 ') ? 'a gap' : gaps.title.replace(' to fill in', '')} to fill in.\n\n${gaps.detail}`, 'Use it anyway', false, 'Fill in'))) return true
+    if (!gaps || (await confirm(`The resume still has ${gaps.at!.length === 1 && gaps.title.startsWith('1 ') ? 'a gap' : gaps.title.replace(' to fill in', '')} to fill in.\n\n${gaps.detail}`, 'Use it anyway', false, 'Fill in'))) return namesRight()
     reveal({ at: gaps.at![0] })
     return false
   }
-  /** Letters that name another company on purpose. That is asked once. */
+  const namesRight = async (): Promise<boolean> => {
+    const now = job.company.trim()
+    if (!strayHere || !now || isMeant(`resume ${strayHere.company}`)) return true
+    const before = former.some((j) => short(j.company) === strayHere.company)
+    if (await meansIt(`resume ${strayHere.company}`, `The resume names ${strayHere.company}.\n\n${before ? `This one is for ${now} now` : `That is another application; this one is for ${now}`}.`, 'Show it')) return true
+    reveal({ at: strayHere.at })
+    return false
+  }
+  /** What names another company on purpose. That is asked once. */
   const meantIt = useRef(new Set<string>())
+  const isMeant = (what: string): boolean => meantIt.current.has(`${docKeyRef.current} ${what}`)
+  const meansIt = async (what: string, question: string, no?: string): Promise<boolean> => {
+    if (!(await confirm(question, 'Use it anyway', false, no))) return false
+    meantIt.current.add(`${docKeyRef.current} ${what}`)
+    return true
+  }
   const letterReady = async (): Promise<boolean> => {
     const gaps = resume?.letter ? gapsIn(resume.letter) : []
     if (gaps.length && !(await confirm(`The letter still has ${gaps.length === 1 ? 'a gap' : `${gaps.length} gaps`} to fill in.\n\n${gaps.slice(0, 3).join('\n')}`, 'Use it anyway'))) return false
-    const meant = `${docKeyRef.current} ${stray}`
-    if (!stray || meantIt.current.has(meant)) return true
-    const now = job.company.trim()
-    if (!(await confirm(`The letter names ${stray}.\n\n${former.some((j) => short(j.company) === stray) ? `This one is for ${now || 'another company'} now` : `That is another application${now ? `; this one is for ${now}` : ''}`}.`, 'Use it anyway'))) return false
-    meantIt.current.add(meant)
-    return true
+    if (!slip || isMeant(slip.says)) return true
+    const now = (slip.about === 'role' ? job.role : job.company).trim()
+    return meansIt(slip.says, `The letter ${slip.says}.\n\n${slip.before ? `This one is for ${now || 'another company'} now` : `That is another application${now ? `; this one is for ${now}` : ''}`}.`)
   }
   /** The application as an email, or in a WhatsApp chat, for employers who ask for that. */
   const applyBy = async (kind: 'apply' | 'chat'): Promise<void> => {
     if (!resume) return notify('This needs a resume made with the form.', 'hint')
     if (!(await resumeReady()) || (kind === 'apply' && isFinished(resume.letter) && !(await letterReady()))) return
-    setNote({ kind, doc: { ...resume, job }, on: doc?.key, sent: () => undefined })
+    setNote({ kind, doc: withoutFormer({ ...resume, job }, formerNow.current), on: doc?.key, sent: () => undefined })
     setDialog('note')
   }
   // With another one open, that window would send the wrong PDF. What was typed in it is kept.
@@ -1013,29 +1037,43 @@ export default function App(): React.JSX.Element {
   const applyByMail = (): Promise<void> => applyBy('apply')
   const askSent = (told: string): void =>
     setToast({ msg: `${told} Did you send ${job.company.trim() ? `your application to ${job.company.trim()}` : 'it'}?`.trim(), kind: 'hint', action: { label: 'Mark as sent', run: markSent }, other: { label: 'Not yet', run: () => undefined } })
-  /** The PDF that goes with it. */
+  /** The resume as a Word file, made once for as long as it stays the same: a drag that has begun can't wait for it. */
+  const wordMade = useRef<{ of: unknown[]; file: Promise<Uint8Array> } | null>(null)
+  const asWord = (): Promise<Uint8Array> => {
+    if (!resume) return Promise.reject('This needs a resume made with the form.')
+    const of = [resume.data, resume.page, layout?.pages]
+    if (!wordMade.current || of.some((x, i) => x !== wordMade.current!.of[i])) {
+      const file = import('./lib/docx').then(({ resumeToDocx }) => resumeToDocx(resume.data, resume.page, layout?.pages))
+      wordMade.current = { of, file }
+      file.catch(() => (wordMade.current = null))
+    }
+    return wordMade.current.file
+  }
+  /** The file that goes with it: the PDF, or Word for who asks for that. */
   const attachment = (docId: string): Attachment => {
     const called = sentAs('Resume')
+    const give = async (word: boolean, to: (file?: Uint8Array) => Promise<void>): Promise<boolean> => {
+      if (!word && !(await drawnNow(finishPdf, 'Share'))) return false
+      await to(word ? await asWord() : undefined)
+      return true
+    }
+    const opened = (msg: string): void => (isApplication(job) && job.status === 'preparing' ? askSent(msg) : notify(msg))
+    const what = (word: boolean): string => (word ? 'Word file' : 'PDF')
     return {
       name: called,
-      show: async () => void ((await drawnNow(finishPdf, 'Share')) && (await window.api.showPdf(docId, called))),
-      drag: () => window.api.dragPdf(docId, called),
-      mail: async (to, subject, body) => {
-        if (!(await drawnNow(finishPdf, 'Share'))) return false
-        const attached = await window.api.mailPdf(docId, called, to, subject, body)
-        const msg = attached ? 'Your email is open, with the PDF attached.' : 'Your email is open. Drag the PDF from Finder into it.'
-        if (isApplication(job) && job.status === 'preparing') askSent(msg)
-        else notify(msg)
-        return true
-      },
-      chat: async (to, body) => {
-        if (!(await drawnNow(finishPdf, 'Share'))) return false
-        await window.api.chatPdf(docId, called, to, body)
-        const msg = 'Your chat is open. Drag the PDF from Finder into it.'
-        if (isApplication(job) && job.status === 'preparing') askSent(msg)
-        else notify(msg)
-        return true
-      }
+      prepare: asWord,
+      show: async (word) => void (await give(word, (file) => window.api.showPdf(docId, called, file))),
+      drag: async (word) => window.api.dragPdf(docId, called, word ? await asWord() : undefined),
+      mail: (word, to, subject, body) =>
+        give(word, async (file) => {
+          const attached = await window.api.mailPdf(docId, called, to, subject, body, file)
+          opened(attached ? `Your email is open, with the ${what(word)} attached.` : `Your email is open. Drag the ${what(word)} from Finder into it.`)
+        }),
+      chat: (word, to, body) =>
+        give(word, async (file) => {
+          await window.api.chatPdf(docId, called, to, body, file)
+          opened(`Your chat is open. Drag the ${what(word)} from Finder into it.`)
+        })
     }
   }
   const copyLetter = async (): Promise<void> => {
@@ -1049,7 +1087,7 @@ export default function App(): React.JSX.Element {
   const pieces = (): FormsContent | null => {
     const from = resume ?? formBackup?.resume
     if (!from) return null
-    const letter = isFinished(from.letter) ? letterText(from).trim() : ''
+    const letter = letterGoes(from.letter) ? letterText(from).trim() : ''
     return {
       name,
       groups: [...formPieces(from.data), ...(letter ? [{ title: 'Cover letter', items: [{ small: [], long: [{ label: 'Cover letter', text: letter }] }] }] : []), ...profilePieces(from.data)],
@@ -1061,12 +1099,14 @@ export default function App(): React.JSX.Element {
   const filling = useRef(0)
   /** The letter that window has as a PDF. */
   const letterSent = useRef('')
+  /** Written, and not to somebody else: what that window has for another job stays out of it. */
+  const letterGoes = (l: Letter | undefined): boolean => isFinished(l) && (!slip || isMeant(slip.says))
   /** Fills that window. The letter goes with it as a PDF too, drawn here as its own page may never have been open. */
   const fillForms = async (open: boolean, first?: string): Promise<void> => {
     const content = pieces()
     if (!content) return
     const run = ++filling.current
-    const letter = doc && printed && isFinished(printed.letter) ? { docId: `${doc.key}-to-send`, name: sentAs('Cover Letter') } : null
+    const letter = doc && printed && letterGoes(printed.letter) ? { docId: `${doc.key}-to-send`, name: sentAs('Cover Letter') } : null
     const show = async (how: boolean): Promise<void> => {
       const files = letter && letterSent.current === letter.docId ? [...content.files, letter] : content.files
       formsOpen.current = await window.api.showPieces({ ...content, files, first: how ? first : undefined }, how)
@@ -1604,24 +1644,35 @@ export default function App(): React.JSX.Element {
 
   // Who it was for before: a letter or a summary that still names them was written for that job.
   const [former, setFormer] = useState<Former[]>([])
-  const forNow = useRef<Former & { key?: string }>({ company: '', role: '' })
+  /** The same without waiting for a pause, for whoever leaves the file before that. */
+  const formerNow = useRef<Former[]>([])
+  const jobWas = useRef<{ key?: string; job: JobInfo; letter?: Letter }>({ job: emptyJob() })
+  /** The box with one of its names in it that somebody is typing in, and the job as it was before that: half a name is no job
+   *  it was for. */
+  const naming = useRef<{ box: Element; job: JobInfo; letter?: Letter } | null>(null)
   useEffect(() => {
-    const now = { key: doc?.key, company: job.company.trim(), role: job.role.trim() }
-    if (forNow.current.key !== now.key) {
-      forNow.current = now
-      return setFormer(doc?.path ? formerJobs(doc.path) : [])
+    const had = jobWas.current
+    if (had.key !== doc?.key) {
+      naming.current = null
+      formerNow.current = doc?.path ? formerJobs(doc.path) : []
+      return setFormer(formerNow.current)
     }
-    // Once it is typed.
-    const t = window.setTimeout(() => {
-      const { company, role } = forNow.current
-      forNow.current = now
-      if (!company || company === now.company) return
-      const next = [{ company, role }, ...former.filter((j) => j.company !== company)].slice(0, 5)
-      setFormer(next)
-      if (doc?.path) keepFormer(doc.path, next)
-    }, 1200)
+    const box = document.activeElement
+    const typing = box instanceof HTMLInputElement && [job.company, job.role].includes(box.value)
+    const from = typing && naming.current?.box === box ? naming.current : had
+    if (typing && naming.current?.box !== box) box.addEventListener('blur', () => (naming.current = null), { once: true })
+    naming.current = typing ? { box, job: from.job, letter: from.letter } : null
+    formerNow.current = addFormer(formerNow.current, from.job, from.letter, job)
+    if (doc?.path) keepFormer(doc.path, formerNow.current)
+    const t = window.setTimeout(() => setFormer(formerNow.current), 1200)
     return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc?.key, job.company, job.role])
+  useEffect(() => {
+    if (doc?.path && jobWas.current.key === doc.key && formerNow.current.length) keepFormer(doc.path, formerNow.current)
+  }, [doc?.path])
+  // After the two above, which look at what was there before.
+  useEffect(() => void (jobWas.current = { key: doc?.key, job, letter: resume?.letter }))
 
   // The file of an application, and its PDF, are called after the job. With another job they get that name, until it is sent or
   // somebody gives them one.
@@ -1632,20 +1683,30 @@ export default function App(): React.JSX.Element {
     // As it is opened or gets a name, and not when its job changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc?.key, doc?.path])
+  const nameDue = (): { path: string; name: string } | null => (doc?.path && jobName && calledAfterJob.current === doc.path && job.status === 'preparing' && !isCalled(doc.path, jobName) ? { path: doc.path, name: jobName } : null)
   useEffect(() => {
-    const path = doc?.path
-    if (!path || dirty || !jobName || calledAfterJob.current !== path || job.status !== 'preparing' || isCalled(path, jobName)) return
+    const due = nameDue()
+    if (!due || dirty) return
     const t = window.setInterval(() => {
-      const [rel, at] = [relOf(path), document.activeElement]
+      const at = document.activeElement
       // Not in the middle of typing it.
-      if (!rel || renamingPath || (at instanceof HTMLInputElement && [job.company, job.role].includes(at.value))) return
+      if (!relOf(due.path) || renamingPath || (at instanceof HTMLInputElement && [job.company, job.role].includes(at.value))) return
       window.clearInterval(t)
-      const file = { name: basename(rel), path: rel, isDir: false, modified: 0, children: [] }
-      const call = (n = 1): Promise<unknown> => relocate('rename', file, n > 1 ? `${jobName} ${n}` : jobName).catch((e) => (n < 9 && /already exists/.test(String(e)) ? call(n + 1) : null))
-      void call().then(refreshWs).catch(() => {})
+      void nameAfter(due.path, due.name)
     }, 1000)
     return () => window.clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc?.path, dirty, jobName, job.status, renamingPath])
+  // Left before that, it gets its name on the way out.
+  const owedName = useRef<{ path: string; name: string } | null>(null)
+  const nameOwed = useRef(async (): Promise<void> => {})
+  nameOwed.current = async () => {
+    const owed = owedName.current
+    owedName.current = null
+    if (owed) await nameAfter(owed.path, owed.name)
+  }
+  useEffect(() => () => void nameOwed.current(), [doc?.key])
+  useEffect(() => void (owedName.current = nameDue()))
 
   useEffect(() => {
     void window.api.setUnsaved(dirty || owes || !!formOnly).catch(() => {})
@@ -1667,6 +1728,7 @@ export default function App(): React.JSX.Element {
       // The PDF beside the file should say what the file says. One that takes long isn't waited for.
       const last = async (): Promise<void> => {
         await leaving.current
+        await nameOwed.current()
         const owed = owedPdf.current
         if (owed && (await finishPdf()) === 'latest') await writeBeside(owed.key, owed.path, leftAlone)
       }
@@ -2217,7 +2279,7 @@ export default function App(): React.JSX.Element {
   // A name from another application: in the letter, or in a summary that came along with a copy.
   const otherJobs = useMemo((): Former[] => [...former, ...[...(docs ?? [])].flatMap(([abs, d]) => (abs !== doc?.path && d.job?.company.trim() ? [d.job] : []))], [docs, doc?.path, former])
   const others = useMemo(() => otherJobs.map((j) => j.company), [otherJobs])
-  const stray = useMemo(() => (resume?.letter ? strayCompany(resume.letter, job, others, resume.data) : null), [resume?.letter, resume?.data, job.company, job.role, job.post, others])
+  const slip = useMemo(() => (resume?.letter ? slipIn(resume.letter, job, former, otherJobs.slice(former.length), resume.data) : null), [resume?.letter, resume?.data, job.company, job.role, job.post, former, otherJobs])
   const strayHere = useMemo(() => (printed ? strayInResume(printed.data, job, others) : null), [printed, job.company, job.role, job.post, others])
   // A phone number or an address that was changed in the others and is still the old one here.
   const goneHere = useMemo(() => (resume && resume.job?.status !== 'closed' ? outdated({ data: resume.data }, oldDetails) : []), [resume?.data, resume?.job?.status, oldDetails])
@@ -2350,6 +2412,8 @@ export default function App(): React.JSX.Element {
       const r = parseResume(now, Object.keys(renderers))
       if (r) setFormBackup((b) => (b?.path === abs ? { ...b, resume: { ...b.resume, job: r.job }, saved: JSON.stringify({ ...b.resume, job: r.job }), disk: now } : b))
       await refreshWs()
+      const called = r?.job?.status === 'preparing' ? applicationName(r.job.company, r.job.role) : ''
+      if (called && !isCalled(abs, called) && isCalled(abs, applicationName(was.company, was.role))) await nameAfter(abs, called)
     } catch (e) {
       notify(String(e), true)
       throw e
@@ -2383,6 +2447,8 @@ export default function App(): React.JSX.Element {
       // Whoever keeps applications in a folder of their own has the next one there, too.
       const file = await wsOp(dir && isApplication(base.job) ? 'new-resume' : 'new-application', dir, { name: applicationName(input.company, input.role), content: fileText(made) })
       if (!file) return
+      const was = from ? formerJobs(from) : []
+      keepFormer(absOf(file), base.job?.company.trim() ? [formerOf(base.job, along ? letter : undefined, was), ...was] : was)
       setDialog(null)
       loadFile(await window.api.openPath(absOf(file)))
       const wish = askInCopy.current
@@ -2441,6 +2507,8 @@ export default function App(): React.JSX.Element {
     try {
       const r = await window.api.workspaceOp(op, path, extra?.name, extra?.content)
       if (r && /^(?:new-resume|new-application|duplicate)$/.test(op)) newAt(absOf(r))
+      // What was written for another job is so in the copy, too.
+      if (r && op === 'duplicate') keepFormer(absOf(r), formerJobs(absOf(path)))
       await refreshWs()
       return r
     } catch (e) {
@@ -2522,6 +2590,20 @@ export default function App(): React.JSX.Element {
       if (rel) await followed(n, rel)
       return rel
     })
+  /** Names an application after its job, with a number where that name is taken: by another one, or by a PDF of their own. */
+  const nameAfter = async (path: string, called: string): Promise<void> => {
+    const rel = relOf(path)
+    if (!rel || !path.startsWith(`${wsRootRef.current}/`)) return
+    const has = (nodes: FileNode[], file: string): boolean => nodes.some((n) => n.path.toLowerCase() === file.toLowerCase() || has(n.children, file))
+    const file = { name: basename(rel), path: rel, isDir: false, modified: 0, children: [] }
+    for (let n = 1; n < 10; n++) {
+      const to = n > 1 ? `${called} ${n}` : called
+      const pdf = `${rel.slice(0, -file.name.length)}${to}.pdf`
+      if (has(ws!.tree, pdf) && !ownPdfs().includes(absOf(pdf))) continue
+      if (await relocate('rename', file, to).then(() => true, (e) => !/already exists/.test(String(e)))) break
+    }
+    await refreshWs().catch(() => {})
+  }
   const moveNode = async (n: FileNode, dir: string): Promise<FileNode | null> => {
     const rel = await relocate('move', n, dir).catch((e) => (notify(String(e), true), null))
     return rel ? { ...n, path: rel } : null
@@ -3116,7 +3198,8 @@ export default function App(): React.JSX.Element {
                   key={doc.key}
                   doc={resume}
                   earlier={letters}
-                  stray={stray === null ? null : { ...(otherJobs.find((j) => short(j.company) === stray) ?? { company: stray, role: '' }), before: former.some((j) => short(j.company) === stray) }}
+                  slip={slip}
+                  former={former}
                   gone={goneInLetter}
                   onBringUp={bringUp}
                   onForget={forgetOld}
@@ -3163,6 +3246,7 @@ export default function App(): React.JSX.Element {
                   job={doc.mode === 'form' && resume ? job : undefined}
                   onJobChange={setJob}
                   onOtherPost={otherPost}
+                  onUnsurePost={unsurePost}
                   jd={jd}
                   onJdChange={setJd}
                   onAddSkill={doc.mode === 'form' && resume ? (k) => editResume(addSkill(resume, k), true) : undefined}
@@ -3332,7 +3416,7 @@ export default function App(): React.JSX.Element {
       {dialog === 'note' && note && (!note.on || note.on === doc?.key) && <NoteDialog kind={note.kind} doc={note.doc} attach={note.on ? attachment(note.on) : undefined} onSent={(kind) => (note.sent(kind), kind === 'accept' && onAccepted(note.doc.job))} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />}
       {dialog === 'interview' && interview && (
         <Suspense fallback={null}>
-          <InterviewDialog doc={interview.doc} onJob={interview.keep} onWrite={(kind, j) => writeNote(kind, { ...interview.doc, job: j }, (sent) => interview.keep(afterNote(j, sent)))} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />
+          <InterviewDialog doc={interview.doc} onJob={interview.keep} onWrite={(kind, j) => writeNote(kind, { ...interview.doc, job: j }, (sent) => interview.keep(afterNote(j, sent)), interview.at)} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />
         </Suspense>
       )}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}

@@ -4,7 +4,7 @@ import { earlier, saysEarlier, type Application } from '../../../shared/resume/b
 import { applicationName } from '../../../shared/resume/job'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
 import { forgetLeft, leave, leftIn } from '../lib/left'
-import { onlyLink, sameJob, samePost, type PagePost } from '../lib/postPage'
+import { cameIn, kin, onlyLink, type PagePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField } from './DayField'
 import { Dialog, getButton, hasButton, Spinner, StartOver } from './ui'
@@ -165,11 +165,12 @@ export function NewApplication({ files, current, post = '', link = '', sent, rea
             readNow={readLink}
             hint={sent?.doubt && v.post === sent.post ? 'Is this the job? If not, open it on a page of its own, or select its text there, and click the button again.' : undefined}
             onChange={(next) => {
-              const now = readPost(next)
-              // More of the same post, from the employer's own page.
-              const same = !!sameJob(v, now)
+              // A link says nothing until it is read.
+              const now = onlyLink(next) ? { company: '', role: '' } : readPost(next)
+              // Typed letter by letter, or more of the same post from the employer's own page.
+              const same = !!next.trim() && ((!!v.post.trim() && cameIn(v.post, next) < 8) || /^(?:text|same)$/.test(kin(v, v, next, now)))
               const fill = (k: 'company' | 'role'): string => (typed.current[k] ? v[k] : now[k] || (same || next.includes(v[k]) ? v[k] : ''))
-              setV({ ...v, post: next, company: fill('company'), role: fill('role'), link: typed.current.link || same || samePost(v.post, next) ? v.link : '', closes: typed.current.closes ? v.closes : closingDay(next, a4) || (same ? v.closes : '') })
+              setV({ ...v, post: next, company: fill('company'), role: fill('role'), link: typed.current.link || same ? v.link : '', closes: typed.current.closes ? v.closes : closingDay(next, a4) || (same ? v.closes : '') })
             }}
             onRead={(page, link) => setV((v) => ({ ...v, post: page.post, company: typed.current.company ? v.company : page.company, role: typed.current.role ? v.role : page.role, link: typed.current.link ? v.link : link, closes: typed.current.closes ? v.closes : page.closes || closingDay(page.post, a4) }))}
             onLink={(link) => setV((v) => ({ ...v, post: '', link: typed.current.link ? v.link : link }))}

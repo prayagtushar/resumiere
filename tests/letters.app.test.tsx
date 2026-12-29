@@ -2,12 +2,15 @@ import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyJob } from '../src/shared/resume/job'
 import { newLetter } from '../src/shared/resume/letter'
-import { click, file, launch, person, ROOT, saved, start, stop, type, wait, type World } from './helpers/app'
+import { click, file, launch, open as openFile, person, ROOT, saved, start, stop, toast, type, wait, type World } from './helpers/app'
 
 vi.mock('../src/renderer/src/components/PdfPreview', () => ({ PdfPreview: ({ info }: { info?: unknown }) => info ?? null }))
 const asked = vi.hoisted((): string[] => [])
 vi.mock('@tauri-apps/plugin-dialog', () => ({ ask: async (text: string) => (asked.push(text), false), message: async (text: string) => (asked.push(text), 'Cancel') }))
-afterEach(stop)
+afterEach(async () => {
+  await stop()
+  asked.length = 0
+})
 
 const MAIN = `${ROOT}/Dana Whitlock.resume`
 const POST = 'Receptionist\nCedar Clinic\n\nCedar Clinic is hiring a Receptionist for our front desk.\n\nTo apply, send your resume to jobs@cedarclinic.example.'
@@ -140,6 +143,181 @@ describe('a letter in an application that is for another job now', () => {
     await wait(200)
     await click('Overview')
     expect(page()).toContain('It names Cedar Clinic, which this one was for before')
+  })
+})
+
+describe('what a letter still has from the job before', () => {
+  const HARBOR = { ...emptyJob(), company: 'Harbor Dental', role: 'Office Manager', post: 'Office Manager\nHarbor Dental\n\nHarbor Dental is looking for an Office Manager.\n\nYou know Excel and scheduling.' }
+  const LAKESIDE = 'Practice Manager\nLakeside Clinic\n\nLakeside Clinic is looking for a Practice Manager.\n\nYou know Excel and billing. Send your resume to jobs@lakeside.example.'
+  const path = `${ROOT}/Job applications/Harbor Dental – Office Manager.resume`
+  const other = `${ROOT}/Ben.resume`
+  const now = `${ROOT}/Job applications/Lakeside Clinic – Practice Manager.resume`
+  const body = 'I am applying for the Office Manager position at Harbor Dental.\n\nAt Alder & Finch I lead 14 pickers.'
+  const plain = 'I would be glad to run your front desk. At Alder & Finch I lead 14 pickers.'
+  const begin = async (letter: Partial<ReturnType<typeof newLetter>> = {}, job = {}, more: Parameters<typeof person>[1] = {}): Promise<World> => {
+    asked.length = 0
+    const w = await start({ [path]: file(person('Dana Whitlock', { job: { ...HARBOR, ...job }, letter: { ...newLetter(body), ...letter }, ...more })), [other]: file(person('Ben Okafor')) }, path)
+    await w.menu('job-match')
+    await wait(60)
+    return w
+  }
+  const jd = (): HTMLTextAreaElement => document.querySelector<HTMLTextAreaElement>('[data-testid="jd-input"]')!
+  const paste = async (): Promise<void> => {
+    await click(/Show the job post/)
+    await type(jd(), LAKESIDE)
+  }
+  const tips = async (w: World): Promise<string> => {
+    await wait(1400)
+    await w.menu('letter')
+    await wait(200)
+    return document.querySelector('[data-testid="letter-tips"]')?.textContent ?? ''
+  }
+  const field = (value: string): HTMLInputElement => [...document.querySelectorAll<HTMLInputElement>('[data-testid="job-details"] input')].find((i) => i.value === value)!
+  const said = (): { to: string; greeting: string; body: string } => ({
+    to: document.querySelector<HTMLTextAreaElement>('[data-letter-to]')!.value,
+    greeting: document.querySelector<HTMLInputElement>('[data-letter-greeting]')!.value,
+    body: document.querySelector<HTMLTextAreaElement>('[data-letter-body] textarea')!.value
+  })
+
+  it('is known when another file is opened right after, and the file has the name of its new job', async () => {
+    const w = await begin()
+    await paste()
+    await openFile('Ben.resume')
+    await wait(300)
+    expect([...w.files.keys()].sort()).toEqual([other, now])
+    await openFile('Job applications/Lakeside Clinic – Practice Manager.resume')
+    expect(await tips(w)).toContain('It still names Harbor Dental, which this one was for before.')
+  })
+  it('is known when the app quits right after', async () => {
+    const w = await begin()
+    await paste()
+    await w.quit()
+    await wait(200)
+    expect(Object.keys(w.gone!.files).sort()).toEqual([other, now])
+    expect(JSON.parse(localStorage.getItem(`rb-was:${now}`)!)).toMatchObject([{ company: 'Harbor Dental', role: 'Office Manager' }])
+  })
+  it('is what the summary names, when that asks for the same job', async () => {
+    const w = await begin()
+    const r = person('Dana Whitlock', { job: HARBOR, letter: newLetter(body) })
+    Object.assign(r.data.sections[0], { body: 'Looking for the Office Manager position at Harbor Dental.' })
+    w.files.set(path, file(r))
+    await stop()
+    const v = await start(Object.fromEntries(w.files), path)
+    await v.menu('job-match')
+    await wait(60)
+    await paste()
+    expect(await tips(v)).toContain('It still names Harbor Dental')
+  })
+  it('is a company changed by hand, too, over the post of the last one', async () => {
+    const w = await begin()
+    await click('Edit details')
+    const company = field('Harbor Dental')
+    await act(async () => company.focus())
+    // With a pause in the middle: half a name is no job it was for.
+    await type(company, 'Harbor')
+    await wait(1400)
+    await type(company, 'Lakeside Clinic')
+    // Still in that box when they go.
+    await openFile('Ben.resume')
+    await wait(300)
+    const named = 'Job applications/Lakeside Clinic – Office Manager.resume'
+    expect([...w.files.keys()].sort()).toEqual([other, `${ROOT}/${named}`])
+    await openFile(named)
+    expect(await tips(w)).toContain('It still names Harbor Dental, which this one was for before.')
+    await click('Change it')
+    expect(said().body).toBe(body.replace('Harbor Dental', 'Lakeside Clinic'))
+    expect(document.querySelector('[data-testid="letter-tips"]')?.textContent ?? '').not.toContain('still')
+  })
+  it('is somebody it greets, and an address that was theirs', async () => {
+    const w = await begin({ greeting: 'Dear Ms. Ruiz,', to: 'Ana Ruiz\n12 Mill Street', body: plain })
+    await paste()
+    expect(await tips(w)).toContain('It still greets Ms. Ruiz, from when this one was for Harbor Dental.')
+    await w.menu('export-pdf')
+    await wait(100)
+    expect(asked).toEqual(['This one is for Lakeside Clinic now.'])
+    await click('Change it')
+    expect(said()).toEqual({ to: '', greeting: 'Dear Hiring Manager,', body: plain })
+  })
+  it('leaves whom they write to now', async () => {
+    const w = await begin({ greeting: 'Dear Ms. Ruiz,', to: 'Ana Ruiz, Harbor Dental' })
+    await paste()
+    await tips(w)
+    await type(document.querySelector('[data-letter-to]')!, 'Priya Nair, Lakeside Clinic, 12 Quay Street')
+    await type(document.querySelector('[data-letter-greeting]')!, 'Dear Ms. Nair,')
+    await wait(200)
+    await click('Change it')
+    expect(said()).toEqual({ to: 'Priya Nair, Lakeside Clinic, 12 Quay Street', greeting: 'Dear Ms. Nair,', body: body.replace('Office Manager position at Harbor Dental', 'Practice Manager position at Lakeside Clinic') })
+  })
+  it('is the title, at the same employer', async () => {
+    const w = await begin()
+    await click('Edit details')
+    await type(field('Office Manager'), 'Practice Lead')
+    expect(await tips(w)).toContain('It still applies for Office Manager, which this one was for before.')
+    await click('Change it')
+    expect(said().body).toBe(body.replace('Office Manager', 'Practice Lead'))
+    // And the one before that, when the employer is another one as well.
+    await w.menu('job-match')
+    await type(document.querySelector('[data-letter-body] textarea')!, body)
+    await type(field('Harbor Dental'), 'Lakeside Clinic')
+    await tips(w)
+    await click('Change it')
+    expect(said().body).toBe(body.replace('Office Manager position at Harbor Dental', 'Practice Lead position at Lakeside Clinic'))
+  })
+  it('goes into a copy with it', async () => {
+    const w = await begin()
+    await paste()
+    await wait(3200)
+    await w.menu('palette')
+    await wait(80)
+    await type(top().querySelector('input')!, 'duplicate')
+    await wait(80)
+    await click(/Duplicate/, top())
+    await wait(300)
+    expect([...w.files.keys()]).toContain(now.replace('.resume', ' copy.resume'))
+    expect(await tips(w)).toContain('It still names Harbor Dental, which this one was for before.')
+  })
+  it('is no address for the next message', async () => {
+    const w = await begin({ greeting: 'Dear Ms. Ruiz,', to: 'ana.ruiz@harbordental.example', body: '[Something to say]' }, { notes: 'Ana Ruiz runs the desk: ana.ruiz@harbordental.example. Bring the diploma.' })
+    await paste()
+    await click(/Email it/)
+    await wait(80)
+    const mail = (): string => [...top().querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].map((x) => x.value).join('\n')
+    expect(mail()).toMatch(/^jobs@lakeside\.example\n/)
+    expect(mail()).not.toMatch(/Ruiz|harbordental/)
+    await click('Close', top())
+    // They are still there to read, and theirs again with the job they belong to.
+    await click('Undo')
+    await wait(1400)
+    await w.menu('palette')
+    await wait(80)
+    await type(top().querySelector('input')!, 'apply by email')
+    await wait(80)
+    await click(/Apply by email/, top())
+    await wait(80)
+    expect(mail()).toMatch(/^ana\.ruiz@harbordental\.example\n[\s\S]*Dear Ms\. Ruiz,/)
+  })
+  it('is undone with its name, when another file is open by then', async () => {
+    const w = await begin()
+    await paste()
+    await openFile('Ben.resume')
+    await wait(300)
+    expect(toast()).toContain('This is now for Practice Manager at Lakeside Clinic.')
+    await click('Undo')
+    await wait(400)
+    expect([...w.files.keys()].sort()).toEqual([other, path])
+    expect(saved(w, path).job).toMatchObject({ company: 'Harbor Dental', role: 'Office Manager' })
+  })
+  it('is asked about in the resume itself, before it goes out', async () => {
+    const w = await begin()
+    await w.menu('write')
+    await type(document.querySelector('[data-at="basics.headline"] input, input[data-at="basics.headline"]')!, 'Office Manager for Harbor Dental')
+    await w.menu('job-match')
+    await paste()
+    await wait(1500)
+    asked.length = 0
+    await w.menu('export-pdf')
+    await wait(100)
+    expect(asked).toEqual(['This one is for Lakeside Clinic now.'])
   })
 })
 

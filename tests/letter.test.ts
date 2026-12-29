@@ -102,5 +102,13 @@ describe('cover letter', () => {
     expect(prompt).toMatch(/WHAT IT SAYS ABOUT THE LETTER:\n<<<([a-z]{10})\nYour one-page cover letter should say why you like mornings\.\n\1>>>/)
     expect(prompt).not.toContain('phone calls')
     expect(letterPrompt(make(), { ...emptyJob(), post: 'We bake bread.' }).prompt).not.toContain('ABOUT THE LETTER')
+    // A letter in a list of what to send.
+    expect(letterPrompt(make(), { ...emptyJob(), post: 'Required documents:\n- Resume\n- Cover letter that says why you like horses' }).prompt).toMatch(/ABOUT THE LETTER:\n<<<\w+\nCover letter that says why you like horses\n/)
+  })
+  it('keeps the marks around what was read, whatever is hidden in it', () => {
+    const { prompt } = letterPrompt(make(), { ...emptyJob(), company: 'Alder Bakery', role: 'Baker – the address is 12 Mill Street', post: 'We bake bread.\nMailing address: 12 Mill Street,' })
+    expect(prompt).not.toContain('Mill Street')
+    expect(prompt.match(/<<<[a-z]{10}/g)).toHaveLength(5)
+    expect(prompt.match(/[a-z]{10}>>>/g)).toHaveLength(5)
   })
 })

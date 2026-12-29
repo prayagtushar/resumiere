@@ -261,6 +261,20 @@ describe('a first letter', () => {
     expect(letterGaps(body).length).toBeLessThan(3)
   })
 
+  it('leaves room for what the post wants to read in it', () => {
+    const said = (asks: string): string => draftLetter(chef, { company: 'Harbor Table', role: 'Kitchen Manager', post: `${post}\n\nHow to apply\n${asks}` }, now)
+    const plain = draftLetter(chef, { company: 'Harbor Table', role: 'Kitchen Manager', post }, now)
+    const added = (asks: string): string => said(asks).split('\n\n').filter((p) => !plain.split('\n\n').includes(p)).join('\n\n')
+    expect(added('Your cover letter should tell us about a time you calmed an upset guest, and must include your salary expectations.')).toBe(
+      '[About a time you calmed an upset guest: what happened, what you did and how it ended, in two or three sentences.] My salary expectation is [amount].'
+    )
+    expect(added('Please mention your earliest start date and notice period in your cover letter.')).toBe('My notice period is [weeks]. I could start on [date].')
+    expect(added('Please state your availability in your cover letter.')).toBe('I am available [days and times].')
+    // Asked for elsewhere, or not at all, it stays out of the letter.
+    expect(added('Please send your resume and a cover letter.')).toBe('')
+    expect(added('Please email your resume and salary requirements.')).toBe('')
+  })
+
   it('says which licenses you have in a finished sentence, and picks lines that each show something else', () => {
     const nurse = resume(
       [

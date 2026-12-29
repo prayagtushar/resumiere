@@ -106,6 +106,37 @@ describe('what is asked about one application is answered for that one', () => {
     expect([saved(w, H).job!.status, saved(w, C).job]).toEqual(['sent', JSON.parse(cedar).job])
   })
 
+  it('goes as a Word file to who asks for one, and as a PDF to everybody else', async () => {
+    const mailed: unknown[][] = []
+    const w = await launch({ [H]: harbor({ post: 'Shift Lead\n\nPlease send your resume as a Word document to jobs@harborpoint.example.' }), [C]: harbor({ company: 'Cedar Bakery' }) }, H, { over: () => ({ mailPdf: async (...a: unknown[]) => (mailed.push(a), true) }) })
+    const send = async (): Promise<void> => {
+      const n = mailed.length
+      await click(/Open in Mail/, dialog()!)
+      await until(() => mailed.length > n && !dialog())
+    }
+    await w.menu('job-match')
+    await click(/Email it/)
+    expect(dialog()!.textContent).toContain('They ask for Word.')
+    expect(button('Dana Whitlock Resume – Harbor Point.docx', dialog()!)).toBeTruthy()
+    await send()
+    // Word files are zips.
+    expect([...(mailed[0][5] as Uint8Array).slice(0, 4)]).toEqual([0x50, 0x4b, 3, 4])
+    expect(toast()).toContain('with the Word file attached')
+    // The PDF is a click away.
+    await click(/Email it/)
+    await click('PDF', dialog()!)
+    expect(button('Dana Whitlock Resume – Harbor Point.pdf', dialog()!)).toBeTruthy()
+    await send()
+    expect(mailed[1][5]).toBeUndefined()
+    await open('Cedar Bakery.resume')
+    await click(/Email it/)
+    expect(dialog()!.textContent).not.toContain('They ask for Word.')
+    await send()
+    expect(mailed[2].slice(1, 3)).toEqual(['Dana Whitlock Resume – Cedar Bakery', 'jobs@harborpoint.example'])
+    expect(mailed[2][5]).toBeUndefined()
+    expect(toast()).toContain('with the PDF attached')
+  })
+
   it('a note typed in Job match stays when the status is changed in the list right after', async () => {
     const w = await launch({ [H]: harbor({ status: 'sent', sent: '2026-12-27' }), [B]: ben }, H)
     await w.menu('job-match')

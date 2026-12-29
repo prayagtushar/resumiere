@@ -1,4 +1,5 @@
-import { short } from '../../../shared/resume/company'
+import { sameJob, twoJobs } from '../../../shared/resume/before'
+import { oneFirm, oneTitle, plainly } from '../../../shared/resume/company'
 import { daysSince, emptyJob, webLink } from '../../../shared/resume/job'
 import { closingDay, isJobPost, isTitle, justPost, readPage, readPost } from '../../../shared/resume/readPost'
 import type { JobInfo } from '../../../shared/resume/types'
@@ -81,49 +82,78 @@ export function namedJobLink(text: string, there: (link: string) => boolean): st
   return found ? text.replace(found.raw, () => `${there(found.link) ? 'the job post' : 'a job post that you can’t open'} on ${hostOf(found.link)}${/[.,;:!?…]+$/.exec(found.raw)?.[0] ?? ''}`) : text
 }
 
-/** Whether a post that was changed is still that post, so that the link to it still holds: it begins as it did, or nearly
- *  all of it was there before. How it ends says nothing, see below. */
-export function samePost(was: string, is: string): boolean {
-  const w = was.trim()
-  if (is.includes(w.slice(0, 80))) return true
-  const parts = is.split(/\n|(?<=[.!?;:])\s+/).map((p) => p.trim()).filter((p) => p.length > 3)
-  return parts.filter((p) => w.includes(p)).join('').length > parts.join('').length * 0.8
+/** The lines and sentences of a post, however they were set. */
+const partsOf = (t: string): string[] => t.split(/\n|(?<=[.!?;:])\s+/).map(plainly).filter((p) => p.length > 3)
+/** How much of one post is in another, from 0 to 1. One that was cut off in the middle of a sentence is in it with that, too. */
+function share(of: string, all: string): number {
+  const [parts, whole] = [partsOf(of), ` ${plainly(all)} `]
+  const size = (ps: string[]): number => ps.join('').length
+  return size(parts.filter((p, i) => whole.includes(` ${p} `) || (i === parts.length - 1 && p.length > 40 && whole.includes(p.slice(0, 40))))) / Math.max(1, size(parts))
+}
+/** Whether a post that was changed is still that post, so that the link to it still holds: nearly all of one is in the other. */
+export const samePost = (was: string, is: string): boolean => share(was, is) > 0.8 || share(is, was) > 0.8
+
+/** How many letters came in at one place. A post that is typed or put right by hand changes by a few at a time. */
+export function cameIn(was: string, is: string): number {
+  let [start, end] = [0, 0]
+  while (start < was.length && was[start] === is[start]) start++
+  while (end < was.length - start && was[was.length - 1 - end] === is[is.length - 1 - end]) end++
+  return is.length - start - end
 }
 
 type Names = Pick<JobInfo, 'company' | 'role'>
-const plainly = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-/** Whether a post is for the job there is, by the names it gives. Null when it doesn't say who it is from: then it can be the
- *  rest of that post, copied from below its title, and another one as well. */
-export function sameJob(job: Names, says: Names): boolean | null {
-  const [company, role] = [[short(job.company), short(says.company)], [job.role, says.role]].map((p) => p.map(plainly))
-  const known = [company, role].filter((p) => p.every(Boolean))
-  if (known.some(([was, is]) => was !== is) || (!known.length && (company[1] || role[1]))) return false
-  return known.includes(company) || null
+/** What a post that comes in is to the job there is, which `old` is with its last post: that `text`, edited or whole; the `same` job
+ *  in other words; `another` job; or `unsure`, where it doesn't say enough. All posts of an employer begin and end alike, so
+ *  what they have in common doesn't count against another title. */
+export type Kin = 'text' | 'same' | 'another' | 'unsure'
+export function kin(old: Names & { post: string; link?: string }, job: Names, next: string, says: Names & { link?: string } = readPost(next)): Kin {
+  if (!old.post.trim()) return 'same'
+  // A chain looks for the same people in many towns, with the same words.
+  if (says.link && twoJobs(old.link ?? '', says.link)) return 'another'
+  if (says.link && sameJob(old.link ?? '', says.link)) return 'same'
+  const [there, here] = [share(old.post, next), share(next, old.post)]
+  if (there > 0.99 || here > 0.99) return 'text'
+  const was = readPost(old.post)
+  /** The names it goes by. One that was typed since is for the next job, unless the old post has it. */
+  const known = (k: keyof Names, one: (a: string, b: string) => boolean): boolean | null => {
+    const mine = job[k].trim() === old[k].trim() || ` ${plainly(old.post)} `.includes(` ${plainly(job[k])} `) ? [job[k]] : []
+    const all = [old[k], was[k], ...mine].filter((n) => plainly(n))
+    return plainly(says[k]) && all.length ? all.some((n) => one(n, says[k])) : null
+  }
+  const [firm, title] = [known('company', oneFirm), known('role', oneTitle)]
+  if (firm === false || title === false) return 'another'
+  if (there > 0.8 || here > 0.8) return 'text'
+  // With no name on it yet, this is where its names come from.
+  return (firm && title) || ![old, job, was].some((n) => plainly(n.company + n.role)) ? 'same' : 'unsure'
 }
-/** Whether a post is more about the job there is, which had the post `old`. Somebody may have put its names in other words. */
-export const isMoreOf = (job: Names, old: string, says: Names): boolean => sameJob(job, says) !== false || !!sameJob(readPost(old), says)
 
 /** The job once another post takes the place of the one in `old`, which is the job as it was with that. What was read from the old
- *  post follows the new one, its link and last day too, and what somebody wrote stays. A post of the same job, or the same one
- *  again, only fills what is empty and brings a day of its own. */
+ *  post follows the new one, its link and last day too, and what somebody wrote for this one stays. A post of the same job, or
+ *  the same one again, only fills what is empty and brings a link and a day of its own. */
 export function withPost(job: JobInfo, old: JobInfo, now: Partial<PagePost> & { post: string; link?: string }, a4 = false): JobInfo {
   const is = readPost(now.post)
-  const again = !old.post.trim() || samePost(old.post, now.post) || isMoreOf(job, old.post, { company: now.company || is.company, role: now.role || is.role })
-  const was = again ? null : readPost(old.post)
-  const own = (k: 'company' | 'role'): boolean => !!job[k].trim() && job[k].trim() !== was?.[k]
-  const name = (k: 'company' | 'role'): string => (own(k) ? job[k] : now[k] || is[k] || (now.post.includes(job[k]) ? job[k] : ''))
-  // With both names in their own words, it may be the same job, put another way: what the new post doesn't say stays.
-  const maybe = (['company', 'role'] as const).every((k) => own(k) && job[k] === old[k])
-  const rest = (k: 'link' | 'closes', said = ''): string => {
-    const mine = job[k] ?? ''
-    return mine && (again || mine !== old[k] || (maybe && !said)) ? mine : said
+  const says = { company: now.company || is.company, role: now.role || is.role, link: now.link }
+  const again = kin(old, job, now.post, says) !== 'another'
+  const [text, before] = [now.post, old.post].map((p) => ` ${plainly(p)} `)
+  const name = (k: 'company' | 'role', one: (a: string, b: string) => boolean): string => {
+    const has = (t: string): boolean => t.includes(` ${plainly(job[k])} `)
+    // Put in place of the last one, it is for the next. Of two jobs only one stays, never a bit of each.
+    const mine = !!plainly(job[k]) && (again || one(job[k], says[k]) || (!!plainly(old[k]) && job[k] !== old[k] && !has(before)) || (!says[k] && has(text)))
+    return mine ? job[k] : says[k]
   }
-  // "from Ana" is no address: somebody wrote that.
-  const link = job.link && !webLink(job.link) ? job.link : rest('link', now.link)
+  const typed = (k: 'link' | 'closes'): boolean => !!job[k] && job[k] !== old[k]
   const day = now.closes || closingDay(now.post, a4)
-  const closes = again && day && job.closes === closingDay(old.post, a4) ? day : rest('closes', day)
-  // Nothing has been sent for another job.
-  return { ...(again || maybe ? job : { ...emptyJob(), notes: job.notes }), post: now.post, company: name('company'), role: name('role'), link, closes: closes || undefined }
+  const read = !!day && !typed('closes') && job.closes === closingDay(old.post, a4)
+  return {
+    // Nothing has been sent for another job.
+    ...(again ? job : { ...emptyJob(), notes: job.notes }),
+    post: now.post,
+    company: name('company', oneFirm),
+    role: name('role', oneTitle),
+    // "from Ana" is no address: somebody wrote that.
+    link: typed('link') || (job.link && !webLink(job.link)) ? job.link : now.link || (again ? job.link : ''),
+    closes: (typed('closes') || (again && !read) ? job.closes || day : day) || undefined
+  }
 }
 
 /** What a post that comes in is to the one there is: the same text, the same job in other words, or null for another job.

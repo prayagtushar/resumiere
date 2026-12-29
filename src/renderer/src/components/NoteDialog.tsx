@@ -1,25 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, CircleAlert, Copy, Mail, MessageCircle } from 'lucide-react'
 import { answersKept, asksAgain } from '../../../shared/resume/askedFor'
+import { helpWith, howToApply } from '../../../shared/resume/howToApply'
 import { letterGaps } from '../../../shared/resume/letter'
 import { chatWhole, firstGap, note, noteKinds, NOTES, type Note, type NoteKind } from '../../../shared/resume/note'
-import { refereesOf } from '../../../shared/resume/personal'
+import { refereesOf } from '../../../shared/resume/referees'
 import { newId, type ResumeDoc } from '../../../shared/resume/types'
 import { forgetLeft, leave, leftIn } from '../lib/left'
-import { Dialog, PdfChip, Segmented, Spinner, StartOver, Switch } from './ui'
+import { Dialog, FileChip, Segmented, Spinner, StartOver, Switch } from './ui'
 
-/** The PDF that goes with a message. */
+/** The file that goes with a message: a PDF, or a Word file where they ask for `word`. */
 export interface Attachment {
   /** What it arrives as, without the ending. */
   name: string
+  /** Makes the Word file, so that it is there when it is dragged. */
+  prepare(): Promise<unknown>
   /** Opens the message with it. False when it didn't come to that. */
-  mail(to: string, subject: string, body: string): Promise<boolean>
+  mail(word: boolean, to: string, subject: string, body: string): Promise<boolean>
   /** Opens a WhatsApp chat instead, with the file ready to drag in. */
-  chat(to: string, body: string): Promise<boolean>
+  chat(word: boolean, to: string, body: string): Promise<boolean>
   /** In Finder. */
-  show(): Promise<void>
+  show(word: boolean): Promise<void>
   /** To another window, with the pointer. */
-  drag(): Promise<void>
+  drag(word: boolean): Promise<void>
 }
 
 const TITLES: Record<NoteKind, string> = {
@@ -96,6 +99,12 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   const applying = first === 'apply' || first === 'chat'
   const post = (applying && doc.job?.post) || ''
   const again = asksAgain(post)
+  const [asked] = useState(() => howToApply(post).some((d) => helpWith(d).includes('word')))
+  const [word, setWord] = useState(asked)
+  useEffect(() => {
+    if (word) attach?.prepare().catch(() => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [word])
   const [keep, setKeep] = useState(true)
   const [mine, setMine] = useState(false)
   useEffect(() => {
@@ -147,7 +156,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
     keepAnswers()
     if (!attach) return send(window.api.writeMail(v.to, v.subject, v.body))
     setBusy(true)
-    void (kind === 'chat' ? attach.chat(whole, v.body) : attach.mail(v.to, v.subject, v.body))
+    void (kind === 'chat' ? attach.chat(word, whole, v.body) : attach.mail(word, v.to, v.subject, v.body))
       .then((ok) => {
         if (!ok) return
         sent.current = true
@@ -218,7 +227,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
           {kept && <StartOver what="Writes it anew, without what you typed before" onClick={startOver} />}
           <label className="block">
             <span className="label">Message</span>
-            <textarea ref={text} className="field block max-h-[max(9rem,calc(100vh-22.5rem))]" rows={12} value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} />
+            <textarea ref={text} className="field block max-h-[max(9rem,calc(100vh-24rem))]" rows={12} value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} />
           </label>
         </div>
         {(gaps.length > 0 || (again && kind === first)) && (
@@ -238,9 +247,23 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
           </div>
         )}
         {attach && (
-          <div className="flex items-center gap-3">
-            <PdfChip name={attach.name} className="max-w-[60%] shrink-0" onDrag={attach.drag} onShow={attach.show} onError={onError} />
-            <p className="min-w-0 flex-1 text-xs leading-snug text-fg-muted">{kind === 'chat' ? 'Finder opens with it. Drag it into the chat.' : app.attaches ? 'Attached when Mail opens.' : 'Finder shows it with your email. Drag it into the message there.'}</p>
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <FileChip name={attach.name} kind={word ? 'docx' : 'pdf'} onDrag={() => attach.drag(word)} onShow={() => attach.show(word)} onError={onError} />
+              <Segmented
+                label="Send it as"
+                value={word ? 'word' : 'pdf'}
+                onChange={(as) => setWord(as === 'word')}
+                options={[
+                  { value: 'pdf', label: 'PDF' },
+                  { value: 'word', label: 'Word', title: 'For an employer or a recruiter who asks for Word' }
+                ]}
+              />
+            </div>
+            <p className="mt-1.5 text-xs leading-snug text-fg-muted">
+              {asked && 'They ask for Word. '}
+              {kind === 'chat' ? 'Finder opens with it. Drag it into the chat.' : app.attaches ? 'Attached when Mail opens.' : 'Finder shows it with your email. Drag it into the message there.'}
+            </p>
           </div>
         )}
         {kind === 'follow-up' && <p className="text-xs text-fg-muted">{company || 'It'} then goes back to “{doc.job?.status === 'interview' ? 'Interviewing' : 'Waiting to hear'}”, and you’re reminded again in a week.</p>}

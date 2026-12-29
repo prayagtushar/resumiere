@@ -7,7 +7,7 @@ import { daysSince, hasFollowed, interviewed, today, withStatus } from './job'
 import { greetingFor, isAnybody, letterGaps, letterText } from './letter'
 import { isFinished } from './letterReuse'
 import { signedName } from './name'
-import { refereesOf } from './personal'
+import { refereesOf } from './referees'
 import type { JobInfo, ResumeDoc } from './types'
 import { clock } from './when'
 

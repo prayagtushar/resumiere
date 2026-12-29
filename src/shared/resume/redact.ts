@@ -150,3 +150,12 @@ export function redactContacts(text: string, known: string[] = [], address: stri
     restore: (t) => swaps.reduceRight((s, [holder, real]) => s.replaceAll(holder, () => real), t).replace(MARK, (mark, kind: string) => (own && !text.includes(mark) ? (GAPS[kind] ?? mark) : mark))
   }
 }
+
+/** Everything the AI is told, with contact details held back in one go: a number typed into the chat and the one in the
+ *  resume each get a mark of their own, or the old one would come back for the new. The first of a kind is always one of
+ *  those in `known`, if there are any. */
+export function holdBack(parts: string[], known: string[], street: string[] = []): { parts: string[]; restore: Redacted['restore'] } {
+  const seam = '\n\u0001\n'
+  const { text, restore } = redactContacts(parts.map((x) => x.replaceAll('\u0001', '')).join(seam), known, street, known.length > 0)
+  return { parts: text.split(seam), restore }
+}

@@ -10,15 +10,15 @@ const NOT_IT = /^(?:no-?reply|do-?not-?reply|support|privacy|accommodations?|acc
 const ASKS = /resum|résum|\bcvs?\b|\bc\.v\.|curriculum vitae|\bappl(?:y|ying|ications?|icants?)\b|cover letter|\binterested\b|\bsubmit\b|\bsend (?:us|your|a|an|it|them|in)\b/i
 const OTHER = /accommodat|disabilit|unsolicited|agenc(?:y|ies)|fraud|scam|phish|suspicious|privacy|data protection|personal (?:data|information)|do not (?:send|reply|apply|use)|not (?:for|intended|monitored)|press inquir|media inquir|equal opportunity/i
 /** Help with the form, no more mail: not where the resume goes, unless it is asked for in the same sentence. */
-const HELP = /\badjustments?\b|(?:another|alternative|different) format|paper (?:copy|application|form)|difficult|\btrouble\b|not (?:be )?accept|unsubscribe|mailing list|\bopt out|\bdelet/i
+const HELP = /\badjustments?\b|\bhelp (?:with|completing|filling)\b|\bneed (?:any |some )?(?:help|assistance|support)\b|(?:another|alternative|different) format|paper (?:copy|application|form)|difficult|\btrouble\b|not (?:be )?accept|unsubscribe|mailing list|\bopt out|\bdelet/i
 /** A question, a chat beforehand. That address takes the resume as well when the sentence is for those who apply. */
-const TALK = /\bquer(?:y|ies)\b|\bquestions?\b|(?:further|more) information|\binformal|\bdiscuss/i
+const TALK = /\bquer(?:y|ies)\b|\bquestions?\b|(?:further|more) information|\binformal|\bdiscuss|\bchat\b/i
 const SENDS = /\b(?:send|share|forward|submit|(?:e-?)?mail|drop|revert)\b[^.]{0,60}\b(?:cvs?|c\.v|r[eé]sum[eé]s?|profile|bio-?data|applications?|cover(?:ing)? letters?)\b/i
 /** "To apply or for more information", "questions and applications", but not "for more information about how to apply". */
 const APPLIES = new RegExp(
   [
-    '(?<!\\b(?:unable|able|how|trying|before you|not) )\\b(?:to|and|or|please|can|also) apply\\b',
-    '(?:^|[.!:;,–-]\\s*)apply\\b|\\bapply(?:ing)? (?:by|to|now|with|via)\\b|\\binterested\\b|\\bsounds like you\\b',
+    '(?<!\\b(?:unable|able|how|trying|before you|not) )\\b(?:to|and|or|please|can|also) apply\\b(?! but\\b)',
+    '(?:^|[.!:;,–-]\\s*)apply\\b|\\bapply(?:ing)? (?:by|to|now|with|via)\\b|\\binterested\\b(?! in (?:learning|knowing|finding|hearing|more|an? ))|\\bsounds like you\\b',
     '\\b(?:applications?|r[eé]sum[eé]s?|cvs?)\\s*(?:and|or|&|/)\\s*(?:quer|questions?|enquir|inquir)',
     '\\b(?:quer(?:y|ies)|questions?|enquiries|inquiries)\\s*(?:and|or|&|/)\\s*(?:applications?|r[eé]sum[eé]s?|cvs?)\\b',
     '\\bwith your (?:cv|r[eé]sum[eé])\\b'
@@ -31,6 +31,17 @@ function sentenceAt(post: string, at: number, end: number): string {
   const before = post.slice(Math.max(0, at - 200), at).split(/\n|(?<=(?:[a-z)\d"”’']|[A-Z]{3})[.!]{1,3}["”’']?)\s+(?=[A-Z])|\s+(?=(?:Please|Kindly|For|Regards|Thanks)\b)/).at(-1)!
   return before + post.slice(at, end) + post.slice(end, end + 120).split(/\n|[.!?]["”’']?(?:\s|$)|\s+(?=(?:Please|Kindly|For|Regards|Thanks)\b)/)[0]
 }
+/** Applying has a place of its own there, or isn't what the address is for. */
+const ELSEWHERE =
+  /\bappl(?:y|ying|ications?)\b[^;]{0,60}?(?:\b(?:online|portal|web ?sites?|web ?pages?|careers? (?:page|site)|site|link|form|below|above|here|linkedin|indeed|naukri|in person)\b|\b[\w-]+\.[a-z]{2,}\/)|\b(?:online|portal|web ?site|link|form)\b[^;]{0,40}\bapply\b|\bbefore (?:you apply|applying)\b/i
+/** Whether the part of a sentence around an address is only about questions: "Apply on our site; questions to ana@…". */
+function asksOnly(sentence: string, to: string): boolean {
+  const [before, after] = sentence.split(to)
+  const near = `${before.split(/[;:,–—(]\s?|\s(?:and|or|but)\s/).at(-1)} ${(after ?? '').split(/[;,–—]|\s(?:and|or|but)\s/)[0]}`
+  // "Contact Ana at ana@… with questions" and "discuss it with Ana Ruiz (ana@…)" have it a little further away.
+  const about = TALK.test(near) ? near : before.slice(before.search(/[^;.]{0,60}$/)) + (after ?? '').slice(0, 40)
+  return ELSEWHERE.test(sentence) && TALK.test(about) && !SENDS.test(sentence) && !/(?<!\bbefore )(?<!\bbefore you )\bappl(?:y|ying|ications?)\b|\bcvs?\b|\br[eé]sum[eé]/i.test(near)
+}
 const isAside = (sentence: string): boolean => OTHER.test(sentence) || (!SENDS.test(sentence) && (HELP.test(sentence) || (TALK.test(sentence) && !APPLIES.test(sentence))))
 
 /** The address a post wants the resume sent to, or null when it doesn't ask for that. */
@@ -41,7 +52,7 @@ export function applyAddress(text: string): string | null {
     const to = m[0]
     const box = to.split('@')[0]
     const sentence = sentenceAt(post, m.index, m.index + to.length)
-    if (NOT_IT.test(box) || isAside(sentence)) continue
+    if (NOT_IT.test(box) || isAside(sentence) || asksOnly(sentence, to)) continue
     const worth = (FOR_IT.test(box) ? 3 : 0) + (ASKS.test(sentence.replace(to, '')) ? 2 : 0) + (ASKS.test(post.slice(Math.max(0, m.index - 120), m.index)) ? 1 : 0)
     if (worth && worth > (found?.worth ?? 0)) found = { to, worth }
   }

@@ -16,7 +16,6 @@ import {
   ASSISTANT_SCHEMA,
   assistantPrompt,
   carryOutAll,
-  holdBack,
   outline,
   rulesText,
   understand,
@@ -25,6 +24,7 @@ import {
   type Ask,
   type Edit
 } from '../src/shared/resume/assist'
+import { holdBack } from '../src/shared/resume/redact'
 import type { ResumeDoc } from '../src/shared/resume/types'
 import { cases, type Case, type Category, type Outcome } from './cases'
 

@@ -2,7 +2,7 @@ import { streetOf } from './address'
 import { mentions, saysKind } from './company'
 import { aiNote, aiText, sealer, unmark } from './exports'
 import { howToApply } from './howToApply'
-import { redactContacts } from './redact'
+import { holdBack } from './redact'
 import { renderResume, TEXT_SIZES, withFallback } from './templates'
 import { signedName } from './name'
 import { bullets, esc, inline, tidyAll } from './templates/common'
@@ -152,17 +152,23 @@ Rules:
   const seal = sealer()
   // Far down in a long post, or further than is sent of it.
   const asked = howToApply(job.post).filter((d) => d.about === 'letter').map((d) => d.says)
+  // In one pass, so a detail typed into the draft or the post is hidden like the rest. Before the marks go around it, or
+  // an address at the end of a line would take one of them along.
+  const { parts, restore } = holdBack(
+    [rules.trim(), aiText(doc.data).slice(0, 30000), job.post.slice(0, 12000), asked.join('\n'), job.company.trim(), job.role.trim(), draft && draft !== letterOutline(job) ? draft.slice(0, 8000) : ''],
+    [doc.data.basics.email, doc.data.basics.phone],
+    streetOf(doc.data.basics.location)
+  )
+  const [ours, resume, post, wanted, company, role, sofar] = parts
   const prompt = [
-    rules.trim(),
+    ours,
     aiNote(),
-    `RESUME:\n${seal(aiText(doc.data).slice(0, 30000))}`,
-    job.post.trim() ? `JOB POST:\n${seal(job.post.slice(0, 12000))}` : '',
-    asked.length ? `WHAT IT SAYS ABOUT THE LETTER:\n${seal(asked.join('\n'))}` : '',
-    `COMPANY: ${job.company.trim() ? seal(job.company.trim(), ' ') : 'not given; write [Company]'}\nROLE: ${job.role.trim() ? seal(job.role.trim(), ' ') : job.post.trim() ? 'see the job post' : 'not given; write [Role]'}`,
-    draft && draft !== letterOutline(job) ? `THEIR DRAFT SO FAR (keep what is personal or specific in it):\n${seal(draft.slice(0, 8000))}` : '',
+    `RESUME:\n${seal(resume)}`,
+    post.trim() ? `JOB POST:\n${seal(post)}` : '',
+    wanted ? `WHAT IT SAYS ABOUT THE LETTER:\n${seal(wanted)}` : '',
+    `COMPANY: ${company ? seal(company, ' ') : 'not given; write [Company]'}\nROLE: ${role ? seal(role, ' ') : post.trim() ? 'see the job post' : 'not given; write [Role]'}`,
+    sofar ? `THEIR DRAFT SO FAR (keep what is personal or specific in it):\n${seal(sofar)}` : '',
     'Write the letter body.'
   ]
-  // In one pass, so a detail typed into the draft or the post is hidden like the rest.
-  const { text, restore } = redactContacts(prompt.filter(Boolean).join('\n\n'), [doc.data.basics.email, doc.data.basics.phone], streetOf(doc.data.basics.location), true)
-  return { system, prompt: text, restore }
+  return { system, prompt: prompt.filter(Boolean).join('\n\n'), restore }
 }

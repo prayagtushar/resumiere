@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { assistantPrompt, cameWith, carryOut, carryOutAll, holdBack, letterParts, outline, placeOf, recap, rulesText, toRemember, understand, understandTex, unsaid, whereIs, wordsIn, type Ask, type Edit } from '../src/shared/resume/assist'
+import { assistantPrompt, cameWith, carryOut, carryOutAll, letterParts, outline, placeOf, recap, rulesText, toRemember, understand, understandTex, unsaid, whereIs, wordsIn, type Ask, type Edit } from '../src/shared/resume/assist'
+import { holdBack } from '../src/shared/resume/redact'
 import { fileText, parseResume, resumeLosses } from '../src/shared/resume/parse'
 import type { Entry, ResumeDoc } from '../src/shared/resume/types'
 
@@ -135,6 +136,9 @@ describe('what it may do', () => {
     expect(letterParts('Re: Dock lead, night shift\n\nDear Ms. Reed,\n\nFirst.')).toEqual({ greeting: 'Dear Ms. Reed,', body: 'Re: Dock lead, night shift\n\nFirst.' })
     expect(letterParts('First.\n\nThank you for your time.\n\nDana Whitlock', 'Dana Whitlock').body).toBe('First.\n\nThank you for your time.')
     expect(letterParts('First.\n\nMy old lead was\n\nAna Reed', 'Dana Whitlock').body).toBe('First.\n\nMy old lead was\n\nAna Reed')
+    // A word about the draft, a firm that ends like a sentence, and no empty line below the greeting.
+    for (const above of ['Here is a draft you can use.', 'Dana Whitlock\n12 Quay Street, Salem\n\nThe hiring team at Harbor Dental Inc.\n4 Mill Road, Salem', 'Harbor Dental\nPersonal and confidential.']) expect(letterParts(`${above}\n\nDear Ms. Reed,\n\nFirst.\n\nSincerely,\nDana Whitlock`)).toEqual({ greeting: 'Dear Ms. Reed,', body: 'First.' })
+    expect(letterParts('Dear Ms. Reed,\nFirst.\n\nSecond.')).toEqual({ greeting: 'Dear Ms. Reed,', body: 'First.\n\nSecond.' })
     // What is said before it is no address.
     for (const own of ['I ran a desk.\n\nHello again to everyone at Cedar', 'I saw your post.\n\nDear to my heart is good service, and\n\nI hope to hear from you.']) expect(letterParts(own)).toEqual({ greeting: '', body: own })
     const letter = { to: '', greeting: 'Dear Ana,', body: 'Old.', closing: 'Best,' }

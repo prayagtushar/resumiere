@@ -426,12 +426,15 @@ const bare = (way: string): string => way.toLowerCase().replace(/^(?:mailto:|htt
 
 /** Whether something is said there, which is not so with the names, dates and streets at the top of a letter. */
 const isSaid = (part: string): boolean => part.split('\n').some((l) => /[.!?]$/.test(l) && /(?:^|\s)\p{Ll}{2,} /u.test(l))
+const HELLO = /^(?:dear|hello|hi|to whom)\b(?:[^\n.!?]*|[^\n]{0,100}[,:])$/i
 /** A letter that was written whole: the app sets the date and address, the greeting, the closing and the `name` around its body. */
 export function letterParts(text: string, name = ''): { greeting: string; body: string } {
-  const parts = text.trim().split(/\n\s*\n/).map((x) => x.trim())
+  // Some leave no empty line below the greeting.
+  const parts = text.trim().split(/\n\s*\n/).map((x) => x.trim()).flatMap((x) => ((i) => (i > 0 && HELLO.test(x.slice(0, i)) && /[,:]$/.test(x.slice(0, i)) ? [x.slice(0, i), x.slice(i + 1).trim()] : [x]))(x.indexOf('\n')))
   const about = (x: string): boolean => /^(?:re|subject)\s*:/i.test(x)
-  const top = parts.findIndex((x) => !about(x) && isSaid(x))
-  const at = parts.slice(0, top < 0 ? -1 : top).findIndex((x, i) => i < 5 && /^(?:dear|hello|hi|to whom)\b(?:[^\n.!?]*|[^\n]{0,100}[,:])$/i.test(x))
+  // Above "Dear Ms. Reed," there can be a word about the draft, or "Harbor Dental Inc.", but no paragraph.
+  const below = (x: string, i: number): boolean => i < 6 && i < parts.length - 1 && HELLO.test(x) && !parts.slice(0, i).some((p) => !about(p) && isSaid(p) && (p.length > 100 || !/[,:]$/.test(x)))
+  const at = parts.findIndex(below)
   const greeting = parts[at] ?? ''
   // Of what is above it, only what the letter is about belongs to the text.
   const said = [...parts.slice(0, Math.max(at, 0)).filter(about), ...parts.slice(at + 1)]
@@ -617,15 +620,6 @@ export function assistantPrompt(given: { resume: string; latex: boolean; jd: str
     system: `${HONEST}\n${given.latex ? TEX_EDITS : FORM_EDITS}`,
     prompt: `${aiNote()}${given.rules}\n\nRESUME:\n${seal(given.resume.slice(0, 120000))}\n\n${given.design ? `DESIGN: ${given.design}\n\n` : ''}${given.broken ? `THE PAGE CAN'T BE MADE NOW. The error, which is material too:\n${seal(given.broken.slice(0, 600))}\n\n` : ''}${given.job?.trim() ? `THIS RESUME IS FOR, which is material too:\n${seal(given.job.replace(/\s+/g, ' ').slice(0, 200), ' ')}\n\n` : ''}${given.jd.trim() ? `JOB POST${given.jdSite ? `, which the app has read from ${given.jdSite.replace(/[^\w.-]/g, '').slice(0, 100)}` : ''}:\n${seal(given.jd.slice(0, 12000))}\n\n` : ''}CONVERSATION:\n${talk}\n\nAnswer the person's last message.`
   }
-}
-
-/** Everything the AI is told, with contact details held back in one go: a number typed into the chat and the one in the
- *  resume each get a mark of their own, or the old one would come back for the new. The first of a kind is always one of
- *  those in `known`, if there are any. */
-export function holdBack(parts: string[], known: string[], street: string[] = []): { parts: string[]; restore: Redacted['restore'] } {
-  const seam = '\n\u0001\n'
-  const { text, restore } = redactContacts(parts.map((x) => x.replaceAll('\u0001', '')).join(seam), known, street, known.length > 0)
-  return { parts: text.split(seam), restore }
 }
 
 /** The LaTeX edits that were sent, with what was held back put in again. */

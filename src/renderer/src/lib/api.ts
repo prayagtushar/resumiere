@@ -25,7 +25,10 @@ function subscribe(start: () => Promise<UnlistenFn>): () => void {
   }
 }
 
-function toBase64(bytes: Uint8Array): string {
+function toBase64(bytes: Uint8Array): string
+function toBase64(bytes?: Uint8Array): string | undefined
+function toBase64(bytes?: Uint8Array): string | undefined {
+  if (!bytes) return undefined
   let s = ''
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(s)
@@ -47,7 +50,7 @@ export const api: RendererApi = {
   readVersion: (path, id) => invoke('read_version', { path, id }),
   peekFile: (path) => invoke('peek_file', { path }),
   saveFileAs: (content, kind, suggested = 'resume', folder) => invoke('save_file_as', { content, kind, suggested, folder }),
-  exportFile: (kind, { bytes, ...payload }, suggested, folder) => invoke('export_file', { kind, suggested, folder, payload: { ...payload, base64: bytes && toBase64(bytes) } }),
+  exportFile: (kind, { bytes, ...payload }, suggested, folder) => invoke('export_file', { kind, suggested, folder, payload: { ...payload, base64: toBase64(bytes) } }),
   readPicture: (file, page) => invoke('read_picture', { base64: toBase64(file), page }),
   revealFile: (path) => invoke('reveal_file', { path }),
   printPdf: (docId, title) => invoke('print_pdf', { docId, title }),
@@ -122,10 +125,10 @@ export const api: RendererApi = {
   keepAnswers: (answers) => invoke('keep_answers', { content: JSON.stringify(answers) }),
   writeMail: (to, subject, body) => invoke('write_mail', { to, subject, body }),
   mailApp: () => invoke('mail_app'),
-  mailPdf: (docId, name, to, subject, body) => invoke('mail_pdf', { docId, name, to, subject, body }),
-  chatPdf: (docId, name, to, body) => invoke('chat_pdf', { docId, name, to, body }),
-  showPdf: (docId, name) => invoke('show_pdf', { docId, name }),
-  dragPdf: (docId, name) => invoke('drag_pdf', { docId, name }),
+  mailPdf: (docId, name, to, subject, body, word) => invoke('mail_pdf', { docId, name, to, subject, body, word: toBase64(word) }),
+  chatPdf: (docId, name, to, body, word) => invoke('chat_pdf', { docId, name, to, body, word: toBase64(word) }),
+  showPdf: (docId, name, word) => invoke('show_pdf', { docId, name, word: toBase64(word) }),
+  dragPdf: (docId, name, word) => invoke('drag_pdf', { docId, name, word: toBase64(word) }),
   pasteboardFiles: () => invoke('pasteboard_files'),
   onOpenRequest: (cb) => {
     invoke<OpenedFile[]>('take_pending_opens').then((files) => files.forEach(cb))

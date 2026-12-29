@@ -99,8 +99,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   named after the job. Then track each one from preparing to offer. One you have sent keeps its job: paste the next post
   there, and that job gets a copy of its own. More about the same job can go over a short post, and the company, the link
   and the closing day stay. How they want you to apply is quoted from the post, so it isn't missed at the end of a long
-  one: rules about using AI, what the letter should say, references, one PDF, no phone calls. What the app can do about
-  it is one click from there.
+  one: rules about using AI, what the letter should say, references, one PDF, a vacancy that may close early. What the
+  app can do about it is one click from there.
 - **Save jobs from your browser.** LinkedIn, Indeed, Naukri and a few others show their jobs only to you, in your browser.
   File → Save Jobs from Your Browser puts a button in its bookmarks bar. One click on the page of a job, and the app comes
   up with the title, the employer and the post filled in, also when the job is open beside a list of others. It is a
@@ -110,8 +110,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **Apply by email or WhatsApp.** A post that asks for the resume by email gets one: the address and the subject line they
   want come from the post, the message is your letter or a few lines from your resume, and the PDF is attached in Mail, or
   shown ready to drag in if your email is a web page. One that takes resumes on WhatsApp gets a chat with a short message,
-  and Finder has the PDF to drag into it. Where they also want to know your current pay, the pay you expect or your notice
-  period, the message has a line for each, filled in from your resume and from what you answered last time.
+  and Finder has the PDF to drag into it. Employers and recruiters who ask for Word get a Word file in its place. Where
+  they also want to know your current pay, the pay you expect or your notice period, the message has a line for each,
+  filled in from your resume and from what you answered last time.
 - **Keep track.** The last day to apply is read from the post, and what closes within three days is listed under "Closing
   soon". Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar
   counts both. Applied there before? You're told when, and as what, before you do it twice. The interview, or the last day

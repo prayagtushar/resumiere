@@ -64,6 +64,22 @@ describe('the address to apply at', () => {
     ])
       expect(at(post), post).toBeNull()
   })
+  it('is where the resume goes, and not where only questions go', () => {
+    for (const post of [
+    'Please send your resume and cover letter to ana@x.example.', 'To apply, email Ana at ana@x.example.', 'Interested? Email ana@x.example', 'Having trouble applying? Send your application to ana@x.example instead.',
+    'How to apply: send a CV. Queries and applications: ana@x.example', 'CVs to ana@x.example by Friday', 'Email your application to ana@x.example; for questions call (503) 555-0142.', 'Reach out to ana@x.example with your resume',
+    'To apply or for more information, email ana@x.example', 'For questions and applications write to ana@x.example', 'To apply, or if you have any questions, please contact ana@x.example', 'To apply or ask questions, email ana@x.example',
+    'Apply online or email your CV to ana@x.example', 'Apply online at x.example/jobs or by email to ana@x.example', 'Please apply by email to ana@x.example with your CV; questions are welcome', 'Interested? Apply online or write to ana@x.example',
+    'Applications and questions to ana@x.example, please.', 'Apply here: ana@x.example', 'To apply, or for an informal chat, contact Ana at ana@x.example', 'If you are interested in this role, email ana@x.example', 'Interested in joining us? Email ana@x.example'
+    ]) expect(applyAddress(post), post).toBe('ana@x.example')
+    for (const post of [
+    'Questions? Email ana@x.example. Apply at x.example/jobs', 'For questions about this role, contact Ana Ruiz at ana@x.example. Apply online.', 'Applicants with questions can write to ana@x.example.', 'If you have questions before you apply, email ana@x.example',
+    'If you are interested in learning more or have questions, email ana@x.example. Applications through our website only.', 'To apply online visit x.example/jobs or email ana@x.example for further information.', 'Apply now via our careers page; questions to ana@x.example',
+    'Apply with your LinkedIn profile, or email ana@x.example to discuss the role', 'Interested candidates are welcome to discuss the role informally with Ana Ruiz (ana@x.example) before applying online.', 'Please apply through the portal and direct any questions to ana@x.example',
+    'Apply through our website. Interested in a chat first? Email ana@x.example', 'Want to apply but have questions? ana@x.example', 'If you need help with your application, contact ana@x.example', 'Interested candidates should apply online; questions may be sent to ana@x.example.',
+    'Interested persons may apply at x.example/careers or contact Ana at ana@x.example with questions.', 'Interested? Apply through our website or contact Ana (ana@x.example) for more information.'
+    ]) expect(applyAddress(post), post).toBeNull()
+  })
   it('is the right one of two', () => {
     expect(at('For accommodations write to hr@harborhouse.example. To apply, send your resume to kitchen@harborhouse.example. Privacy: privacy@harborhouse.example')).toBe('kitchen@harborhouse.example')
     expect(at('Contact Ben (ben@harborhouse.example) with questions about the job. Send applications to jobs@harborhouse.example.')).toBe('jobs@harborhouse.example')

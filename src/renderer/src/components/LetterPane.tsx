@@ -8,10 +8,9 @@ import { letterParts } from '../../../shared/resume/assist'
 import { aiText, canDraft } from '../../../shared/resume/exports'
 import { replaceAll } from '../../../shared/resume/find'
 import { howToApply } from '../../../shared/resume/howToApply'
-import { short } from '../../../shared/resume/company'
 import { gapsIn, greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
-import { emptyJob, sentOn } from '../../../shared/resume/job'
-import { employersOf, reuseLetter } from '../../../shared/resume/letterReuse'
+import { sentOn } from '../../../shared/resume/job'
+import { employersOf, pastOf, renamed, reuseLetter, type Former, type Slip } from '../../../shared/resume/letterReuse'
 import { calledDetails, type Detail } from '../../../shared/resume/details'
 import type { JobInfo, Letter, ResumeDoc } from '../../../shared/resume/types'
 import { aiOff, aiReady, rulesNow } from '../lib/ai'
@@ -38,8 +37,9 @@ interface Props {
   doc: ResumeDoc
   /** Letters to start from, the latest first. */
   earlier: EarlierLetter[]
-  /** Another job this letter still names the company of: that of another application, or the one this was for `before`. */
-  stray: (Pick<JobInfo, 'company' | 'role'> & { before: boolean }) | null
+  /** What it still has from another job, and the ones this was for before. */
+  slip: Slip | null
+  former: Former[]
   /** Phone numbers and addresses in it that were changed since. */
   gone: Detail[]
   /** Puts the ones that count now in. */
@@ -132,7 +132,7 @@ export function LetterPane(p: Props) {
     window.setTimeout(() => selectGap(0), 60)
   }
   const reuse = (l: EarlierLetter): void => {
-    const { letter: made, check } = reuseLetter(l.letter, l.job, job, aiText(doc.data), employersOf(doc.data))
+    const { letter: made, check } = reuseLetter(l.letter, l.job, job, pastOf(doc.data), employersOf(doc.data))
     p.onChange(made, true)
     setReused({ from: l.job?.company.trim() || l.name, check })
   }
@@ -260,18 +260,14 @@ export function LetterPane(p: Props) {
   }
   const check = reused?.check.filter((s) => letter.body.includes(s)) ?? []
   const mend = (f: LineFix): void => p.onChange({ ...letter, body: letter.body.split('\n').map((t) => (t === f.was ? f.now : t)).join('\n') }, true)
-  /** The names of this job in place of the other one's. */
-  const rename = (was: Pick<JobInfo, 'company' | 'role'>): void => {
-    const { letter: made, check } = reuseLetter(letter, { ...emptyJob(), ...was }, job, aiText(doc.data), employersOf(doc.data))
-    p.onChange(made, true)
-    setReused({ check })
-  }
+  /** With the names of this job in place of the other one's. */
+  const mended = p.slip && (company || p.slip.about !== 'company') ? renamed(letter, p.slip, p.former, job, doc.data) : null
   const tips: { text: string; mended?: LineFix; actions?: { label: string; run(): void }[] }[] = [
-    ...(p.stray
+    ...(p.slip
       ? [
           {
-            text: `It still names ${p.stray.company.trim()}, which ${p.stray.before ? 'this one was for before' : 'is another application'}.`,
-            actions: [...(company ? [{ label: 'Change it', run: () => rename(p.stray!) }] : []), { label: 'Show', run: () => show(short(p.stray!.company)) }]
+            text: `It still ${p.slip.says}, ${p.slip.about === 'person' ? `from when this one was for ${p.slip.from.company.trim()}` : `which ${p.slip.before ? 'this one was for before' : 'is another application'}`}.`,
+            actions: [...(mended && JSON.stringify(mended.letter) !== JSON.stringify(letter) ? [{ label: 'Change it', run: () => (p.onChange(mended.letter, true), setReused({ check: mended.check })) }] : []), { label: 'Show', run: () => show(p.slip!.words) }]
           }
         ]
       : []),

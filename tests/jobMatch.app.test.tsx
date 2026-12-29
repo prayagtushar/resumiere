@@ -2,7 +2,7 @@ import { act, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { today } from '../src/shared/resume/job'
 import type { JobInfo } from '../src/shared/resume/types'
-import { chat, click, file, person, ROOT, saved, say, start, stop, titled, toast, type, wait, type World } from './helpers/app'
+import { chat, click, file, person, ROOT, saved, say, sleep, start, stop, titled, toast, type, wait, type World } from './helpers/app'
 
 vi.mock('../src/renderer/src/components/PdfPreview', () => ({ PdfPreview: ({ info }: { info?: ReactNode }) => info ?? null }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ ask: async () => true, message: async () => 'Save' }))
@@ -81,8 +81,9 @@ describe('another post in the same resume', () => {
     const w = await open({ company: 'Cedar Clinic, Salem' })
     await type(box(), `${CLINIC}\nPay: $24 an hour`)
     expect(await jobIn(w)).toMatchObject({ company: 'Cedar Clinic, Salem', role: 'Office Manager', link: 'https://jobs.example.com/cedar', closes: today(day(20)) })
+    // Another job takes both names along, never one of them.
     await type(box(), DENTAL)
-    expect(await jobIn(w)).toMatchObject({ company: 'Cedar Clinic, Salem', role: 'Receptionist', link: '' })
+    expect(await jobIn(w)).toMatchObject({ company: 'Harbor Dental', role: 'Receptionist', link: '' })
   })
 })
 
@@ -120,13 +121,33 @@ describe('more about the job there is', () => {
     const w = await open({ status: 'interview', sent: today(day(-9)), closes: cedar.closes })
     await pasteOver(box(), about)
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+    // Nobody can tell from this one, so it is asked, and the post it was sent for stays meanwhile.
+    expect(toast()).toContain('Is that more about Office Manager at Cedar Clinic?')
+    expect(await jobIn(w)).toMatchObject({ ...cedar, status: 'interview', post: CLINIC })
+    await click('Yes, use it')
     expect(await jobIn(w)).toMatchObject({ ...cedar, status: 'interview', post: about })
-    // Another job after all: this one is as it was, and that one gets a copy.
-    await click('It’s another job')
+    // Another job: this one is as it was, and that one gets a copy.
+    await pasteOver(box(), CLINIC)
+    expect(await jobIn(w)).toMatchObject({ ...cedar, status: 'interview', post: CLINIC })
+    await pasteOver(box(), about)
+    await click('No, another job')
     await wait(60)
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('New application')
     expect(document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!.value).toBe(about)
     expect(await jobIn(w)).toMatchObject({ ...cedar, status: 'interview', post: CLINIC })
+  })
+  it('is asked about where it names the employer and no title', async () => {
+    const more = 'Cedar Clinic is growing! We need someone to help our six doctors, draw blood and look after the instruments. A phlebotomy certificate is required.'
+    const w = await open()
+    await pasteOver(box(), more)
+    expect(toast()).toContain('Still for Office Manager at Cedar Clinic.')
+    await click('It’s another job')
+    expect(await jobIn(w)).toMatchObject({ company: 'Cedar Clinic', role: '', link: '', post: more })
+    await stop()
+    const v = await open({ status: 'sent', sent: today(day(-9)) })
+    await pasteOver(box(), more)
+    expect(toast()).toContain('Is that more about Office Manager at Cedar Clinic?')
+    expect((await jobIn(v)).post).toBe(CLINIC)
   })
 })
 
@@ -226,7 +247,7 @@ describe('what the post asks of whoever applies', () => {
   it('has the click that does it beside it', async () => {
     const w = await open({ post: `${CLINIC}\n\nYour cover letter should say why you like working with patients.\nPlease email your resume in Word format, and include two references.\nNo phone calls, please.` })
     const does = (): string[] => [...document.querySelectorAll('[data-testid="how-to-apply"] button')].map((b) => b.textContent!)
-    expect(does()).toEqual(['Write the letter', 'Add your references'])
+    expect(does()).toEqual(['Write the letter', 'Export as Word', 'Add your references'])
     await click('Write the letter')
     await wait(60)
     expect(document.querySelector('[data-testid="letter-pane"]')).toBeTruthy()
@@ -244,9 +265,22 @@ describe('what the post asks of whoever applies', () => {
       exportFile: async (...a: unknown[]) => (out.push(a), `${ROOT}/Dana Whitlock References – Cedar Clinic.pdf`)
     })
     await w.menu('job-match')
-    expect(does()).toEqual(['Write the letter', 'Export your references'])
-    await click('Export your references')
-    await wait(60)
+    expect(does()).toEqual(['Write the letter', 'Export as Word', 'Export your references'])
+    // Pressed twice, the first page is given up for the second. That is no mistake of anybody's.
+    let turn = 0
+    Object.assign(w.api, {
+      compile: async (id: string, tex: string) => {
+        const mine = ++turn
+        made.push({ id, tex })
+        await sleep(20)
+        return mine === turn ? { status: 'ok', durationMs: 1, diagnostics: [], pdf: new Uint8Array([1]) } : { status: 'cancelled', durationMs: 1, diagnostics: [] }
+      }
+    })
+    const twice = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="how-to-apply"] button')].find((b) => b.textContent === 'Export your references')!
+    await act(async () => (twice.click(), twice.click()))
+    await wait(120)
+    expect(out).toHaveLength(1)
+    expect(toast()).not.toContain('couldn’t be made')
     const page = made.find((m) => m.id.endsWith('-references'))!
     expect(page.tex).toMatch(/Ana Ruiz[\s\S]*Operations Manager, Harbor House[\s\S]*\(503\) 555-0111/)
     expect(page.tex).not.toContain('pickers')
@@ -287,6 +321,17 @@ describe('another post in a resume that was sent', () => {
     const made = [...w.files].find(([path]) => path.includes('Harbor Dental'))!
     expect(JSON.parse(made[1]).job).toMatchObject({ ...NEXT, status: 'preparing', sent: '' })
     expect(saved(w, PATH).job).toMatchObject(cedar)
+  })
+  it('does so for one as long as the old one, and for another one at the same employer', async () => {
+    const short = 'Receptionist\nHarbor Dental\n\nHarbor Dental is looking for a Receptionist who greets sixty patients a day.'
+    const w = await open(SENT)
+    await type(box(), `${CLINIC.slice(0, 40)}\n${short}`.padEnd(CLINIC.length + 3, '.').slice(0, CLINIC.length + 3).replace(CLINIC.slice(0, 40), ''))
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy()
+    await click('Cancel')
+    expect(await jobIn(w)).toMatchObject(cedar)
+    await type(box(), CLINIC.replace('Office Manager', 'Night Shift Nurse'))
+    expect(asked()).toEqual(expect.arrayContaining(['Cedar Clinic', 'Night Shift Nurse']))
+    expect(await jobIn(w)).toMatchObject(cedar)
   })
   it('has it in the folder where they keep them', async () => {
     const w = await open(SENT, `${ROOT}/Jobs 2026/Cedar Clinic.resume`)

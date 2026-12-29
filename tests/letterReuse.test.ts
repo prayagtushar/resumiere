@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyJob } from '../src/shared/resume/job'
 import { letterOutline, newLetter } from '../src/shared/resume/letter'
-import { employersOf, goesAlong, isFinished, isWritten, reuseLetter, strayCompany, strayInResume } from '../src/shared/resume/letterReuse'
+import { employersOf, formerOf, goesAlong, isFinished, isWritten, renamed, reuseLetter, slipIn, strayCompany, strayInResume, withoutFormer, type Former } from '../src/shared/resume/letterReuse'
 import { toMarkdown } from '../src/shared/resume/exports'
 import { blankData } from '../src/shared/resume/blank'
 import type { JobInfo, Letter, ResumeData } from '../src/shared/resume/types'
@@ -205,5 +205,75 @@ describe('another company left in the letter', () => {
     expect(at(worked('Cedar Clinic', 'Five years at Cedar Clinic.'))).toBeUndefined()
     // The summary is not a reason for its own mistake.
     expect(at(worked(undefined, 'Cedar Clinic. Cedar Clinic.'))).toBe('s.body')
+  })
+})
+
+describe('what a letter still has from a job before', () => {
+  const HARBOR = 'Office Manager\nHarbor Dental\n\nHarbor Dental is looking for an Office Manager who knows Excel.'
+  const lakeside = job('Lakeside Clinic', 'Practice Manager', 'Practice Manager\nLakeside Clinic\n\nLakeside Clinic is looking for a Practice Manager.')
+  const harbor: Former = { company: 'Harbor Dental', role: 'Office Manager', hello: 'Dear Ms. Ruiz,', to: 'Ana Ruiz\n12 Mill Street', mails: ['ana@harbor.example'] }
+  const says = (letter: Partial<Letter>, now = lakeside, former = [harbor], data = worked()): string | null => slipIn({ ...newLetter(''), ...letter }, now, former, [], data)?.says ?? null
+
+  it('is the company, somebody there, or the title', () => {
+    expect(says({ body: 'I admire Harbor Dental.' })).toBe('names Harbor Dental')
+    expect(says({ greeting: 'Dear Ms. Ruiz,' })).toBe('greets Ms. Ruiz')
+    expect(says({ to: 'Ana Ruiz\n12 Mill Street' })).toBe('is addressed to Ana Ruiz')
+    expect(says({ body: 'I am applying for the Office Manager position.' })).toBe('applies for Office Manager')
+    expect(says({ greeting: 'Dear Ms. Nair,', to: 'Priya Nair', body: 'I am applying for the Practice Manager position at Lakeside Clinic.' })).toBeNull()
+  })
+  it('counts where the summary or the old post says the same', () => {
+    // Written for that job as well.
+    expect(says({ body: 'I am applying for the Office Manager position at Harbor Dental.' }, lakeside, [harbor], worked('Brightside', 'Looking for the Office Manager position at Harbor Dental.'))).toBe('names Harbor Dental')
+    // The company was changed by hand, and the post is still that of the last one.
+    expect(says({ body: 'I admire Harbor Dental.' }, job('Lakeside Clinic', '', HARBOR))).toBe('names Harbor Dental')
+    // The new post speaks of them.
+    expect(says({ body: 'I admire Harbor Dental.' }, { ...lakeside, post: `${lakeside.post} We work with Harbor Dental.` })).toBeNull()
+  })
+  it('is no past job, no title inside another one, and nobody they greet again', () => {
+    expect(says({ body: 'As an office manager I kept the books.' })).toBeNull()
+    expect(says({ body: 'I am applying for the Senior Office Manager position.' }, job('Lakeside Clinic', 'Senior Office Manager'))).toBeNull()
+    expect(says({ greeting: 'Dear Ms. Ruiz,' }, job('Harbor Dental Group', 'Clerk'))).toBeNull()
+  })
+  it('knows the short names of big firms, and leaves IT and HR alone', () => {
+    const at = (company: string, body: string): string | null => says({ body }, lakeside, [{ company, role: '' }])
+    expect([at('HP', 'I would love to work at HP.'), at('3M', 'What 3M makes lasts.'), at('EY', 'EY is known for its people.')]).toEqual(['names HP', 'names 3M', 'names EY'])
+    expect([at('IT', 'I know IT and HR.'), at('HP', 'I helped a team of five.')]).toEqual([null, null])
+  })
+  it('is not somebody with the name of a firm', () => {
+    const body = 'My mentor Morgan Lee taught me this. I would like to join Morgan.'
+    expect(says({ body: 'My mentor Morgan Lee taught me this.' }, lakeside, [{ company: 'Morgan', role: '' }])).toBeNull()
+    expect(reuseLetter(newLetter(body), job('Morgan', ''), lakeside, '').letter.body).toBe('My mentor Morgan Lee taught me this. I would like to join Lakeside Clinic.')
+  })
+  it('gets the names of this one, and whom they write to now stays', () => {
+    const put = (letter: Partial<Letter>, former = [harbor], now = lakeside): Letter => {
+      const l = { ...newLetter('I am applying for the Office Manager position at Harbor Dental.'), ...letter }
+      return renamed(l, slipIn(l, now, former, [], worked())!, former, now, worked()).letter
+    }
+    const body = 'I am applying for the Practice Manager position at Lakeside Clinic.'
+    expect(put({ greeting: 'Dear Ms. Ruiz,', to: 'Ana Ruiz\n12 Mill Street' })).toMatchObject({ body, to: '', greeting: 'Dear Hiring Manager,' })
+    expect(put({ greeting: 'Dear Ms. Nair,', to: 'Priya Nair, Lakeside Clinic, 12 Quay Street' })).toMatchObject({ body, to: 'Priya Nair, Lakeside Clinic, 12 Quay Street', greeting: 'Dear Ms. Nair,' })
+    expect(put({ greeting: 'Dear Harbor Dental team,' })).toMatchObject({ body, greeting: 'Dear Lakeside Clinic team,' })
+    // The title was changed before the company was.
+    expect(put({}, [{ ...harbor, role: 'Practice Lead' }, harbor])).toMatchObject({ body })
+    // The same employer: only the title, and nobody is sent away.
+    expect(put({ greeting: 'Dear Ms. Ruiz,', to: 'Ana Ruiz\n12 Mill Street' }, [harbor], job('Harbor Dental', 'Clerk'))).toMatchObject({ body: 'I am applying for the Clerk position at Harbor Dental.', to: 'Ana Ruiz\n12 Mill Street', greeting: 'Dear Ms. Ruiz,' })
+  })
+  it('is kept with the job it belongs to, and with no later one', () => {
+    const letter = { ...newLetter('…'), greeting: 'Dear Ms. Ruiz,', to: 'Ana Ruiz\n12 Mill Street' }
+    const notes = 'Ana runs the desk: ana@harbor.example.'
+    const first = formerOf({ ...job('Harbor Dental', 'Office Manager'), notes }, letter, [])
+    expect(first).toEqual(harbor)
+    expect(formerOf({ ...lakeside, notes }, letter, [first])).toEqual({ company: 'Lakeside Clinic', role: 'Practice Manager' })
+    // Back at the first, it is still that one's.
+    expect(formerOf({ ...job('Harbor Dental', 'Office Manager'), notes }, letter, [{ company: 'Lakeside Clinic', role: '' }, first])).toEqual(harbor)
+    expect(formerOf(job('Harbor Dental', ''), newLetter(), [])).toEqual({ company: 'Harbor Dental', role: '' })
+  })
+  it('stays out of the messages to the next one', () => {
+    const letter = { ...newLetter('[Something]'), greeting: 'Dear Ms. Ruiz,', to: 'ana@harbor.example' }
+    const doc = { format: 'resume-builder' as const, version: 1 as const, template: 'classic', font: null, data: worked(), letter, job: { ...lakeside, notes: 'Ana: ana@harbor.example. Now: priya@lakeside.example' } }
+    expect(withoutFormer(doc, [harbor])).toMatchObject({ job: { notes: 'Ana: . Now: priya@lakeside.example' }, letter: { greeting: 'Dear Hiring Manager,', to: '' } })
+    // A letter that is done is the message. What it says has been asked about.
+    expect(withoutFormer({ ...doc, letter: { ...letter, body: 'Done.' } }, [harbor]).letter).toMatchObject({ greeting: 'Dear Ms. Ruiz,' })
+    expect(withoutFormer({ ...doc, job: { ...doc.job, company: 'Harbor Dental' } }, [harbor])).toMatchObject({ job: { notes: 'Ana: ana@harbor.example. Now: priya@lakeside.example' } })
   })
 })

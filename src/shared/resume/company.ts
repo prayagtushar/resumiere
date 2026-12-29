@@ -70,3 +70,18 @@ export function mentions(text: string, company: string): { at: number; said: str
   let end = 0
   return all.filter((m) => m.at >= end && ((end = m.at + m.said.length), true))
 }
+
+/** Letters and digits alone, to compare two texts by. */
+export const plainly = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+/** One employer, whose name can be written longer: "Harbor Dental", "Harbor Dental Group, Salem". */
+export function oneFirm(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((n) => ` ${plainly(short(n))} `)
+  return !!x.trim() && !!y.trim() && (x.includes(y) || y.includes(x))
+}
+/** One title, where the other may say more behind it: "Office Manager (m/f)", "Office Manager – Salem". A senior one, and a
+ *  nurse in another ward, are other jobs. */
+export function oneTitle(a: string, b: string): boolean {
+  const bare = (t: string): string => plainly(t.replace(/\([^)]*\)|\[[^\]]*\]/g, ' '))
+  const head = (t: string): string => plainly(t.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').split(/\s+[-–—|/:]\s+|,\s+/)[0])
+  return !!bare(a) && !!bare(b) && (bare(a) === bare(b) || head(a) === bare(b) || bare(a) === head(b))
+}

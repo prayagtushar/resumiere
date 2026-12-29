@@ -31,9 +31,9 @@ interface Props {
   /** The list went to the clipboard, or not. */
   onCopied(text: string, failed?: boolean): void
   /** Write to them; `sent` is for when that is done, and says what it was in the end. */
-  onNote(kind: NoteKind, doc: ResumeDoc, sent: (kind: NoteKind) => void): void
+  onNote(kind: NoteKind, doc: ResumeDoc, sent: (kind: NoteKind) => void, abs: string): void
   /** What to have ready for the interview; `keep` saves its day and notes. */
-  onInterview(doc: ResumeDoc, keep: (job: JobInfo) => void): void
+  onInterview(doc: ResumeDoc, keep: (job: JobInfo) => void, abs: string): void
 }
 
 interface Row {
@@ -140,7 +140,7 @@ export function Applications(p: Props) {
     p.onNote(needsFollowUp(r.job) ? 'follow-up' : noteKinds(r.job)[0], { ...r.doc, job: r.job }, (kind) => {
       went.current = r.abs
       change(r, afterNote(r.job, kind))
-    })
+    }, r.abs)
   const change = (r: Row, job: JobInfo): void => {
     put(r, job)
     if (groupOf(job) !== groupOf(r.job)) p.onMoved(`${r.job.company || r.file} is now under “${groupOf(job)}”.`, () => put(r, r.job, job))
@@ -217,7 +217,7 @@ export function Applications(p: Props) {
                           </button>
                         )}
                         {r.job.status === 'interview' && !interviewed(r.job) && (
-                          <button className="btn btn-outline h-7 shrink-0 text-xs" onClick={() => p.onInterview({ ...r.doc, job: r.job }, (job) => put(r, job))}>
+                          <button className="btn btn-outline h-7 shrink-0 text-xs" onClick={() => p.onInterview({ ...r.doc, job: r.job }, (job) => put(r, job), r.abs)}>
                             <MessagesSquare size={12} /> Get ready
                           </button>
                         )}

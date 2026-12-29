@@ -322,14 +322,15 @@ export function addDay(job: JobInfo, what: 'closes' | 'interview'): void {
 export const quoted = (text: string, most = 60): string => `“${text.length > most ? `${text.slice(0, most - 2).trimEnd()}…` : text}”`
 
 /** A finished PDF to take into another window with the pointer, or to see in Finder. */
-export function PdfChip({ name, className = '', onDrag, onShow, onError }: { name: string; className?: string; onDrag(): Promise<unknown>; onShow(): Promise<unknown>; onError(e: unknown): void }) {
+export function FileChip({ name, kind = 'pdf', className = '', onDrag, onShow, onError }: { name: string; kind?: 'pdf' | 'docx'; className?: string; onDrag(): Promise<unknown>; onShow(): Promise<unknown>; onError(e: unknown): void }) {
   const press = useRef<{ x: number; y: number } | null>(null)
   const dragged = useRef(false)
   return (
     <button
       type="button"
+      aria-label={`${name}.${kind}`}
       className={`btn btn-outline min-w-0 cursor-grab active:cursor-grabbing ${className}`}
-      title={`${name}.pdf\nDrag it into any window, or click to see it in Finder`}
+      title={`${name}.${kind}\nDrag it into any window, or click to see it in Finder`}
       onPointerDown={(e) => {
         press.current = { x: e.clientX, y: e.clientY }
         dragged.current = false
@@ -343,7 +344,10 @@ export function PdfChip({ name, className = '', onDrag, onShow, onError }: { nam
       onPointerUp={() => (press.current = null)}
       onClick={() => !dragged.current && onShow().catch(onError)}
     >
-      <FileText size={14} className="shrink-0 text-accent" /> <span className="truncate">{name}.pdf</span>
+      <FileText size={14} className="shrink-0 text-accent" />
+      <span className="flex min-w-0">
+        <span className="truncate">{name}</span>.{kind}
+      </span>
     </button>
   )
 }

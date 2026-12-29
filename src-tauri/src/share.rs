@@ -2,6 +2,7 @@
 
 use crate::compile::{last_pdf, CompileState};
 use crate::workspace::valid_name;
+use base64::Engine;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -50,6 +51,30 @@ async fn write_as(name: &str, kind: &str, bytes: &[u8]) -> std::io::Result<PathB
     Ok(file)
 }
 
+/// What goes out: the finished PDF, or the Word file its window made for somebody who asks for one.
+async fn outgoing(
+    state: &CompileState,
+    doc_id: &str,
+    name: &str,
+    word: Option<String>,
+) -> Result<PathBuf, String> {
+    let file = match word {
+        Some(word) => {
+            let docx = base64::engine::general_purpose::STANDARD
+                .decode(word)
+                .ok()
+                .filter(|b| b.starts_with(b"PK\x03\x04"))
+                .ok_or("That is not a Word file.")?;
+            write_as(name, "docx", &docx).await
+        }
+        None => {
+            let pdf = last_pdf(state, doc_id).ok_or("There is nothing to send yet.")?;
+            write(name, &pdf).await
+        }
+    };
+    file.map_err(|e| e.to_string())
+}
+
 /// A new message in the user's own mail app, for them to look over and send.
 #[tauri::command]
 pub fn write_mail<R: Runtime>(
@@ -77,7 +102,7 @@ pub fn mail_app() -> MailApp {
     mac::mail_app()
 }
 
-/// A new message to send a resume with. The PDF is attached where the mail app takes one; otherwise
+/// A new message to send a resume with. The file is attached where the mail app takes one; otherwise
 /// Finder shows it, to be dragged into the message. True when it is attached.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -89,9 +114,9 @@ pub async fn mail_pdf<R: Runtime>(
     to: String,
     subject: String,
     body: String,
+    word: Option<String>,
 ) -> Result<bool, String> {
-    let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to send yet.")?;
-    let file = write(&name, &pdf).await.map_err(|e| e.to_string())?;
+    let file = outgoing(&state, &doc_id, &name, word).await?;
     if mac::mail_app().attaches {
         let (tx, rx) = tokio::sync::oneshot::channel();
         let (file, to, subject, body) = (file.clone(), to.clone(), subject.clone(), body.clone());
@@ -111,7 +136,7 @@ pub async fn mail_pdf<R: Runtime>(
 }
 
 /// A chat in WhatsApp with the message typed but not sent: in its app where there is one, otherwise on its page.
-/// Finder shows the PDF, to be dragged into the chat.
+/// Finder shows the file, to be dragged into the chat.
 #[tauri::command]
 pub async fn chat_pdf<R: Runtime>(
     app: AppHandle<R>,
@@ -120,11 +145,11 @@ pub async fn chat_pdf<R: Runtime>(
     name: String,
     to: String,
     body: String,
+    word: Option<String>,
 ) -> Result<(), String> {
     let link = chat_link(&to, &body, opens("whatsapp://send"))
         .ok_or("That is not a whole phone number.")?;
-    let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to send yet.")?;
-    let file = write(&name, &pdf).await.map_err(|e| e.to_string())?;
+    let file = outgoing(&state, &doc_id, &name, word).await?;
     app.opener()
         .open_url(link, None::<&str>)
         .map_err(|e| e.to_string())?;
@@ -132,7 +157,7 @@ pub async fn chat_pdf<R: Runtime>(
     in_finder(&file)
 }
 
-/// The finished PDF in Finder, called what it is sent as.
+/// The finished file in Finder, called what it is sent as.
 #[tauri::command]
 pub async fn show_pdf<R: Runtime>(
     window: WebviewWindow<R>,
@@ -140,15 +165,16 @@ pub async fn show_pdf<R: Runtime>(
     pieces: State<'_, crate::forms::Pieces>,
     doc_id: String,
     name: String,
+    word: Option<String>,
 ) -> Result<(), String> {
-    let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to show yet.")?;
+    let file = outgoing(&state, &doc_id, &name, word).await?;
     if window.label() == crate::forms::LABEL {
         pieces.took_from();
     }
-    in_finder(&write(&name, &pdf).await.map_err(|e| e.to_string())?)
+    in_finder(&file)
 }
 
-/// The finished PDF on its way to another window, with the pointer.
+/// The finished file on its way to another window, with the pointer.
 #[tauri::command]
 pub async fn drag_pdf<R: Runtime>(
     window: WebviewWindow<R>,
@@ -156,9 +182,9 @@ pub async fn drag_pdf<R: Runtime>(
     pieces: State<'_, crate::forms::Pieces>,
     doc_id: String,
     name: String,
+    word: Option<String>,
 ) -> Result<(), String> {
-    let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to drag yet.")?;
-    let file = write(&name, &pdf).await.map_err(|e| e.to_string())?;
+    let file = outgoing(&state, &doc_id, &name, word).await?;
     if window.label() == crate::forms::LABEL {
         pieces.took_from();
     }
@@ -388,6 +414,26 @@ mod tests {
         std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
         assert!(day_file("x", "#!/bin/sh").await.is_err());
         assert!(day_file("x", &event.repeat(2000)).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn word_goes_out_when_they_ask_for_it_and_nothing_else_does() {
+        let state = CompileState::default();
+        let b64 = |b: &[u8]| Some(base64::engine::general_purpose::STANDARD.encode(b));
+        let file = outgoing(&state, "x", "Robin Hale Resume", b64(b"PK\x03\x04rest"))
+            .await
+            .unwrap();
+        assert_eq!(file.file_name().unwrap(), "Robin Hale Resume.docx");
+        assert_eq!(std::fs::read(&file).unwrap(), b"PK\x03\x04rest");
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+        for no in [
+            b64(b"#!/bin/sh"),
+            b64(b""),
+            Some("not base64!".into()),
+            None,
+        ] {
+            assert!(outgoing(&state, "x", "Resume", no).await.is_err());
+        }
     }
 
     #[tokio::test]

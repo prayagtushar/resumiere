@@ -15,13 +15,14 @@ import type { Check as ResumeCheck, PdfLayout } from '../../../shared/resume/che
 import { analyzeAtsText, filledIn, type Filled } from '../../../shared/resume/ats'
 import { parseResumeText } from '../../../shared/resume/importer'
 import { pdfText } from '../lib/pdfText'
-import type { PagePost } from '../lib/postPage'
+import type { Kin, PagePost } from '../lib/postPage'
 import type { KeywordMatch } from '../../../shared/resume/jd'
 import type { NoteKind } from '../../../shared/resume/note'
 import type { Tip } from '../../../shared/resume/ownLines'
 import { firstSteps, isDraft, offlineScore } from '../../../shared/resume/score'
 import { ROLES, lacking, normalizeScore, scorePrompt, scoreSchema, type AiScore } from '../../../shared/resume/roles'
 import type { Demand } from '../../../shared/resume/howToApply'
+import type { Does } from './PostSays'
 import type { JobInfo, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { JobMatch } from './JobMatch'
 import { Mended } from './Mended'
@@ -47,7 +48,8 @@ interface Props {
   reading?: boolean
   job?: JobInfo
   onJobChange?(job: JobInfo): void
-  onOtherPost?(was: JobInfo, now: JobInfo): void
+  onOtherPost?(was: JobInfo, now: JobInfo, is: Kin): void
+  onUnsurePost?(was: JobInfo, now: JobInfo): void
   jd: string
   onJdChange(jd: string): void
   onAddSkill?(k: KeywordMatch): void
@@ -69,7 +71,7 @@ interface Props {
   docKey?: string
   onTailor(): void
   /** What does what a post asks for, where the app can. */
-  meets?(d: Demand): { label: string; run(): void } | null
+  meets?(d: Demand): Does[]
   /** Go to a field in the form (see places.ts). */
   onShow(at: string): void
 }
@@ -110,7 +112,7 @@ export function ReviewPane(p: Props) {
           {p.tab === 'ats' && <AtsTab text={p.layout?.text ?? null} pdf={p.pdf} data={p.resume?.data ?? null} onShow={p.onShow} onUseAtsLayout={p.onUseAtsLayout} atsLayout={p.atsLayout} />}
           {visited.has('job') && (
             <div hidden={p.tab !== 'job'}>
-              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} onOtherPost={p.onOtherPost} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} onChat={p.onChat} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onWrite={p.onWrite} meets={p.meets} onTailor={aiReady(p.settings) ? p.onTailor : undefined} ai={aiLabel(p.settings)} a4={p.resume?.page?.paper === 'a4'} />
+              <JobMatch key={p.docKey} job={p.job} onJobChange={p.onJobChange} onOtherPost={p.onOtherPost} onUnsurePost={p.onUnsurePost} jd={p.jd} onJdChange={p.onJdChange} resume={p.plainResume} onAddSkill={p.onAddSkill} onCopyForJob={p.onCopyForJob} onForms={p.onForms} onEmail={p.onEmail} onChat={p.onChat} data={p.data} others={p.others} onPutIn={p.onPutIn} onSent={p.onSent} onInterview={p.onInterview} onWrite={p.onWrite} meets={p.meets} onTailor={aiReady(p.settings) ? p.onTailor : undefined} ai={aiLabel(p.settings)} a4={p.resume?.page?.paper === 'a4'} />
             </div>
           )}
         </div>

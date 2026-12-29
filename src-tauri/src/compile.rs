@@ -39,9 +39,9 @@ struct Slot {
 #[derive(Default)]
 pub struct CompileState(Mutex<HashMap<String, Slot>>, AtHand);
 
-/// One open resume uses four: its page, fit trials, template pictures and letter.
-/// Room for two, so the open one is never dropped while it can still be exported.
-const KEEP_DOCS: usize = 8;
+/// One open resume uses up to six: its page, fit trials, template pictures, the letter, the letter for a form and the
+/// references. Room for two, so the open one is never dropped while it can still be exported.
+const KEEP_DOCS: usize = 12;
 
 pub fn clear_work_dirs<R: Runtime>(app: &AppHandle<R>) {
     let data = paths::data(app);

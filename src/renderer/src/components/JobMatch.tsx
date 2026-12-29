@@ -420,7 +420,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
           {!m && (
             <div className="panel mt-1 p-4 text-[12.5px] leading-relaxed text-fg-muted">
               <div className="mb-1 text-[13px] font-semibold text-fg">See how well you match a job</div>
-              Paste the job post above. You get the skills it asks for, which ones your resume already shows, and which are missing. This happens on your Mac, and the post is saved with this resume. It’s sent to an AI only if you use one, such as the coach.
+              Paste the job post above. You get the skills it asks for, which ones your resume already shows, and which are missing. This happens on your Mac, and the post is saved with this resume. It’s sent to an AI only when you use one, such as the assistant.
             </div>
           )}
           {m && m.keywords.length === 0 && <p className="text-xs text-fg-muted">No skills or repeated terms found yet. Paste more of the post.</p>}
@@ -443,7 +443,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
                     {m.years.length > 0 && <span className="block">They ask for {and(m.years)} of experience.{shows && ` Your resume shows ${shows.replace(/ years?$/, '')} in all.`}</span>}
                   </div>
                   {onTailor && !gone && (
-                    <button className="btn btn-outline mt-2 h-7" title={`${ai} suggests edits that fit this post. You say yes or no to each`} onClick={onTailor}>
+                    <button className="btn btn-outline mt-2 h-7" title={`${ai} edits this resume to fit the post. You see each change, and one press takes them back`} onClick={onTailor}>
                       <Sparkles size={13} /> Tailor with AI
                     </button>
                   )}

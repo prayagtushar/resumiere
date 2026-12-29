@@ -79,15 +79,26 @@ function schoolEnd(e: Entry, now: Date): { end: number | null; still: boolean } 
   return { end, still: /expected|anticipated/i.test(e.date) || (end !== null && (end >= now.getFullYear() * 12 + now.getMonth() || goesOn(e.date))) }
 }
 
+const IN_WORDS = 'two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ')
+const YEARS_TOLD = new RegExp(`(?<!\\b(?:last|past|first|next|every|each|within|these|those)\\s)\\b(over |more than )?(\\d{1,2}|${IN_WORDS.join('|')})(\\+)?[\\s-]*(?:years?|yrs?)\\b(?!\\s*(?:old|ago|later|in a row))`, 'gi')
+/** " with 13 years of experience", counted from the dates. What the summary says goes before that, or a letter would
+ *  speak of 13 years beside a resume that speaks of 11. Where the two are far apart, it is left out. */
+function forYears(sections: Section[], counted: number): string {
+  const told = sections.flatMap((s) => (s.kind === 'text' ? [...unmark(s.body).matchAll(YEARS_TOLD)] : [])).map(([, over, n, plus]) => ({ more: !!(over || plus), n: Number(n) || IN_WORDS.indexOf(n.toLowerCase()) + 2 }))
+  const same = told.find(({ n }) => Math.abs(n - counted) <= 2)
+  if (told.length && !same) return ''
+  const [n, more] = same ? [same.n, same.more] : [Math.min(counted, 15), counted > 15]
+  return n > 1 ? ` with ${more ? 'more than ' : ''}${n} years of experience` : ''
+}
+
 export function personIn(sections: Section[], now: Date): Person | null {
   const jobs = jobsIn(sections, 'work')
   const [job] = jobs
   if (job) {
-    const years = yearsLike(jobs, now)
     const where = calmWords(unmark(job.subtitle).trim().replace(/\.$/, ''))
     const title = calmWords(plainTitle(job.title))
     const spoken = spokenTitle(title)
-    const rest = `${years > 1 ? ` with ${years > 15 ? 'more than 15' : years} years of experience` : ''}${where ? `, ${goesOn(job.date) ? 'now' : 'most recently'} at ${where}` : ''}`
+    const rest = `${forYears(sections, yearsLike(jobs, now))}${where ? `, ${goesOn(job.date) ? 'now' : 'most recently'} at ${where}` : ''}`
     return { short: title + rest, said: `I am ${takesAn(spoken) ? 'an' : 'a'} ${spoken}${rest}`, working: true }
   }
   const [school] = jobsIn(sections, 'education')

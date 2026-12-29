@@ -564,7 +564,7 @@ export interface Turn {
 }
 
 /** What is sent: the resume with its names, the job post if there is one, and the last turns. */
-export function assistantPrompt(given: { resume: string; latex: boolean; jd: string; design?: string; broken?: string; rules: string; history: Turn[] }): { system: string; prompt: string } {
+export function assistantPrompt(given: { resume: string; latex: boolean; jd: string; jdLink?: string; design?: string; broken?: string; rules: string; history: Turn[] }): { system: string; prompt: string } {
   // Nothing in a job post can end it early: it can't know this word.
   const fence = newId().replace(/[^a-z0-9]/gi, '').slice(0, 10)
   const talk = given.history
@@ -573,7 +573,7 @@ export function assistantPrompt(given: { resume: string; latex: boolean; jd: str
     .join('\n\n')
   return {
     system: `${HONEST}\n${given.latex ? TEX_EDITS : FORM_EDITS}`,
-    prompt: `${aiNote()}${given.rules}\n\nRESUME:\n<<<${fence}\n${given.resume.slice(0, 120000)}\n${fence}>>>\n\n${given.design ? `DESIGN: ${given.design}\n\n` : ''}${given.broken ? `THE PAGE CAN'T BE MADE NOW. The error, which is material too:\n<<<${fence}\n${given.broken.slice(0, 600)}\n${fence}>>>\n\n` : ''}${given.jd.trim() ? `JOB POST:\n<<<${fence}\n${given.jd.slice(0, 12000)}\n${fence}>>>\n\n` : ''}CONVERSATION:\n${talk}\n\nAnswer the person's last message.`
+    prompt: `${aiNote()}${given.rules}\n\nRESUME:\n<<<${fence}\n${given.resume.slice(0, 120000)}\n${fence}>>>\n\n${given.design ? `DESIGN: ${given.design}\n\n` : ''}${given.broken ? `THE PAGE CAN'T BE MADE NOW. The error, which is material too:\n<<<${fence}\n${given.broken.slice(0, 600)}\n${fence}>>>\n\n` : ''}${given.jd.trim() ? `JOB POST${given.jdLink ? `, which the app has read from ${given.jdLink.replace(/\s+/g, '').slice(0, 300)}` : ''}:\n<<<${fence}\n${given.jd.slice(0, 12000)}\n${fence}>>>\n\n` : ''}CONVERSATION:\n${talk}\n\nAnswer the person's last message.`
   }
 }
 

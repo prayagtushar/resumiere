@@ -48,6 +48,26 @@ export function postLink(text: string): string | null {
   return pathname.length > 1 || search.length > 1 ? link : null
 }
 
+const JOB_SITE = /(?:^|[^a-z])(?:jobs?|careers?|vacanc(?:y|ies)|positions?|openings?|opportunit(?:y|ies)|requisitions?|hiring|recruit(?:ing|ment|er)?|apply|employment|viewjob|gh_jid|greenhouse|lever|ashbyhq|workable|smartrecruiters|myworkdayjobs|icims|taleo|bamboohr|breezy|jobvite|naukri|usajobs|totaljobs|foundit|timesjobs|internshala|wellfound)(?:[^a-z]|$)/i
+const ABOUT_A_JOB = /\b(?:jobs?|roles?|positions?|vacanc(?:y|ies)|openings?|posts?|postings?|apply|applying|tailor|match|fit|letter)\b/i
+const THEIR_OWN = /\b(?:my|add|put|include)\b[^.!?\n]*\b(?:links?|website|site|portfolio|profile|blog|github|linkedin|page)\b/i
+
+/** The link to a job in what somebody writes: "Tailor it to https://jobs.example.com/1". Not one of their own, such as
+ *  the profile they want on their resume. */
+export function jobLinkIn(text: string): string | null {
+  for (const [raw] of text.matchAll(/(?:https?:\/\/|www\.)[^\s<>()"'“”]+|(?<![\w@./-])(?:[\w-]+\.)+[a-z]{2,}\/[^\s<>()"'“”]+/gi)) {
+    const link = postLink(raw.replace(/[.,;:!?…]+$/, ''))
+    if (!link) continue
+    const { hostname, pathname, search } = new URL(link)
+    if (closedSite(link) === 'LinkedIn' ? /^\/(?:comm\/)?jobs\b/.test(pathname) || /[?&]currentJobId=/.test(search) : JOB_SITE.test(`${hostname}${pathname}${search}`)) return link
+    // "Node.js/Express" and "ASP.NET/C#" are no addresses.
+    if (!/^(?:https?:|www\.)/i.test(raw)) continue
+    const rest = text.replace(raw, ' ')
+    if (!closedSite(link) && ABOUT_A_JOB.test(rest) && !THEIR_OWN.test(rest)) return link
+  }
+  return null
+}
+
 /** Whether a post that was changed is still that post, so that the link to it still holds. */
 export function samePost(was: string, is: string): boolean {
   const w = was.trim()

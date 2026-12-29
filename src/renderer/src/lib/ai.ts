@@ -20,7 +20,7 @@ export const AGENT_ORDER: AgentId[] = ['claude-code', 'codex', 'antigravity', 'o
 
 export const isAgent = (p: string | undefined): p is AgentId => !!p && Object.hasOwn(AGENT_NAMES, p)
 
-/** Whether there is an AI app for what takes a large model: the coach, letters, the deep review. The one on this
+/** Whether there is an AI app for what takes a large model: the assistant, letters, the deep review. The one on this
  *  Mac isn't up to those. */
 export function aiReady(s: Settings | null): boolean {
   return !!s && isAgent(s.aiProvider)

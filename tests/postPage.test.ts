@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, test } from 'vitest'
-import { closedSite, jobLink, onlyLink, postOf, sentPost } from '../src/renderer/src/lib/postPage'
+import { closedSite, jobLink, jobLinkIn, onlyLink, postOf, sentPost } from '../src/renderer/src/lib/postPage'
 import { readPost } from '../src/shared/resume/readPost'
 import { extractKeywords } from '../src/shared/resume/jd'
 
@@ -123,5 +123,37 @@ describe('a page the button in the browser sent', () => {
     expect(jobLink('https://www.indeed.com/jobs?q=cook&l=Austin&vjk=0123456789abcdef')).toBe('https://www.indeed.com/viewjob?jk=0123456789abcdef')
     expect(jobLink('https://jobs.example.com/77?utm_source=x&gh_jid=123&fbclid=y')).toBe('https://jobs.example.com/77?gh_jid=123')
     for (const l of ['https://www.linkedin.com/feed/', 'https://jobs.example.com/a?b=c#d', 'not a link', '']) expect(jobLink(l)).toBe(l)
+  })
+})
+
+describe('a link to a job in what somebody writes', () => {
+  it('is found', () => {
+    for (const [said, link] of [
+      ['Tailor my resume to https://jobs.example.com/shift-supervisor.', 'https://jobs.example.com/shift-supervisor'],
+      ['https://boards.greenhouse.io/acme/jobs/123?gh_src=a', 'https://boards.greenhouse.io/acme/jobs/123?gh_src=a'],
+      ['Is this one for me? (https://acme.example/careers/42)', 'https://acme.example/careers/42'],
+      ['www.acme.example/vacancies/7 what do you think', 'https://www.acme.example/vacancies/7'],
+      ['Write a letter for https://acme.example/x/77', 'https://acme.example/x/77'],
+      ['Tailor it to jobs.lever.co/acme/1a2b', 'https://jobs.lever.co/acme/1a2b'],
+      ['Look at https://www.linkedin.com/jobs/view/4012345678/', 'https://www.linkedin.com/jobs/view/4012345678/'],
+      ['https://www.linkedin.com/feed/?currentJobId=4012345678', 'https://www.linkedin.com/feed/?currentJobId=4012345678'],
+      ['https://in.indeed.com/viewjob?jk=abc123', 'https://in.indeed.com/viewjob?jk=abc123'],
+      ['My site is danaw.example/me and the job is https://acme.example/jobs/9', 'https://acme.example/jobs/9']
+    ])
+      expect(jobLinkIn(said), said).toBe(link)
+  })
+  it('is not one of their own', () => {
+    for (const said of [
+      'Add my LinkedIn linkedin.com/in/dana-w',
+      'Add my LinkedIn https://www.linkedin.com/in/dana-jobs-coach',
+      'Put a link to my portfolio, danaw.example/work, under my name',
+      'My email for this job is dana@jobs.example',
+      'Fit it on one page',
+      'I used Node.js/Express for the job',
+      'Tailor it: more ASP.NET/C# and CI/CD',
+      'See github.com/dana/tools',
+      'https://acme.example'
+    ])
+      expect(jobLinkIn(said), said).toBeNull()
   })
 })

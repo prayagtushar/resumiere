@@ -351,9 +351,11 @@ export default function App(): React.JSX.Element {
   settingsRef.current = settings
   texRef.current = tex
   /** Asked of the assistant from elsewhere. */
-  const [asked, setAsked] = useState<{ text: string; quote?: string; ideas?: string[] } | null>(null)
-  // It was about the file that was open.
-  useEffect(() => setAsked(null), [doc?.key])
+  const [asked, setAsked] = useState<{ text: string; quote?: string; ideas?: string[]; on?: string } | null>(null)
+  // It was about the file that was open, except for a copy that was made for it.
+  useEffect(() => setAsked((a) => (a?.on && a.on === doc?.path ? a : null)), [doc?.key])
+  /** What the assistant is to do in the copy that is being made. */
+  const askInCopy = useRef('')
   useEffect(() => {
     if (pane === 'assistant' && aiOff(settings)) setPane('write')
   }, [pane, settings])
@@ -2113,7 +2115,12 @@ export default function App(): React.JSX.Element {
       if (!file) return
       setDialog(null)
       loadFile(await window.api.openPath(absOf(file)))
-      openReview('job')
+      const wish = askInCopy.current
+      askInCopy.current = ''
+      if (wish) {
+        setAsked({ text: wish, on: absOf(file) })
+        setPane('assistant')
+      } else openReview('job')
       if (gone.length) notify(`It has your new ${calledDetails(gone)}. ${from ? `“${stem(from)}”` : 'The resume it comes from'} still had the old.`, 'hint')
     } catch (e) {
       notify(String(e), true)
@@ -2140,6 +2147,7 @@ export default function App(): React.JSX.Element {
   /** Applications are files, so the first one needs a folder. Picked here, it doesn't open its last resume over this one. */
   /** With `read`, the post at the link is fetched right away. `sent` is one that came from the browser. */
   const startApplication = async (link: unknown = '', post = '', read = false, sent?: PagePost): Promise<void> => {
+    askInCopy.current = ''
     if (!ws || ws.missing) {
       const w = await chooseFolder()
       if (!w) return
@@ -2151,6 +2159,11 @@ export default function App(): React.JSX.Element {
     setApplying((n) => n + 1)
     setPosted(post)
     setDialog('application')
+  }
+  const copyThenAsk = (text: string): void => {
+    void startApplication(job.link).then(() => {
+      askInCopy.current = text
+    })
   }
   const wsOp = async (op: WorkspaceOp, path: string, extra?: { name?: string; content?: string }): Promise<string | null> => {
     try {
@@ -2355,8 +2368,8 @@ export default function App(): React.JSX.Element {
     { id: 'write', group: 'Go to', label: 'Write', hint: '⌘1', icon: <PenLine size={14} />, keywords: 'form edit text', run: () => setPane('write') },
     { id: 'design', group: 'Go to', label: 'Design: template, color, font, page', hint: '⌘2', icon: <LayoutTemplate size={14} />, keywords: 'template color colour accent paper spacing look style', run: () => setPane('design') },
     { id: 'review-score', group: 'Go to', label: 'Review: score and what to fix', hint: '⌘3', icon: <Gauge size={14} />, keywords: 'rating grade warnings overflow problems checks spelling', run: () => openReview('score') },
-    { id: 'review-job', group: 'Go to', label: 'Match a job description', hint: '⌘J', icon: <Target size={14} />, keywords: 'jd keywords', run: () => openReview('job') },
-    { id: 'review-ats', group: 'Go to', label: 'ATS view', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking parse', run: () => openReview('ats') },
+    { id: 'review-job', group: 'Go to', label: 'Job match: compare with a job post', hint: '⌘J', icon: <Target size={14} />, keywords: 'jd job description keywords', run: () => openReview('job') },
+    { id: 'review-ats', group: 'Go to', label: 'ATS view: what job sites read', icon: <ShieldCheck size={14} />, keywords: 'applicant tracking system parse', run: () => openReview('ats') },
     ...(aiOff(settings) ? [] : [{ id: 'ask', group: 'Go to', label: 'Assistant: say what to change', hint: '⌘5', icon: <MessageSquareText size={14} />, keywords: 'chat ai question help coach instructions memory rules', run: () => setPane('assistant') }]),
     ...(resume ? [{ id: 'email', group: 'File', label: 'Apply by email…', icon: <Mail size={14} />, keywords: 'send mail message attach address recruiter hr', run: applyByMail }, { id: 'chat', group: 'File', label: 'Apply on WhatsApp…', icon: <MessageCircle size={14} />, keywords: 'send chat message phone number recruiter hr', run: () => applyBy('chat') }] : []),
     ...(resume && isApplication(job) ? [{ id: 'interview', group: 'Go to', label: 'Get ready for the interview', icon: <MessagesSquare size={14} />, keywords: 'prepare questions answers', run: () => getReady({ ...resume, job }, setJob) }] : []),
@@ -2894,10 +2907,13 @@ export default function App(): React.JSX.Element {
                   design={resume ? `template ${resume.template}, color ${resume.accent ?? 'default'}, size ${resume.page?.size ?? 'normal'}, paper ${resume.page?.paper ?? 'letter'}, one page ${resume.page?.onePage ? 'on' : 'off'}, ${layout ? `prints on ${layout.pages} page${layout.pages === 1 ? '' : 's'}` : 'length not known'}. Templates: ${templates.map((x) => x.id).join(', ')}` : layout ? `prints on ${layout.pages} page${layout.pages === 1 ? '' : 's'}` : ''}
                   broken={status.kind === 'error' ? diagnostics.filter((d) => d.severity === 'error').map((d) => `${d.line ? `Line ${d.line}: ` : ''}${d.message}`).join('\n') : ''}
                   jd={jd}
+                  jdLink={job.link}
                   settings={settings}
                   chatKey={doc.path ?? doc.key}
                   ask={asked}
                   onAsked={() => setAsked(null)}
+                  name={name}
+                  onCopy={resume && !isApplication(job) ? copyThenAsk : undefined}
                   onEdits={doEdits}
                   onInstructions={(text) => {
                     const { instructions: _was, ...rest } = resumeRef.current ?? resume!
@@ -2916,10 +2932,12 @@ export default function App(): React.JSX.Element {
                     if (at) reveal({ at })
                     else notify('That isn’t in the resume any more.', 'hint')
                   }}
-                  onJobPost={(text) => {
-                    setJd(justPost(text))
-                    notify('Kept with this resume.', false, { label: 'Show Job match', run: () => openReview('job') })
+                  onJobPost={(text, link = '') => {
+                    const post = justPost(text)
+                    if (resume) setJob({ ...job, post, link: isApplication(job) ? job.link || link : link })
+                    else setJd(post)
                   }}
+                  onMatch={() => openReview('job')}
                 />
               </div>
             )}

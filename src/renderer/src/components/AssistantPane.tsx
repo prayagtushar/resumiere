@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, BookText, Check, Plus, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowUp, BookText, Check, ExternalLink, Plus, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
 import { ASSISTANT_SCHEMA, assistantPrompt, holdBack, inLetter, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, recap, rulesText, texWords, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
-import { isJobPost } from '../../../shared/resume/readPost'
+import { isJobPost, justPost } from '../../../shared/resume/readPost'
 import type { ResumeDoc } from '../../../shared/resume/types'
 import { aiLabel, aiReady } from '../lib/ai'
 import { readChat, saveChat } from '../lib/chats'
-import { Segmented, Spinner, useStartIn } from './ui'
+import { closedSite, hostOf, jobLinkIn, postOf, samePost } from '../lib/postPage'
+import { openPost, Segmented, Spinner, useStartIn } from './ui'
 
 /** `check` names figures nobody gave: such an edit is always asked about. */
 type Step = { edit: Edit; where: string; check: string[]; state?: 'done' | 'missing' | 'skipped' | 'undone' }
@@ -17,6 +18,10 @@ interface Msg {
   quote?: string
   steps?: Step[]
   remembered?: string[]
+  /** A job post that has to be opened in the browser. */
+  link?: string
+  /** What they asked for one job, until they say whether that goes into a copy. */
+  choose?: string
 }
 
 interface Props {
@@ -30,6 +35,7 @@ interface Props {
   /** Why the page can't be made at the moment. */
   broken: string
   jd: string
+  jdLink: string
   settings: Settings | null
   chatKey: string
   /** Asked from elsewhere. With a `quote`, they say what about it, or pick one of the `ideas`. */
@@ -43,7 +49,14 @@ interface Props {
   onOpenSettings(): void
   /** Goes to where a change can be seen. */
   onShow(edit: Edit): void
-  onJobPost(text: string): void
+  /** With the `link` it was read from. */
+  onJobPost(text: string, link?: string): void
+  /** Goes to Job match. */
+  onMatch(): void
+  /** Makes a copy for the kept job post and goes on there. Only for a resume that isn't for one job already. */
+  onCopy?(text: string): void
+  /** What the resume is called. */
+  name: string
 }
 
 const WITH_JOB = ['Tailor my resume to this job', 'Write the cover letter for this job', 'What do they ask for that I don’t show?', 'Ask me questions to find better results for this job']
@@ -51,10 +64,27 @@ const WITHOUT_JOB = ['Make my three weakest bullets stronger', 'Tighten my summa
 const IN_TEX = ['Make my three weakest bullets stronger', 'Fix spelling and grammar', 'Ask me questions about my last job, then add what’s missing']
 
 const UNDO = /^(?:please |no,? |ok,? )*(?:undo|revert|go back|take (?:it|that|this|them) back|put (?:it|that) back)(?: (?:that|it|this|them|all|please|the last (?:change|changes|one|edit)|those(?: changes)?))*[.!]*$/i
+/** Something that would make the resume, or a letter, one for a certain job. */
+const FOR_ONE_JOB =
+  /\b(?:tailor|customi[sz]e|personali[sz]e)\b|\b(?:adapt|adjust|optimi[sz]e|rewrite|rework|change|update|edit|align|gear|write|draft|create|make|do)\b[^.?!\n]{0,60}\b(?:to|for|with|fits?|match(?:es)?)\b[^.?!\n]{0,30}\b(?:this|that|the|these)\s+(?:\w+\s+)?(?:job|role|post(?:ing)?|position|company|vacancy|opening|advert?|jd|description)\b/i
+const YES_A_COPY = /^(?:yes|yep|ok|sure|please|(?:make |do |create )?(?:me )?(?:a|the|in a|in the) copy|copy)\b[^?]{0,30}$/i
 const MEND = 'The page can’t be made since that change. Find out why and fix it, and keep what I asked for.'
 const CHANGED_SINCE = 'You changed something since. Press ⌘Z to go back step by step, or use File → Version History.'
 const load = (key: string): Msg[] =>
-  (readChat(key) as Msg[]).filter((m) => m && typeof m.text === 'string').map((m) => ({ ...m, quote: typeof m.quote === 'string' ? m.quote : undefined, steps: Array.isArray(m.steps) ? m.steps : undefined }))
+  (readChat(key) as Msg[]).filter((m) => m && typeof m.text === 'string').map((m) => ({ ...m, quote: typeof m.quote === 'string' ? m.quote : undefined, link: typeof m.link === 'string' ? m.link : undefined, choose: typeof m.choose === 'string' ? m.choose : undefined, steps: Array.isArray(m.steps) ? m.steps : undefined }))
+
+const PASTE_IT = 'Open the post, copy all of it (⌘A, then ⌘C) and paste it here. Then I can go on.'
+/** The job post behind a link, or what to do instead. */
+async function readJob(link: string): Promise<{ post: string } | { why: string }> {
+  const closed = closedSite(link)
+  if (closed) return { why: `${closed} shows its job posts only in the browser, so I can’t read this one from its link. ${PASTE_IT}` }
+  try {
+    const page = postOf(await window.api.readPage(link))
+    return page && !page.doubt ? { post: page.post } : { why: `I can’t find a job post on that page. It may show it only in the browser. ${PASTE_IT}` }
+  } catch (e) {
+    return { why: `${String(e instanceof Error ? e.message : e)} You can also paste the text of the post here.` }
+  }
+}
 
 export function AssistantPane(p: Props) {
   const ready = aiReady(p.settings)
@@ -63,6 +93,9 @@ export function AssistantPane(p: Props) {
   const [quote, setQuote] = useState('')
   const [ideas, setIdeas] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  /** The site a job post is being read from. */
+  const [reading, setReading] = useState('')
+  const [readFrom, setReadFrom] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [rules, setRules] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -82,6 +115,7 @@ export function AssistantPane(p: Props) {
   const stop = (): void => {
     run.current++
     setBusy(false)
+    setReading('')
     if (request.current) void window.api.agentCancel(request.current).catch(() => {})
     request.current = null
   }
@@ -114,6 +148,11 @@ export function AssistantPane(p: Props) {
       const back = undo(last)
       return setMsgs((m) => [...m, { role: 'user', text: q }, { role: 'assistant', text: back ? 'That’s taken back.' : CHANGED_SINCE }])
     }
+    const choice = msgs.at(-1)?.choose
+    if (choice && p.onCopy && YES_A_COPY.test(q)) {
+      setDraft('')
+      return p.onCopy(choice)
+    }
     setMsgs(history)
     setDraft('')
     setQuote('')
@@ -121,7 +160,37 @@ export function AssistantPane(p: Props) {
     setBusy(true)
     setError(null)
     box.current?.focus({ preventScroll: true })
-    const { doc, tex, jd, contact, settings, design, broken } = p
+    let jd = p.jd
+    // A resume that isn't for one job can take on the next post. The AI can't open a link to one, but the app can.
+    const free = !jd.trim() || !!p.onCopy
+    const pasted = isJobPost(q)
+    const inText = pasted ? null : jobLinkIn(q)
+    const wish = pasted ? (q.split('\n').find((l) => l.length < 200 && FOR_ONE_JOB.test(l)) ?? '') : FOR_ONE_JOB.test(inText ? q.replace(/\S+\.\S+\/\S*/g, 'this job') : q) ? q : ''
+    const link = free && inText !== p.jdLink ? inText : null
+    if (pasted && wish && free) {
+      jd = q.replace(wish, '').trim()
+      p.onJobPost(jd)
+    }
+    if (link) {
+      setReading(hostOf(link))
+      const got = await readJob(link)
+      if (id !== run.current) return
+      setReading('')
+      if ('why' in got) {
+        setBusy(false)
+        return setMsgs((m) => [...m, { role: 'assistant', text: got.why, link }])
+      }
+      jd = got.post
+      setReadFrom(link)
+      latest.current.onJobPost(jd, link)
+    }
+    // Asked for once, unless they want it here: what is made for one job belongs in a copy, and this one stays as it is.
+    const here = msgs.some((m, i) => m.choose && msgs[i + 1]?.role === 'user' && !FOR_ONE_JOB.test(msgs[i + 1].text))
+    if (wish && jd.trim() && !here && latest.current.onCopy) {
+      setBusy(false)
+      return setMsgs((m) => [...m, { role: 'assistant', text: `Shall I do that in a copy made for this job? “${p.name}” then stays as it is, for the next one.`, choose: wish }])
+    }
+    const { doc, tex, contact, settings, design, broken } = latest.current
     const seen = doc ? outline(doc) : null
     const keep = { always: settings?.instructions ?? '', here: doc?.instructions ?? '', memory }
     const talk = history.map((m) => (m.steps ? recap(m.text, m.steps) : m.text))
@@ -130,7 +199,7 @@ export function AssistantPane(p: Props) {
     try {
       const rid = crypto.randomUUID()
       request.current = rid
-      const { system, prompt } = assistantPrompt({ resume: parts[0], latex: !doc, jd: parts[1], broken: parts[2], design, rules: rulesText(keep, contact), history: turns })
+      const { system, prompt } = assistantPrompt({ resume: parts[0], latex: !doc, jd: parts[1], jdLink: link ?? latest.current.jdLink, broken: parts[2], design, rules: rulesText(keep, contact), history: turns })
       const r = await window.api.aiJson<{ reply?: string; edits?: Ask[]; remember?: string[] }>(system, prompt, ASSISTANT_SCHEMA, rid)
       if (id !== run.current) return
       const edits = doc && seen ? understand(r.edits, seen.refs, doc, p.templates.map((t) => t.id), restore) : understandTex(r.edits, restore)
@@ -192,6 +261,9 @@ export function AssistantPane(p: Props) {
     return () => window.clearTimeout(t)
   }, [p.ask, ready])
 
+  const lastPost = msgs.findLastIndex((m) => m.role === 'user' && (isJobPost(m.text) || !!jobLinkIn(m.text)))
+  const told = msgs[lastPost]?.text ?? ''
+  const kept = !!p.jd.trim() && !!told && (isJobPost(told) ? samePost(p.jd, told) || samePost(p.jd, justPost(told)) : jobLinkIn(told) === (p.jdLink || readFrom))
   if (!ready)
     return (
       <div className="flex flex-col items-center gap-3 px-6 py-16 text-center" data-testid="assistant">
@@ -264,12 +336,23 @@ export function AssistantPane(p: Props) {
                     {m.quote && <div className="mb-1 line-clamp-2 whitespace-normal border-l-2 border-current pl-2 opacity-80">{m.quote}</div>}
                     {m.text}
                   </div>
-                  {!p.jd.trim() && isJobPost(m.text) && (
+                  {at === lastPost && (kept || !p.jd.trim() || (p.onCopy && isJobPost(m.text))) && (
                     <div className="mt-1.5 flex items-center justify-end gap-2 text-[11.5px] text-fg-muted">
-                      Is that the job you’re applying for?
-                      <button className="btn btn-outline h-6 px-2 text-[11.5px]" onClick={() => p.onJobPost(m.text)}>
-                        Keep it for Job match
-                      </button>
+                      {kept ? (
+                        <>
+                          <Check size={12} strokeWidth={2.5} className="shrink-0 text-success" /> Kept for Job match
+                          <button className="rounded px-1 text-accent hover:underline" onClick={p.onMatch}>
+                            Show
+                          </button>
+                        </>
+                      ) : isJobPost(m.text) ? (
+                        <>
+                          Is that the job you’re applying for?
+                          <button className="btn btn-outline h-6 px-2 text-[11.5px]" onClick={() => p.onJobPost(m.text)}>
+                            Keep it for Job match
+                          </button>
+                        </>
+                      ) : null}
                     </div>
                   )}
                 </div>
@@ -300,6 +383,21 @@ export function AssistantPane(p: Props) {
                       </div>
                     </div>
                   )}
+                  {m.choose && p.onCopy && at === msgs.length - 1 && !busy && (
+                    <div className="flex gap-1.5">
+                      <button className="btn btn-primary h-7 px-2.5 text-[12px]" onClick={() => p.onCopy!(m.choose!)}>
+                        Make a copy…
+                      </button>
+                      <button className="btn btn-outline h-7 px-2.5 text-[12px]" onClick={() => void send('Change this one')}>
+                        Change this one
+                      </button>
+                    </div>
+                  )}
+                  {m.link && (
+                    <button className="btn btn-outline h-7 px-2.5 text-[12px]" onClick={() => openPost(m.link!)}>
+                      <ExternalLink size={13} /> Open the post
+                    </button>
+                  )}
                   {m.remembered?.map((f) =>
                     memory.includes(f) ? (
                       <div key={f} className="flex items-start gap-2 text-[11.5px] text-fg-muted">
@@ -316,7 +414,7 @@ export function AssistantPane(p: Props) {
             )}
             {busy && (
               <div className="anim-rise flex items-center gap-2 text-[12px] text-fg-muted" role="status">
-                <Spinner size={11} /> <Waiting />
+                <Spinner size={11} /> {reading ? `Reading the job post on ${reading}…` : <Waiting />}
                 <button className="ml-auto rounded-md px-2 py-0.5 text-[11.5px] text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg" onClick={stop}>
                   Stop
                 </button>

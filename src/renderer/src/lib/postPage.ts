@@ -100,13 +100,15 @@ export function sameJob(job: Names, says: Names): boolean | null {
   if (known.some(([was, is]) => was !== is) || (!known.length && (company[1] || role[1]))) return false
   return known.includes(company) || null
 }
+/** Whether a post is more about the job there is, which had the post `old`. Somebody may have put its names in other words. */
+export const isMoreOf = (job: Names, old: string, says: Names): boolean => sameJob(job, says) !== false || !!sameJob(readPost(old), says)
 
 /** The job once another post takes the place of the one in `old`, which is the job as it was with that. What was read from the old
  *  post follows the new one, its link and last day too, and what somebody wrote stays. A post of the same job, or the same one
  *  again, only fills what is empty and brings a day of its own. */
 export function withPost(job: JobInfo, old: JobInfo, now: Partial<PagePost> & { post: string; link?: string }, a4 = false): JobInfo {
   const is = readPost(now.post)
-  const again = !old.post.trim() || samePost(old.post, now.post) || sameJob(job, { company: now.company || is.company, role: now.role || is.role }) !== false
+  const again = !old.post.trim() || samePost(old.post, now.post) || isMoreOf(job, old.post, { company: now.company || is.company, role: now.role || is.role })
   const was = again ? null : readPost(old.post)
   const own = (k: 'company' | 'role'): boolean => !!job[k].trim() && job[k].trim() !== was?.[k]
   const name = (k: 'company' | 'role'): string => (own(k) ? job[k] : now[k] || is[k] || (now.post.includes(job[k]) ? job[k] : ''))

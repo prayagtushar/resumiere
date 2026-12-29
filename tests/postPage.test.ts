@@ -173,6 +173,9 @@ describe('another post in place of the one there was', () => {
       expect(withPost(old, old, { post })).toEqual({ ...old, post })
       const mine = { ...old, closes: today(day(40)) }
       expect(withPost(mine, mine, { post: `${post}\n\nApply by ${said(30)}` }).closes).toBe(mine.closes)
+      // Put another way by hand, and still the job of the first text.
+      const named = { ...old, company: 'Cedar Clinic, Salem', role: 'Front Office Manager' }
+      expect(withPost(named, old, { post })).toEqual({ ...named, post })
       // The day it had was the one in the first text.
       expect(withPost(old, old, { post: `${post}\n\nApply by ${said(30)}` })).toMatchObject({ company: 'Cedar Clinic', link: old.link, closes: today(day(30)) })
     }

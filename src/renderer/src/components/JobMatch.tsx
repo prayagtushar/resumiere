@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronDown, ClipboardCopy, ClipboardList, Clock, ExternalLink, Mail, MessageCircle, MessagesSquare, Pencil, Plus, Sparkles, TrendingUp, Undo2, X } from 'lucide-react'
-import { onlyLink, sameJob, samePost, withPost, type PagePost } from '../lib/postPage'
+import { isMoreOf, onlyLink, samePost, withPost, type PagePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField } from './DayField'
 import { addDay, OpenLink, openPost, quoted, Ring, thenNext, useStartIn } from './ui'
@@ -130,7 +130,7 @@ export function JobMatch({ job, onJobChange, onOtherPost, jd, onJdChange, resume
     const was = last.current.post
     if (!gone || !onCopyForJob || !was.trim() || (post ? samePost(was, post) : link === job.link)) return false
     const says = page ?? readPost(post)
-    if (post && (sameJob(job, says) !== false || earlier([{ abs: '', job }], { ...says, link })?.same)) return false
+    if (post && (isMoreOf(job, was, says) || earlier([{ abs: '', job }], { ...says, link })?.same)) return false
     // It was cleared to make room for the new one.
     if (saved.current !== was) onJdChange(was)
     onCopyForJob(link, post, page)

@@ -110,6 +110,12 @@ describe('more about the job there is', () => {
     expect(job).toMatchObject({ company: '', role: '', link: '', notes: 'Ana knows them', post: about })
     expect(job.closes).toBeUndefined()
   })
+  it('goes into one that was sent under a title of their own', async () => {
+    const w = await open({ status: 'sent', sent: today(day(-9)), role: 'Front Office Manager' })
+    await pasteOver(box(), `Office Manager at Cedar Clinic\n\n${about}`)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(await jobIn(w)).toMatchObject({ company: 'Cedar Clinic', role: 'Front Office Manager', status: 'sent', post: `Office Manager at Cedar Clinic\n\n${about}` })
+  })
   it('goes into an application that was sent', async () => {
     const w = await open({ status: 'interview', sent: today(day(-9)), closes: cedar.closes })
     await pasteOver(box(), about)

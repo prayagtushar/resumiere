@@ -2271,7 +2271,9 @@ export default function App(): React.JSX.Element {
       const { letter, ...rest } = withDetails(base, gone)
       const along = letter && !base.job?.company.trim() && goesAlong(letter, input.company, toMarkdown(base.data), employersOf(base.data))
       const made: ResumeDoc = { ...rest, ...(along ? { letter } : {}), job: { ...emptyJob(), ...details, ...(closes && { closes }) } }
-      const file = await wsOp('new-application', rel?.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', { name: applicationName(input.company, input.role), content: fileText(made) })
+      const dir = rel?.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : ''
+      // Whoever keeps applications in a folder of their own has the next one there, too.
+      const file = await wsOp(dir && isApplication(base.job) ? 'new-resume' : 'new-application', dir, { name: applicationName(input.company, input.role), content: fileText(made) })
       if (!file) return
       setDialog(null)
       loadFile(await window.api.openPath(absOf(file)))

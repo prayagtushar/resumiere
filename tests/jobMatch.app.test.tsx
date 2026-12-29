@@ -17,9 +17,9 @@ const NEXT = { company: 'Harbor Dental', role: 'Receptionist', post: DENTAL, clo
 const box = (): HTMLTextAreaElement => document.querySelector<HTMLTextAreaElement>('[data-testid="jd-input"]')!
 
 /** The job pane of a resume for Cedar Clinic, with the post in sight. */
-async function open(more: Partial<JobInfo> = {}): Promise<World> {
+async function open(more: Partial<JobInfo> = {}, path = PATH): Promise<World> {
   const job: JobInfo = { company: 'Cedar Clinic', role: 'Office Manager', link: 'https://jobs.example.com/cedar', status: 'preparing', sent: '', notes: 'Ana knows them', post: CLINIC, closes: today(day(20)), ...more }
-  const w = await start({ [PATH]: file(person('Dana Whitlock', { job })) }, PATH)
+  const w = await start({ [path]: file(person('Dana Whitlock', { job })) }, path)
   await w.menu('job-match')
   await wait(50)
   if (job.post) await click(/Show the job post/)
@@ -102,6 +102,13 @@ describe('another post in a resume that was sent', () => {
     const made = [...w.files].find(([path]) => path.includes('Harbor Dental'))!
     expect(JSON.parse(made[1]).job).toMatchObject({ ...NEXT, status: 'preparing', sent: '' })
     expect(saved(w, PATH).job).toMatchObject(cedar)
+  })
+  it('has it in the folder where they keep them', async () => {
+    const w = await open(SENT, `${ROOT}/Jobs 2026/Cedar Clinic.resume`)
+    await type(box(), DENTAL)
+    await click('Create copy')
+    await wait(120)
+    expect([...w.files.keys()].filter((path) => path.includes('Harbor'))).toEqual([`${ROOT}/Jobs 2026/Harbor Dental – Receptionist.resume`])
   })
   it('does so after the old one was cleared, which comes back', async () => {
     const w = await open(SENT)

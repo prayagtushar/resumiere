@@ -1,5 +1,6 @@
 import { createContext, memo, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import { GLYPH, splitBullets } from '../../../shared/resume/editing'
 import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Lightbulb, Link2, Plus, Trash2, Undo2, X } from 'lucide-react'
 import { SIDE_COLUMN } from '../../../shared/resume/templates'
 import { emptyEntry } from '../../../shared/resume/blank'
@@ -19,6 +20,7 @@ import { Lines, moved } from './form/Lines'
 import { Grip, useReorder } from './form/reorder'
 import { Marks } from './form/Marks'
 import { PenContext, RichText, selectGap } from './form/RichText'
+import { thenNext } from './ui'
 
 interface Props {
   doc: ResumeDoc
@@ -231,8 +233,17 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, pen = NO_POST
       // "add:Skills": the button that adds one also goes to it.
       if ('at' in t && t.at.startsWith('add:')) return root.querySelector<HTMLElement>(`[data-add-section="${t.at.slice(4)}"]`)?.click()
       let el: HTMLElement | undefined
+      const find = (at: string): HTMLElement | undefined => root.querySelector<HTMLElement>(`[data-at="${CSS.escape(at)}"]`) ?? undefined
       if ('at' in t) {
-        el = root.querySelector<HTMLElement>(`[data-at="${CSS.escape(t.at)}"]`) ?? undefined
+        el = find(t.at)
+        // A job without bullets, or an entry without a box for its link: the button for one.
+        const [, id, what] = (!el && /^(.*)\.(bullet|url)(?:\.\d+)?$/.exec(t.at)) || []
+        if (id) {
+          const card = find(place(id, 'title'))?.closest('[data-entry]') ?? root.querySelector(`[data-lines="${CSS.escape(id)}"]`)
+          const add = card?.querySelector<HTMLElement>(`[data-adds="${what}"]`) ?? undefined
+          if (what === 'url') add?.click()
+          el = find(t.at) ?? add
+        }
         // A place can be a group (all links): go to its first field.
         if (el && !el.matches('input, textarea, button')) el = el.querySelector<HTMLElement>('input, textarea, button') ?? el
       } else {
@@ -281,8 +292,10 @@ export function ResumeForm({ doc, onChange, onRemoved, onReplaced, pen = NO_POST
     const i = [...list.children].indexOf(row)
     setTimeout(() => {
       if (row.isConnected) return
-      const place = list.children[i] ?? list.children[i - 1] ?? list.nextElementSibling
-      ;(place?.querySelector<HTMLElement>('input, textarea') ?? place?.querySelector<HTMLElement>('button') ?? (place as HTMLElement | null))?.focus()
+      const next = list.children[i] ?? list.children[i - 1] ?? list.nextElementSibling
+      // In a card that is folded, the button that opens it.
+      const box = [...(next?.querySelectorAll<HTMLElement>('input, textarea') ?? [])].find((el) => !el.closest('[inert]'))
+      ;(box ?? next?.querySelector<HTMLElement>('button[aria-expanded]') ?? next?.querySelector<HTMLElement>('button') ?? (next as HTMLElement | null))?.focus()
     }, 0)
   }
   const addLink = (i: number): void => {
@@ -684,6 +697,20 @@ function SkillRows({ section: s, edit }: { section: Section & { kind: 'skills' }
                 aria-label={`Skill group ${i + 1} skills`}
                 placeholder="Excel, QuickBooks, Salesforce"
                 value={r.value}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData.getData('text/plain')
+                  const lines = splitBullets(pasted)
+                  if (lines.length < 2 && !(GLYPH.test(pasted) && lines.length)) return
+                  e.preventDefault()
+                  const el = e.currentTarget
+                  const { selectionStart: a, selectionEnd: b } = el
+                  // A list with commas has only wrapped; one with signs or without commas has a skill a line.
+                  const one = GLYPH.test(pasted) || !pasted.includes(',') ? lines.join(', ') : pasted.trim().replace(/\s*\n\s*/g, ' ')
+                  const [before, after] = [r.value.slice(0, a).trimEnd(), r.value.slice(b).trimStart()]
+                  const start = before + (before && !/[,;:(]$/.test(before) ? ', ' : before && ' ') + one
+                  flushSync(() => edit((x) => x.kind === 'skills' && void (x.items[i].value = start + (after && !/^[,;)]/.test(after) ? ', ' : '') + after), true))
+                  el.setSelectionRange(start.length, start.length)
+                }}
                 onChange={(e) => edit((x) => x.kind === 'skills' && void (x.items[i].value = oneLine(e.target.value)))}
               />
             </div>
@@ -735,6 +762,9 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
   const hasLink = !!(e.url.trim() || e.urlLabel.trim())
   if (hasLink && !linking) setLinking(true)
   const linked = linking || words.one === 'project'
+  /** From a bullet that was set aside to the next one, or after the last to the end of those that print. */
+  const next = (ev: MouseEvent<HTMLElement>): void =>
+    thenNext(ev.currentTarget, ev.currentTarget.closest('ul'), `button[title="${ev.currentTarget.title}"]`, () => [...(ref.current?.querySelectorAll<HTMLElement>('[data-gaps] textarea') ?? [])].at(-1))
   return (
     <div ref={ref} className="panel group/entry" data-entry={e.title} data-fold={shown ? 'open' : 'closed'}>
       <div className="flex h-10 items-center gap-0.5 pl-1 pr-1.5">
@@ -759,6 +789,7 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
         <div className={`flex shrink-0 ${e.hidden ? '' : 'tools-quiet'}`}>
           {!linked && !e.hidden && (
             <Tool
+              data-adds="url"
               title={`Add a link to this ${words.one}`}
               onClick={() => {
                 setOpen(true)
@@ -778,7 +809,7 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
         </div>
       </div>
       {browsing && (
-        <LibraryDialog entry={e} onClose={() => setBrowsing(false)} onAdd={(text) => edit((x) => void (x.bullets = [...x.bullets.filter((b, i) => b.trim() || i < x.bullets.length - 1), text]), true)} />
+        <LibraryDialog entry={e} here={whole()} onClose={() => setBrowsing(false)} onAdd={(text) => edit((x) => void (x.bullets = [...x.bullets.filter((b, i) => b.trim() || i < x.bullets.length - 1), text]), true)} />
       )}
       {ideas && kind && (
         <IdeasDialog
@@ -852,25 +883,27 @@ function EntryCard({ entry: e, section, words, grip, edit, onRemove }: { entry: 
                         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{t}</span>
                         <Tool
                           title="Put back"
-                          onClick={() =>
+                          onClick={(ev) => {
+                            next(ev)
                             edit((x) => {
                               const [back] = x.aside!.splice(i, 1)
                               if (!x.aside!.length) delete x.aside
                               x.bullets = [...x.bullets.filter((y, n) => y.trim() || n < x.bullets.length - 1), back]
                             }, true)
-                          }
+                          }}
                         >
                           <Undo2 size={13} />
                         </Tool>
                         <Tool
                           title="Delete for good"
                           danger
-                          onClick={() =>
+                          onClick={(ev) => {
+                            next(ev)
                             edit((x) => {
                               x.aside!.splice(i, 1)
                               if (!x.aside!.length) delete x.aside
                             }, true)
-                          }
+                          }}
                         >
                           <X size={13} />
                         </Tool>

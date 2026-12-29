@@ -88,3 +88,11 @@ describe('lines already written', () => {
     expect(find(data(job('a', 'Office Manager', [DESK])), [file('Harbor Dental', job('x', 'Office Manager', ['Kept the scheduling for six doctors'], { subtitle: 'Maple Legal' }))])).toEqual([])
   })
 })
+
+it('never offers the lines of somebody else in the same folder', () => {
+  const theirs = file('Ben', job('x', 'Office Manager', [PAY]))
+  const mine = data(job('a', 'Office Manager', [DESK]))
+  const named = (d: ResumeData, name: string): ResumeData => ({ ...d, basics: { ...d.basics, name } })
+  const found = (me: string, them: string): number => written(named(mine, me), POST, matchJob(POST, text(mine)).keywords, [{ ...theirs, doc: { ...theirs.doc, data: named(theirs.doc.data, them) } }]).length
+  expect([found('Dana Whitlock', 'Ben Okafor'), found('Dana Whitlock', 'Dana J. Whitlock'), found('', 'Ben Okafor')]).toEqual([0, 1, 1])
+})

@@ -159,3 +159,10 @@ it('leaves out what it can’t place between a house and a town', () => {
   expect(townOnly('18 Alder Lane, Grass Valley, CA 95945')).toBe('Grass Valley, CA')
   expect(townOnly('Grass Valley, CA')).toBe('Grass Valley, CA')
 })
+
+it('tells what is private from work that has such a word in it', () => {
+  for (const t of ['Mother-baby assessments and discharge teaching for 8 families a day', 'Age-appropriate lesson plans for 24 pupils', 'Gender-neutral uniforms', 'Father-and-son shop', 'Category-wise sales reports', 'Category-1 licence', 'Religion-based charities', 'Sex-disaggregated data'])
+    expect([t, isPersonal(t)]).toEqual([t, false])
+  for (const t of ['Age: 25', 'Age - 25', 'Age-25', 'Gender-Male', 'Sex: F', 'Religion-Hindu', 'Category-OBC', 'Category- General', 'Father’s Name: Ramesh', 'Father - Ramesh', 'Marital Status-Single', 'Blood group-B+', 'Mother Tongue: Hindi'])
+    expect([t, isPersonal(t)]).toEqual([t, true])
+})

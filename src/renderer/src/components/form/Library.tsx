@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Plus, Search } from 'lucide-react'
 import { bulletLibrary, entryLibrary, itemLibrary, type LibraryEntry, type LibraryFile, type LibraryItem } from '../../../../shared/resume/library'
 import type { Entry, ResumeDoc } from '../../../../shared/resume/types'
-import { Dialog, quoted } from '../ui'
+import { Dialog, quoted, thenNext } from '../ui'
 
 /** The other resumes in the folder; null when there are none. */
 export const LibraryContext = createContext<LibraryFile[] | null>(null)
@@ -32,13 +32,8 @@ function Reuse(p: { title: string; subtitle: string; what: string; nothing: stri
   const list = useRef<HTMLDivElement>(null)
   /** The row goes once it is added; the keyboard goes on to the next one. */
   const add = (r: Row, button: HTMLElement): void => {
-    const i = [...list.current!.querySelectorAll('[data-add]')].indexOf(button)
+    thenNext(button, list.current, '[data-add]', () => document.querySelector<HTMLElement>('[role="dialog"] .btn-primary'))
     r.add()
-    requestAnimationFrame(() => {
-      if (document.activeElement !== document.body) return
-      const left = list.current?.querySelectorAll<HTMLElement>('[data-add]')
-      ;(left?.[Math.min(i, left.length - 1)] ?? document.querySelector<HTMLElement>('[role="dialog"] .btn-primary'))?.focus()
-    })
   }
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const groups = p.groups.map((g) => ({ ...g, list: g.list.filter((r) => words.every((w) => `${r.text} ${r.more ?? ''} ${r.from ?? ''} ${r.files.join(' ')}`.toLowerCase().includes(w))) })).filter((g) => g.list.length)
@@ -97,9 +92,9 @@ function Reuse(p: { title: string; subtitle: string; what: string; nothing: stri
 }
 
 /** Bullets from your other resumes, to add to this entry. */
-export function LibraryDialog({ entry, onAdd, onClose }: { entry: Entry; onAdd(text: string): void; onClose(): void }) {
+export function LibraryDialog({ entry, here, onAdd, onClose }: { entry: Entry; here: ResumeDoc; onAdd(text: string): void; onClose(): void }) {
   const files = useContext(LibraryContext)
-  const all = useMemo(() => bulletLibrary(files ?? [], entry), [files, entry])
+  const all = useMemo(() => bulletLibrary(files ?? [], entry, here.data.basics), [files, entry, here.data.basics])
   const rows = (same: boolean): Row[] => all.filter((b) => b.same === same).map((b) => ({ key: b.text, text: b.text, from: same ? undefined : b.from, files: b.files, add: () => onAdd(b.text) }))
   return (
     <Reuse

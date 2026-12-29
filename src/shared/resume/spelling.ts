@@ -2,9 +2,9 @@ import type { Misspelling } from '../ipc'
 import { apart } from './grammar'
 import { SKILLS } from './jd'
 import { bulletPlace, place } from './places'
-import { PAST } from './slips'
 import { HEADING_WORDS, TITLE_WORDS } from './titles'
 import type { ResumeDoc } from './types'
+import { PAST } from './verbs'
 
 const TECH = `API APIs SDK SDKs CLI CLIs backend frontend fullstack microservice microservices monorepo repo repos
 devops DevSecOps SRE SLO SLOs SLA SLAs SLI KPI KPIs OKR OKRs ETL ELT LLM LLMs RAG GenAI MLOps CI CD CI/CD UX UI
@@ -25,6 +25,17 @@ SaaS PaaS IaaS B2B B2C GTM PMF MVP A/B QA SDET iOS macOS watchOS Android WebSock
 WebAssembly JSON YAML XML CSV TOML Markdown LaTeX GPU GPUs CUDA TPU FPGA ASIC Linux Ubuntu Debian NixOS
 lakehouse lakehouses contentful precepted precepting preceptor preceptored
 stockout stockouts multistate autograder autograders on-prem`
+
+/** Words of other trades, in the US, the UK and India, that macOS doesn't know, or takes for another: "banksman" for
+ *  "bandsman", "upskilled" for "unskilled". */
+const TRADES = `partie demi garde mise patissier patissiers busser bussers plancha idli idlis Ofsted ServSafe
+banksman banksmen groundworker groundworkers telehandler telehandlers drylining plasterboarding kerbing firestopping drywaller
+drywallers hydrovac pipefitter pipefitters minisplit minisplits deburr deburred deburring swarf fluxcore oxy-fuel weldment weldments
+megger venepuncture medsurg glucometer glucometers sonographer sonographers ayurveda ayurvedic panchkarma makerspace
+paraeducator paraeducators edtech upskill upskilled upskilling reskill reskilled reskilling cocurricular challan challans kirana
+anganwadi tehsildar taluka sarpanch bharatanatyam carnatic kathak mehndi mehendi saree sarees kitemark stocktake stocktakes stocktaking
+shrinkwrap shrinkwrapped crossdock frontdesk microblading dermaplaning polytunnel polytunnels weedeating efiled workpaper workpapers
+grantwriting livestreamed livestreaming destage destaging offboard offboarded wayfinding workstream workstreams`
 
 const words = (s: string): string[] => s.split(/[^\p{L}\p{N}'’-]+/u).filter((w) => w.length > 1)
 
@@ -49,7 +60,7 @@ function properNouns(text: string): string[] {
 
 export function ignoreList(doc: ResumeDoc, extra: string[] = []): string[] {
   const out = new Set<string>(extra)
-  for (const w of words(TECH)) out.add(w)
+  for (const w of words(`${TECH} ${TRADES}`)) out.add(w)
   for (const s of SKILLS) for (const n of [s.name, ...(s.aliases ?? [])]) for (const w of words(n)) out.add(w)
   const b = doc.data.basics
   for (const n of [b.name, b.location, ...b.links.map((l) => l.label)]) for (const w of words(n)) out.add(w)
@@ -138,9 +149,9 @@ export const typosIn = (found: Misspelling[], targets: SpellTarget[]): Typo[] =>
     return target.title && !fix && m.start && /^\p{Lu}/u.test(m.word) ? [] : [{ word: m.word, fix, guesses: choices(m, fix), target }]
   })
 
-/** A text with one word spelled another way, wherever it is in there. */
+/** A text with one word spelled another way, wherever it is in there. An address stays, or it would lead nowhere. */
 export const respell = (text: string, word: string, as: string): string =>
-  text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), () => as)
+  text.replace(new RegExp(`\\]\\([^)\\s]*\\)|https?://[^\\s{}]+|(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), (found) => (found === word ? as : found))
 
 /** A run of prose in a LaTeX source, at its offset in the source. */
 export interface TexProse {
@@ -229,7 +240,7 @@ export function texProse(source: string): TexProse[] {
  *  the name line), mixed-case product names and words the person chose to ignore. */
 export function texIgnoreList(prose: TexProse[], extra: string[] = []): string[] {
   const out = new Set<string>(extra)
-  for (const w of words(TECH)) out.add(w)
+  for (const w of words(`${TECH} ${TRADES}`)) out.add(w)
   for (const s of SKILLS) for (const n of [s.name, ...(s.aliases ?? [])]) for (const w of words(n)) out.add(w)
   for (const p of prose) {
     const ws = words(p.text)

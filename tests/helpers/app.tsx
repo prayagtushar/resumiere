@@ -9,6 +9,11 @@ import { forgetLeft } from '../../src/renderer/src/lib/left'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 document.addEventListener('selectionchange', (e) => e.stopImmediatePropagation(), true)
+// As in a browser: what is folded away, hidden or switched off can't have the focus.
+const focus = HTMLElement.prototype.focus
+HTMLElement.prototype.focus = function (this: HTMLElement, o?: FocusOptions) {
+  if (!this.closest('[inert], [hidden]') && !(this as HTMLButtonElement).disabled) focus.call(this, o)
+}
 
 /** Lets the app draw as often as it does in use: inside one `act` nothing is drawn until its end. */
 export const wait = async (ms = 20): Promise<void> => {
@@ -311,3 +316,13 @@ export const reply = async (w: World, r: { reply?: string; edits?: unknown[]; re
   await wait(30)
 }
 export const edit = (what: string, at: string, text = '', lines: string[] = []): unknown => ({ do: what, at, text, lines, why: 'Because' })
+
+/** What a browser does with a paste: nothing more once the app has taken it. */
+export const paste = async (el: HTMLInputElement | HTMLTextAreaElement, text: string): Promise<void> => {
+  const e = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown }
+  e.clipboardData = { getData: (t: string) => (t === 'text/plain' ? text : ''), files: [], items: [], types: ['text/plain'] }
+  await act(async () => void el.dispatchEvent(e))
+  if (e.defaultPrevented) return
+  const [a, b] = [el.selectionStart!, el.selectionEnd!]
+  await type(el, el.value.slice(0, a) + text + el.value.slice(b))
+}

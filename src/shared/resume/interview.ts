@@ -1,6 +1,7 @@
 import { goesOn, inMonths, span } from './dates'
 import { and, personIn, proof } from './draft'
-import { jobsIn, kindOf, unmark } from './exports'
+import { jobsIn, unmark } from './exports'
+import { kindOf } from './headings'
 import { gapsIn } from './gaps'
 import { matchJob, resumeText, shownBy } from './jd'
 import { interviewWhen } from './job'

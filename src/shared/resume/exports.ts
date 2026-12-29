@@ -1,19 +1,14 @@
 import { streetOf, townOnly } from './address'
 import { clean, visible } from './templates/common'
+import { kindOf } from './headings'
 import { withoutPersonal } from './personal'
 import { redactContacts } from './redact'
-import { linkTo, prettyUrl } from './tex'
+import { linkTo, prettyUrl, unstar } from './tex'
 import { newId, type Entry, type ResumeData, type Section } from './types'
-
-/** What the form writes inside a text: **bold**, *italic*, [text](url) and bare links. The PDF reads the same (tex.ts, inline). */
-export const MARKS = /\*\*(.+?)\*\*|\*(.+?)\*|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/g
 
 /** **bold**, *italic* and [text](url) as plain words. */
 export const unmark = (t: string): string =>
-  t
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, url: string) => (label === url || prettyUrl(url) === label ? label : `${label} (${prettyUrl(url)})`))
-    .replace(/\*\*(.+?)\*\*/g, '$1')
-    .replace(/\*(.+?)\*/g, '$1')
+  unstar(t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, url: string) => (label === url || prettyUrl(url) === label ? label : `${label} (${prettyUrl(url)})`)))
 
 /** A longer text as paragraphs. A line break stays, unless it only wraps a pasted sentence: the PDF runs on there too. */
 export const paragraphs = (t: string): string[] =>
@@ -97,10 +92,6 @@ function isoRange(date: string): { startDate?: string; endDate?: string } {
   if (b === undefined) return start ? { endDate: start } : {}
   return { ...(start ? { startDate: start } : {}), ...(end ? { endDate: end } : {}) }
 }
-
-type Kind = 'work' | 'education' | 'projects' | 'volunteer'
-export const kindOf = (title: string): Kind | null =>
-  /educat|degree|school/i.test(title) ? 'education' : /project|portfolio|open.?source/i.test(title) ? 'projects' : /volunt|leadership|service/i.test(title) ? 'volunteer' : /experience|employ|work|career|intern|appoint|position/i.test(title) ? 'work' : null
 
 /** The jobs, or the schools, that have a title and are not left out. */
 export const jobsIn = (sections: Section[], kind: 'work' | 'education'): Entry[] =>

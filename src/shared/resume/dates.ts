@@ -3,10 +3,7 @@
 const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
 const TIMES: Record<string, number> = { spring: 2, summer: 5, fall: 8, autumn: 8, winter: 11, early: 0, mid: 5, late: 9, q1: 0, q2: 3, q3: 6, q4: 9 }
 
-const NOW = /\b(?:present|now|current(?:ly)?|today|ongoing|(?:to|till?|until|–|—|-)\s*date)\b/i
-const OPEN = /\S\s*[–—-]\s*$/
-/** Whether these dates go on: "2021 – Present", "June 2019 to date", "Since 2022", "2019 –". */
-export const goesOn = (date: string): boolean => NOW.test(date) || /^\s*since\b/i.test(date) || OPEN.test(date)
+const NOW = /\b(?:present|now|current(?:ly)?|today|ongoing|(?:to|till?|until)\s*date)\b|[–—-]\s*date\b/i
 
 const Y = '(?:19|20)\\d\\d'
 /** What stands between the two ends of a range. Not the dash of "2019-06" or "Jun-2019". */
@@ -26,11 +23,21 @@ const BETWEEN = new RegExp(
   'i'
 )
 
+const bare = (date: string): string => date.trim().replace(/\s*\([^()]*\)$/, '')
+/** Where dates without an end start: "Since 2022", "From June 2021", "2021 onwards", "2021+" and "2021 –". */
+function startOf(date: string): string | null {
+  const said = bare(date)
+  const from = /^from\s+(.+)$/i.exec(said)?.[1]
+  return /^since\s+(.+)$/i.exec(said)?.[1] ?? /^(?:from\s+)?(.*\S)\s*(?:\bonwards?|(?<=\d\s*)\+|[–—-])$/i.exec(said)?.[1] ?? (from && from.split(BETWEEN).length === 1 ? from : null)
+}
+/** Whether these dates go on: "2021 – Present", "June 2019 to date", or without an end. */
+export const goesOn = (date: string): boolean => NOW.test(date) || startOf(date) !== null
+
 /** "Mar 2019 – Present" as its two ends, and "Since 2019" with "Present" for the second. Null for a single date or more than two. */
 export function endsOf(date: string): [string, string] | null {
-  const said = date.trim().replace(/\s*\([^()]*\)$/, '')
-  if (/^since\b/i.test(said) || OPEN.test(said)) return [said.replace(/^since\s+|\s*[–—-]\s*$/gi, ''), 'Present']
-  const [from, to, ...more] = said.replace(/^from\s+/i, '').split(BETWEEN)
+  const start = startOf(date)
+  if (start !== null) return [start, 'Present']
+  const [from, to, ...more] = bare(date).replace(/^from\s+/i, '').split(BETWEEN)
   if (!from || !to || more.length) return null
   const year = from.match(new RegExp(Y))?.[0]
   return [from, /^\d\d$/.test(to) && year ? year.slice(0, 2) + to : to]
@@ -83,6 +90,8 @@ export function ended(date: string, now = new Date()): boolean {
   const ends = endsOf(date)
   const last = moment(ends ? ends[1] : date, now)
   if (last === null) return false
+  // A contract until December isn't over in June.
+  if (ends && read(ends[1].trim())?.month != null) return last <= now.getFullYear() * 12 + now.getMonth()
   // One year alone may still be going on; someone who writes an end has left.
   const year = Math.floor(last / 12)
   return ends ? year <= now.getFullYear() : year < now.getFullYear()

@@ -1,8 +1,9 @@
 import { ended } from './dates'
-import { kindOf } from './exports'
+import { kindOf } from './headings'
 import { gapsIn } from './gaps'
 import { bulletPlace, place } from './places'
 import type { ResumeData } from './types'
+import { isAction, PAST } from './verbs'
 
 /** A line of sentences in the resume, and the field it is in. */
 export interface ProseLine {
@@ -12,7 +13,10 @@ export interface ProseLine {
   text: string
   /** It tells about a job that has ended. */
   past: boolean
+  /** It goes on from the line before, or is a point in a list: it may start small. */
+  on?: boolean
 }
+export const goesOnFrom = (text: string, before = ''): boolean => /^\s*[-–•*]\s/.test(text) || (!!before.trim() && !/[.!?]["”’)]*\s*$/.test(before))
 
 /** A line as it is, and as it should be. */
 export interface LineFix {
@@ -25,7 +29,7 @@ export interface LineFix {
 /** The lines that are written in sentences: summaries, bullets and lists. Skills and dates are not. */
 export function proseLines(data: ResumeData, now = new Date()): ProseLine[] {
   return data.sections.flatMap((s): ProseLine[] => {
-    if (s.kind === 'text') return s.body.split('\n').filter((t) => t.trim()).map((text) => ({ at: place(s.id, 'body'), under: s.title, text, past: false }))
+    if (s.kind === 'text') return s.body.split('\n').flatMap((text, i, all) => (text.trim() ? [{ at: place(s.id, 'body'), under: s.title, text, past: false, on: goesOnFrom(text, all[i - 1]) }] : []))
     if (s.kind === 'list') return s.items.flatMap((l, i) => (l.text.trim() ? [{ at: bulletPlace(s.id, i), under: s.title, text: l.text, past: false }] : []))
     if (s.kind !== 'entries') return []
     const work = /work|volunteer/.test(kindOf(s.title) ?? '')
@@ -57,36 +61,28 @@ export function putLine(data: ResumeData, fix: Pick<LineFix, 'at' | 'was' | 'now
   }
 }
 
-/** Whether a word takes "an", going by its sound. */
-const takesAn = (w: string): boolean => /^(?:[aeiou]|hour|honest|hono)/i.test(w) && !/^(?:uni(?![dmn])|us[aeu]|uti|ubi|uro|ura|eu|ewe|once|one(?!r)|ouija)/i.test(w)
-/** "He had had enough", "so that that": twice on purpose. */
-const TWICE = new Set('had that very so no more long far much many over again'.split(' '))
+/** Whether a word takes "an", going by its sound: "an hour" and "an heir", but "a Udemy course" and "a union". */
+const takesAn = (w: string): boolean => /^(?:[aeiouàâäéèêëîïôöùûü]|hour|honest|hono(?!lulu)|heir|hors\b)/i.test(w) && !/^(?:uni(?![dmn])|unani|us[aeu]|ut[aeio]|ubi|ur[aeiou]|uk[ru]|ud[ae]|ugan|eu|ewe|once|one(?!r)|ouija)/i.test(w)
+/** Words that nobody says twice on purpose, as in "win win", "mahi mahi" and "had had enough". */
+const ONCE = new Set('a an the and or of to in on at by for with from as is are was were be been it its this these our their his her my we they i'.split(' '))
+const saidTwice = (w: string): boolean => ONCE.has(w.toLowerCase()) || w.length > 5
+/** "de Vries", "van der Berg", "al Qasimi". */
+const NAMED_SO = /^\W*(?:de|van|von|der|den|del|della|di|da|dos|la|le|al|el|bin|ter|ten)[ -](?:(?:de|der|den|la|het)[ -])?\p{Lu}/u
 
 /** A line without the mistakes there can be no doubt about. `capitals` when the lines around it start with one. */
 export function ruled(text: string, capitals: boolean): string {
-  let t = text.replace(/(?<![\p{L}\p{N}’'-])(\p{L}+)\s+\1(?![\p{L}\p{N}’'-])/giu, (all, a: string) => (/\s\p{Ll}+$/u.test(all) && !TWICE.has(a.toLowerCase()) ? a : all))
+  let t = text.replace(/(?<![\p{L}\p{N}’'-])(\p{L}+)\s+\1(?![\p{L}\p{N}’'-])/giu, (all, a: string) => (/\s\p{Ll}+$/u.test(all) && saidTwice(a) ? a : all))
   t = t.replace(/(^|\s)([Aa]n?)(\s+)(\p{L}[\p{L}’'-]*)/gu, (all, lead: string, a: string, gap: string, word: string) => {
     // "Grade A eggs". An abbreviation goes by how it is said, "an MBA" and "a SQL query", and so do an herb and an hotel.
     if ((a[0] === 'A' && lead) || /^\p{Lu}{2}|^\p{L}(?:-|$)|\p{Ll}\p{Lu}|^h(?:erb|istor|otel|abit)/u.test(word)) return all
     return `${lead}${a[0]}${takesAn(word) ? 'n' : ''}${gap}${word}`
   })
-  t = t.replace(/(?<=^|[\s(“"])i(?=(?:['’](?:m|ve|d|ll))?(?:[\s,.;)”"]|$)(?!e\.))/gu, 'I')
+  // Not the one that counts, as in "(i)" and "types i and ii", and not that of "i.e.".
+  if (!/\bi(?:i|ii|v)\b/.test(t)) t = t.replace(/(?<=^|[\s(“"])i(?=['’](?:m|ve|d|ll)\b|\s+(?!e\b)[\p{L}\p{N}]|[,;”"]|\.?$)/gu, 'I')
   // "iOS", "npm" and "dbt" start small.
-  return capitals ? t.replace(/^(\W*)(\p{Ll})(?=\p{Ll}*[aeiouy]\p{Ll}*(?![\p{L}\p{N}]))/u, (_m, lead: string, c: string) => lead + c.toUpperCase()) : t
+  return capitals && !NAMED_SO.test(t) ? t.replace(/^(\W*)(\p{Ll})(?=\p{Ll}*[aeiouy]\p{Ll}*(?![\p{L}\p{N}]))/u, (_m, lead: string, c: string) => lead + c.toUpperCase()) : t
 }
 
-/** How it was done, for verbs that don't just take -ed. */
-export const PAST: Record<string, string> = Object.fromEntries(
-  (
-    'lead led|run ran|oversee oversaw|write wrote|rewrite rewrote|teach taught|build built|rebuild rebuilt|sell sold|upsell upsold|grow grew|make made|keep kept|give gave|take took|bring brought|choose chose|' +
-    'speak spoke|send sent|drive drove|set set|cut cut|hold held|meet met|find found|buy bought|win won|draw drew|feed fed|spend spent|understand understood|undertake undertook|begin began|get got|go went|' +
-    'put put|read read|pay paid|catch caught|deal dealt|leave left|show showed|see saw|sit sat|stand stood|troubleshoot troubleshot|sweep swept|do did|input input|' +
-    // The last letter is said twice.
-    'plan planned|ship shipped|stop stopped|refer referred|submit submitted|transfer transferred|control controlled|commit committed|equip equipped|map mapped|scan scanned|log logged|wrap wrapped|drop dropped|shop shopped|prep prepped|permit permitted|admit admitted|tag tagged|program programmed'
-  )
-    .split('|')
-    .map((p) => p.split(' '))
-)
 /** Verbs that a line can't open with as anything else. */
 const VERBS = new Set(
   (
@@ -105,7 +101,21 @@ const EITHER = new Set(
     'test tidy track train transport treat tutor update volunteer wash watch weigh welcome work'
   ).split(' ')
 )
-const BEFORE_A_NAME = /^(?:an?|the|our|their|his|her|its|all|each|every|both|any|new|up|out|with|this|these|those|daily|weekly|monthly|several|many|over|more|about|approximately|\W?\d)/i
+/** What comes before the thing a verb is about. */
+const BEFORE_A_NAME = /^(?:(?:an?|the|our|their|his|her|its|all|each|every|both|any|new|up|out|with|this|these|those|daily|weekly|monthly|several|many|over|more|about|approximately)\b|\W?\d)/i
+/** Two nouns, and nothing done: "test plans", "support tickets", "focus groups". */
+const THINGS = new RegExp(
+  `^(?:${
+    'help desk|help (?:to|of|from|for)\\b|produce (?:department|section|manager|clerk|lead|order|aisle)|contact (?:with|cent|detail|list|point|hour)|complete (?:re|over)\\p{Ll}+|test (?:plan|case|script|suite|result|report|environment)|' +
+    'design (?:system|document|review|spec|pattern|team|asset|guideline|standard)|process (?:improvement|map|flow|document|change|control)|support (?:ticket|team|request|service|call|hour|group|quer|function|plan)|' +
+    'market (?:report|trend|stall|survey|price|condition|insight)|order (?:form|book|level|volume|value)|audit (?:report|file|finding|trail|committee|result|plan)|report (?:template|card|format)|record (?:book|card|store|label)|' +
+    'stock (?:level|take|count|room|report|check|control|record|movement|value|transfer)|interview (?:note|panel|question|schedule|skill)|model (?:answer|home|train|car|number)|source (?:document|file|system|code)|' +
+    'research (?:paper|project|report|team|grant|skill|assistant|method|proposal)|plan (?:document|change)|file (?:name|format|cabinet|server)|book (?:sale|club|fair|cover|review)|bill payment|schedule (?:change|conflict)|track record|' +
+    'cover (?:letter|note|sheet|crop)|balance sheet|check (?:list|point|in)|focus group|paint (?:job|shop|booth)|screen (?:design|shot|printer)|sort code|partner (?:agenc|organi|school|compan|relation)|review (?:meeting|comment|panel|cycle)|' +
+    'transport (?:link|cost|schedule|service)|repair (?:order|shop|part|manual|ticket)|supply (?:chain|order|teacher|level|room|list)|update (?:meeting|report|call)|place (?:name|setting|mat|card)|direct (?:report|sale|deposit|mail|debit)'
+  })`,
+  'iu'
+)
 /** "Help customers find and choose": what comes after isn't what the person did. */
 const HELPERS = new Set('help let enable allow make ensure'.split(' '))
 
@@ -117,10 +127,12 @@ const inPast = (verb: string): string => PAST[verb] ?? (/e$/.test(verb) ? `${ver
 /** Whether a word is a verb here, given the word after it. */
 const isVerb = (word: string, next: string, sure: boolean): boolean => {
   const b = base(word)
-  if (!b) return false
+  if (!b || THINGS.test(`${word} ${next}`)) return false
   // "Plans" and "Reports" are things until something shows otherwise.
-  return VERBS.has(b) || BEFORE_A_NAME.test(next) || (sure && !/s$/.test(word) && /^\p{Ll}+s\b/u.test(next)) || (/^(?:work|care|cook|act|focus|volunteer|partner)$/.test(b) && /^(?:with|for|as|on|at|in)\b/.test(next))
+  return VERBS.has(b) || BEFORE_A_NAME.test(next) || (sure && !/^(?:care|work|projects?|programs?|volunteer|own|staff|chair)$|s$/i.test(word) && /^\p{Ll}+s\b/u.test(next)) || (/^(?:work|care|cook|act|focus|volunteer|partner)$/.test(b) && /^(?:with|for|as|on|at|in)\b/.test(next))
 }
+/** "Provides" and "assists", unlike "Provide" and "assist". */
+const inS = (word: string): boolean => (base(word) ? word.toLowerCase() !== base(word) : /[^s]s$/.test(word))
 const FIRST = /^([^\p{L}]*)(\p{L}+)\**\s+(\S+)/u
 
 /** Whether a line opens in the present tense: "Manage a team", "Provides care". `sure` when others around it do. */
@@ -143,8 +155,10 @@ export function toPast(text: string, sure = false): string | null {
   let out = text.slice(0, m[1].length) + (/^\p{Lu}/u.test(m[2]) ? said[0].toUpperCase() + said.slice(1) : said)
   for (const x of text.matchAll(/(?<=(?:,|;| and| &) )(\p{Ll}+)(?= (\S+))/gu)) {
     // "to plan, build and ship" stays.
-    if (x.index < start || !base(x[1]) || /\b(?:to|can|will|could|must|who|that) \p{Ll}+[^.;]*$/u.test(text.slice(start, x.index))) continue
-    // Better no advice than half of it: "Managed budgets and schedule staff".
+    if (x.index < start || /\b(?:to|can|will|could|must|who|that|which|they|we|he|she|you) \p{Ll}+[^.;]*$/u.test(text.slice(start, x.index))) continue
+    // "Maintain records, files and reports": as verbs both would end the same way.
+    if (inS(x[1]) !== inS(m[2]) || (!base(x[1]) && (/(?:ed|ing)$/.test(x[1]) || !isAction(x[1])))) continue
+    // Better no advice than half of it: "Managed budgets and schedule staff", "Prepared sauces, chop vegetables".
     if (HELPERS.has(verb) || !isVerb(x[1], x[2], sure)) return null
     const b = base(x[1])!
     out += text.slice(from, x.index) + inPast(b)
@@ -159,15 +173,15 @@ const SMALL = /^\W*\p{Ll}/u
 const capitals = (lines: ProseLine[]): boolean => lines.filter((l) => SMALL.test(l.text)).length * 2 < lines.length
 
 /** What a proofreader is given for one of these lines, and what its answer goes by. */
-export const plainLine = (lines: ProseLine[], text: string): string => ruled(text, capitals(lines))
+export const plainLine = (lines: ProseLine[], text: string): string => ruled(text, capitals(lines) && !lines.find((l) => l.text === text)?.on)
 
 /** What is wrong for certain, and what a proofreader found: `proofs` has its version of a line, or null for a line
  *  that is right. */
 export function slips(lines: ProseLine[], proofs?: ReadonlyMap<string, string | null>): LineFix[] {
   const big = capitals(lines)
-  return lines.flatMap(({ at, under, text }) => {
+  return lines.flatMap(({ at, under, text, on }) => {
     if (gapsIn(text).length) return []
-    const plain = ruled(text, big)
+    const plain = ruled(text, big && !on)
     const now = proofs?.get(plain) ?? plain
     return now === text ? [] : [{ at, under, was: text, now }]
   })
@@ -176,7 +190,7 @@ export function slips(lines: ProseLine[], proofs?: ReadonlyMap<string, string | 
 /** The lines to have proofread: as they are once the certain mistakes are out. */
 export function toProofread(lines: ProseLine[]): string[] {
   const big = capitals(lines)
-  return [...new Set(lines.flatMap((l) => (gapsIn(l.text).length || l.text.trim().split(/\s+/).length < 3 ? [] : [ruled(l.text, big)])))]
+  return [...new Set(lines.flatMap((l) => (gapsIn(l.text).length || l.text.trim().split(/\s+/).length < 3 ? [] : [ruled(l.text, big && !l.on)])))]
 }
 
 /** Lines about a job that has ended, told as if it went on. */

@@ -160,3 +160,8 @@ describe('lines employers don’t need', () => {
     expect(check(plus({ id: 'r', kind: 'text', title: 'Summary', body: 'Declared 400 shipments at customs.' }), 'declaration')).toBeUndefined()
   })
 })
+
+it('leaves a date with a day in it alone when months become numbers', () => {
+  const as = (date: string, style: 'number' | 'short'): string => datesOf(withDates(dated(date), style))[0]
+  expect([as('15 March 2020 – June 2021', 'number'), as('15th March 2020', 'number'), as('15 March 2020', 'short')]).toEqual(['15 March 2020 – 06/2021', '15th March 2020', '15 Mar 2020'])
+})

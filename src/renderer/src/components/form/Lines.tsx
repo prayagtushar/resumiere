@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Archive, Lightbulb, Plus, X } from 'lucide-react'
-import { splitBullets } from '../../../../shared/resume/editing'
+import { GLYPH, splitBullets } from '../../../../shared/resume/editing'
 import { Grip, useReorder } from './reorder'
 import { RichText } from './RichText'
 
@@ -98,10 +98,15 @@ export function Lines<T>({ items, text, make, onChange, what, rows, target, plac
                     }
                   }}
                   onPaste={(e) => {
-                    const lines = splitBullets(e.clipboardData.getData('text/plain'))
-                    if (lines.length < 2) return
-                    e.preventDefault()
+                    const pasted = e.clipboardData.getData('text/plain')
+                    const lines = splitBullets(pasted)
+                    const signed = GLYPH.test(pasted)
                     const { selectionStart: a, selectionEnd: b } = e.currentTarget
+                    const behind = !!value.slice(0, a).trim()
+                    if (lines.length < 2 && !(signed && lines.length && !behind)) return
+                    e.preventDefault()
+                    // Bullets of their own don't run on from the words before them.
+                    if (signed && behind) lines.unshift('')
                     const last = lines.length - 1
                     const tail = value.slice(b)
                     const full = lines.map((l, n) => (n === 0 ? value.slice(0, a) : '') + l + (n === last ? tail : ''))
@@ -126,7 +131,7 @@ export function Lines<T>({ items, text, make, onChange, what, rows, target, plac
         })}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-1 pl-4">
-        <button type="button" onClick={() => apply([...items, make('')], items.length, 0)} className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-accent transition-colors hover:bg-accent-soft">
+        <button type="button" data-adds="bullet" onClick={() => apply([...items, make('')], items.length, 0)} className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-accent transition-colors hover:bg-accent-soft">
           <Plus size={13} /> {addLabel}
         </button>
         {children}

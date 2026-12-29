@@ -23,7 +23,7 @@ function skillRow(rows: SkillRow[], k: Keyword): SkillRow | undefined {
 /** The resume with a skill a job post asks for in its list of skills. */
 export function addSkill(doc: ResumeDoc, k: Keyword): ResumeDoc {
   const next = structuredClone(doc)
-  let section = next.data.sections.find((s) => s.kind === 'skills')
+  let section = next.data.sections.find((s) => s.kind === 'skills' && !s.hidden)
   if (!section) {
     section = { id: newId(), kind: 'skills', title: 'Skills', items: [] }
     next.data.sections.push(section)

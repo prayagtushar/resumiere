@@ -37,11 +37,16 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
     // A field that asked for focus already has it; keep it, and what had focus before is gone from view.
     const inside = ref.current?.contains(document.activeElement)
     const prev = inside ? null : (document.activeElement as HTMLElement | null)
+    const around: Element[] = []
+    for (let p = prev?.parentElement; p && p !== document.body; p = p.parentElement) around.push(p)
     window.addEventListener('keydown', onKey)
     if (!inside) ref.current?.focus()
     return () => {
       window.removeEventListener('keydown', onKey)
-      if (prev?.isConnected) prev.focus({ preventScroll: true })
+      if (prev?.isConnected) return prev.focus({ preventScroll: true })
+      // "Reuse…" goes with the last thing there was to reuse: on to what is beside it.
+      const beside = around.find((el) => el.isConnected)?.querySelectorAll<HTMLElement>('button:not(:disabled), input, textarea')
+      ;[...(beside ?? [])].filter((el) => !el.closest('[inert], [hidden]')).at(-1)?.focus({ preventScroll: true })
     }
   }, [])
   const body = useRef<HTMLDivElement>(null)
@@ -98,6 +103,19 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
       </div>
     </div>
   )
+}
+
+/** For a button that goes once it is pressed: the keyboard goes on to the next one like it in `box`, or else to `last`. */
+export function thenNext(button: Element, box: ParentNode | null | undefined, like: string, last?: () => HTMLElement | null | undefined): void {
+  const at = box ? [...box.querySelectorAll(like)].indexOf(button) : -1
+  const go = (frames: number): void => {
+    // What it belongs to may be worked out again first.
+    if (button.isConnected && frames) return void requestAnimationFrame(() => go(frames - 1))
+    if (document.activeElement !== document.body) return
+    const left = [...(box?.querySelectorAll<HTMLElement>(like) ?? [])].filter((el) => el.isConnected && !el.closest('[inert]'))
+    ;(left[Math.min(Math.max(at, 0), left.length - 1)] ?? last?.())?.focus()
+  }
+  requestAnimationFrame(() => go(60))
 }
 
 /** A window that has again what was typed into it before: without that, then. */

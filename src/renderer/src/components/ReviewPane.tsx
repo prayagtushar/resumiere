@@ -1,5 +1,5 @@
 import { aiLabel, aiOff, aiReady } from '../lib/ai'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   Check,
   GitBranch,
@@ -23,7 +23,7 @@ import { ROLES, normalizeScore, scorePrompt, scoreSchema, type AiScore } from '.
 import type { JobInfo, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { JobMatch } from './JobMatch'
 import { Mended } from './Mended'
-import { Ring, Segmented, Spinner } from './ui'
+import { Ring, Segmented, Spinner, thenNext } from './ui'
 
 export type ReviewTab = 'score' | 'ats' | 'job'
 
@@ -310,17 +310,14 @@ function LineFixes({ lines, onShow }: { lines: NonNullable<Fix['lines']>; onShow
   const [all, setAll] = useState(false)
   const list = useRef<HTMLUListElement>(null)
   /** The line goes with its mistake; the keyboard stays with the next one. */
-  const then = (i: number, run: () => void) => (): void => {
+  const then = (run: () => void) => (e: MouseEvent<HTMLElement>): void => {
+    thenNext(e.currentTarget.parentElement!.querySelector('[data-fix]')!, list.current, '[data-fix]', () => document.querySelector<HTMLElement>('[data-testid="checks-list"]'))
     run()
-    requestAnimationFrame(() => {
-      const left = list.current?.querySelectorAll<HTMLElement>('[data-fix]')
-      if (document.activeElement === document.body) (left?.[Math.min(i, left.length - 1)] ?? document.querySelector<HTMLElement>('[data-testid="checks-list"]'))?.focus()
-    })
   }
   return (
     <>
       <ul ref={list} className="@container mt-1.5 space-y-1.5" data-testid="line-fixes">
-        {(all ? lines : lines.slice(0, FEW)).map((l, i) => (
+        {(all ? lines : lines.slice(0, FEW)).map((l) => (
           <li key={`${l.at} ${l.word ?? ''} ${l.now}`} className="flex flex-wrap items-start gap-1.5 pb-1.5 @3xs:flex-nowrap @3xs:pb-0">
             <button className="group/line min-w-0 flex-1 basis-full rounded-md text-left text-[12.5px] leading-relaxed @3xs:basis-0" title="Go to this line" onClick={() => onShow?.(l.at)}>
               <span className="group-hover/line:underline">
@@ -329,11 +326,11 @@ function LineFixes({ lines, onShow }: { lines: NonNullable<Fix['lines']>; onShow
               <span className="inline-block max-w-full truncate align-bottom text-[11.5px] text-fg-faint">{l.under}</span>
             </button>
             {l.fix && (
-              <button data-fix className="btn btn-outline h-6 shrink-0 px-2 text-[12px]" aria-label={`Fix: ${l.now}`} onClick={then(i, l.fix)}>
+              <button data-fix className="btn btn-outline h-6 shrink-0 px-2 text-[12px]" aria-label={`Fix: ${l.now}`} onClick={then(l.fix)}>
                 Fix
               </button>
             )}
-            <button data-fix={l.fix ? undefined : ''} className="btn btn-icon h-6 w-6 shrink-0 text-fg-muted" title={l.keepLabel ?? 'Leave it as it is'} aria-label={l.keepLabel ?? 'Leave it as it is'} onClick={then(i, l.keep)}>
+            <button data-fix={l.fix ? undefined : ''} className="btn btn-icon h-6 w-6 shrink-0 text-fg-muted" title={l.keepLabel ?? 'Leave it as it is'} aria-label={l.keepLabel ?? 'Leave it as it is'} onClick={then(l.keep)}>
               <X size={12} />
             </button>
           </li>

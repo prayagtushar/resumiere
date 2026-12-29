@@ -1,5 +1,6 @@
 import type { Check } from './checks'
-import { jobsIn, kindOf } from './exports'
+import { jobsIn } from './exports'
+import { kindOf } from './headings'
 import { place } from './places'
 import type { ResumeData } from './types'
 

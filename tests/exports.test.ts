@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { fromJsonResume, toJsonResume, toMarkdown, toPlainText, unmark } from '../src/shared/resume/exports'
 import { samples, sampleFor } from '../src/shared/resume/samples'
 import { cases as edgeCases } from './helpers/edgeCases'
+import { inline } from '../src/shared/resume/tex'
 import type { ResumeData } from '../src/shared/resume/types'
+import { toWebPage } from '../src/shared/resume/webpage'
 
 /** Every word a reader would miss if it were gone. */
 const facts = (d: ResumeData): string[] => [
@@ -66,5 +68,24 @@ describe('odd input', () => {
     expect([projects[0].title, projects[0].subtitle]).toEqual(['Tide Tables', ''])
     expect(projects[0].bullets).toEqual(['Shows the tides for every harbour on the west coast, offline.', 'Used by two sailing schools.', 'Fast to open'])
     expect([projects[1].subtitle, projects[1].bullets]).toEqual(['A small game', []])
+  })
+})
+
+describe('stars', () => {
+  const as: [string, string, string, string][] = [
+    ['Mathematics A*, Physics A*, Chemistry A', 'Mathematics A*, Physics A*, Chemistry A', 'Mathematics A*, Physics A*, Chemistry A', 'Mathematics A*, Physics A*, Chemistry A'],
+    ['Worked in 4* and 5* hotels', 'Worked in 4* and 5* hotels', 'Worked in 4* and 5* hotels', 'Worked in 4* and 5* hotels'],
+    ['Rated A**, B**', 'Rated A**, B**', 'Rated A**, B**', 'Rated A**, B**'],
+    ['3 * 4 * 5', '3 * 4 * 5', '3 * 4 * 5', '3 * 4 * 5'],
+    ['Led a ***team***', 'Led a team', 'Led a \\textbf{\\textit{team}}', 'Led a <strong><em>team</em></strong>'],
+    ['*Led a **big** team*', 'Led a big team', '\\textit{Led a \\textbf{big} team}', '<em>Led a <strong>big</strong> team</em>'],
+    ['Type**Script** and “*Vogue*”', 'TypeScript and “Vogue”', 'Type\\textbf{Script} and “\\textit{Vogue}”', 'Type<strong>Script</strong> and “<em>Vogue</em>”'],
+    ['[**my** site](https://a.example)', 'my site (a.example)', '\\href{https://a.example}{\\textbf{my} site}', '<a href="https://a.example"><strong>my</strong> site</a>']
+  ]
+  it.each(as)('%s', (typed, plain, tex, web) => {
+    expect(unmark(typed)).toBe(plain)
+    expect(inline(typed)).toBe(tex)
+    const d: ResumeData = { basics: { name: 'Ana', headline: '', email: '', phone: '', location: '', links: [] }, sections: [{ id: 's', kind: 'text', title: 'Summary', body: typed }] }
+    expect(toWebPage(d)).toContain(`<p>${web}</p>`)
   })
 })

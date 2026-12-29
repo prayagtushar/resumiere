@@ -1,6 +1,7 @@
 import { newNumbers } from './applyEdit'
 import { gapsIn } from './gaps'
 import { mend } from './grammar'
+import { MARKS, unstar } from './tex'
 
 /**
  * What the language model on the Mac is asked, and which of its answers are good enough to use. It is a small one:
@@ -54,7 +55,7 @@ Shorter summary: Cook with 5 years in busy kitchens, looking for a role in a hot
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g
 const words = (t: string): number => t.split(/\s+/).filter(Boolean).length
 /** What it gets to read: without marks, which it would copy to where they don't belong. */
-export const plain = (t: string): string => t.replace(LINK, '$1').replace(/\*\*(.+?)\*\*/g, '$1').replace(/\*(.+?)\*/g, '$1').trim()
+export const plain = (t: string): string => unstar(t.replace(LINK, '$1')).trim()
 
 const DIGITS: Record<string, string> = Object.fromEntries('one two three four five six seven eight nine ten eleven twelve'.split(' ').map((w, i) => [w, String(i + 1)]))
 const inDigits = (t: string): string => t.replace(/\p{L}+/gu, (w) => DIGITS[w.toLowerCase()] ?? w)
@@ -69,7 +70,7 @@ function marked(before: string, after: string): string | null {
     return true
   }
   for (const m of before.matchAll(LINK)) if (!wrap(m[1], m[0])) return null
-  for (const m of before.matchAll(/\*\*(.+?)\*\*|(?<!\*)\*([^*]+)\*(?!\*)/g)) wrap(m[1] ?? m[2], m[0])
+  for (const m of before.matchAll(MARKS)) if (m[1] ?? m[2]) wrap(plain(m[1] ?? m[2]), m[0])
   return text
 }
 

@@ -44,3 +44,13 @@ describe('undo steps', () => {
     expect(h.undo(41)).toBe(0)
   })
 })
+
+it('makes a step of its own of what comes after a cut', () => {
+  const h = new History<string>()
+  h.push('', 1000)
+  h.push('D', 1100)
+  h.cut()
+  h.push('Da', 1150)
+  h.push('Da, L', 1200)
+  expect([h.undo('Da, Le'), h.undo('Da'), h.canUndo]).toEqual(['Da', '', false])
+})

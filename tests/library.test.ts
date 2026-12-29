@@ -17,7 +17,8 @@ describe('bulletLibrary', () => {
         { name: 'A', doc: doc([['Intern', 'Initech', ['Automated setup']], ['Engineer', 'ACME ', ['cut **latency** 40%', 'Led 4 people'], ['Set aside here', 'Wrote the runbook']]]) },
         { name: 'B', doc: doc([['Engineer', 'Acme', ['Led 4 people.', '', 'ab']]]) }
       ],
-      here
+      here,
+      doc([]).data.basics
     )
     expect(got.map((b) => [b.text, b.same, b.files])).toEqual([
       ['Led 4 people', true, ['A', 'B']],
@@ -27,8 +28,18 @@ describe('bulletLibrary', () => {
     expect(got[2].from).toBe('Intern, Initech')
   })
   it('goes by job title when there is no company', () => {
-    const got = bulletLibrary([{ name: 'A', doc: doc([['QueueLens', '', ['1.2k stars']]]) }], { title: 'queuelens', subtitle: '', bullets: [] })
+    const got = bulletLibrary([{ name: 'A', doc: doc([['QueueLens', '', ['1.2k stars']]]) }], { title: 'queuelens', subtitle: '', bullets: [] }, doc([]).data.basics)
     expect(got[0].same).toBe(true)
+  })
+})
+
+describe('the bullets of somebody else in the same folder', () => {
+  it('are not offered, not even from the same job', () => {
+    const named = (name: string, email = ''): ResumeDoc => ((d) => ({ ...d, data: { ...d.data, basics: { ...d.data.basics, name, email } } }))(doc([['Engineer', 'Acme', [`Written by ${name || 'nobody'}`]]]))
+    const files = ['Tom Raman', 'Priya K. Raman, RN', ''].map((name) => ({ name: name || 'New', doc: named(name) }))
+    const from = (name: string, email = ''): string[] => bulletLibrary([...files, { name: 'Other name', doc: named('P. Nair', 'p@mail.example') }], { title: 'Engineer', subtitle: 'Acme', bullets: [] }, named(name, email).data.basics).map((b) => b.text)
+    expect(from('Priya Raman')).toEqual(['Written by Priya K. Raman, RN', 'Written by nobody'])
+    expect(from('Priya Raman', 'P@mail.example')).toContain('Written by P. Nair')
   })
 })
 

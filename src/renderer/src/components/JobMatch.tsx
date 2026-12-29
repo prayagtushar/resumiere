@@ -4,7 +4,7 @@ import { ArrowLeftRight, ArrowUpToLine, Briefcase, CalendarPlus, Check, ChevronD
 import { onlyLink, samePost } from '../lib/postPage'
 import { PostBox } from './PostBox'
 import { DayField } from './DayField'
-import { addDay, OpenLink, openPost, quoted, Ring, useStartIn } from './ui'
+import { addDay, OpenLink, openPost, quoted, Ring, thenNext, useStartIn } from './ui'
 import { worked } from '../../../shared/resume/askedFor'
 import { applyAddress, chatNumber } from '../../../shared/resume/byMail'
 import { and } from '../../../shared/resume/draft'
@@ -70,6 +70,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
   const m = useMemo(() => (isPost(deferredJd) ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
   const [copied, setCopied] = useState(false)
   const post = useRef<HTMLTextAreaElement>(null)
+  const results = useRef<HTMLDivElement>(null)
   useStartIn(post, !isPost(jd))
   // A post that is already there makes way for what it asks for.
   const [folded, setFolded] = useState(isPost(jd))
@@ -416,7 +417,7 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
           )}
         </div>
 
-        <div className="p-4 pt-2" data-testid="jd-results">
+        <div ref={results} tabIndex={-1} className="p-4 pt-2 outline-none" data-testid="jd-results">
           {!m && (
             <div className="panel mt-1 p-4 text-[12.5px] leading-relaxed text-fg-muted">
               <div className="mb-1 text-[13px] font-semibold text-fg">See how well you match a job</div>
@@ -425,7 +426,13 @@ export function JobMatch({ job, onJobChange, jd, onJdChange, resume, onAddSkill,
           )}
           {m && m.keywords.length === 0 && <p className="text-xs text-fg-muted">No skills or repeated terms found yet. Paste more of the post.</p>}
           {m && m.keywords.length > 0 && (
-            <div className="anim-rise space-y-5">
+            <div
+              className="anim-rise space-y-5"
+              onClickCapture={(e) => {
+                const button = (e.target as Element).closest('[data-next]')
+                if (button) thenNext(button, e.currentTarget, '[data-next]', () => results.current)
+              }}
+            >
               <div className="flex items-center gap-4">
                 <Ring value={m.score} className={tone} />
                 <div className="min-w-0 flex-1">
@@ -492,7 +499,7 @@ function Own({ id, title, tips, onPutIn, children }: { id: string; title: string
                   <div className="font-medium text-fg">Shows {t.shows.slice(0, 4).map(skillLabel).join(', ')}</div>
                   <div className="mt-0.5">{[t.where, t.now === 'aside' ? 'set aside' : t.now !== 'here' && `in ${quoted(t.now.file)}`].filter(Boolean).join(' · ')}</div>
                 </div>
-                <button className="btn h-7 shrink-0 px-2 text-accent" aria-label={`${does}: ${unmark(t.line)}`} onClick={() => onPutIn(t)}>
+                <button data-next className="btn h-7 shrink-0 px-2 text-accent" aria-label={`${does}: ${unmark(t.line)}`} onClick={() => onPutIn(t)}>
                   <Icon size={13} /> {does}
                 </button>
               </div>
@@ -526,7 +533,7 @@ function Missing({ title, items, onAddSkill, right }: { title: string; items: Ke
             <span className="text-[13px] font-medium">{skillLabel(k.name)}</span>
             <span className="text-[11px] text-fg-faint">{[KIND_LABEL[k.kind], k.as ? `“${k.as.length > 32 ? `${k.as.slice(0, 30)}…` : k.as}” in the post` : k.mentions > 1 && `${k.mentions}× in post`].filter(Boolean).join(' · ')}</span>
             {onAddSkill && k.kind !== 'term' && k.kind !== 'credential' && (
-              <button className="btn ml-auto h-6 px-2 text-[11.5px] text-accent" aria-label={`Add ${skillLabel(k.name)} to Skills`} title="Adds it to your Skills section. Only add skills you actually have." onClick={() => onAddSkill(k)}>
+              <button data-next className="btn ml-auto h-6 px-2 text-[11.5px] text-accent" aria-label={`Add ${skillLabel(k.name)} to Skills`} title="Adds it to your Skills section. Only add skills you actually have." onClick={() => onAddSkill(k)}>
                 <Plus size={12} /> Skills
               </button>
             )}
@@ -571,7 +578,7 @@ function Said({ items, onAddSkill }: { items: KeywordMatch[]; onAddSkill?(k: Key
               </span>
             </span>
             {onAddSkill && (
-              <button className="btn h-6 shrink-0 px-2 text-[11.5px] text-accent" aria-label={`Add ${skillLabel(k.name)} to Skills`} title="Adds the word to your Skills section" onClick={() => onAddSkill(k)}>
+              <button data-next className="btn h-6 shrink-0 px-2 text-[11.5px] text-accent" aria-label={`Add ${skillLabel(k.name)} to Skills`} title="Adds the word to your Skills section" onClick={() => onAddSkill(k)}>
                 <Plus size={12} /> Skills
               </button>
             )}

@@ -12,6 +12,12 @@ export function toggleMark(text: string, start: number, end: number, mark: '**' 
   // Marks hug the words: a double-click on macOS can take the space after them too.
   while (start < end && /\s/.test(text[start])) start++
   while (end > start && /\s/.test(text[end - 1])) end--
+  // One star inside a word would only be a star, so the whole word gets it.
+  const inWord = (i: number): boolean => /^[\p{L}\p{N}]{2}$/u.test(text.slice(i - 1, i + 1))
+  if (mark === '*' && start < end) {
+    while (inWord(start)) start--
+    while (inWord(end)) end++
+  }
   const sel = text.slice(start, end)
   /** How many stars touch the selection, inside or outside it: 1 italic, 2 bold, 3 both. */
   const run = (s: string, from: number, step: 1 | -1): number => {
@@ -44,7 +50,7 @@ export function makeLink(text: string, start: number, end: number, url = ''): Ed
   return { text: next, start: at, end: at }
 }
 
-const GLYPH = /^\s*(?:[•●▪◦‣⁃∙·■□➢➤►▸*–—-]|\(?\d{1,2}[.)])\s+/
+export const GLYPH = /^\s*(?:[•●○▪◦‣⁃∙·■□◆❖➢➤►▸✓✔⦁\uF0B7\uF0A7\uF0D8]\s*|o\t\s*|(?:[*–—-]|\(?\d{1,2}[.)])\s+)/
 
 /** Splits pasted text into one string per bullet. Lines a PDF or email wrapped are joined back up. */
 export function splitBullets(pasted: string): string[] {

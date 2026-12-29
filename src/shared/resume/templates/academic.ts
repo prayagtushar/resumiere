@@ -53,7 +53,7 @@ export const academic: TemplateRenderer = {
           // CV notes ("Dissertation: …", "Advisor: …") stay plain lines under the heading;
           // results get list markers, so a reader or an ATS sees separate points.
           const note = (b: string): boolean => /^\s*\*{0,2}[A-Z][\w .'-]{1,24}:\*{0,2}\s/.test(b)
-          const lines = [...(head ? [head] : []), ...e.bullets.filter(note).map(inline)]
+          const lines = [...(head ? [head] : []), ...e.bullets.filter(note).map((t) => inline(t))]
           const points = e.bullets.filter((b) => !note(b))
           if (lines.length || nonEmpty(e.date)) out.push(`\\${points.length ? 'datedhead' : 'dated'}{${columnDate(e.date)}}{${lines.join('\\\\ ')}}\n`)
           out.push(bullets(points))

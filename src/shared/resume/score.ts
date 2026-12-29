@@ -1,9 +1,11 @@
 import { techNamed } from './jd'
 import { SMALL_OVERFLOW_LINES, UNDERFILL, type PdfLayout } from './checks'
 import { jobsIn } from './exports'
+import { kindOf } from './headings'
+import { isAction, isVerb, PAST } from './verbs'
 import { bulletPlace, place } from './places'
 import { clean, visible } from './templates/common'
-import type { Entry, ResumeDoc } from './types'
+import type { Entry, ResumeDoc, Section } from './types'
 
 export interface ScoreCategory {
   key: string
@@ -22,54 +24,6 @@ export interface OfflineScore {
   categories: ScoreCategory[]
 }
 
-const VERBS = new Set(
-  (
-    'accelerated achieved added analyzed architected automated balanced boosted built championed coached collaborated completed configured consolidated ' +
-    'contributed converted coordinated created cut debugged decreased defined delivered deployed designed developed diagnosed directed doubled drove ' +
-    'eliminated enabled engineered established evaluated expanded extended facilitated fixed founded generated grew guided halved handled identified ' +
-    'implemented improved increased initiated instrumented integrated introduced invented launched led maintained managed mentored migrated modernized ' +
-    'monitored negotiated optimized orchestrated organized overhauled owned partnered piloted planned presented prioritized produced profiled programmed ' +
-    'prototyped published raised rebuilt recruited redesigned reduced refactored released removed rendered replaced researched resolved restructured ' +
-    'revamped rewrote ran saved scaled secured set shipped simplified slashed solved spearheaded standardized started streamlined strengthened ' +
-    'supported taught tested trained transformed tripled troubleshot tuned unified upgraded validated wrote ' +
-    'won authored earned ranked received selected cofounded promoted provided served chaired prepared held ' +
-    'optimised analysed organised prioritised standardised modernised ' +
-    // Present tense is normal for a current role.
-    'lead manage own run build design develop mentor coordinate maintain oversee chair teach'
-  ).split(' ')
-)
-
-// Any past-tense opener counts (Precepted, Assessed, Audited), except adjectives
-// that only look like one. Present-tense forms of the verbs above count for a current role.
-const NOT_ACTION = new Set('experienced skilled talented motivated dedicated detailed seasoned certified qualified licensed interested passionate'.split(' '))
-const PRESENT = new Set([...VERBS].flatMap((v) => (v.endsWith('ied') ? [v.slice(0, -3) + 'y'] : v.endsWith('ed') ? [v.slice(0, -1), v.slice(0, -2), v.slice(0, -3)] : [])))
-for (const v of 'care treat assess educate advise counsel supervise schedule audit instruct deliver drive grow write win cut set hold sell serve handle'.split(' ')) PRESENT.add(v)
-const isVerb = (w: string): boolean => VERBS.has(w) || PRESENT.has(w) || (w.length > 4 && w.endsWith('ed') && !NOT_ACTION.has(w))
-// Everyday verbs, many as often nouns ("Network Administrator"), so they count only where a bullet is already known to be one.
-const ALSO = new Set(
-  (
-    'oversaw sold met dealt sought brought spoke broke spent found gave took made kept drew understood fed caught bought hired oversee ' +
-    'perform represent execute conduct compile administer update utilize use attend reach track report review draft interview foster revise ' +
-    'demonstrate communicate moderate collect ensure gather engage structure construct triage obtain study search regulate curate conceptualize ' +
-    'network poll act input make give take keep meet find seek bring speak buy hire process answer greet assemble inspect install repair calculate ' +
-    'verify monitor operate order pitch market promote research resolve respond record register restock sort stock clean cook prepare plan ' +
-    'assist help participate aid work compete contribute support shoot film edit photograph perform choreograph direct host ' +
-    'hear heard read sent paid drove built rose rang swept laid chose fought beat began upsold undertook fundraise saw put knew became shot ' +
-    'adapt adjust advertise advocate align allocate anticipate appoint approve arrange assign attract authorize bake balance bathe bill book brainstorm ' +
-    'brief calibrate calm carry cater chart check choose collate comfort compare compose connect consult contact convey craft decorate delegate detail ' +
-    'determine devise differentiate discharge discuss dispatch dispense display distribute draw dress earn elevate embed empower encourage enforce enhance ' +
-    'enrich enter entertain escalate escort estimate examine exceed expedite explain explore fabricate file fill finalize fit flag follow forecast formulate ' +
-    'fulfill fulfil gain generate grade highlight illustrate incorporate influence inform inject innovate insert inspire interact interpret investigate ' +
-    'invoice issue join judge label lay learn liaise lift listen load log mail map mark measure mediate mitigate mix mobilize model modify motivate move ' +
-    'manipulate navigate notify nurture observe offer open outline outsource pack package paint pay persuade pick place play post pour predict prevent price print ' +
-    'proctor proofread propose protect publicize pull purchase pursue qualify raise rate recommend reconcile refer refine reinforce relay remind ' +
-    'replenish reply request rescue retain retrieve return rotate route safeguard scan screen seal send serve sew shadow shape share show sign ' +
-    'sketch solicit source specify sponsor stage steer strategize submit suggest summarize supply survey sweep tackle tailor target tend ' +
-    'transcribe transfer translate transport travel tutor type undertake unload uphold upsell vaccinate visit volunteer walk wash watch weigh welcome weld wire wrap'
-  ).split(' ')
-)
-const isAction = (w: string): boolean =>
-  isVerb(w) || ALSO.has(w) || (/^co-/.test(w) && isAction(w.slice(3))) || (/[^s]s$/.test(w) && [w.slice(0, -1), w.slice(0, -2), w.replace(/ies$/, 'y')].some((x) => x !== w && (PRESENT.has(x) || ALSO.has(x) || VERBS.has(x))))
 const said = (t: string): string => t.replace(/^[*\s]+/, '')
 /** The word a bullet leads with, as typed: "Successfully negotiated" leads with its verb. */
 const opener = (t: string): string => {
@@ -81,16 +35,14 @@ const DEED = /^(?:\w{4,}ly )?(?:motivated|dedicated|certified|qualified|detailed
 /** Whether a bullet leads with what was done: "Trained", "Successfully negotiated". */
 export const opensWithVerb = (t: string): boolean => isAction(opener(t).toLowerCase()) || DEED.test(said(t))
 
-const PAST: Record<string, string> = {
-  leading: 'led', teaching: 'taught', running: 'ran', building: 'built', making: 'made', writing: 'wrote', selling: 'sold', driving: 'drove', holding: 'held', keeping: 'kept',
-  taking: 'took', giving: 'gave', meeting: 'met', dealing: 'dealt', buying: 'bought', bringing: 'brought', overseeing: 'oversaw', setting: 'set', cutting: 'cut', finding: 'found', speaking: 'spoke'
-}
 /** "Managing a team" as something done: "Managed". Null for a word that only ends that way. */
 function done(t: string): string | null {
   const w = opener(t).toLowerCase()
   if (!/^[a-z]{3,}ing$/.test(w) || /^(?:evening|morning|during|including|outstanding|ongoing|spring|string|engineering|nursing|accounting|everything)$/.test(w)) return null
-  const past = PAST[w] ?? w.slice(0, -3).replace(/([^aeiou])y$/, '$1i') + 'ed'
-  return past[0].toUpperCase() + past.slice(1)
+  const stem = w.slice(0, -3)
+  const forms = [stem, `${stem}e`, stem.replace(/(.)\1$/, '$1')]
+  const past = forms.map((f) => PAST[f]).find(Boolean) ?? (forms.some(isAction) ? `${stem.replace(/([^aeiou])y$/, '$1i')}ed` : null)
+  return past && past[0].toUpperCase() + past.slice(1)
 }
 
 /** "Led a team…", "Reduced…": reads as the start of a bullet. */
@@ -102,10 +54,12 @@ export const WEAK = new RegExp(
   `^(?:responsible for|responsibilities (?:include|were)|duties (?:include|were)|tasked with|involved (?:in|with)|participated? in|work(?:ed)? on|(?:help|assist)(?:ed|s)?\\b(?!(?: (?!with\\b|in\\b|to\\b)\\S+){0,5} (?:${PEOPLE})\\b))`,
   'i'
 )
-const NUMBER = /\d|\b(?:one(?! of\b|-on)|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|dozens?|hundreds?|thousands?|millions?|billions?|half|halv(?:ed|ing)|doubl(?:ed|ing)|tripl(?:ed|ing)|twice)\b/i
+const NUMBER = /\d|\b(?:one(?! of\b|-on)|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|(?:a|one|two|three|four) (?:third|quarter|fifth|tenth)s?|dozens?|hundreds?|thousands?|millions?|billions?|half|halv(?:ed|ing)|doubl(?:ed|ing)|tripl(?:ed|ing)|twice)\b/i
 /** "In spring 2019" dates a bullet; it doesn't measure anything. */
 const DATED = /\b(?:in|since|by|during|until|from|of|through|spring|summer|fall|autumn|winter|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?),?\s+(?:19|20)\d\d\b/gi
-export const hasNumber = (t: string): boolean => NUMBER.test(t.replace(DATED, ''))
+/** A digit that is part of a name: "Year 7", "COVID-19", "Office 365", "B2B". */
+const NAMED = /\b(?:years?|grades?|class(?:es)?|levels?|key stages?|phase|tier|type|covid|office|windows|iso|bs)[ -]\d+\w*(?:(?:,| and| to|[-–]) ?\d+)*|\b(?:b2[bcg]|c2c|3d|2d|k-?12|24\/7|w-?[24]|i-?9|h1b)\b/gi
+export const hasNumber = (t: string): boolean => NUMBER.test(t.replace(DATED, '').replace(NAMED, ''))
 /** Not the I of "Phase I", "Accounting I" or "Level I trauma centre". */
 const FIRST_PERSON = /(?:^|[.,;:(]\s?|\b(?:that|when|where|which|as|and|but|while|what|because|if|so|before|after|since) )I\b(?! (?:and|or|to)\b)|\bI['’](?:m|ve|d|ll)\b|\bmy\b/
 /** The start of a bullet, to quote. */
@@ -119,14 +73,22 @@ const SOFTWARE =
 const OTHER_ENGINEER = /\b(?:civil|environmental|mechanical|electrical|chemical|structural|industrial|process|manufacturing|biomedical|aerospace|materials|petroleum|geotechnical|project|field|sales|quality|audio|sound|business|real estate|property|land|curriculum) (?:engineer|developer)/i
 
 const WORK_SECTION = /experience|employment|work|project|leadership|volunteer|appointments|positions/i
+/** Schools and papers have no results to show. */
+const noResults = (title: string): boolean => kindOf(title) === 'education' || /certif|award|honou?r|publication/i.test(title)
 
-const NOT_RESULTS = /education|certif|award|honou?r|publication|course|degree/i
+/** What a section is, whatever it is called. */
+const IS: Record<'Experience' | 'Education' | 'Skills', (s: Section) => boolean> = {
+  Experience: ({ title }) => /experience/i.test(title) || kindOf(title) === 'work',
+  // "Summary of Qualifications" is about the work.
+  Education: ({ title, kind }) => kindOf(title) === 'education' && (/educat/i.test(title) || (kind !== 'text' && kind !== 'skills' && !/summary|highlight|profile/i.test(title))),
+  Skills: ({ title, kind }) => /skill|technolog|competenc|expertise|strengths|proficienc|tech stack|^\W*(?:tools|software|it)\W*$/i.test(title) || (kind === 'skills' && !/language|interest|hobb/i.test(title))
+}
 
 /** Bullets where results belong; a dissertation note under Education is not one. */
 function allBullets(doc: ResumeDoc): string[] {
   const out: string[] = []
   for (const s of doc.data.sections)
-    if (s.kind === 'entries' && !NOT_RESULTS.test(s.title)) for (const e of s.items) out.push(...e.bullets.filter((b) => b.trim()))
+    if (s.kind === 'entries' && !noResults(s.title)) for (const e of s.items) out.push(...e.bullets.filter((b) => b.trim()))
   return out
 }
 
@@ -162,10 +124,9 @@ export interface Step {
 /** What a resume needs first, in the order most people fill it in. */
 export function firstSteps(doc: ResumeDoc): Step[] {
   const b = doc.data.basics
-  const entries = (re: RegExp, not = /^$/): Entry[] => doc.data.sections.flatMap((s) => (s.kind === 'entries' && re.test(s.title) && !not.test(s.title) ? s.items : []))
-  const work = entries(/./, NOT_RESULTS)
-  const school = entries(/education/i)
-  const skills = doc.data.sections.find((s) => /skill|technolog|competenc|expertise/i.test(s.title))
+  const work = doc.data.sections.flatMap((s) => (s.kind === 'entries' && s.title.trim() && !noResults(s.title) ? s.items : []))
+  const school = doc.data.sections.flatMap((s) => (s.kind === 'entries' && IS.Education(s) ? s.items : []))
+  const skills = doc.data.sections.find(IS.Skills)
   const bullets = allBullets(doc).length
   const named = (list: Entry[]): boolean => list.some((e) => e.title.trim() && e.subtitle.trim())
   const writeIn = work.find((e) => e.title.trim()) ?? work[0]
@@ -184,7 +145,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   const at = (tip: string, places: string[]): string => ((where[tip] = places), tip)
   const entriesOf = (keep: (title: string) => boolean): Entry[] => doc.data.sections.flatMap((s) => (s.kind === 'entries' && keep(s.title) ? s.items : []))
   const placesOf = (entries: Entry[], bad: (b: string) => boolean): string[] => entries.flatMap((e) => e.bullets.flatMap((b, i) => (b.trim() && bad(b) ? [bulletPlace(e.id, i)] : [])))
-  const scored = entriesOf((t) => !NOT_RESULTS.test(t))
+  const scored = entriesOf((t) => !noResults(t))
   const bullets = allBullets(doc)
   // Academic CVs list appointments without bullets; that is the convention, not a gap.
   const academic = doc.data.sections.some((s) => /publications/i.test(s.title))
@@ -215,7 +176,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
 
   // A project is often introduced by what it is ("Raft implementation in Go"); the
   // action-verb rule is for roles.
-  const roles = entriesOf((t) => !NOT_RESULTS.test(t) && !/project|portfolio|publication|talk/i.test(t))
+  const roles = entriesOf((t) => !noResults(t) && !/project|portfolio|publication|talk/i.test(t))
   const roleBullets = roles.flatMap((e) => e.bullets.filter((b) => b.trim()))
   const flat = roleBullets.filter((x) => !opensWithVerb(x))
   const strong = bullets.length - flat.length
@@ -276,13 +237,8 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
     ]
   })
 
-  const has = (re: RegExp): boolean => filled.some((s) => re.test(s.title))
-  const missingSections = [
-    ['Experience', /experience|employment|work|appointments|positions|career/i],
-    ['Education', /education/i],
-    // Academic CVs list publications in place of a skills block.
-    ...(academic ? [] : [['Skills', /skill|technolog|competenc|expertise/i]])
-  ].filter(([, re]) => !has(re as RegExp)).map(([n, re]) => ({ name: n as string, empty: doc.data.sections.find((s) => (re as RegExp).test(s.title)) }))
+  // Academic CVs list publications in place of a skills block.
+  const missingSections = (['Experience', 'Education', ...(academic ? [] : ['Skills' as const])] as const).filter((name) => !filled.some(IS[name])).map((name) => ({ name, empty: doc.data.sections.find(IS[name]) }))
   const fillIn = (m: (typeof missingSections)[number]): string =>
     m.empty ? at(`Fill in your “${m.empty.title}” section; it’s still empty.`, [place(m.empty.id, 'title')]) : at(`Add ${/^[AEIOU]/.test(m.name) ? 'an' : 'a'} “${m.name}” section.`, [`add:${m.name}`])
   // Outside engineering, listing no skills costs most under Skill coverage, so it is said there.
@@ -335,7 +291,7 @@ export function offlineScore(doc: ResumeDoc, layout: PdfLayout | null): OfflineS
   })
 
   // Other roles: what they list themselves. A CV with publications has none, by convention.
-  const skills = filled.filter((s) => /skill|technolog|competenc|expertise|strengths/i.test(s.title))
+  const skills = filled.filter(IS.Skills)
   const listed = skills.flatMap((s) => (s.kind === 'skills' ? s.items.map((r) => r.value || r.label) : s.kind === 'list' ? s.items.map((l) => l.text) : s.kind === 'text' ? [s.body] : s.items.map((e) => e.title))).flatMap((t) => t.split(/[,;•·|\n]/)).filter((t) => t.trim()).length
   cats.push({
     key: 'skills',
@@ -368,7 +324,7 @@ function askNumber(t: string, all: string[]): string | null {
 /** One short suggestion for the bullet being written, or null when it is fine. `all`: the bullets of the same entry. */
 export function bulletHint(text: string, all: string[], sectionTitle: string): string | null {
   const t = text.trim()
-  if (t.length < 25 || !WORK_SECTION.test(sectionTitle) || NOT_RESULTS.test(sectionTitle)) return null
+  if (t.length < 25 || !WORK_SECTION.test(sectionTitle) || noResults(sectionTitle)) return null
   if (WEAK.test(said(t))) return 'Say what you did: Led, Trained, Set up…'
   const first = opener(t)
   const verb = opensWithVerb(t)

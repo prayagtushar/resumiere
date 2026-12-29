@@ -2,7 +2,7 @@ import { Sidebar } from './components/Sidebar'
 import { pdfPageCount } from './lib/pdfText'
 import { findFit } from '../../shared/resume/fit'
 import { History } from './lib/history'
-import { plainLine, proseLines, putLine, slips, stillGoing, toProofread, type LineFix } from '../../shared/resume/slips'
+import { goesOnFrom, plainLine, proseLines, putLine, slips, stillGoing, toProofread, type LineFix } from '../../shared/resume/slips'
 import { changes, marker, withChanges, type Mark } from '../../shared/resume/marks'
 import { choices, ignoreList, meant, respell, spellTargets, texIgnoreList, texProse, typosIn, type Typo } from '../../shared/resume/spelling'
 import { MarksContext } from './components/form/Marks'
@@ -484,6 +484,13 @@ export default function App(): React.JSX.Element {
     setResume(r)
     // An offer to undo is about the change just before it; the next edit ends it.
     setToast((t) => (t?.action?.label === 'Undo' ? null : t))
+  }, [])
+  // What is typed in one box and in the next are two steps, however quickly one follows the other.
+  useEffect(() => {
+    const cut = (): void => history.current.cut()
+    document.addEventListener('focusin', cut)
+    window.addEventListener('rb-step', cut)
+    return () => (document.removeEventListener('focusin', cut), window.removeEventListener('rb-step', cut))
   }, [])
   /** `quiet` is for a step from a window in front: what changes behind it isn't gone to. */
   const stepHistory = useCallback((dir: 'undo' | 'redo', quiet = false) => {
@@ -1835,7 +1842,7 @@ export default function App(): React.JSX.Element {
   }, [mac, dialog === 'settings'])
   const prose = useMemo(() => (printed ? proseLines(printed.data) : []), [printed])
   const letterProse = useMemo(
-    () => letterBody.split('\n').filter((t) => t.trim() && !letterGaps(t).length).map((text) => ({ at: 'letter', under: '', text, past: false })),
+    () => letterBody.split('\n').flatMap((text, i, all) => (text.trim() && !letterGaps(text).length ? [{ at: 'letter', under: '', text, past: false, on: goesOnFrom(text, all[i - 1]) }] : [])),
     [letterBody]
   )
   const { proofs, reading, know } = useProofs(

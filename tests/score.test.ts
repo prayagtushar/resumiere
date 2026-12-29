@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blankData } from '../src/shared/resume/blank'
 import { renderers } from '../src/shared/resume/templates'
-import { bulletHint, firstSteps, isBlank, isDraft, offlineScore, type ScoreCategory } from '../src/shared/resume/score'
+import { bulletHint, firstSteps, hasNumber, isBlank, isDraft, offlineScore, type ScoreCategory } from '../src/shared/resume/score'
 import { ROLES, normalizeScore, scorePrompt, scoreSchema } from '../src/shared/resume/roles'
 import { sampleFor, samples } from '../src/shared/resume/samples'
 import type { ResumeDoc } from '../src/shared/resume/types'
@@ -273,4 +273,31 @@ it('asks when a job was and who it was for', () => {
   const early = structuredClone(samples.timeline)
   early.sections.push({ id: 'old', kind: 'entries', title: 'Earlier Experience', items: [{ id: 'o', title: 'Barista', subtitle: 'Copper Kettle', date: '', location: '', url: '', urlLabel: '', bullets: [] }] })
   expect(structure(early).tips).toEqual([])
+})
+
+describe('sections under other names, and other ways to put things', () => {
+  const tips = (d: ResumeDoc): string => offlineScore(d, full).categories.flatMap((c) => c.tips).join(' | ')
+  const renamed = (from: RegExp, to: string): ResumeDoc => {
+    const d = doc()
+    d.data.sections = d.data.sections.map((s) => (from.test(s.title) ? { ...s, title: to } : s))
+    return d
+  }
+  it('sees the skills, jobs and schools that are there', () => {
+    for (const t of ['Tech Stack', 'Tools', 'Software', 'Proficiencies', 'IT', 'What I use']) expect([t, offlineScore(renamed(/skill/i, t), full).total]).toEqual([t, offlineScore(doc(), full).total])
+    for (const t of ['Job History', 'Professional History', 'Teaching', 'Military Service']) expect([t, /Add an “Experience”/.test(tips(renamed(/experience/i, t)))]).toEqual([t, false])
+    for (const t of ['Qualifications', 'Academic Background', 'Schooling']) expect([t, /Add an “Education”/.test(tips(renamed(/education/i, t)))]).toEqual([t, false])
+    expect(tips({ ...doc(), data: { ...doc().data, sections: doc().data.sections.filter((s) => !/education/i.test(s.title)) } })).toContain('Add an “Education” section.')
+    expect(firstSteps(renamed(/education/i, 'Academic Background')).find((s) => s.label === 'Your education')!.done).toBe(true)
+  })
+  it('knows verbs of every trade, and how they are told of the past', () => {
+    const hint = (t: string): string | null => bulletHint(t, [t], 'Experience')
+    for (const t of ['Hit 120% of the sales target last year', 'Hung drywall in 40 new homes', 'Dug trenches for 3 miles of pipe', 'Flew 1,200 hours without an incident', 'Told 30 families the news each month', 'Chopped 60 lb of vegetables a day']) expect([t, hint(t)]).toEqual([t, null])
+    expect(['Sending invoices to 40 clients each month', 'Feeding 200 calves twice a day', 'Paying 60 suppliers on time', 'Shipping 300 parcels a day', 'Mopping 12 floors a night', 'Carrying loads of up to 40 kg'].map(hint)).toEqual(
+      ['Sent', 'Fed', 'Paid', 'Shipped', 'Mopped', 'Carried'].map((now, i) => `Write “${now}”, not “${['Sending', 'Feeding', 'Paying', 'Shipping', 'Mopping', 'Carrying'][i]}”.`)
+    )
+  })
+  it('counts numbers in words, and not those in names', () => {
+    for (const t of ['Managed forty staff', 'Cut waste by a third', 'Trained fifteen new hires', 'Led a team of eleven', 'Served 200 meals', 'Grew sales by two thirds']) expect([t, hasNumber(t)]).toEqual([t, true])
+    for (const t of ['Taught Year 7 and Year 8', 'Ran the COVID-19 ward', 'Moved the office to Office 365', 'Sold to B2B clients', 'Taught grades 3-5', 'Passed ISO 9001', 'Third shift lead']) expect([t, hasNumber(t)]).toEqual([t, false])
+  })
 })

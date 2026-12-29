@@ -184,3 +184,12 @@ describe('the Word page', () => {
     expect([...x.matchAll(/<w:p>([^]*?)<\/w:p>/g)].filter((m) => !m[1].includes('<w:t'))).toEqual([])
   })
 })
+
+it('Word has stars where they were typed, and bold and italic where they were meant', async () => {
+  const body = 'Got A*, A* and B at 5* schools, ***twice***, see [**my** site](https://a.example)'
+  const { xml, text } = docxText(await resumeToDocx({ basics: { name: 'Ana', headline: '', email: '', phone: '', location: '', links: [] }, sections: [{ id: 's', kind: 'text', title: 'Summary', body }] }))
+  expect(text).toContain('Got A*, A* and B at 5* schools, twice, see my site')
+  const run = (word: string): string => [...xml.matchAll(/<w:r>.*?<\/w:r>/gs)].map((m) => m[0]).find((r) => r.includes(`>${word}<`))!
+  expect(run('twice')).toMatch(/<w:b\/>.*<w:i\/>/s)
+  expect(run('my')).toMatch(/Hyperlink.*<w:b\/>|<w:b\/>.*Hyperlink/s)
+})

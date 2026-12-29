@@ -107,16 +107,25 @@ function bareUrl(url: string): string {
   return href(url, url.replace(/^https?:\/\//, '').split(/(?<=[/.\-_?&=])/).map(esc).join('\\allowbreak{}'))
 }
 
-export function inline(text: string): string {
+/** A star behind a letter or a digit is only a star, as in "Physics A*" and "a 4* hotel". */
+const BOLD = String.raw`(?:(?<![\p{L}\p{N}])\*\*|\*\*(?=[\p{L}\p{N}]))(?!\s)(.+?)\*\*(?!\*)`
+const ITALIC = String.raw`(?<![\p{L}\p{N}*])\*(?![\s*])((?:[^*]|\*\*)+?)\*(?![\p{L}\p{N}*])`
+/** What the form writes inside a text: **bold**, *italic*, [text](url) and bare links. */
+export const MARKS = new RegExp(String.raw`${BOLD}|${ITALIC}|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])`, 'gu')
+/** The words of a link can be bold as well, but have no link in them. */
+export const STYLES = new RegExp(`${BOLD}|${ITALIC}`, 'gu')
+/** Without the stars of bold and italic. */
+export const unstar = (text: string): string => text.replace(new RegExp(BOLD, 'gu'), '$1').replace(new RegExp(ITALIC, 'gu'), '$1')
+
+export function inline(text: string, marks = MARKS): string {
   const out: string[] = []
-  const re = /\*\*(.+?)\*\*|\*(.+?)\*|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/g
   let last = 0
-  for (const m of text.matchAll(re)) {
+  for (const m of text.matchAll(marks)) {
     out.push(escText(text.slice(last, m.index)))
-    if (m[1] !== undefined) out.push(`\\textbf{${inline(m[1])}}`)
-    else if (m[2] !== undefined) out.push(`\\textit{${inline(m[2])}}`)
+    if (m[1] !== undefined) out.push(`\\textbf{${inline(m[1], marks)}}`)
+    else if (m[2] !== undefined) out.push(`\\textit{${inline(m[2], marks)}}`)
     else if (m[5] !== undefined) out.push(bareUrl(m[5]))
-    else out.push(href(m[4], esc(m[3])))
+    else out.push(href(m[4], inline(m[3], STYLES)))
     last = m.index! + m[0].length
   }
   out.push(escText(text.slice(last)))

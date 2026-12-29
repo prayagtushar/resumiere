@@ -78,3 +78,37 @@ describe('putting a line right', () => {
     expect(slips(lines, proofs).map((f) => f.now)).toEqual(['Made sure guests were happy', 'Kept the books and their receipts'])
   })
 })
+
+describe('what only looks like a mistake', () => {
+  const same = (...lines: string[]): void => { for (const t of lines) expect(ruled(t, true), t).toBe(t) }
+  it('goes by the sound of a word, not by its letter', () => {
+    same('Completed a Udemy course', 'By a unanimous vote', 'As an heir to the firm', 'With an éclair', 'Ran an hors d’oeuvres station', 'As a Utah native', 'Led a Ukrainian team', 'Took a urine sample')
+    expect(['Paid an utility bill', 'Sold a umbrella', 'Joined an European firm', 'Took a hour'].map((t) => ruled(t, true))).toEqual(['Paid a utility bill', 'Sold an umbrella', 'Joined a European firm', 'Took an hour'])
+  })
+  it('knows words that are said twice, and what is counted with letters', () => {
+    same('Grilled mahi mahi for 180 covers', 'Made win win deals', 'Taught cha cha classes', 'Advised on (i) share sales, (ii) leases', 'Types i and ii', 'Nights, i.e. 10 to 6, i.e weekends')
+    expect(ruled('Worked in the the shop and managed managed it', true)).toBe('Worked in the shop and managed it')
+    expect(ruled('When i was there i’d help, and so did i.', true)).toBe('When I was there I’d help, and so did I.')
+  })
+  it('leaves a line that goes on from the one before, the points of a list and names that start small', () => {
+    same('de Vries, A. (2020)', 'van der Berg, J. (2020)')
+    const about = (body: string): ResumeData => ({ ...blankData(), sections: [{ id: 't', title: 'Summary', kind: 'text', body }, ...resume(entry('a', '2016 – 2019', ['Led a team', 'Kept the books', 'Ran the yard'])).sections] })
+    expect(slips(proseLines(about('Shift lead with eight years of\nexperience in cold stores and two\nforklift licenses.'), now))).toEqual([])
+    expect(slips(proseLines(about('I bring:\n- five years of nights\n- fluent Spanish'), now))).toEqual([])
+    expect(slips(proseLines(about('Shift lead for eight years.\nholds two licenses.'), now)).map((f) => f.now)).toEqual(['Holds two licenses.'])
+  })
+})
+
+describe('the past, or nothing', () => {
+  it('changes every verb of a line', () => {
+    expect(
+      ['Handle enquiries, orders and returns', 'Maintain records, files and reports', 'Provides care, support and supervision', 'Handle guest complaints and customer requests', 'Prepare and serve meals', 'Deliver parcels and collect signatures', 'Advise people who buy and sell homes', 'Advise landlords when they buy and sell flats'].map((t) => toPast(t))
+    ).toEqual([
+      'Handled enquiries, orders and returns', 'Maintained records, files and reports', 'Provided care, support and supervision', 'Handled guest complaints and customer requests', 'Prepared and served meals', 'Delivered parcels and collected signatures', 'Advised people who buy and sell homes', 'Advised landlords when they buy and sell flats'
+    ])
+  })
+  it('says nothing where it would leave one out, or make a verb of a thing', () => {
+    for (const t of ['Prepare sauces, chop vegetables and clean the kitchen', 'Assist customers in the fitting rooms and return clothes to the floor', 'Prepare the buffet, serve guests and clear tables', 'Provide support and help to residents', 'Test automation with Selenium', 'Care assistant at a home', 'Help desk support for 200 staff', 'Stock the dairy and produce sections', 'Care plans written for 24 residents', 'Test plans and test cases for 6 releases', 'Contact with 40 suppliers by phone'])
+      expect([toPast(t), toPast(t, true)], t).toEqual([null, null])
+  })
+})

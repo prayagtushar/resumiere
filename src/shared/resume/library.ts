@@ -1,6 +1,7 @@
 import { samePerson } from './details'
 import { copyFor } from './diff'
-import type { Entry, ResumeDoc } from './types'
+import { kindOf } from './headings'
+import type { Basics, Entry, ResumeDoc } from './types'
 
 export interface LibraryFile {
   name: string
@@ -20,15 +21,16 @@ export interface LibraryBullet {
 const norm = (t: string): string => t.toLowerCase().replace(/[*_]/g, '').replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim()
 
 /**
- * Bullets written in other resumes, for reuse in one entry: those from the
+ * Bullets written in other resumes of the same person, for reuse in one entry: those from the
  * same job first. Anything the entry already has, set aside included, is left out.
  */
-export function bulletLibrary(files: LibraryFile[], here: { title: string; subtitle: string; bullets: string[]; aside?: string[] }): LibraryBullet[] {
+export function bulletLibrary(files: LibraryFile[], here: { title: string; subtitle: string; bullets: string[]; aside?: string[] }, basics: Basics): LibraryBullet[] {
   const have = new Set([...here.bullets, ...(here.aside ?? [])].map(norm))
   const company = norm(here.subtitle)
   const title = norm(here.title)
   const out = new Map<string, LibraryBullet>()
-  for (const { name, doc } of files)
+  for (const { name, doc } of files) {
+    if (!samePerson(doc.data.basics, basics)) continue
     for (const s of doc.data.sections) {
       if (s.kind !== 'entries') continue
       for (const e of s.items) {
@@ -44,15 +46,14 @@ export function bulletLibrary(files: LibraryFile[], here: { title: string; subti
         }
       }
     }
+  }
   return [...out.values()].sort((a, b) => Number(b.same) - Number(a.same))
 }
 
-/** What a section is about, by its heading. */
-export function sectionKind(title: string): 'school' | 'project' | 'job' | 'entry' {
-  if (/educat|degree|school|course/i.test(title)) return 'school'
-  if (/project|portfolio|open.?source/i.test(title)) return 'project'
-  if (/experience|employ|work|career|intern|position|appoint/i.test(title)) return 'job'
-  return 'entry'
+/** What one entry of a section is called, by its heading. */
+export const sectionKind = (title: string): 'school' | 'project' | 'job' | 'entry' => {
+  const kind = kindOf(title)
+  return kind === 'education' ? 'school' : kind === 'projects' ? 'project' : kind === 'work' ? 'job' : 'entry'
 }
 
 export interface LibraryEntry {
@@ -69,13 +70,13 @@ const size = (e: Entry): number => [...e.bullets, ...(e.aside ?? [])].filter((b)
 /** Jobs, schools or projects of yours that other resumes have and this one doesn't, each with the most that was
  *  written about it. */
 export function entryLibrary(files: LibraryFile[], title: string, here: ResumeDoc): LibraryEntry[] {
-  const kind = sectionKind(title)
+  const kind = kindOf(title)
   const have = new Set(here.data.sections.flatMap((s) => (s.kind === 'entries' ? s.items.flatMap((e) => [e.id, called(e)]) : [])))
   const out = new Map<string, LibraryEntry>()
   for (const { name, doc } of files) {
     if (!samePerson(doc.data.basics, here.data.basics)) continue
     for (const s of doc.data.sections) {
-      if (s.kind !== 'entries' || (kind === 'entry' ? norm(s.title) !== norm(title) : sectionKind(s.title) !== kind)) continue
+      if (s.kind !== 'entries' || (kind ? kindOf(s.title) !== kind : norm(s.title) !== norm(title))) continue
       for (const e of s.items) {
         if (!e.title.trim() || have.has(e.id) || have.has(called(e))) continue
         const known = out.get(called(e))

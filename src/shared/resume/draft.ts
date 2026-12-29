@@ -1,5 +1,6 @@
 import { endsOf, goesOn, moment, span } from './dates'
-import { aiText, jobsIn, kindOf, unmark } from './exports'
+import { aiText, jobsIn, unmark } from './exports'
+import { kindOf } from './headings'
 import { gapsIn } from './gaps'
 import { jobLike } from './ideas'
 import { matchJob, shownBy, SKILLS, skillsLeftOut } from './jd'

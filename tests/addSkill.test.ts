@@ -34,3 +34,11 @@ describe('adding a skill a post asks for', () => {
     expect(after({}, 'labor cost')).toEqual({ Skills: 'Labor cost' })
   })
 })
+
+it('goes where it prints, not into a section that is hidden', () => {
+  const doc = resume({ Tools: 'Excel' })
+  doc.data.sections[0].hidden = true
+  const k = { name: 'QuickBooks', kind: 'tool', required: true, mentions: 1 } as Keyword
+  const next = addSkill(addSkill(doc, k), { ...k, name: 'SAP' })
+  expect(next.data.sections.map((s) => [s.hidden, s.kind === 'skills' && s.items.map((r) => r.value)])).toEqual([[true, ['Excel']], [undefined, ['QuickBooks, SAP']]])
+})

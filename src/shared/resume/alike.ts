@@ -62,6 +62,8 @@ export const withDates = (data: ResumeData, style: MonthStyle | null): ResumeDat
     // From the last to the first, so that the places of those before stay right.
     let after = ''
     for (const m of style ? monthsIn(date).reverse() : []) {
+      // "15 March 2020" has no such way with numbers that everybody reads the same.
+      if (style === 'number' && /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?$/i.test(date.slice(0, m.index))) continue
       const { month, year } = readMonth(m)
       // "June – August 2007" as numbers: June has the year of August.
       out = out.slice(0, m.index) + writeMonth(month, year || (style === 'number' ? after : ''), style!) + out.slice(m.index! + m[0].length)

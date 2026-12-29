@@ -1,6 +1,7 @@
 import { likeness } from './diff'
 import { proof } from './draft'
-import { kindOf, unmark } from './exports'
+import { unmark } from './exports'
+import { kindOf } from './headings'
 import { gapsIn } from './gaps'
 import { extractKeywords, shownBy, type KeywordMatch } from './jd'
 import { bulletLibrary } from './library'
@@ -91,7 +92,7 @@ export function written(data: ResumeData, post: string, keywords: KeywordMatch[]
     const others = entries.filter((x) => x !== e).map((x) => whereIs(x).toLowerCase())
     return [
       ...(e.aside ?? []).map((line) => ({ e, line, now: 'aside' as const })),
-      ...bulletLibrary(files, e)
+      ...bulletLibrary(files, e, data.basics)
         .filter((b) => b.same && (b.from.toLowerCase() === here || !others.includes(b.from.toLowerCase())))
         .map((b) => ({ e, line: b.text, now: { file: b.files[0] } }))
     ]

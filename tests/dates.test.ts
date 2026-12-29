@@ -67,3 +67,16 @@ describe('dates, however they are written', () => {
     for (const d of ['2019 – 2021', 'June 2019 – 2021', '2019', '2019 – Present']) expect([d, inMonths(d)]).toEqual([d, false])
   })
 })
+
+describe('dates without an end, however that is put', () => {
+  const at = new Date(2026, 8, 10)
+  it('go on, from where they start', () => {
+    for (const [d, from] of [['June 2021 onwards', 'June 2021'], ['June 2021 onward', 'June 2021'], ['From 2021', '2021'], ['From March 2021', 'March 2021'], ['2021+', '2021'], ['Since March 2019 (part-time)', 'March 2019']])
+      expect([d, goesOn(d), endsOf(d), ended(d, at)]).toEqual([d, true, [from, 'Present'], false])
+    for (const d of ['2021 – date', 'Mar 2019 - till date']) expect([d, goesOn(d), span(d, at)?.[1], ended(d, at)]).toEqual([d, true, month(2026, 9), false])
+    for (const d of ['From 2019 to 2021', 'from 2020 through 2022', 'Jan 2026 – Aug 2026']) expect([d, goesOn(d), ended(d, at)]).toEqual([d, false, true])
+  })
+  it('a contract until December isn’t over in September', () => {
+    expect([ended('Jun 2026 – Dec 2026', at), ended('Jun 2026 – Dec 2026', new Date(2027, 0, 2)), ended('2019 – 2026', at)]).toEqual([false, true, true])
+  })
+})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isUrl, makeLink, splitBullets, toggleMark } from '../src/shared/resume/editing'
+import { GLYPH, isUrl, makeLink, splitBullets, toggleMark } from '../src/shared/resume/editing'
 
 const at = (t: string): [string, number, number] => {
   const a = t.indexOf('‹')
@@ -19,6 +19,9 @@ describe('toggleMark', () => {
     ['Cut ***‹latency›*** by', '**', 'Cut *‹latency›* by'],
     ['Cut *‹latency›* by', '**', 'Cut ***‹latency›*** by'],
     ['Cut *‹latency›* by', '*', 'Cut ‹latency› by'],
+    // A star inside a word would only be a star.
+    ['Cut late‹nc›y by', '*', 'Cut *‹latency›* by'],
+    ['Java‹Script›', '**', 'Java**‹Script›**'],
     ['a ‹›b', '**', 'a **‹›**b'],
     ['a **‹›**b', '**', 'a ‹›b']
   ]
@@ -42,4 +45,12 @@ describe('splitBullets', () => {
   it('keeps figures at the start of a line', () => expect(splitBullets('40% faster builds\n2023 award')).toEqual(['40% faster builds', '2023 award']))
   it('ignores blank lines', () => expect(splitBullets('\n\nOne\n\ntwo\n')).toEqual(['One', 'two']))
   it('leaves one line alone', () => expect(splitBullets('Just text')).toEqual(['Just text']))
+})
+
+describe('signs in front of bullets', () => {
+  it('knows those of Word, of PDFs and of other lists', () => {
+    expect(splitBullets('•Managed a team\n○ Trained\n\uF0B7Wrote\n✓ Kept')).toEqual(['Managed a team', 'Trained', 'Wrote', 'Kept'])
+    expect(splitBullets('o\tOne\no\tTwo')).toEqual(['One', 'Two'])
+    for (const t of ['of the team', '*italic* words', '-5 degrees', '2023 award', 'over 40']) expect([t, GLYPH.test(t)]).toEqual([t, false])
+  })
 })

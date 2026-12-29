@@ -177,9 +177,19 @@ export function FindBar({ scroller, content, label, onReplaceAll }: Props) {
   const close = (): void => {
     const hit = hits[at]
     setOpen(false)
-    if (!hit || hit.el.closest('[inert]')) return
-    hit.el.focus({ preventScroll: true })
-    hit.el.setSelectionRange(hit.from, hit.to)
+    if (hit && !hit.el.closest('[inert]')) {
+      hit.el.focus({ preventScroll: true })
+      return hit.el.setSelectionRange(hit.from, hit.to)
+    }
+    // Nothing found: back to where the search began, or to the first box in sight.
+    const from = origin.current
+    if (from?.el.isConnected && !from.el.closest('[inert]')) {
+      from.el.focus({ preventScroll: true })
+      return from.el.setSelectionRange(from.at, from.at)
+    }
+    const top = scroller.current?.getBoundingClientRect().top ?? 0
+    const all = [...(scroller.current?.querySelectorAll<Box>('input.field, textarea.field, input.title-field') ?? [])].filter((b) => !b.closest('[inert]'))
+    ;(all.find((b) => b.getBoundingClientRect().top >= top) ?? all[0])?.focus({ preventScroll: true })
   }
   const swap = (): void => {
     const hit = hits[at]
@@ -187,9 +197,14 @@ export function FindBar({ scroller, content, label, onReplaceAll }: Props) {
     const { value } = hit.el
     // What was put in may hold the words again ("java" by "Java"): go on past it.
     const next = at + findIn(by, query).length
+    // Each press can be taken back by itself.
+    window.dispatchEvent(new Event('rb-step'))
     flushSync(() => put(hit.el, value.slice(0, hit.from) + by + value.slice(hit.to)))
     goTo(next)
+    back()
   }
+  /** With nothing left to replace, the button that was pressed is switched off: the focus goes to the search. */
+  const back = (): void => void requestAnimationFrame(() => (document.activeElement === document.body || document.activeElement?.matches(':disabled')) && input.current?.focus())
 
   if (!open) return null
   const keys = (e: React.KeyboardEvent, enter: () => void): void => {
@@ -236,7 +251,7 @@ export function FindBar({ scroller, content, label, onReplaceAll }: Props) {
           <button className="btn btn-outline shrink-0" disabled={!hits.length} onClick={swap}>
             Replace
           </button>
-          <button className="btn btn-outline shrink-0" disabled={!hits.length} onClick={() => onReplaceAll(query, by)}>
+          <button className="btn btn-outline shrink-0" disabled={!hits.length} onClick={() => (onReplaceAll(query, by), back())}>
             Replace all
           </button>
         </div>

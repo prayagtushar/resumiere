@@ -2,8 +2,14 @@ import { STREET } from './address'
 import { BIRTHDAY, HOME, homes, ID_NUMBERS } from './redact'
 import type { ResumeData, Section } from './types'
 
-const PERSONAL =
-  /^\W*(?:(?:date|year|place) of birth\b|d\.? ?o\.? ?b\.?\s*[:–-]|birth ?(?:date|year|place)\b|born(?: on| in)?\s*[:–-]?\s*\d|marital status\b|(?:gender|sex|religion|age|caste|category|blood group|mother tongue)\s*[:–-]\s*\S|(?:father|mother|husband|wife|spouse|guardian)(?:[’']?s)?(?: ?name\b|\s*[:–-]\s*\S)|name of (?:father|mother|husband|wife|spouse)\b|aged? \d\d\b\W*$)/i
+/** "Age: 25", "Age - 25" and "Age- 25", but not "Age-appropriate lessons" and "Mother-baby care". */
+const IS = String.raw`(?:\s*:|\s+[–-]|[–-](?=\s))\s*\S`
+const PERSONAL = new RegExp(
+  String.raw`^\W*(?:(?:date|year|place) of birth\b|d\.? ?o\.? ?b\.?\s*[:–-]|birth ?(?:date|year|place)\b|born(?: on| in)?\s*[:–-]?\s*\d|marital status\b|(?:gender|sex|religion|age|caste|category|blood group|mother tongue)${IS}|` +
+    String.raw`age[–-]\d\d\b|(?:gender|sex)[–-](?:male|female|m|f)\b|religion[–-](?:hindu|muslim|islam|christian|sikh|jain|buddhis)|(?:caste|category)[–-](?:general|gen|obc|sc|st|ews|open|ur)\b|(?:blood group|mother tongue)[–-]\w|` +
+    String.raw`(?:father|mother|husband|wife|spouse|guardian)(?:[’']?s)?(?: ?name\b|${IS})|name of (?:father|mother|husband|wife|spouse)\b|aged? \d\d\b\W*$)`,
+  'i'
+)
 
 /** "Passport No: Z1234567". */
 export const isSecret = (line: string): boolean => ID_NUMBERS.some((id) => line.search(id) >= 0)

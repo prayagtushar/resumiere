@@ -15,7 +15,7 @@ import { aiOff, aiReady, rulesNow } from '../lib/ai'
 import { Mended } from './Mended'
 import { FindBar } from './form/FindBar'
 import { RichText } from './form/RichText'
-import { Spinner } from './ui'
+import { Spinner, thenNext } from './ui'
 
 /** A letter in one of the other resumes. */
 export interface EarlierLetter {
@@ -356,7 +356,15 @@ export function LetterPane(p: Props) {
             <input data-letter-closing className="field" placeholder="Sincerely," value={letter.closing} onChange={(e) => set({ closing: e.target.value })} />
           </label>
           {tips.length > 0 && (
-            <ul className="space-y-1.5" data-testid="letter-tips">
+            <ul
+              className="space-y-1.5"
+              data-testid="letter-tips"
+              onClickCapture={(e) => {
+                const button = (e.target as Element).closest('button')
+                const around = e.currentTarget.parentElement
+                if (button) thenNext(button, e.currentTarget, 'button', () => around?.querySelector<HTMLElement>('[data-letter-body] textarea'))
+              }}
+            >
               {tips.map((t) => (
                 <li key={t.text} className="flex items-center gap-2 text-[12px] text-fg-muted">
                   <CircleAlert size={13} className="shrink-0 text-warning" />

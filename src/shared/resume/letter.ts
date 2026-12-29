@@ -102,7 +102,7 @@ export function renderLetter(raw: ResumeDoc, now = new Date()): string {
     esc(letterDate(doc, now)),
     toLines(letter).map(esc).join('\\\\\n'),
     inline(letter.greeting.trim()),
-    ...letterBlocks(letter.body).map((x) => ('list' in x ? bullets(x.list).trim() : x.lines.map(inline).join('\\\\\n'))),
+    ...letterBlocks(letter.body).map((x) => ('list' in x ? bullets(x.list).trim() : x.lines.map((t) => inline(t)).join('\\\\\n'))),
     `${letter.closing.trim() ? `${inline(letter.closing.trim())}\\\\[1.4em]\n` : ''}${esc(signedName(name))}`
   ].filter((p) => p.trim())
   return withFallback(`${head}\\par${beside ? '' : '\\vspace{20pt}'}

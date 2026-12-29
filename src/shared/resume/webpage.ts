@@ -2,26 +2,26 @@ import { townOnly } from './address'
 import { clean, visible } from './templates/common'
 import { isReferees, withoutPersonal } from './personal'
 import { eachPhone, PHONE } from './redact'
-import { linkTo, prettyUrl } from './tex'
+import { linkTo, MARKS, prettyUrl, STYLES, unstar } from './tex'
 import type { ResumeData, Section } from './types'
 
 const esc = (t: string): string => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
-const link = (url: string, label: string): string => {
+const link = (url: string, label: string, html = esc(label)): string => {
   const to = linkTo(url)
-  return to ? `<a href="${esc(to)}">${esc(label)}</a>` : esc(label)
+  return to ? `<a href="${esc(to)}">${html}</a>` : html
 }
 
 /** **bold**, *italic*, [text](url) and bare links. */
-function inline(text: string): string {
+function inline(text: string, marks = MARKS): string {
   let out = ''
   let last = 0
-  for (const m of text.matchAll(/\*\*(.+?)\*\*|\*(.+?)\*|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/g)) {
+  for (const m of text.matchAll(marks)) {
     out += esc(text.slice(last, m.index))
-    if (m[1] !== undefined) out += `<strong>${inline(m[1])}</strong>`
-    else if (m[2] !== undefined) out += `<em>${inline(m[2])}</em>`
+    if (m[1] !== undefined) out += `<strong>${inline(m[1], marks)}</strong>`
+    else if (m[2] !== undefined) out += `<em>${inline(m[2], marks)}</em>`
     else if (m[5] !== undefined) out += link(m[5], prettyUrl(m[5]))
-    else out += link(m[4], m[3])
+    else out += link(m[4], m[3], inline(m[3], STYLES))
     last = m.index! + m[0].length
   }
   return out + esc(text.slice(last))
@@ -162,7 +162,7 @@ export function toWebPage(raw: ResumeData, accent = '1E4E9C'): string {
   const name = b.name.trim() || 'Resume'
   const title = [name, b.headline.trim()].filter(Boolean).join(' – ')
   const summary = data.sections.find((s) => s.kind === 'text' && s.body.trim())
-  const about = summary?.kind === 'text' ? summary.body.replace(/\*+|\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim() : ''
+  const about = summary?.kind === 'text' ? unstar(summary.body.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')).replace(/\s+/g, ' ').trim() : ''
   const contact = [
     b.email.trim() && link(`mailto:${b.email.trim()}`, b.email.trim()),
     esc(townOnly(b.location)),

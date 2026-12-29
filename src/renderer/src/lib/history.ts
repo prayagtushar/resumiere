@@ -20,6 +20,10 @@ export class History<T> {
     this.last = step ? 0 : now
     this.future = []
   }
+  /** What comes next is a step of its own, however soon. */
+  cut(): void {
+    this.last = 0
+  }
   undo(current: T): T | null {
     const p = this.past.pop()
     if (p === undefined) return null

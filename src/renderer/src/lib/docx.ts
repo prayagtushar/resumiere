@@ -15,11 +15,11 @@ import {
   type ParagraphChild
 } from 'docx'
 import { layoutDocument } from 'docx/layout'
-import { MARKS, paragraphs } from '../../../shared/resume/exports'
+import { paragraphs } from '../../../shared/resume/exports'
 import { letterBlocks, letterHead } from '../../../shared/resume/letter'
 import type { Basics, Entry, PageSetup, ResumeData, ResumeDoc } from '../../../shared/resume/types'
 import { plainName, signedName } from '../../../shared/resume/name'
-import { linkTo, prettyUrl } from '../../../shared/resume/tex'
+import { linkTo, MARKS, prettyUrl, STYLES } from '../../../shared/resume/tex'
 import { STEP } from '../../../shared/resume/templates'
 import { clean, linkOnly, tidyAll, visible } from '../../../shared/resume/templates/common'
 
@@ -80,16 +80,16 @@ const plain = (text: string, style?: Style): TextRun[] =>
 /** A link Word can follow, or only its text when it goes nowhere. */
 function link(url: string, text: string, style?: Style): ParagraphChild[] {
   const to = linkTo(url)
-  return to ? [new ExternalHyperlink({ link: to, children: plain(text, { ...style, style: 'Hyperlink' }) })] : plain(text, style)
+  return to ? [new ExternalHyperlink({ link: to, children: runs(text, { ...style, style: 'Hyperlink' }, STYLES) })] : runs(text, style, STYLES)
 }
 
-function runs(text: string, style?: Style): ParagraphChild[] {
+function runs(text: string, style?: Style, marks = MARKS): ParagraphChild[] {
   const out: ParagraphChild[] = []
   let last = 0
-  for (const m of text.matchAll(MARKS)) {
+  for (const m of text.matchAll(marks)) {
     out.push(...plain(text.slice(last, m.index), style))
-    if (m[1] !== undefined) out.push(...runs(m[1], { ...style, bold: true }))
-    else if (m[2] !== undefined) out.push(...runs(m[2], { ...style, italics: true }))
+    if (m[1] !== undefined) out.push(...runs(m[1], { ...style, bold: true }, marks))
+    else if (m[2] !== undefined) out.push(...runs(m[2], { ...style, italics: true }, marks))
     else out.push(...link(m[4] ?? m[5], m[3] ?? m[5], style))
     last = m.index! + m[0].length
   }

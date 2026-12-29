@@ -102,10 +102,13 @@ describe('whose word it is', () => {
   })
   it('an employer’s in a post, but for what they say of themselves beside it', () => {
     expect(vouched(`I led 23 people. My number is 98400 12345.\n${post}\nInterested? Message me on 98400 12345`)).toMatchObject({ post: true, said: expect.stringMatching(/^I led 23 people\.\nMy number is +\.$/), reach: '' })
+    // Never from inside the post, and never a link.
+    expect(vouched(`${post}\nI have 40 people.\nTelemetry is a plus`).said).toBe('')
+    expect(vouched(`${post}\n${'I have 40 people and a lot to say about them. '.repeat(10)}`).said).toBe('')
     for (const l of ['I’m hiring 5 chefs for my kitchen.', 'I have 3 openings.', 'Form I-9 and 4 more forms', 'L&I has 12 offices', 'Coder I - 40 hours', 'Optimize I/O by 30%, i.e. a lot']) expect(vouched(`${l}\n${post}`).said, l).toBe('')
   })
   it('what the assistant said too, once they say yes', () => {
     expect(agreed('Yes, do that', 'Cut errors by 40%, call 503 555 0199')).toMatch(/^Cut errors by 40%, call\s*$/)
-    for (const no of ['No', 'Yes, but make it shorter and say that it was in the second year of the two', 'What about 30%?', 'Yes?']) expect(agreed(no, 'By 40%'), no).toBe('')
+    for (const no of ['No', 'Yes, but make it shorter', 'Yes and mention that it was in the second year of the two I have been there', 'What about 30%?', 'Yes?', 'ok, not that', 'Yes, only shorter', 'Sure, don’t say 40%']) expect(agreed(no, 'By 40%'), no).toBe('')
   })
 })

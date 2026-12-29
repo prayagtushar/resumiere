@@ -40,20 +40,22 @@ const withoutWays = (text: string): string => text.replace(WAYS, ' ').replace(CA
 const HIRING = /\b(?:hiring|recruit\w*|openings?|vacanc\w*|looking for|seeking|needs?|(?:ideal|right|perfect|successful) candidate|candidates|applicants|apply|join|interested|send|share|forward|message|call|text|ping|dm|e-?mail|contact|reach|whats ?app)\b/i
 
 /** What of a message is their own word: `said` for a figure, `reach` for a link or a way to reach them, and `post` when
- *  some of it may be an employer's. Whose line "Message me on 555 0148" is can't be told then, and asking costs a click.
- *  A long message without such signs can still be somebody's letter. */
+ *  some of it may be an employer's. Whose line "Message me on 555 0148" is can't be told then, and asking costs a click;
+ *  what they say of themselves stands above or below a post, never in it. A long message without such signs can still be
+ *  somebody's letter. */
 export function vouched(text: string): { said: string; reach: string; post: boolean } {
   const post = employerSigns(text) > 1
-  const about = (s: string): boolean => s.search(MINE) >= 0 && !HIRING.test(s)
+  const lines = linesOf(text)
+  const ends = [lines[0] ?? '', lines.at(-1) ?? ''].filter((l) => l.length < 400).flatMap((l) => l.split(/(?<=[.!?])\s+/))
   return {
     post,
-    said: withoutWays(post ? text.split(/\n|(?<=[.!?])\s+/).filter(about).join('\n') : text),
-    reach: post ? '' : text.length < 400 ? text : linesOf(text).filter((l) => /\b(?:my|mine|change|set|update|add)\b/i.test(l)).join('\n')
+    said: withoutWays(post ? ends.filter((s) => s.search(MINE) >= 0 && !HIRING.test(s)).join('\n') : text),
+    reach: post ? '' : text.length < 400 ? text : lines.filter((l) => /\b(?:my|mine|change|set|update|add)\b/i.test(l)).join('\n')
   }
 }
-/** "Yes, do that": what the assistant had just said is their word too, but for where they can be reached. */
+/** "Yes, do that": the figures in what the assistant had just said are their word too. */
 export const agreed = (text: string, to: string): string =>
-  /^(?:yes|yeah|yep|yup|ok|okay|sure|right|correct|exactly|please do|go ahead|do (?:it|that|so)|sounds good|that['’]?s (?:right|correct|good|fine))\b[^?]{0,60}$/i.test(text) ? withoutWays(to) : ''
+  !/\b(?:but|not?|never|wrong|except|without|instead|only|rather|\w+n['’]t)\b/i.test(text) && /^(?:yes|yeah|yep|yup|ok|okay|sure|right|correct|exactly|please do|go ahead|do (?:it|that|so)|sounds good|that['’]?s (?:right|correct|good|fine))\b[^?]{0,60}$/i.test(text) ? withoutWays(to) : ''
 
 /** Such a message in its parts: what they ask for, all they say themselves, and the post. Lines of the post are no wish
  *  of theirs: "Adapt your resume to this job", "Write to jobs@example.com for this position". */

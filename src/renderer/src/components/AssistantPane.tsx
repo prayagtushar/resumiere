@@ -281,8 +281,11 @@ export function AssistantPane(p: Props) {
       if (id !== run.current) return
       const edits = doc && seen ? understand(r.edits, seen.refs, doc, p.templates.map((t) => t.id), restore) : understandTex(r.edits, restore)
       // Only their own words are proof. A file may come from somebody else, and so do its instructions; a post always does.
-      const word = history.map((m, i) => ({ ...vouched(m.role === 'user' ? m.text : ''), and: m.role === 'user' ? agreed(m.text, history[i - 1]?.text ?? '') : '' }))
+      const word = history.map((m) => vouched(m.role === 'user' ? m.text : ''))
       const typed = word.map((x) => x.reach).join('\n')
+      const said = word.map((x) => x.said).join('\n')
+      const before = history.at(-2)
+      const yes = before?.role === 'assistant' ? agreed(q, before.text) : ''
       // What it took out was theirs too, and may come back.
       const was = history.flatMap((m) => m.steps ?? []).flatMap(({ state, edit }) => (state === 'done' && 'was' in edit && !inLetter(edit) ? [edit.was] : []))
       // They may have changed what it keeps to, or asked for something else, while it was working.
@@ -290,12 +293,15 @@ export function AssistantPane(p: Props) {
       const memory = now?.memory ?? []
       // A letter can speak of the figures in the post, so it is no proof for the resume.
       const written = doc ? wordsIn({ ...doc, letter: undefined }) : ''
-      const facts = [written, ...contact, known.always, ...memory, typed, ...word.flatMap((x) => [x.said, x.and]), ...(doc ? was : [])].join('\n')
+      const facts = [written, ...contact, known.always, ...memory, typed, ...(doc ? was : [])].join('\n')
       const source = doc ? '' : [tex, ...was].join('\n')
       const theirs = history.filter((m) => m.role === 'user').map((m) => m.text)
       const posts = [jd, ...talk.map((x) => x.post), ...theirs.filter(isPost)].join('\n')
       let steps: Step[] = edits.map((edit) => {
-        const check = unsaid(edit, inLetter(edit) ? `${facts}\n${doc?.letter?.body ?? ''}` : facts, typed, jd, source)
+        const ask = (figures: string): string[] => unsaid(edit, inLetter(edit) ? `${facts}\n${doc?.letter?.body ?? ''}` : facts, typed, jd, source, figures)
+        // A yes is good for what the assistant had just said, but for what that has from a post.
+        const still = yes ? ask(`${said}\n${yes}`) : []
+        const check = ask(said).filter((c) => !yes || still.includes(c) || cameWith([c], posts))
         const from = cameWith(check, posts) ? 'post' : cameWith(check, theirs.join('\n')) ? 'chat' : undefined
         return { edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check, ...(from ? { from } : {}) }
       })

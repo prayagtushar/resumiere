@@ -2,6 +2,7 @@
 
 use base64::Engine;
 use serde::Serialize;
+use std::time::Duration;
 
 /// A line of words: the middle of its left and right end, and its height. All are parts of the
 /// picture, counted from its top left; a page that lies crooked has crooked lines.
@@ -36,8 +37,30 @@ fn after_bullet(text: &str) -> Option<usize> {
         .then(|| mark.encode_utf16().count())
 }
 
+#[derive(Debug)]
+enum No {
+    /// macOS refuses while it is still getting its reader ready, which takes many seconds the first time.
+    NotYet,
+    Why(String),
+}
+
+/// Asks again after each of the waits, as long as the answer is "not yet".
+fn patiently<T>(waits: &[u64], ask: impl Fn() -> Result<T, No>) -> Result<T, String> {
+    let mut waits = waits.iter();
+    loop {
+        match (ask(), waits.next()) {
+            (Ok(read), _) => return Ok(read),
+            (Err(No::Why(why)), _) => return Err(why),
+            (Err(No::NotYet), Some(wait)) => std::thread::sleep(Duration::from_secs(*wait)),
+            (Err(No::NotYet), None) => {
+                return Err("macOS isn’t ready to read pictures yet. Try again in a minute.".into())
+            }
+        }
+    }
+}
+
 mod mac {
-    use super::{after_bullet, Seen};
+    use super::{after_bullet, patiently, No, Seen};
     use objc2::msg_send;
     use objc2::rc::{autoreleasepool, Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject};
@@ -48,6 +71,8 @@ mod mac {
     };
 
     const NO_READER: &str = "macOS couldn’t load its text recognition.";
+    /// In seconds.
+    const WAITS: [u64; 4] = [1, 2, 4, 8];
 
     pub fn read(file: &[u8], page: Option<usize>) -> Result<Vec<Seen>, String> {
         autoreleasepool(|_| unsafe {
@@ -56,7 +81,7 @@ mod mac {
                 Some(n) => draw(&file, n).ok_or("macOS couldn’t draw that PDF.")?,
                 None => file,
             };
-            look(&picture)
+            patiently(&WAITS, || look(&picture))
         })
     }
 
@@ -79,12 +104,13 @@ mod mac {
         image?.TIFFRepresentation()
     }
 
-    unsafe fn look(picture: &NSData) -> Result<Vec<Seen>, String> {
+    unsafe fn look(picture: &NSData) -> Result<Vec<Seen>, No> {
+        let none = || No::Why(NO_READER.into());
         if !load(ns_string!("/System/Library/Frameworks/Vision.framework")) {
-            return Err(NO_READER.into());
+            return Err(none());
         }
-        let request = AnyClass::get(c"VNRecognizeTextRequest").ok_or(NO_READER)?;
-        let handler = AnyClass::get(c"VNImageRequestHandler").ok_or(NO_READER)?;
+        let request = AnyClass::get(c"VNRecognizeTextRequest").ok_or_else(none)?;
+        let handler = AnyClass::get(c"VNImageRequestHandler").ok_or_else(none)?;
 
         // Accurate rather than fast, which is what a new request is set to.
         let request: Retained<AnyObject> = msg_send![request, new];
@@ -98,10 +124,13 @@ mod mac {
         let done: Result<(), Retained<NSError>> =
             msg_send![&handler, performRequests: &*requests, error: _];
         done.map_err(|e| {
-            format!(
+            if e.domain().to_string().starts_with("TextRecognition") {
+                return No::NotYet;
+            }
+            No::Why(format!(
                 "That picture couldn’t be read: {}",
                 e.localizedDescription()
-            )
+            ))
         })?;
 
         let found: Option<Retained<NSArray<AnyObject>>> = msg_send![&request, results];
@@ -158,6 +187,27 @@ mod tests {
         assert_eq!(after_bullet("• "), None);
     }
 
+    #[test]
+    fn asks_again_only_while_macos_gets_ready() {
+        let asked = std::cell::Cell::new(0);
+        let count = |then: u32, why: &dyn Fn() -> No| {
+            asked.set(0);
+            patiently(&[0; 3], || {
+                asked.set(asked.get() + 1);
+                if asked.get() < then {
+                    Err(why())
+                } else {
+                    Ok("read")
+                }
+            })
+        };
+        assert_eq!((count(3, &|| No::NotYet), asked.get()), (Ok("read"), 3));
+        let never = count(9, &|| No::NotYet).unwrap_err();
+        assert!(never.contains("Try again") && asked.get() == 4, "{never}");
+        let broken = count(3, &|| No::Why("no picture".into()));
+        assert_eq!((broken, asked.get()), (Err("no picture".into()), 1));
+    }
+
     /// `scan.jpg` is an invented resume, printed and laid down a little crooked.
     #[test]
     fn reads_a_crooked_scan() {
@@ -183,7 +233,9 @@ mod tests {
         let bullet = seen.iter().find(|l| l.text.starts_with("• Lead")).unwrap();
         assert!(bullet.words.unwrap() > bullet.x1 && bullet.words.unwrap() < bullet.x1 + 0.05);
         assert!(bullet.y2 < bullet.y1, "the right end lies higher");
-        assert!(mac::read(b"not a picture", None).is_err());
+        let asked = std::time::Instant::now();
+        let no = mac::read(b"not a picture", None).unwrap_err();
+        assert!(no.contains("couldn’t be read") && asked.elapsed() < Duration::from_secs(1));
     }
 
     /// The same page in a PDF, in black and white, packed the way fax machines and office scanners do.

@@ -472,8 +472,9 @@ export const GONE = ''
 
 /** Figures in it that neither the resume nor the person ever gave, and ways to reach them that they didn't type: a job
  *  post must not be able to send their calls elsewhere. A letter may speak of the figures in the post, but not
- *  of a phone number there. `tex` is the source, where a figure can also be a length. */
-export function unsaid(edit: Edit, known: string, typed = known, post = '', tex = ''): string[] {
+ *  of a phone number there. `tex` is the source, where a figure can also be a length. `figures` is what they say that is
+ *  good for a figure, and for nothing else. */
+export function unsaid(edit: Edit, known: string, typed = known, post = '', tex = '', figures = ''): string[] {
   const reach = (edit.do === 'change' && edit.spot.on === 'contact') || (edit.do === 'add' && edit.to.on === 'links')
   if (reach) return (edit.text ? typed.toLowerCase().includes(bare(edit.text)) : TAKE_OFF.test(typed)) ? [] : [edit.text || GONE]
   const now = edit.do === 'change' || edit.do === 'add' || edit.do === 'replace' ? edit.text : edit.do === 'addSection' ? [edit.title, ...edit.lines].join('\n') : edit.do === 'addEntry' ? [edit.entry.title, edit.entry.subtitle, edit.entry.date, edit.entry.location, ...edit.entry.bullets].join('\n') : ''
@@ -483,9 +484,9 @@ export function unsaid(edit: Edit, known: string, typed = known, post = '', tex 
     const theirs = (known.match(CALLABLE) ?? []).map(digits)
     const years = (t: string): boolean => /^(?:(?:19|20)\d\d\D*)+$/.test(t)
     const calls = (now.match(CALLABLE) ?? []).filter((c) => !years(c) && !theirs.some((k) => k.endsWith(digits(c)) || digits(c).endsWith(k)))
-    return [...new Set([...ways(now).filter((w) => !had.has(w)), ...calls, ...newNumbers(`${known}\n${post.replace(CALLABLE, ' ')}`, now.replace(CALLABLE, (c) => (years(c) ? c : ' ')))])]
+    return [...new Set([...ways(now).filter((w) => !had.has(w)), ...calls, ...newNumbers(`${known}\n${figures}\n${post.replace(CALLABLE, ' ')}`, now.replace(CALLABLE, (c) => (years(c) ? c : ' ')))])]
   }
-  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(`${known}\n${texWords(tex)}`, edit.do === 'replace' ? texWords(now) : now)])]
+  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(`${known}\n${figures}\n${texWords(tex)}`, edit.do === 'replace' ? texWords(now) : now)])]
 }
 
 /** Whether all that is asked about stands in a post, or in the message around one. */

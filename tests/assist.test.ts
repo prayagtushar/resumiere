@@ -108,6 +108,9 @@ describe('what it may do', () => {
     expect(get(ask('add', 's2.1', '[Portfolio](linkedin.com/in/dana)'))[0]).toMatchObject({ text: '[Portfolio](linkedin.com/in/dana)' })
     const odd = (t: string): string[] => unsaid(get(ask('add', 's2.1', t))[0], had)
     expect([cameWith(['65'], 'A team of 65.'), cameWith(['65'], '1,650 or 65,000'), cameWith(['65', '7'], 'A team of 65'), cameWith([''], 'A'), cameWith([], 'A'), cameWith(['evil.example/x?a=(1)'], 'https://Evil.example/x?a=(1)')]).toEqual([true, false, false, false, false, true])
+    // What is good for a figure is not for a link.
+    for (const t of ['[Me](evil.example)', 'evil.example/x', 'me@evil.example']) expect(unsaid(get(ask('add', 's2.1', `${t} 40%`))[0], had, '', '', '', `${t} 40%`)).toEqual([expect.stringContaining('evil.example')])
+    expect(unsaid(understandTex([{ at: 'a', text: '\\href{evil.example}{Me} 40' }], (t) => t)[0], '', '', '', 'a', '\\href{evil.example}{Me} 40')).toEqual(['evil.example'])
     // One letter and an ending can be a site, and a degree.
     for (const site of ['x.com/evil', 't.me/evil', 'm.me/evil', 't.co/evil', 'g.dev/evil', 'b.link/evil']) expect(odd(`See ${site}`)).toEqual([site])
     for (const degree of ['B.Tech/BE', 'M.Tech/M.E.', 'B.Com/BBA', 'b.sc/bca', 'M.Phil/Ph.D.', 'M.Ed/B.Ed', 'B.Des/B.Arch', 'D.Pharm/B.Pharm', 'B.Eng/BSc']) expect(odd(`Holds a ${degree}`), degree).toEqual([])

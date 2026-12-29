@@ -12,6 +12,8 @@ type Step = { edit: Edit; where: string; check: string[]; state?: 'done' | 'miss
 interface Msg {
   role: 'user' | 'assistant'
   text: string
+  /** The line of the resume they ask about. */
+  quote?: string
   steps?: Step[]
   remembered?: string[]
 }
@@ -27,8 +29,10 @@ interface Props {
   jd: string
   settings: Settings | null
   chatKey: string
-  /** Asked from elsewhere; a new number asks it again. A `start` is for them to finish. */
-  ask?: { text: string; n: number; start?: boolean } | null
+  /** Asked from elsewhere. With a `quote`, they say what about it. */
+  ask: { text: string; quote?: string } | null
+  /** Taken up: it isn't asked again, nor about another file. */
+  onAsked(): void
   /** Does them in one step. `undo` takes that step back, as long as nothing came after it. */
   onEdits(edits: Edit[]): { done: boolean[]; undo(): boolean }
   onInstructions?(text: string): void
@@ -49,7 +53,7 @@ const CHANGED_SINCE = 'You changed something since. Press ⌘Z to go back step b
 const load = (key: string): Msg[] => {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-    return Array.isArray(saved) ? saved.filter((m) => m && typeof m.text === 'string').map((m) => ({ ...m, steps: Array.isArray(m.steps) ? m.steps : undefined })) : []
+    return Array.isArray(saved) ? saved.filter((m) => m && typeof m.text === 'string').map((m) => ({ ...m, quote: typeof m.quote === 'string' ? m.quote : undefined, steps: Array.isArray(m.steps) ? m.steps : undefined })) : []
   } catch {
     return []
   }
@@ -60,6 +64,7 @@ export function AssistantPane(p: Props) {
   const storeKey = `rb-assistant:${p.chatKey}`
   const [msgs, setMsgs] = useState<Msg[]>(() => load(storeKey))
   const [draft, setDraft] = useState('')
+  const [quote, setQuote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [rules, setRules] = useState(false)
@@ -109,7 +114,7 @@ export function AssistantPane(p: Props) {
     if (!q || (busy && !instead)) return
     if (busy) stop()
     const id = ++run.current
-    const history: Msg[] = [...msgs, { role: 'user', text: q }]
+    const history: Msg[] = [...msgs, { role: 'user', text: q, ...(quote ? { quote } : {}) }]
     // "Undo that" needs nobody to think about it.
     const last = [...undos.current.keys()].at(-1)
     if (last !== undefined && UNDO.test(q)) {
@@ -119,6 +124,7 @@ export function AssistantPane(p: Props) {
     }
     setMsgs(history)
     setDraft('')
+    setQuote('')
     setRules(false)
     setBusy(true)
     setError(null)
@@ -127,21 +133,22 @@ export function AssistantPane(p: Props) {
     const seen = doc ? outline(doc) : null
     const keep = { always: settings?.instructions ?? '', here: doc?.instructions ?? '', memory }
     const talk = history.map((m) => (m.role === 'assistant' && m.steps?.length ? `${m.text}\n(${m.steps.length} edits: ${m.steps.filter((s) => s.state === 'done').length} made)` : m.text))
-    const { parts, restore } = holdBack([seen?.text ?? tex, ...talk], contact)
-    const turns: Turn[] = history.map((m, i) => ({ role: m.role, text: parts[i + 1] }))
+    const { parts, restore } = holdBack([seen?.text ?? tex, jd, ...talk, ...history.map((m) => m.quote ?? '')], contact)
+    const turns: Turn[] = history.map((m, i) => ({ role: m.role, text: parts[i + 2], quote: parts[i + 2 + history.length] }))
     try {
       const rid = crypto.randomUUID()
       request.current = rid
-      const { system, prompt } = assistantPrompt({ resume: parts[0], latex: !doc, jd, design, rules: rulesText(keep, contact), history: turns })
+      const { system, prompt } = assistantPrompt({ resume: parts[0], latex: !doc, jd: parts[1], design, rules: rulesText(keep, contact), history: turns })
       const r = await window.api.aiJson<{ reply?: string; edits?: Ask[]; remember?: string[] }>(system, prompt, ASSISTANT_SCHEMA, rid)
       if (id !== run.current) return
       const edits = doc && seen ? understand(r.edits, seen.refs, doc, p.templates.map((t) => t.id), restore) : understandTex(r.edits, restore)
       // A file may come from somebody else: a figure in its instructions is no proof.
-      const typed = history.filter((m) => m.role === 'user').map((m) => m.text).join('\n')
+      // Nor is a job post they pasted: those aren't their words.
+      const typed = history.filter((m) => m.role === 'user' && !isJobPost(m.text)).map((m) => m.text).join('\n')
       const facts = [seen?.text ?? tex, ...contact, keep.always, ...memory, typed].join('\n')
       let steps: Step[] = edits.map((edit) => ({ edit, where: doc ? whereIs(edit, doc) : 'LaTeX', check: unsaid(edit, facts, typed) }))
       if (direct) steps = carry(steps, (s) => !s.check.length, history.length)
-      const remembered = toRemember(r.remember, memory, q, seen?.text ?? tex)
+      const remembered = toRemember(r.remember, memory, isJobPost(q) ? '' : q, seen?.text ?? tex)
       if (remembered.length) void latest.current.onSettings({ memory: [...memory, ...remembered] })
       setMsgs((m) => [...m, { role: 'assistant', text: restore(String(r.reply ?? '')).trim() || (steps.length ? 'Done.' : 'I have nothing to add to that.'), ...(steps.length ? { steps } : {}), ...(remembered.length ? { remembered } : {}) }])
     } catch (e) {
@@ -174,19 +181,15 @@ export function AssistantPane(p: Props) {
     return true
   }
 
-  const asked = useRef(0)
   useEffect(() => {
     const { ask } = p
-    if (!ask || ask.n === asked.current || !ready) return
+    if (!ask || !ready) return
     const t = window.setTimeout(() => {
-      asked.current = ask.n
-      if (!ask.start) return void send(ask.text, true)
+      latest.current.onAsked()
+      if (!ask.quote) return void send(ask.text, true)
       setRules(false)
-      setDraft(ask.text)
-      requestAnimationFrame(() => {
-        box.current?.focus()
-        box.current?.setSelectionRange(ask.text.length, ask.text.length)
-      })
+      setQuote(ask.quote)
+      requestAnimationFrame(() => box.current?.focus())
     })
     return () => window.clearTimeout(t)
   }, [p.ask, ready])
@@ -220,6 +223,7 @@ export function AssistantPane(p: Props) {
               onClick={() => {
                 stop()
                 setMsgs([])
+                setQuote('')
                 setError(null)
                 undos.current.clear()
               }}
@@ -257,6 +261,7 @@ export function AssistantPane(p: Props) {
               m.role === 'user' ? (
                 <div key={at} className="anim-rise">
                   <div className={`ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3 py-2 text-[12.5px] leading-relaxed text-accent-fg [overflow-wrap:anywhere] ${m.text.length > 700 ? 'max-h-44 overflow-auto' : ''}`} tabIndex={m.text.length > 700 ? 0 : undefined}>
+                    {m.quote && <div className="mb-1 line-clamp-2 border-l-2 border-current pl-2 opacity-80">{m.quote}</div>}
                     {m.text}
                   </div>
                   {!p.jd.trim() && isJobPost(m.text) && (
@@ -322,11 +327,22 @@ export function AssistantPane(p: Props) {
         }}
       >
         <div className="mx-auto max-w-2xl">
+          {quote && (
+            <div className="anim-rise mb-2 flex items-start gap-2 text-[11.5px] text-fg-muted" data-testid="assistant-quote">
+              <span className="line-clamp-2 min-w-0 flex-1 border-l-2 border-accent pl-2 [overflow-wrap:anywhere]">
+                <span className="sr-only">About this line: </span>
+                {quote}
+              </span>
+              <button type="button" className="btn btn-icon h-6 w-6 shrink-0" aria-label="Don’t ask about this line" title="Don’t ask about this line" onClick={() => (setQuote(''), box.current?.focus())}>
+                <X size={12} />
+              </button>
+            </div>
+          )}
           <div className="relative">
             <textarea
               ref={box}
               className="field block max-h-40 min-h-[64px] resize-none pr-10 text-[12.5px]"
-              placeholder={p.doc ? 'Change my summary to…' : 'What should change in the LaTeX?'}
+              placeholder={quote ? 'What about this line?' : p.doc ? 'Change my summary to…' : 'What should change in the LaTeX?'}
               aria-label="Message to the assistant"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}

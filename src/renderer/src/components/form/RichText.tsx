@@ -6,7 +6,7 @@ import { newNumbers } from '../../../../shared/resume/applyEdit'
 import { isUrl, makeLink, toggleMark, type Edited } from '../../../../shared/resume/editing'
 import { gapsIn, type Gap } from '../../../../shared/resume/gaps'
 import { rewriteOnMac, type MacAction } from '../../../../shared/resume/onMac'
-import { redactContacts } from '../../../../shared/resume/redact'
+import { holdBack } from '../../../../shared/resume/assist'
 import { rulesNow } from '../../lib/ai'
 import { Spinner, useMenu } from '../ui'
 import { Marks } from './Marks'
@@ -123,8 +123,8 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
   const rewritten = async (action: AiAction): Promise<{ text: string } | { why: string }> => {
     if (onMac) return rewriteOnMac(window.api.askMac, action as MacAction, value, prose)
     // What goes to an AI app goes without the email address and phone number.
-    const { text, restore } = redactContacts(value)
-    const r = await window.api.aiRewrite({ action, text, target: action === 'tailor' ? jd.slice(0, 6000) : target, rules: rulesNow() })
+    const { parts, restore } = holdBack([value, action === 'tailor' ? jd.slice(0, 6000) : ''], [])
+    const r = await window.api.aiRewrite({ action, text: parts[0], target: parts[1] || target, rules: rulesNow() })
     if (!r.ok) throw r.error
     return { text: restore(r.text) }
   }

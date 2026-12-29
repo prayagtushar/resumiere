@@ -345,13 +345,14 @@ export default function App(): React.JSX.Element {
   settingsRef.current = settings
   texRef.current = tex
   /** Asked of the assistant from elsewhere. */
-  const [asked, setAsked] = useState<{ text: string; n: number; start?: boolean } | null>(null)
+  const [asked, setAsked] = useState<{ text: string; quote?: string } | null>(null)
+  // It was about the file that was open.
+  useEffect(() => setAsked(null), [doc?.key])
   useEffect(() => {
     if (pane === 'assistant' && aiOff(settings)) setPane('write')
   }, [pane, settings])
   const askAbout = useCallback((line: string) => {
-    const short = line.replace(/\*\*/g, '').trim()
-    setAsked((a) => ({ text: `About “${short.length > 140 ? `${short.slice(0, 138)}…` : short}”: `, n: (a?.n ?? 0) + 1, start: true }))
+    setAsked({ text: '', quote: line.replace(/\*\*/g, '').trim() })
     setPane('assistant')
   }, [])
   /** Who rewrites a line in the form. */
@@ -2860,7 +2861,7 @@ export default function App(): React.JSX.Element {
                   onOpenSettings={() => setDialog('settings')}
                   docKey={doc.key}
                   onTailor={() => {
-                    setAsked((a) => ({ text: TAILOR, n: (a?.n ?? 0) + 1 }))
+                    setAsked({ text: TAILOR })
                     setPane('assistant')
                   }}
                   onShow={(at) => reveal({ at })}
@@ -2880,6 +2881,7 @@ export default function App(): React.JSX.Element {
                   settings={settings}
                   chatKey={doc.path ?? doc.key}
                   ask={asked}
+                  onAsked={() => setAsked(null)}
                   onEdits={doEdits}
                   onInstructions={(text) => {
                     const { instructions: _was, ...rest } = resumeRef.current ?? resume!
@@ -2899,7 +2901,7 @@ export default function App(): React.JSX.Element {
                     else notify('That isn’t in the resume any more.', 'hint')
                   }}
                   onJobPost={(text) => {
-                    setJd(text)
+                    setJd(justPost(text))
                     notify('Kept with this resume.', false, { label: 'Show Job match', run: () => openReview('job') })
                   }}
                 />

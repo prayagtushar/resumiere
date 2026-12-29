@@ -107,7 +107,7 @@ export function understand(asks: unknown, refs: Refs, doc: Pick<ResumeDoc, 'data
     if (!a || typeof a !== 'object') continue
     const str = (v: unknown): string => (typeof v === 'string' ? restore(v).trim() : '')
     const [what, at, why] = [str(a.do).toLowerCase().replace(/[\s-]/g, '_'), str(a.at).replace(/^\[|\]$/g, ''), str(a.why)]
-    const text = str(a.text).replace(/^\s*(?:\[[\w.]+\]\s*)?(?:[-•]\s+)?/, '')
+    const text = str(a.text).replace(/^\s*(?:\[[\w.]+\](?!\()\s*)?(?:[-•]\s+)?/, '')
     const lines = (Array.isArray(a.lines) ? a.lines : []).map((l) => str(l).replace(/^[-•]\s+/, '')).filter(Boolean).slice(0, 30)
     const spot = refs.get(at)
     if (what === 'design') {
@@ -380,9 +380,10 @@ export function whereIs(edit: Edit, doc: Pick<ResumeDoc, 'data'>): string {
   return section(spot.id)
 }
 
-/** Email and web addresses in a text, also behind the words of a link, each written one way. */
+/** Email and web addresses in a text, also behind the words of a link, each written one way. A link is whatever the page
+ *  makes one of (`inline` in tex.ts), odd characters and all. */
 const ways = (text: string): string[] =>
-  [...text.matchAll(/\]\(([^()\s]+)\)|\\(?:href|url)\s*\{([^{}]+)\}|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|\b((?:https?:\/\/|www\.)[^\s{}<>)"]+)|(?<![\w@.])((?:[\w-]+\.)+[a-z]{2,}\/[^\s{}<>)"]+)/gi)].map((m) => (m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]).toLowerCase().replace(/^(?:mailto:|https?:\/\/)?(?:www\.)?|[/.,;:!?]+$/g, ''))
+  [...text.matchAll(/\]\(([^)\s]+)\)|\\(?:href|url|nolinkurl)\s*(?:\[[^\]]*\]\s*)?\{((?:[^{}]|\{[^{}]*\})+)\}|(https?:\/\/[^\s<>()]+|\bwww\.[^\s<>()]+)|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|(?<![\w@.])((?:[\w-]+\.)+[a-z]{2,}\/[^\s{}<>)"]+)/gi)].map((m) => (m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]).toLowerCase().replace(/^(?:mailto:|https?:\/\/)?(?:www\.)?|[/.,;:!?'"\\{}\]*]+$/g, ''))
 
 /** Figures in it that neither the resume nor the person ever gave, and ways to reach them that they didn't type: a job
  *  post must not be able to send their calls elsewhere. */
@@ -487,6 +488,8 @@ The resume is LaTeX source. Every edit has do "replace": at is an exact piece co
 export interface Turn {
   role: 'user' | 'assistant'
   text: string
+  /** The line of the resume they ask about. Its words aren't theirs to the assistant. */
+  quote?: string
 }
 
 /** What is sent: the resume with its names, the job post if there is one, and the last turns. */
@@ -495,7 +498,7 @@ export function assistantPrompt(given: { resume: string; latex: boolean; jd: str
   const fence = newId().replace(/[^a-z0-9]/gi, '').slice(0, 10)
   const talk = given.history
     .slice(-12)
-    .map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.text.slice(0, 6000)}`)
+    .map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.quote ? `(about this line of the resume: <<<${fence} ${m.quote.slice(0, 2000)} ${fence}>>>) ` : ''}${m.text.slice(0, 6000)}`)
     .join('\n\n')
   return {
     system: `${HONEST}\n${given.latex ? TEX_EDITS : FORM_EDITS}`,

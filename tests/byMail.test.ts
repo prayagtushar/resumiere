@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyAddress, askedReference, askedSubject, chatNumber, filledSubject, shownNumber, wholeNumber } from '../src/shared/resume/byMail'
+import { applyAddress, askedReference, askedSubject, chatNumber, filledSubject, referenceIn, shownNumber, wholeNumber } from '../src/shared/resume/byMail'
 
 describe('the address to apply at', () => {
   const at = (post: string): string | null => applyAddress(post)
@@ -135,6 +135,37 @@ describe('what the subject has to say', () => {
     expect(askedReference('Please quote reference HR/204 when applying.')).toBe('HR/204')
     expect(askedReference('Quoting ref: AB-1207')).toBe('AB-1207')
     expect(askedReference('Ask for a quote. Reference checks are required.')).toBe('')
+    for (const [post, ref] of [
+      ['Please quote reference no. 4471 in the subject line.', '4471'],
+      ['Send your resume with job no. 4471 in the subject line.', '4471'],
+      ['Please include job #18641 in the subject line.', '18641'],
+      ['Email your resume to jobs@alder.example, and include position code XM24038 in the subject line.', 'XM24038'],
+      ['Please reference Job ID 24735.', '24735'],
+      ['Reference requisition #001260 in the subject line.', '001260'],
+      ['Refer to job number 2649009.', '2649009'],
+      ['Send your resume with the job posting# 2021791 referenced in the subject line.', '2021791'],
+      ['Indicate the position reference code (Ref# RSPE322AM) for which you are applying.', 'RSPE322AM'],
+      ['Experience with posting 360 journal entries a month.', ''],
+      ['Works with reference to the 2023-24 budget.', ''],
+      ['You will work with the vacancy team in 2026.', '']
+    ])
+      expect([post, askedReference(post)]).toEqual([post, ref])
+  })
+  it('finds the number a post goes by', () => {
+    for (const [post, ref] of [
+      ['Nurse\nJob ID: 2024-23762\nWe care for people.', '2024-23762'],
+      ['Auto req ID: 416725BR\nBaker', '416725BR'],
+      ['REF: JOB-4319', 'JOB-4319'],
+      ['Job#: 2025796', '2025796'],
+      ['Vacancy reference: LC-2231. Send your CV to jobs@alder.example.', 'LC-2231'],
+      // What they ask to be quoted comes first.
+      ['Job ID: 2024-23762\nPlease quote reference HR/204.', 'HR/204'],
+      ['Job location: 960 Clear Lake Blvd', ''],
+      ['Req: 5-10 years of experience', ''],
+      ['References: 3 required', ''],
+      ['Posted 2026-12-20', '']
+    ])
+      expect([post, referenceIn(post)]).toEqual([post, ref])
   })
 })
 

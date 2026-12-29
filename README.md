@@ -99,8 +99,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   named after the job. Then track each one from preparing to offer. One you have sent keeps its job: paste the next post
   there, and that job gets a copy of its own. More about the same job can go over a short post, and the company, the link
   and the closing day stay. How they want you to apply is quoted from the post, so it isn't missed at the end of a long
-  one: rules about using AI, what the letter should say, references, one PDF, a vacancy that may close early. What the
-  app can do about it is one click from there.
+  one: rules about using AI, a cover letter and what it should say, references, one PDF, no phone calls, a vacancy that
+  may close early. What the app can do about it is one click from there.
 - **Save jobs from your browser.** LinkedIn, Indeed, Naukri and a few others show their jobs only to you, in your browser.
   File → Save Jobs from Your Browser puts a button in its bookmarks bar. One click on the page of a job, and the app comes
   up with the title, the employer and the post filled in, also when the job is open beside a list of others. It is a
@@ -272,7 +272,10 @@ bun run test         # includes a check that every template compiles offline to 
   field. Below are the text exactly as a parser gets it and a one-click ATS-safe layout.
 
 The rules live in `src/shared/resume/score.ts`, `checks.ts`, `slips.ts`, `alike.ts`, `ats.ts` and `jd.ts` (its words in
-`skillNames.ts`, the verbs that show them in `doing.ts`); `ownLines.ts` picks the lines worth using for a job and `readPost.ts` finds the title and the employer in a post, `askedFor.ts` what a recruiter wants to know in the email. The button for the browser is a bookmarklet in
+`skillNames.ts`, the verbs that show them in `doing.ts`); `ownLines.ts` picks the lines worth using for a job and `readPost.ts` finds the title and the employer in a post, `askedFor.ts` what a recruiter wants to know in the email.
+`howToApply.ts` quotes how they want you to apply. Its rules know the usual ways to put that; the others are recognized by a
+table of word weights (`asks.ts`), which is no AI and sends nothing anywhere. The sentences it learned from are in
+`eval/asks`, with the script that makes it and 600 more it has never seen: of 250 requests among them, 215 are found. The button for the browser is a bookmarklet in
 `src-tauri/src/button.html`: it opens a `resumiere://job` link with the page as simple HTML, `browser.rs` takes that in, and
 `sentPost` in `postPage.ts` finds the job in it. The assistant's edits, and what it is told, are in `assist.ts`. Any website can open such a link, so it only ever fills in a form.
 Text selected in any other app takes the same way in: `services.rs` answers its Services menu. What the Mac's

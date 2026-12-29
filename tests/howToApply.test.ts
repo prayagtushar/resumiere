@@ -94,11 +94,13 @@ describe('what a letter should say', () => {
     'In your cover letter, please describe your experience in fraud prevention.',
     'In your supporting statement, show how you meet the essential criteria.',
     'Address your cover letter to Dana Reed.',
-    'Please include a note on why you want to work with us.'
-  ])('%s', (s) => expect(about(s)).toBe('letter'))
-  it.each([
+    'Please include a note on why you want to work with us.',
+    // That there is to be one at all.
     'Please submit your resume and a cover letter.',
     'Please send your resume and cover letter to jobs@alderbakery.example.',
+    'Interested applicants should send a resume and cover letter to the address below.'
+  ])('%s', (s) => expect(about(s)).toBe('letter'))
+  it.each([
     'Draft cover letters and proposals for our clients.',
     'Explain our products to customers and answer their questions by e-mail.',
     'Tell us about yourself!',
@@ -175,14 +177,15 @@ describe('what to send, and where', () => {
     'Please don’t call us about your application.',
     'No walk-ins, please.',
     'LinkedIn applications will not be reviewed.',
-    'Please apply for one role only.'
+    'Please apply for one role only.',
+    'Incomplete applications will not be considered.',
+    'Only applications received before the closing date will be considered.'
   ])('%s', (s) => expect(about(s)).toBe('way'))
   it.each([
     'Good knowledge of office applications such as Word and Excel.',
     'Manage a portfolio of 40 accounts and share references with new clients.',
     'Add comments within the code and keep the job number on each order.',
     'We do not accept unsolicited resumes from agencies.',
-    'Incomplete applications will not be considered.',
     'If you need an accommodation, please do not apply online but call us.',
     'All applications will be reviewed by our team.',
     'Test subject lines for our email campaigns.',
@@ -199,7 +202,6 @@ describe('what to send, and where', () => {
     'This role includes closing shifts and early starts.',
     'Take your CV to the next level with our training.',
     // The last day is shown beside the job.
-    'Only applications received before the closing date will be considered.',
     'You must apply on or before June 3.',
     // Somebody's daily work.
     'Schedule interviews, email candidates and check references.',
@@ -251,7 +253,10 @@ describe('what does it in the app', () => {
     ['There is no need to send a cover letter.', null],
     ['Do not include references with your application.', null],
     ['Do not forget to include three references with your resume.', 'references'],
-    ['Upload your cover letter and resume as separate files, not as one PDF.', null],
+    ['Upload your cover letter and resume as separate files, not as one PDF.', 'letter'],
+    ['Upload your resume and a cover letter in PDF format.', 'letter'],
+    ['Please send a Word resume to Dana Reed.', 'word'],
+    ['We cannot open Word files.', null],
     ['Please do not combine your resume and cover letter into one PDF.', null],
     ['No phone calls, please.', null],
     ['We do not accept AI-generated cover letters.', null]
@@ -301,7 +306,7 @@ describe('the quotes', () => {
     ])
   })
   it('end a list at the next heading, and have it once', () => {
-    expect(howToApply('Required documents:\nResume\nCover letter\nThree references\nHow to apply\nApply on our site\nAbout us\nWe bake bread').map((w) => w.says)).toEqual(['Required documents: Resume, Cover letter, Three references'])
+    expect(howToApply('Required documents:\nResume\nCover letter\nThree references\nHow to apply\nApply on our site\nAbout us\nWe bake bread').map((w) => w.says)).toEqual(['Required documents: Resume, Cover letter, Three references', 'Apply on our site'])
     const list = 'Required documents:\n- Resume\n- Transcript of your last school'
     expect(howToApply(`${list}\n\nAbout us\nWe bake bread.\n\n${list}`)).toHaveLength(1)
   })

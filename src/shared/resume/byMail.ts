@@ -168,6 +168,16 @@ export function signedBy(post: string): string {
 /** "Thank you,\nCopper Kettle", from a post that says what it's like to work at Copper Kettle. */
 const isFirmIn = (post: string, name: string): boolean => new RegExp(`\\b(?:[Aa]t|[Jj]oin|[Jj]oining|[Aa]bout) (?:the )?${name}\\b|\\b${name}(?: is (?:hiring|a|an|the|one of)\\b| are\\b| (?:offers|provides|has|needs|welcomes)\\b)`).test(post)
 
-/** The number an employer asks to be quoted: "Please quote reference HR/204". */
-export const askedReference = (post: string): string =>
-  post.match(/\bquot(?:e|ing)\b[^.\n]{0,20}\b(?:ref(?:erence)?|job|vacancy|requisition)\b\.?(?:\s+(?:number|no\.?|code|id))?\s*:?\s*["“#]?((?=[\w/-]*\d)[A-Z0-9][A-Za-z0-9/-]{2,20})/i)?.[1] ?? ''
+/** What a job is known by: "HR/204", "2024-23762", "JC-427804". No year, no day, and not "5-10" years. */
+const JOB_CODE = '["“(]?((?=[\\w/-]*\\d)(?!(?:(?:19|20)\\d\\d|\\d{1,2}[/-]\\d{1,2}(?:[/-]\\d{2,4})?)(?![\\w/-]))[A-Z0-9][A-Za-z0-9/-]{2,20})'
+/** "job number", "Requisition ID", "Ref.", "vacancy". A job or a posting alone is no number: "with posting 360 entries". */
+const NUMBER_OF = '(?:(?:job|position|posting|tracking)[ .]*(?:(?:posting|req(?:uisition)?|ref(?:erence)?)[ .]*)?(?:id|number|no|code|ref(?:erence)?|#)|(?:vacancy|requisition|req|reference|ref|competition|announcement)[ .]*(?:id|number|no|code|ref(?:erence)?|#)?)'
+const ASKED = new RegExp(
+  `\\b(?:quot(?:e|ing)|includ(?:e|ing)|mention(?:ing)?|referenc(?:e|ing)|refer(?:ring)? to|stat(?:e|ing)|indicat(?:e|ing)|specify(?:ing)?|cit(?:e|ing)|put(?:ting)?|us(?:e|ing)|add(?:ing)?|with)\\b[^.\\n]{0,40}?\\b${NUMBER_OF}[ .:#-]*${JOB_CODE}`,
+  'i'
+)
+/** The number an employer asks to be quoted: "Please quote reference HR/204", "include job #18641 in the subject line". */
+export const askedReference = (post: string): string => post.match(ASKED)?.[1] ?? ''
+const LABELLED = new RegExp(`(?:^|\\n|[.;|•] )[ \\t*•|-]*(?:auto )?${NUMBER_OF}[ .]*(?:id|number|no|code)?[ .]*[:#][ :#]*${JOB_CODE}(?=[.,;)|]?(?:\\s|$))`, 'i')
+/** The same, or the one the post goes by: "Job ID: 2024-23762". Whoever reads the mail finds the job with it. */
+export const referenceIn = (post: string): string => askedReference(post) || (post.match(LABELLED)?.[1] ?? '')

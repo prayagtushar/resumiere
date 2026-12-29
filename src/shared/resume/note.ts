@@ -1,7 +1,7 @@
 import type { FormAnswer } from '../ipc'
 import { detailLines, detailsFor } from './askedFor'
 import { mentions, saysKind } from './company'
-import { applyAddress, askedReference, askedSubject, chatNumber, filledSubject, shownNumber, signedBy, wholeNumber } from './byMail'
+import { applyAddress, askedSubject, chatNumber, filledSubject, referenceIn, shownNumber, signedBy, wholeNumber } from './byMail'
 import { draftChat, draftMail } from './draft'
 import { daysSince, hasFollowed, interviewed, today, withStatus } from './job'
 import { greetingFor, isAnybody, letterGaps, letterText } from './letter'
@@ -70,7 +70,8 @@ export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = [])
   // What somebody wrote to a person there goes before an address for everybody.
   const to = `${job?.notes ?? ''} ${letter?.to ?? ''}`.match(EMAIL)?.[0].replace(/\.$/, '') ?? ''
   if (kind === 'apply' || kind === 'chat') {
-    const ref = askedReference(job?.post ?? '')
+    const known = referenceIn(job?.post ?? '')
+    const ref = role.includes(known) ? '' : known
     const signed = signedBy(job?.post ?? '')
     const from = saysKind(signed) || (company && (mentions(signed, company).length || mentions(company, signed).length)) ? '' : signed
     const asked = detailsFor(job?.post ?? '', data, answers)

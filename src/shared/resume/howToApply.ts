@@ -1,3 +1,5 @@
+import { asks } from './asks'
+
 /** What a post asks of whoever applies, apart from being able to do the job: what the letter should say, what to send along
  *  and in which form, and whether an AI may help. It stands near the end of a long text, and missing it can cost the job. */
 export interface Demand {
@@ -18,22 +20,49 @@ const HOUR = /\b[ap]\.m\.$/i
 const DAY = /^(?:\d|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)|[A-Z]{1,3}T\b)/
 /** What the list is called in the app already. */
 const LABEL = /^(?:(?:how to apply|to apply|application (?:process|instructions?|procedures?))|(?:please )?note|important)\s*[:–-]\s*(?=\S)/i
-/** With a label in front of it, a sentence is said to whoever applies. */
-function sentences(post: string): { s: string; told: boolean }[] {
-  const out: string[] = []
+/** The same as a line of its own, and what comes after that part of the post. */
+const HEAD =
+  /^\W*(?:how (?:to|do i|you can|can you) apply|to apply|applying|application (?:process|procedures?|instructions?|details|requirements|materials)|instructions? (?:to|for) (?:applicants?|candidates|applying)|(?:next|application) steps?)\b[^.!]{0,40}$/i
+const NEXT =
+  /^(?:how to\b|(?:to )?apply\b|about\b|who we|what we|why\b|benefits|perks|salary|pay\b|location|hours|working|responsibilities|duties|requirements|qualifications|skills|job\b|description|equal\b|contact(?! (?:details|info))|closing|deadline|we\b|our\b|if\b|please\b|note\b|it['’]?s\b|this\b|these\b|you\b|for (?:more|any)\b)/i
+const BULLET = /^(?:[-–•*·▪➢✓✔◦‣>\uF0B7\uF0A7\uF0D8]+|\(?\d{1,2}[.)]|o(?= ))\s*/
+/** Below these stands what the job is, and what it takes. */
+const THE_JOB =
+  /^\W*(?:(?:key|main|your|our|core|job|the|essential|preferred|required|minimum|basic|desired|primary|day[- ]to[- ]day) )*(?:responsibilities|duties|tasks|role|requirements|qualifications|skills|experience|benefits|perks|about you|what (?:you|we|the)\b|who you|you (?:will|have|are)\b|you['’](?:ll|re|ve)\b)[^.!]{0,40}$/i
+interface Said {
+  s: string
+  /** With a label or that heading in front of it, it is said to whoever applies. */
+  told: boolean
+  /** It stands in the list of what the job is. */
+  job: boolean
+}
+function sentences(post: string): Said[] {
+  const out: { part: string; under: string }[] = []
+  let under: 'told' | 'job' | '' = ''
+  // Whether something stands under that heading yet, and then a gap.
+  let [some, gap] = [false, false]
   for (const l of post.split(/\r?\n/)) {
-    const from = out.length
+    const line = l.trim()
+    const short = line.length < 60 && !/[.!?]$/.test(line)
+    const head = HEAD.test(line) ? 'told' : short && THE_JOB.test(line) ? 'job' : short && NEXT.test(line) ? '' : null
+    if (head !== null) [under, some, gap] = [head, false, false]
+    else if (line) {
+      // The list is over where the text goes on after a gap.
+      if (under === 'job' && gap && !BULLET.test(line)) under = ''
+      ;[some, gap] = [true, false]
+    } else gap = some
+    let before: (typeof out)[number] | undefined
     for (const part of l.split(ENDS)) {
-      const before = out.length > from ? out[out.length - 1] : ''
-      if (before && (SHORT.test(before) || (HOUR.test(before) && DAY.test(part)))) out[out.length - 1] = `${before} ${part}`
-      else out.push(part)
+      if (before && (SHORT.test(before.part) || (HOUR.test(before.part) && DAY.test(part)))) before.part += ` ${part}`
+      else out.push((before = { part, under }))
     }
   }
   return out
-    .map((t) => {
-      const s = t.replace(/\s+/g, ' ').replace(/^[\s*·–—>-]+|[\s*]+$/g, '')
+    .map(({ part, under }) => {
+      const s = part.replace(/\s+/g, ' ').replace(/^[\s*·–—>-]+|[\s*]+$/g, '')
       const said = s.replace(LABEL, '')
-      return { s: said === s ? s : said.charAt(0).toUpperCase() + said.slice(1), told: said !== s && /^(?:how to|to apply|application)/i.test(s) }
+      const label = said !== s && /^(?:how to|to apply|application)/i.test(s)
+      return { s: said === s ? s : said.charAt(0).toUpperCase() + said.slice(1), told: label || under === 'told', job: !label && under === 'job' }
     })
     .filter(({ s }) => s.length > 11 && s.length < 900)
 }
@@ -291,7 +320,7 @@ const SELLS = /\b(?:campaigns?|newsletters?|open rates?|A\/B|headlines?|landing 
 const WITH_IT = /\b(?:r[eé]sum[eé]|cv|bio-?data|cover ?letter|to (?:the|your|an?) interview|(?:two|three|four|five|\(?\d\)?) (?:\w+ ){0,2}(?:references|referees))\b|\S@\S/i
 /** Not before there is a job: "Send your certificates to HR once you are hired." */
 const LATER =
-  /\b(?:once|after|when|before|on)(?: \w+){0,3} (?:hired|start(?:ing| date)?|first day|join(?:ing)?)\b|\bupon (?:hire|joining|offer|appointment)\b|\bprior to\b[^.]{0,30}\b(?:offer|start|hire|employment|appointment)|\bselectees?\b|\bif you are recommended\b|\brequired for employment\b|\bsuccessful (?:candidates?|applicants?)\b|\bif successful\b|\b(?:subject|contingent) (?:to|on|upon)\b/i
+  /\b(?:once|after|when|before|on)(?: \w+){0,3} (?:hired|start(?:ing| date)?|first day|join(?:ing)?)\b|\b(?:once|after|when) (?:you|the contract)(?:['’]ve|['’]re| have| are| is)? (?:accept(?:ed)?|signed|here|on board|leave)\b|\bupon (?:hire|joining|offer|appointment)\b|\bprior to\b[^.]{0,30}\b(?:offer|start|hire|employment|appointment)|\bselectees?\b|\bif you are recommended\b|\brequired for employment\b|\bsuccessful (?:candidates?|applicants?)\b|\bif successful\b|\b(?:subject|contingent) (?:to|on|upon)\b/i
 /** Those are people one would send along to the job: "References are welcome". */
 const REFERRALS = /\breferences? (?:are |is |will be )?(?:also |most |highly |always )*(?:welcomed?|appreciated)\b|\bappreciate (?:your |some |any )?references\b|\b(?:revert|reply|back) with (?:some |any )?references\b/gi
 /** That it is needed at all, what the file is to be called, and what they don't open. */
@@ -378,6 +407,21 @@ const NOT_THIS =
 /** Most sentences are about the job, and have none of these. */
 const MAYBE = /appl(?:y|ication|icant)|r[eé]sum[eé]|\bcvs?\b|curriculum|bio-?data|letter|statement|criteria|specification|subject|submi|\bAI\b|\bAI-|GPT|LLM|language model|artificial|\bbots?\b|\bcalls?\b|instructions|considered|rolling basis|early|\bclosed?\b|portfolio|github|\bpdf\b|attach|your file|zip file|yourself|tell us|show us|\bwhy you\b|\bcontact\b|interview|walk[- ]?in|drop-?in|e-?mail|referenc|referees|\bsalary\b|\bctc\b|\bquote\b|\bjob (?:id|no|number|code)\b|requisition|\bpitch\b|linkedin|\bsamples?\b|transcript|certificat|\bphoto/i
 
+/** What such a sentence is about, by its words. */
+const ABOUT: [Demand['about'], RegExp][] = [
+  ['ai', /\b(?:AI|(?:chat ?)?GPT|LLMs?|(?:chat)?bots?|robots?|copilot|claude|gemini|grammarly|machines?)\b|language models?|artificial|generative/i],
+  ['letter', /\b(?:letters?(?! of (?:recommendation|reference))|statements?|notes?|paragraphs?|sentences|essays?|pitch|(?:few|two|three|couple of) lines|why you|introduc\w+ yourself|your own (?:words|voice|style))\b/i],
+  [
+    'files',
+    /\b(?:include|attach\w*|upload\w*|enclose|files?|pdfs?|word (?:document|format|file|resume)|docx?|cop(?:y|ies)|scan\w*|documents?|certificat\w*|transcripts?|mark ?sheets?|licen[cs]es?|portfolio|links?|samples?|photo\w*|pictures?|images?|head ?shots?|reel|recordings?|videos?|references?|referees?|passport|aadha?ar|proof|slips?|github|salary|ctc|notice period|subject|details)\b/i
+  ]
+]
+/** Who should apply, and what is only there to sound good: "Show us what you can do!" */
+const A_CALL = /^(?:please |kindly )?apply if\b|^(?:tell|show) us\b.{0,30}!$/i
+/** For all the other ways to say it: whether it sounds like one. It takes less where such things stand, and more among what the job is. */
+const sounds = ({ s, told, job }: Said): boolean =>
+  s.length <= LONGEST && !LATER.test(s) && !A_CALL.test(s) && !THEIRS.some((r) => r.test(s)) && asks(s) > (told ? -0.75 : job ? 1 : 0.25)
+
 const LONGEST = 240
 /** Of a long one, the part around what was found. */
 function cut(text: string, found: number, longest = LONGEST): string {
@@ -400,15 +444,17 @@ function cut(text: string, found: number, longest = LONGEST): string {
 /** "Required documents:" and what is listed below it, as one line. */
 const LIST =
   /^(?:(?:(?:required|necessary|supporting|application|requested) )+(?:documents?|materials?|attachments?|documentation)|(?:documents?|materials?|papers) (?:required|needed|to (?:carry|bring|submit|attach|upload))|what to (?:submit|send|include|bring|carry))\b[^.:]{0,40}:?$/i
-const LISTED = [WORDS.resume, WORDS.letter, WORDS.papers, WORDS.samples, WORDS.scripts]
-const BULLET = /^(?:[-–•*·▪➢✓✔◦‣>\uF0B7\uF0A7\uF0D8]+|\(?\d{1,2}[.)]|o(?= ))\s*/
-/** What comes next, where nothing marks the lines of the list. */
-const NEXT =
-  /^(?:how to\b|(?:to )?apply\b|about\b|who we|what we|why\b|benefits|perks|salary|pay\b|location|hours|working|responsibilities|duties|requirements|qualifications|skills|job\b|description|equal\b|contact(?! (?:details|info))|closing|deadline|we\b|our\b|if\b|please\b|note\b|for (?:more|any)\b)/i
+/** "… and submit the following:" */
+const FOLLOWING = /\b(?:the|all of the|any of the) following\b|\b(?:documents?|materials|items) (?:needed|required)\b|\brequired (?:documents|materials)\b/i
+const HANDED_IN = /\b(?:submit|upload|attach|includ|provid|send|bring|carry|need|requir)\w*\b/i
+const APPLYING = /\b(?:appl(?:y|ying|ications?|icants?)|r[eé]sum[eé]|cv|interview)\b/i
+const isList = (l: string): boolean => LIST.test(l) || (/:$/.test(l) && l.length < 400 && FOLLOWING.test(l) && HANDED_IN.test(l) && APPLYING.test(l))
+const LISTED = [WORDS.resume, WORDS.letter, WORDS.papers, WORDS.samples, WORDS.scripts, WORDS.pictures]
+const isPaper = (x: string): boolean => LISTED.some((r) => x.search(r) >= 0)
 function lists(post: string): { title: string; items: string[] }[] {
   const lines = post.split(/\r?\n/).map((l) => l.trim())
   return lines.flatMap((l, i) => {
-    if (!LIST.test(l)) return []
+    if (!isList(l)) return []
     const under: string[] = []
     let marked = false
     for (const x of lines.slice(i + 1, i + 14)) {
@@ -419,11 +465,15 @@ function lists(post: string): { title: string; items: string[] }[] {
         continue
       }
       // It ends where the text goes on, or at the next heading.
-      if (!x || x.length > 160 || /:$/.test(x) || (/[.!?]$/.test(x) && x.length > 90) || (under.length > 0 && item === x && (marked || NEXT.test(x)))) break
+      if (!x || x.length > 240 || /:$/.test(x) || (/[.!?]$/.test(x) && x.length > 90 && !isPaper(x)) || (under.length > 0 && item === x && (marked || NEXT.test(x)))) break
       marked ||= item !== x
       under.push(item.replace(/[.;,]+$/, ''))
     }
-    return under.length > 1 && under.some((x) => LISTED.some((r) => x.search(r) >= 0)) ? [{ title: l.replace(/:$/, ''), items: under }] : []
+    // Without bullets it is over where nothing more to hand in comes.
+    while (!marked && under.length && !isPaper(under[under.length - 1])) under.pop()
+    // "Click on Apply. You will be asked to upload the following:"
+    const title = l.replace(BULLET, '').replace(/:$/, '').split(/(?<=[.!?)])\s*(?=\p{Lu})/u).at(-1)!
+    return under.length > (LIST.test(l) ? 1 : 0) && under.some(isPaper) ? [{ title: title.length > 160 ? `…${title.slice(title.lastIndexOf(' ', title.length - 150) + 1)}` : title, items: under }] : []
   })
 }
 
@@ -439,7 +489,7 @@ function refused(says: string, what: RegExp): boolean {
 }
 const LETTER = new RegExp(WORDS.letter.source, 'i')
 const REFERENCES = /\b(?:references|referees)\b/i
-const WORD_FILE = /\b(?:in|as) (?:an? )?(?:(?:ms|microsoft)[ -]?)?word\b|\(word\)/i
+const WORD_FILE = /\b(?:in|as) (?:an? )?(?:(?:ms|microsoft)[ -]?)?word\b|\(word\)|\bword (?:documents?|docs?|files?|format|copy|version|r[eé]sum[eé]s?|cvs?)\b/i
 const ONE_FILE = /\b(?:one|a single|1) (?:\w+ ){0,2}(?:pdf|document|file|attachment)\b/i
 /** In the order they ask for it: "in Word format, with two references" is two things. */
 export function helpWith({ about, says }: Demand): Help[] {
@@ -452,6 +502,7 @@ export function helpWith({ about, says }: Demand): Help[] {
   if (letter && wants(ONE_FILE, /\bseparate\b/i)) helps.push([ONE_FILE, 'one file'])
   // "In Word or PDF" is no reason for Word.
   if (wants(WORD_FILE, /(?<!\bnot (?:in |as )?(?:an? )?)\bpdf\b/i)) helps.push([WORD_FILE, letter && !resume ? 'letter in word' : 'word'])
+  if (letter && !helps.some(([, h]) => h !== 'references') && !refused(says, LETTER)) helps.push([LETTER, 'letter'])
   return helps.sort((a, b) => says.search(a[0]) - says.search(b[0])).map(([, help]) => help)
 }
 
@@ -473,20 +524,28 @@ export function howToApply(text: string): Demand[] {
     for (const x of items) if (ofLetter(x, reader(x), true) >= 0) add({ about: 'letter', says: cut(x, 0), listed: true })
   }
   const listed = out.map((w) => w.says)
-  for (const { s, told } of sentences(post)) {
-    // One of a list is there already.
-    if (!MAYBE.test(s) || NOT_THIS.test(s) || listed.some((l) => l.includes(s.replace(/[.;,]+$/, '')))) continue
+  /** Those that only sound like one, and how much. */
+  const less = new Map<Demand, number>()
+  for (const said of sentences(post)) {
+    const { s, told } = said
+    // One of a list is there already, or most of it.
+    if (NOT_THIS.test(s) || listed.some((l) => l.includes(s.slice(0, 50).replace(/[\s.;,]+$/, '')))) continue
     const find = reader(s)
-    for (const [about, of] of KINDS) {
-      const at = of(s, find, told)
-      if (at < 0) continue
-      add({ about, says: cut(s, at) })
-      break
+    const [about, at] = (MAYBE.test(s) && KINDS.map(([about, of]) => [about, of(s, find, told)] as const).find(([, at]) => at >= 0)) || []
+    if (about) add({ about, says: cut(s, at!) })
+    else if (sounds(said)) {
+      const d: Demand = { about: ABOUT.find(([, r]) => r.test(s))?.[0] ?? 'way', says: s }
+      add(d)
+      less.set(d, asks(s))
     }
   }
   // What isn't allowed is what matters most.
   const ai = out.filter((w) => w.about === 'ai')
   const banned = ai.filter((w) => BANS.test(w.says))
+  const all = [...[...banned, ...ai.filter((w) => !banned.includes(w))].slice(0, 2), ...out.filter((w) => w.about !== 'ai')]
+  // Too many? Then without those it is least sure of.
+  const spare = all.filter((w) => !w.listed).length - MOST
+  const unsure = [...less].filter(([w]) => all.includes(w)).sort((a, b) => a[1] - b[1]).slice(0, Math.max(0, spare)).map(([w]) => w)
   let n = 0
-  return [...[...banned, ...ai.filter((w) => !banned.includes(w))].slice(0, 2), ...out.filter((w) => w.about !== 'ai')].filter((w) => w.listed || ++n <= MOST)
+  return all.filter((w) => !unsure.includes(w) && (w.listed || ++n <= MOST))
 }

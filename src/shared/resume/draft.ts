@@ -1,7 +1,7 @@
 import { endsOf, goesOn, moment, span } from './dates'
 import { aiText, jobsIn, unmark } from './exports'
 import { kindOf } from './headings'
-import { howToApply } from './howToApply'
+import { forLetter, howToApply } from './howToApply'
 import { gapsIn } from './gaps'
 import { jobLike } from './ideas'
 import { matchJob, shownBy, SKILLS, skillsLeftOut } from './jd'
@@ -291,7 +291,7 @@ export function draftChat(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role'
 
 /** What the post wants to read in the letter and only the person knows, in sentences with their [gaps]. */
 function wantedIn(post: string): string {
-  const asks = howToApply(post).filter((d) => d.about === 'letter').map((d) => d.says).join('\n')
+  const asks = howToApply(post).filter(forLetter).map((d) => d.says).join('\n')
   const time = asks.match(/\b(?:a|one) (?:time|situation|moment) (?:when |where |in which )?you\b[^.;:,?\n]{4,90}/i)?.[0].replace(/^one/i, 'a')
   return [
     time && `[About ${time}: what happened, what you did and how it ended, in two or three sentences.]`,

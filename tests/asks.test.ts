@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { asks, features, words } from '../src/shared/resume/asks'
 import { START, WEIGHTS } from '../src/shared/resume/asksTable'
-import { howToApply } from '../src/shared/resume/howToApply'
+import { forLetter, howToApply } from '../src/shared/resume/howToApply'
 
 const rows = (file: string): string[] => readFileSync(new URL(`../eval/asks/${file}`, import.meta.url), 'utf8').trim().split('\n')
 const found = (s: string): boolean => howToApply(s).length > 0
@@ -38,6 +38,19 @@ describe('what sounds like something whoever applies is asked', () => {
     expect(yes.filter(found).length / yes.length).toBeGreaterThan(0.75)
     expect(no.filter(found).length / no.length).toBeLessThan(0.08)
   })
+  it('goes to the letter where it is about what somebody writes', () => {
+    const about = (s: string): string | undefined => howToApply(s)[0]?.about
+    for (const s of ['Say in your cover note which of our two sites you would prefer.', 'Tell us why this job, why now.', 'Letters should be in English.']) expect([s, about(s)]).toEqual([s, 'letter'])
+    // A "please note" and somebody else's letter are no letter of theirs.
+    for (const s of ['Please note that applications must be received by 5 pm on Friday.', 'Please include a letter from your supervisor with your application.']) expect([s, about(s)]).not.toEqual([s, 'letter'])
+    expect(about('NO PHONE INQUIRIES PLEASE.')).toBe('way')
+    expect(about('Scanned copies of your forklift ticket should be sent with the form.')).toBe('files')
+  })
+  it('leaves out for whoever writes the letter that there is to be one', () => {
+    const news = (s: string): boolean => howToApply(s).some(forLetter)
+    for (const s of ['Please submit your resume and a cover letter.', 'COVER LETTER REQUIRED', 'Please email your resume and cover letter to jobs@alder.example.']) expect([s, news(s)]).toEqual([s, false])
+    for (const s of ['Please send your resume and a cover letter to Dana Reed.', 'A cover letter is optional.', 'Please do not send a cover letter.', 'Your cover letter should say why you like mornings.', 'Please attach a cover letter in English.']) expect([s, news(s)]).toEqual([s, true])
+  })
   it('takes less under "How to apply", and more among what the job is', () => {
     const says = (post: string): string[] => howToApply(post).map((d) => d.says)
     const visits = 'Visits to the yard are welcome on Saturday mornings.'
@@ -45,7 +58,8 @@ describe('what sounds like something whoever applies is asked', () => {
     expect(says(`We sell timber.\n\nHow to apply\n${visits}\n\nAbout us\n${visits}`)).toEqual([visits])
     const duty = 'Post vacancies on our careers page and archive the applications.'
     expect(says(duty)).toEqual([duty])
-    expect(says(`Your responsibilities:\n- Greet everybody who comes in\n- ${duty}`)).toEqual([])
+    const mine = 'Please attach a copy of your forklift ticket.'
+    expect(says(`Your responsibilities:\n- Greet everybody who comes in\n- ${duty}\n- Answer letters of complaint in your own words\n- ${mine}`)).toEqual([mine])
     // The list is over where the text goes on.
     expect(says(`Responsibilities\n\nGreet everybody who comes in.\n\nPlease only submit ONE application.`)).toEqual(['Please only submit ONE application.'])
   })

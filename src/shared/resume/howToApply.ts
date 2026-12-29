@@ -172,7 +172,7 @@ const TO_YOU = [
   /\b(?:please|kindly|to apply|applying|to be considered|walk[- ]?in|yourself|tell us|show us)\b|\bapply (?:by|with|online|now|today|via|through|at)\b/i,
   /\binterested(?=[,:]| (?:please|kindly|applicants?|candidates?|persons?|people|parties|individuals?|in (?:this|the|applying|joining))\b)/i,
   /\b(?:applicants?|candidates?|applications?|r[eé]sum[eé]s?|cvs?|letters?|files?|documents|attachments?|references|referees|portfolio|submissions?)(?: [\w/-]+){0,3} (?:should|must|may|can(?:not)?|will|won['’]t|need to|have to|(?:is|are) (?:to|not|asked|required|requested|expected|invited|encouraged|accepted|optional))\b/i,
-  /\bapplicants?\b[^.]{0,120}\bmust (?:attach|submit|provide|include|upload|send)\b/i
+  /\b(?:applicants?\b[^.]{0,120}\bmust|you (?:must|should|(?:will )?need to|have to)(?: also)?) (?:attach|submit|provide|include|upload|send|bring)\b|\bat the time of application\b/i
 ]
 const toYou = (s: string): boolean => TO_YOU.some((r) => r.test(s))
 /** A day's work, and those it is done for: "Review resumes", "Help students write a cover letter". */
@@ -410,7 +410,11 @@ const MAYBE = /appl(?:y|ication|icant)|r[eé]sum[eé]|\bcvs?\b|curriculum|bio-?d
 /** What such a sentence is about, by its words. */
 const ABOUT: [Demand['about'], RegExp][] = [
   ['ai', /\b(?:AI|(?:chat ?)?GPT|LLMs?|(?:chat)?bots?|robots?|copilot|claude|gemini|grammarly|machines?)\b|language models?|artificial|generative/i],
-  ['letter', /\b(?:letters?(?! of (?:recommendation|reference))|statements?|notes?|paragraphs?|sentences|essays?|pitch|(?:few|two|three|couple of) lines|why you|introduc\w+ yourself|your own (?:words|voice|style))\b/i],
+  [
+    'letter',
+    // "Please note that …" and "a letter from your supervisor" are something else.
+    /\b(?:letters?(?! (?:of (?:recommendation|reference|disability)|from|signed|dated))|statements?|(?:an?|the|your|short|brief|cover(?:ing)?|personal) (?:\w+ )?notes?|(?:your|in the|cover|intro) (?:whatsapp )?(?:message|mail|e-?mail)|paragraphs?|sentences|essays?|write-up|pitch|(?:few|two|three|couple(?: of)?) lines|tell us|let us know|write to us|explain|describe|address it|words|why you|introduc\w+|your own (?:voice|style))\b/i
+  ],
   [
     'files',
     /\b(?:include|attach\w*|upload\w*|enclose|files?|pdfs?|word (?:document|format|file|resume)|docx?|cop(?:y|ies)|scan\w*|documents?|certificat\w*|transcripts?|mark ?sheets?|licen[cs]es?|portfolio|links?|samples?|photo\w*|pictures?|images?|head ?shots?|reel|recordings?|videos?|references?|referees?|passport|aadha?ar|proof|slips?|github|salary|ctc|notice period|subject|details)\b/i
@@ -418,9 +422,10 @@ const ABOUT: [Demand['about'], RegExp][] = [
 ]
 /** Who should apply, and what is only there to sound good: "Show us what you can do!" */
 const A_CALL = /^(?:please |kindly )?apply if\b|^(?:tell|show) us\b.{0,30}!$/i
-/** For all the other ways to say it: whether it sounds like one. It takes less where such things stand, and more among what the job is. */
+/** For all the other ways to say it: whether it sounds like one. That takes less where such things stand. Among what the job is,
+ *  "Answer letters in your own words" is a duty, unless it says that whoever applies is meant. */
 const sounds = ({ s, told, job }: Said): boolean =>
-  s.length <= LONGEST && !LATER.test(s) && !A_CALL.test(s) && !THEIRS.some((r) => r.test(s)) && asks(s) > (told ? -0.75 : job ? 1 : 0.25)
+  s.length <= LONGEST && !LATER.test(s) && !A_CALL.test(s) && !THEIRS.some((r) => r.test(s)) && (!job || toYou(s)) && asks(s) > (told ? -0.75 : job ? 1 : 0.25)
 
 const LONGEST = 240
 /** Of a long one, the part around what was found. */
@@ -488,6 +493,16 @@ function refused(says: string, what: RegExp): boolean {
   return no ? !/\bwithout\b/i.test(no[0]) : !/\bwithout [^.,]{0,20}$/i.test(before) && /^[^.;:!?,]{0,30}(?:\bnot|n['’]t) (?:be )?(?:accept|requir|need|necess|read|review|consider)/i.test(after)
 }
 const LETTER = new RegExp(WORDS.letter.source, 'i')
+/** "Please submit your resume and a cover letter" has no other words than these. */
+const USUAL = new Set(
+  `a all along also an and any applicant applicants application applications apply applying are as at attach attached be below by can candidate candidates considered consideration copy current cv cvs
+  email enclose enclosed encouraged essential following for form forward here if in include included including interested is it job kindly letter link mail mandatory may me must needed of on online or our page
+  please position post posting provide qualified required resume resumes role send sending should submit submitted submitting the their this through to updated upload us via we website welcome will with you your`.split(/\s+/)
+)
+const isUsual = (s: string): boolean =>
+  (s.replace(/\S+@\S+|\bhttps?:\S+|\bwww\.\S+/g, ' ').replace(new RegExp(LETTER.source, 'gi'), ' ').toLowerCase().replace(/é/g, 'e').match(/[\p{L}\d]+/gu) ?? []).every((w) => USUAL.has(w))
+/** It is of use to whoever writes the letter. That there is to be one is no news by then. */
+export const forLetter = (d: Demand): boolean => d.about === 'letter' && !isUsual(d.says)
 const REFERENCES = /\b(?:references|referees)\b/i
 const WORD_FILE = /\b(?:in|as) (?:an? )?(?:(?:ms|microsoft)[ -]?)?word\b|\(word\)|\bword (?:documents?|docs?|files?|format|copy|version|r[eé]sum[eé]s?|cvs?)\b/i
 const ONE_FILE = /\b(?:one|a single|1) (?:\w+ ){0,2}(?:pdf|document|file|attachment)\b/i

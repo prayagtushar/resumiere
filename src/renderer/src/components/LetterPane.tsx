@@ -7,7 +7,7 @@ import { newNumbers } from '../../../shared/resume/applyEdit'
 import { letterParts } from '../../../shared/resume/assist'
 import { aiText, canDraft } from '../../../shared/resume/exports'
 import { replaceAll } from '../../../shared/resume/find'
-import { howToApply } from '../../../shared/resume/howToApply'
+import { forLetter, howToApply } from '../../../shared/resume/howToApply'
 import { gapsIn, greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
 import { sentOn } from '../../../shared/resume/job'
 import { employersOf, pastOf, renamed, reuseLetter, type Former, type Slip } from '../../../shared/resume/letterReuse'
@@ -125,7 +125,7 @@ export function LetterPane(p: Props) {
     }
   }
   const facts = canDraft(doc.data)
-  const says = useMemo(() => howToApply(job.post).filter((d) => d.about === 'letter' || (d.about === 'ai' && !aiOff(p.settings))), [job.post, p.settings])
+  const says = useMemo(() => howToApply(job.post).filter((d) => forLetter(d) || (d.about === 'ai' && !aiOff(p.settings))), [job.post, p.settings])
   const start = async (): Promise<void> => {
     const body = facts ? (await import('../../../shared/resume/draft')).draftLetter(doc.data, job) : letterOutline(job)
     p.onChange(newLetter(body), true)

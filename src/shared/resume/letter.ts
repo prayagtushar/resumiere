@@ -1,7 +1,7 @@
 import { streetOf } from './address'
 import { mentions, saysKind } from './company'
 import { aiNote, aiText, sealer, unmark } from './exports'
-import { howToApply } from './howToApply'
+import { forLetter, howToApply } from './howToApply'
 import { holdBack } from './redact'
 import { renderResume, TEXT_SIZES, withFallback } from './templates'
 import { signedName } from './name'
@@ -151,7 +151,7 @@ Rules:
   const draft = doc.letter?.body.trim()
   const seal = sealer()
   // Far down in a long post, or further than is sent of it.
-  const asked = howToApply(job.post).filter((d) => d.about === 'letter').map((d) => d.says)
+  const asked = howToApply(job.post).filter(forLetter).map((d) => d.says)
   // In one pass, so a detail typed into the draft or the post is hidden like the rest. Before the marks go around it, or
   // an address at the end of a line would take one of them along.
   const { parts, restore } = holdBack(

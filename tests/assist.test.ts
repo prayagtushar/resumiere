@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assistantPrompt, carryOut, carryOutAll, holdBack, outline, rulesText, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit } from '../src/shared/resume/assist'
+import { assistantPrompt, carryOut, carryOutAll, holdBack, outline, placeOf, rulesText, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit } from '../src/shared/resume/assist'
 import { fileText, parseResume, resumeLosses } from '../src/shared/resume/parse'
 import type { Entry, ResumeDoc } from '../src/shared/resume/types'
 
@@ -94,7 +94,10 @@ describe('what it may do', () => {
     expect(unsaid(mine, text, 'My number is now 503 555 0199')).toEqual([])
     expect(unsaid(planted, `${text}\n(900) 555-0666`, 'Tailor it')).toEqual(['(900) 555-0666'])
     const [line] = get(ask('add', 's2.1', 'Write to me at boss@evil.example or https://evil.example/x'))
-    expect(unsaid(line, text)).toEqual(['boss@evil.example', 'https://evil.example/x'])
+    expect(unsaid(line, text)).toEqual(['boss@evil.example', 'evil.example/x'])
+    const [link] = get(ask('add', 's2.1', 'See my [Portfolio](evil.example/x)'))
+    expect(unsaid(link, `${text} https://my.evil.example/x`)).toEqual(['evil.example/x'])
+    expect(unsaid(link, `${text} https://evil.example/x/`)).toEqual([])
     expect(unsaid(understandTex([{ at: 'a', text: '\\href{mailto:x@evil.example}{Mail}' }], (t) => t)[0], 'a')).toEqual(['x@evil.example'])
     expect(d.data.basics).toMatchObject({ phone: '503 555 0199', email: 'new@mail.example', links: [{ url: 'linkedin.com/in/dana-w' }] })
   })
@@ -114,6 +117,12 @@ describe('what it may do', () => {
     const d = after(ask('design', 'template', 'Classic'), ask('design', 'color', '#1a2b3c'), ask('design', 'size', 'small'), ask('design', 'spacing', 'snug'), ask('design', 'one page', 'on'))
     expect(d).toMatchObject({ template: 'classic', accent: '1A2B3C', page: { size: 'small', fit: 1, onePage: true } })
     expect(get(ask('design', 'template', 'nope'), ask('design', 'color', 'red'), ask('design', 'size', 'huge'), ask('design', '__proto__', 'x'))).toEqual([])
+  })
+  it('knows where each change can be seen afterwards', () => {
+    const edits = get(ask('change', 's2.1.2', 'Train new hires'), ask('add', 's2.1.1', 'Next to it'), ask('add', 's3', 'Languages: Spanish'), ask('change', 's4.1', 'Forklift license, 2024'), ask('add_section', 's4', 'Awards', ['Best shift']), ask('hide', 's2.2'), ask('change', 'phone', '1'), ask('design', 'size', 'small'))
+    const d = carryOutAll(doc, edits).doc
+    const newRow = (d.data.sections[2] as { items: { id: string }[] }).items[1].id
+    expect(edits.map((e) => placeOf(e, d))).toEqual(['a.bullet.2', 'a.bullet.1', `${newRow}.value`, 'cer.bullet.0', `${d.data.sections[4].id}.title`, 'b.title', 'basics.phone', null])
   })
   it('follows a line it has changed itself', () => {
     const { doc: d, done } = carryOutAll(doc, get(ask('change', 's2.1.1', 'Led 14 pickers'), ask('add', 's2.1.1', 'Next to it'), ask('move', 's2.1.1', 'last')))

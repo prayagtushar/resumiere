@@ -2,6 +2,7 @@ import { newNumbers } from './applyEdit'
 import { aiNote } from './exports'
 import { withoutPersonal } from './personal'
 import { townOnly } from './address'
+import { bulletPlace, place } from './places'
 import { linkTo } from './tex'
 import { redactContacts, type Redacted } from './redact'
 import { withTemplate } from './templates'
@@ -282,20 +283,20 @@ export function carryOut(doc: ResumeDoc, edit: Edit): ResumeDoc | null {
     return next
   }
   const { to } = edit
-  const place = <T>(all: T[], from: number, goal: number): ResumeDoc | null => {
+  const shift = <T>(all: T[], from: number, goal: number): ResumeDoc | null => {
     if (from < 0 || (goal < 0 && to !== 'first' && to !== 'last')) return null
     moved(all, from, to === 'first' || to === 'last' ? to : goal)
     return next
   }
-  if (spot.on === 'section') return place(data.sections, data.sections.findIndex((s) => s.id === spot.id), data.sections.findIndex((s) => s.id === to))
+  if (spot.on === 'section') return shift(data.sections, data.sections.findIndex((s) => s.id === spot.id), data.sections.findIndex((s) => s.id === to))
   if (spot.on === 'bullet') {
     const e = entryIn(data, spot.id)!
-    return place(e.bullets, e.bullets.indexOf(spot.text), e.bullets.indexOf(to))
+    return shift(e.bullets, e.bullets.indexOf(spot.text), e.bullets.indexOf(to))
   }
   const id = (spot as { id: string }).id
   const s = data.sections.find((x) => x.kind !== 'text' && x.items.some((i) => i.id === id))
   if (!s || s.kind === 'text') return null
-  return place(s.items as { id: string }[], s.items.findIndex((x) => x.id === id), s.items.findIndex((x) => x.id === to))
+  return shift(s.items as { id: string }[], s.items.findIndex((x) => x.id === id), s.items.findIndex((x) => x.id === to))
 }
 
 /** Several in a row. A second change to a line finds it as the first one left it. */
@@ -315,6 +316,45 @@ export function carryOutAll(doc: ResumeDoc, edits: Edit[]): { doc: ResumeDoc; do
     return true
   })
   return { doc, done }
+}
+
+/** The field where an edit can be seen once it is done (see places.ts), or null when it isn't in the form any more. */
+export function placeOf(edit: Edit, { data }: Pick<ResumeDoc, 'data'>): string | null {
+  const bullet = (id: string, text: string): string | null => {
+    const i = entryIn(data, id)?.bullets.indexOf(text) ?? -1
+    return i < 0 ? (entryIn(data, id) ? place(id, 'title') : null) : bulletPlace(id, i)
+  }
+  if (edit.do === 'replace' || edit.do === 'design') return null
+  if (edit.do === 'addSection') {
+    const s = data.sections.find((x) => x.title === edit.title)
+    return s ? place(s.id, 'title') : null
+  }
+  if (edit.do === 'addEntry') {
+    const s = data.sections.find((x) => x.id === edit.to)
+    const e = s?.kind === 'entries' ? s.items.find((x) => x.title === edit.entry.title && x.subtitle === edit.entry.subtitle) : undefined
+    return e ? place(e.id, 'title') : null
+  }
+  const spot = edit.do === 'add' ? edit.to : edit.spot
+  if (spot.on === 'headline' || spot.on === 'location') return `basics.${spot.on}`
+  if (spot.on === 'contact') return `basics.${spot.key}`
+  if (spot.on === 'links') return 'basics.links'
+  if (spot.on === 'letter') return null
+  if (edit.do === 'add' && spot.on === 'entry') return bullet(spot.id, edit.text)
+  if (spot.on === 'bullet') return bullet(spot.id, edit.do === 'change' ? edit.text : spot.text)
+  if (spot.on === 'field') return entryIn(data, spot.id) ? place(spot.id, spot.field) : null
+  if (spot.on === 'body') return data.sections.some((s) => s.id === spot.id) ? place(spot.id, 'body') : null
+  const home = data.sections.find((s) => s.id === ownerOf(data, spot.id))
+  if (!home) return null
+  const wrote = edit.do === 'add' || edit.do === 'change' ? edit.text : ''
+  if (home.kind === 'skills') {
+    const r = home.items.find((x) => x.id === spot.id) ?? home.items.find((x) => wrote && x.value === row(wrote).value)
+    if (r) return place(r.id, 'value')
+  }
+  if (home.kind === 'list') {
+    const i = home.items.findIndex((x) => x.id === spot.id || (wrote && x.text === wrote))
+    if (i >= 0) return bulletPlace(home.id, i)
+  }
+  return place(spot.on === 'entry' ? spot.id : home.id, 'title')
 }
 
 /** "Charge Nurse, Larkspur" over an edit: where it is. */
@@ -340,14 +380,18 @@ export function whereIs(edit: Edit, doc: Pick<ResumeDoc, 'data'>): string {
   return section(spot.id)
 }
 
+/** Email and web addresses in a text, also behind the words of a link, each written one way. */
+const ways = (text: string): string[] =>
+  [...text.matchAll(/\]\(([^()\s]+)\)|\\(?:href|url)\s*\{([^{}]+)\}|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|\b((?:https?:\/\/|www\.)[^\s{}<>)"]+)|(?<![\w@.])((?:[\w-]+\.)+[a-z]{2,}\/[^\s{}<>)"]+)/gi)].map((m) => (m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]).toLowerCase().replace(/^(?:mailto:|https?:\/\/)?(?:www\.)?|[/.,;:!?]+$/g, ''))
+
 /** Figures in it that neither the resume nor the person ever gave, and ways to reach them that they didn't type: a job
  *  post must not be able to send their calls elsewhere. */
 export function unsaid(edit: Edit, known: string, typed = known): string[] {
   const reach = (edit.do === 'change' && edit.spot.on === 'contact') || (edit.do === 'add' && edit.to.on === 'links')
   if (reach) return edit.text && typed.toLowerCase().includes(edit.text.toLowerCase()) ? [] : [edit.text || 'leaving it empty']
-  const now = edit.do === 'change' || edit.do === 'add' || edit.do === 'replace' ? edit.text : edit.do === 'addSection' ? edit.lines.join('\n') : edit.do === 'addEntry' ? [edit.entry.title, edit.entry.subtitle, edit.entry.date, edit.entry.location, ...edit.entry.bullets].join('\n') : ''
-  const [had, where] = [known.toLowerCase(), now.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:https?:\/\/|www\.)[^\s{}<>)"]+/gi) ?? []]
-  return [...new Set([...where.filter((w) => !had.includes(w.toLowerCase())), ...newNumbers(known, now)])]
+  const now = edit.do === 'change' || edit.do === 'add' || edit.do === 'replace' ? edit.text : edit.do === 'addSection' ? [edit.title, ...edit.lines].join('\n') : edit.do === 'addEntry' ? [edit.entry.title, edit.entry.subtitle, edit.entry.date, edit.entry.location, ...edit.entry.bullets].join('\n') : ''
+  const had = new Set(ways(known))
+  return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(known, now)])]
 }
 
 /** What always holds, written by the person: for every resume, for this one, and what is known about them. */

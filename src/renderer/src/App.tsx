@@ -117,7 +117,7 @@ import { LetterPane, type EarlierLetter } from './components/LetterPane'
 import { FIT_STEPS, renderResume, renderers, TEXT_SIZES, withTemplate } from '../../shared/resume/templates'
 import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyTextEdit } from '../../shared/resume/applyEdit'
-import { carryOutAll, rulesText, type Edit as AssistantEdit } from '../../shared/resume/assist'
+import { carryOutAll, placeOf, rulesText, type Edit as AssistantEdit } from '../../shared/resume/assist'
 import { linesPrinting, movedPlace } from '../../shared/resume/places'
 import { SMALL_OVERFLOW_LINES, canFit, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
 import { resumeFileName, sampleFor } from '../../shared/resume/samples'
@@ -345,12 +345,17 @@ export default function App(): React.JSX.Element {
   settingsRef.current = settings
   texRef.current = tex
   /** Asked of the assistant from elsewhere. */
-  const [asked, setAsked] = useState<{ text: string; n: number } | null>(null)
+  const [asked, setAsked] = useState<{ text: string; n: number; start?: boolean } | null>(null)
   useEffect(() => {
     if (pane === 'assistant' && aiOff(settings)) setPane('write')
   }, [pane, settings])
+  const askAbout = useCallback((line: string) => {
+    const short = line.replace(/\*\*/g, '').trim()
+    setAsked((a) => ({ text: `About “${short.length > 140 ? `${short.slice(0, 138)}…` : short}”: `, n: (a?.n ?? 0) + 1, start: true }))
+    setPane('assistant')
+  }, [])
   /** Who rewrites a line in the form. */
-  const pen = useMemo(() => (aiReady(settings) ? { jd, onMac: false } : settings?.aiProvider === 'apple' ? { jd: '', onMac: true } : null), [settings, jd])
+  const pen = useMemo(() => (aiReady(settings) ? { jd, onMac: false, ask: askAbout } : settings?.aiProvider === 'apple' ? { jd: '', onMac: true } : null), [settings, jd])
   const setJob = (next: JobInfo): void => {
     setResume((r) => {
       if (!r) return r
@@ -2882,7 +2887,21 @@ export default function App(): React.JSX.Element {
                   }}
                   onSettings={async (patch) => setSettings(await window.api.setSettings(patch))}
                   onOpenSettings={() => setDialog('settings')}
-                  onShowLetter={() => setPane('letter')}
+                  onShow={(edit) => {
+                    if (edit.do === 'replace') {
+                      flushSync(() => setPane('write'))
+                      const at = tex.indexOf(edit.text)
+                      return at < 0 ? undefined : editor.current?.goToLine(tex.slice(0, at).split('\n').length, true)
+                    }
+                    if ('spot' in edit && edit.spot.on === 'letter') return setPane('letter')
+                    const at = resumeRef.current && placeOf(edit, resumeRef.current)
+                    if (at) reveal({ at })
+                    else notify('That isn’t in the resume any more.', 'hint')
+                  }}
+                  onJobPost={(text) => {
+                    setJd(text)
+                    notify('Kept with this resume.', false, { label: 'Show Job match', run: () => openReview('job') })
+                  }}
                 />
               </div>
             )}

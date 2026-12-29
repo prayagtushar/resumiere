@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { PenLine, Scissors, SpellCheck, Target, TrendingUp, Undo2 } from 'lucide-react'
+import { PenLine, Scissors, Sparkles, SpellCheck, Target, TrendingUp, Undo2 } from 'lucide-react'
 import type { AiAction } from '../../../../shared/ipc'
 import { newNumbers } from '../../../../shared/resume/applyEdit'
 import { isUrl, makeLink, toggleMark, type Edited } from '../../../../shared/resume/editing'
@@ -12,7 +12,7 @@ import { Spinner, useMenu } from '../ui'
 import { Marks } from './Marks'
 
 /** Who does the rewriting, and the job post to rewrite towards. Null while there is no AI. */
-export const PenContext = createContext<{ jd: string; onMac: boolean } | null>(null)
+export const PenContext = createContext<{ jd: string; onMac: boolean; ask?(line: string): void } | null>(null)
 
 export type FormatMark = 'bold' | 'italic' | 'link'
 
@@ -244,6 +244,22 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
               </span>
             </button>
           ))}
+          {helper?.ask && (
+            <button
+              role="menuitem"
+              className="no-ring mt-1 flex w-full items-start gap-2.5 rounded-lg border-t border-line px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
+              onClick={() => {
+                setMenu(false)
+                helper.ask!(value)
+              }}
+            >
+              <span className="mt-0.5 text-fg-muted"><Sparkles size={13} /></span>
+              <span className="min-w-0">
+                <span className="block text-[13px]">Ask the assistant…</span>
+                <span className="block text-[11px] text-fg-faint">Say what should be different</span>
+              </span>
+            </button>
+          )}
         </div>,
         document.body
       )}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, BookText, Check, Plus, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import type { Settings } from '../../../shared/ipc'
 import { ASSISTANT_SCHEMA, assistantPrompt, holdBack, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, rulesText, toRemember, understand, understandTex, unsaid, whereIs, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
+import { isJobPost } from '../../../shared/resume/readPost'
 import type { ResumeDoc } from '../../../shared/resume/types'
 import { aiLabel, aiReady } from '../lib/ai'
 import { Segmented, Spinner, useStartIn } from './ui'
@@ -26,14 +27,16 @@ interface Props {
   jd: string
   settings: Settings | null
   chatKey: string
-  /** Asked from elsewhere; a new number asks it again. */
-  ask?: { text: string; n: number } | null
+  /** Asked from elsewhere; a new number asks it again. A `start` is for them to finish. */
+  ask?: { text: string; n: number; start?: boolean } | null
   /** Does them in one step. `undo` takes that step back, as long as nothing came after it. */
   onEdits(edits: Edit[]): { done: boolean[]; undo(): boolean }
   onInstructions?(text: string): void
   onSettings(patch: { instructions?: string; memory?: string[]; directEdits?: boolean }): Promise<void>
   onOpenSettings(): void
-  onShowLetter(): void
+  /** Goes to where a change can be seen. */
+  onShow(edit: Edit): void
+  onJobPost(text: string): void
 }
 
 const WITH_JOB = ['Tailor my resume to this job', 'Write the cover letter for this job', 'What do they ask for that I don’t show?', 'Ask me questions to find better results for this job']
@@ -177,7 +180,13 @@ export function AssistantPane(p: Props) {
     if (!ask || ask.n === asked.current || !ready) return
     const t = window.setTimeout(() => {
       asked.current = ask.n
-      void send(ask.text, true)
+      if (!ask.start) return void send(ask.text, true)
+      setRules(false)
+      setDraft(ask.text)
+      requestAnimationFrame(() => {
+        box.current?.focus()
+        box.current?.setSelectionRange(ask.text.length, ask.text.length)
+      })
     })
     return () => window.clearTimeout(t)
   }, [p.ask, ready])
@@ -246,8 +255,18 @@ export function AssistantPane(p: Props) {
             )}
             {msgs.map((m, at) =>
               m.role === 'user' ? (
-                <div key={at} className="anim-rise ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3 py-2 text-[12.5px] leading-relaxed text-accent-fg [overflow-wrap:anywhere]">
-                  {m.text}
+                <div key={at} className="anim-rise">
+                  <div className={`ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3 py-2 text-[12.5px] leading-relaxed text-accent-fg [overflow-wrap:anywhere] ${m.text.length > 700 ? 'max-h-44 overflow-auto' : ''}`} tabIndex={m.text.length > 700 ? 0 : undefined}>
+                    {m.text}
+                  </div>
+                  {!p.jd.trim() && isJobPost(m.text) && (
+                    <div className="mt-1.5 flex items-center justify-end gap-2 text-[11.5px] text-fg-muted">
+                      Is that the job you’re applying for?
+                      <button className="btn btn-outline h-6 px-2 text-[11.5px]" onClick={() => p.onJobPost(m.text)}>
+                        Keep it for Job match
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div key={at} className="anim-rise scroll-mt-3 space-y-2">
@@ -260,7 +279,7 @@ export function AssistantPane(p: Props) {
                       onDo={(which) => change(at, (steps) => carry(steps, which, at))}
                       onSkip={(n) => change(at, (steps) => steps.map((s, i) => (i === n ? { ...s, state: 'skipped' } : s)))}
                       onUndo={() => !undo(at) && setError(CHANGED_SINCE)}
-                      onShowLetter={p.onShowLetter}
+                      onShow={p.onShow}
                     />
                   )}
                   {m.remembered?.map((f) =>
@@ -387,7 +406,7 @@ function says(edit: Edit, templates: Props['templates']): ReactNode {
 const VERB: Record<Edit['do'], string> = { change: 'Changed', replace: 'Changed', add: 'Added', addEntry: 'Added', addSection: 'Added', hide: 'Taken off the page', show: 'Back on the page', move: 'Moved', design: 'Design' }
 const WOULD: Record<Edit['do'], string> = { change: 'Change', replace: 'Change', add: 'Add', addEntry: 'Add', addSection: 'Add', hide: 'Take off the page', show: 'Bring back', move: 'Move', design: 'Design' }
 
-function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShowLetter }: { steps: Step[]; templates: Props['templates']; canUndo: boolean; onDo(which: (s: Step, i: number) => boolean): void; onSkip(i: number): void; onUndo(): void; onShowLetter(): void }) {
+function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShow }: { steps: Step[]; templates: Props['templates']; canUndo: boolean; onDo(which: (s: Step, i: number) => boolean): void; onSkip(i: number): void; onUndo(): void; onShow(edit: Edit): void }) {
   const done = steps.filter((s) => s.state === 'done').length
   const open = steps.filter((s) => !s.state).length
   const undone = steps.some((s) => s.state === 'undone')
@@ -419,9 +438,9 @@ function Steps({ steps, templates, canUndo, onDo, onSkip, onUndo, onShowLetter }
             <div className="mb-1 flex items-baseline gap-1.5 text-[11px] text-fg-muted">
               <span className={s.state === 'done' ? 'font-medium text-success' : 'font-medium'}>{s.state === 'done' ? VERB[s.edit.do] : WOULD[s.edit.do]}</span>
               <span className="min-w-0 truncate">{s.edit.do === 'design' ? '' : s.where}</span>
-              {s.state === 'done' && 'spot' in s.edit && s.edit.spot.on === 'letter' && (
-                <button className="ml-auto shrink-0 text-accent hover:underline" onClick={onShowLetter}>
-                  Show the letter
+              {s.state === 'done' && s.edit.do !== 'design' && (
+                <button className="ml-auto shrink-0 rounded px-1 text-accent hover:underline" onClick={() => onShow(s.edit)}>
+                  Show<span className="sr-only"> {s.where}</span>
                 </button>
               )}
             </div>

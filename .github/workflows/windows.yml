@@ -70,11 +70,20 @@ jobs:
           [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
           $picture.Save("$PWD\window.png")
           Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+          # The same with a LaTeX file from elsewhere: the app asks before it draws it.
+          New-Item -ItemType Directory -Force "$PWD\sample" | Out-Null
+          Set-Content -Path "$PWD\sample\Mira Okafor.tex" -Encoding utf8 -Value "\documentclass{article}`n\begin{document}`n\section*{Mira Okafor}`nProduct designer, Harbor Dental.`n\end{document}"
+          $app = Start-Process -FilePath "src-tauri\target\release\resumiere.exe" -ArgumentList "`"$PWD\sample\Mira Okafor.tex`"" -PassThru
+          Start-Sleep -Seconds 25
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $picture.Save("$PWD\window2.png")
+          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
         continue-on-error: true
       - uses: actions/upload-artifact@v4
         with:
           name: window
-          path: window.png
+          path: window*.png
         continue-on-error: true
       - uses: actions/upload-artifact@v4
         with:

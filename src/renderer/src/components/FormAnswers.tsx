@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Pencil, Plus } from 'lucide-react'
 import type { FormAnswer } from '../../../shared/ipc'
 import { newId } from '../../../shared/resume/types'
+import { withGaps } from './Gaps'
 
 /** What forms ask again and again, each with an example of an answer. */
 const OFTEN: [string, string][] = [
@@ -12,7 +13,7 @@ const OFTEN: [string, string][] = [
   ['Permission to work', 'I am authorized to work in the United States and need no sponsorship.'],
   ['Reference', 'Ana Ruiz, my manager at Cedar Clinic\nana.ruiz@example.com, (555) 010-0142'],
   ['How I heard about it', 'LinkedIn'],
-  ['Why I want to work here', 'A sentence or two you can build on']
+  ['Why I want to work here', 'I would like to work at [Company] because… In each form, [Company] is the name of that one.']
 ]
 
 /** What the window says at its foot, and what takes it back. */
@@ -27,14 +28,17 @@ interface Props {
   onChange(answers: FormAnswer[], said: Said): void
   onCopy(answer: FormAnswer): void
   tick(id: string): ReactNode
+  /** With the names of the job at hand. */
+  named(text: string): string
   /** The employer of another application that a text names. */
   stray(text: string): string | null
   /** What comes before them: a question that only this form asks. */
   children?: ReactNode
+  hidden?: boolean
 }
 
 /** The user's own answers, beside the resume in the window for online forms. */
-export function FormAnswers({ answers, onChange, onCopy, tick, stray, children }: Props) {
+export function FormAnswers({ answers, onChange, onCopy, tick, named, stray, children, hidden }: Props) {
   const [open, setOpen] = useState<FormAnswer | null>(null)
   const list = useRef<HTMLElement>(null)
   const isNew = open && !answers.some((a) => a.id === open.id)
@@ -56,22 +60,23 @@ export function FormAnswers({ answers, onChange, onCopy, tick, stray, children }
   const form = open && <Answer key={open.id} from={open} example={OFTEN.find(([ask]) => ask === open.ask)?.[1]} onKeep={keep} onCancel={() => close(isNew ? '' : open.id)} onDrop={isNew ? undefined : () => drop(open)} />
 
   return (
-    <main ref={list} className="min-h-0 flex-1 space-y-2.5 overflow-auto px-4 pb-6 pt-3.5" data-testid="answers">
+    <main ref={list} hidden={hidden} className="min-h-0 flex-1 space-y-2.5 overflow-auto px-4 pb-6 pt-3.5" data-testid="answers">
       {children}
       {!answers.length && !open && (
         <p className="pb-1 text-[12.5px] leading-relaxed text-fg-muted">Forms ask the same things every time. Keep your answers here and copy them with one click. They stay on this Mac and are never part of a resume.</p>
       )}
       {answers.map((a) => {
         if (open?.id === a.id) return form
-        const other = stray(a.say)
+        const [ask, say] = [named(a.ask), named(a.say)]
+        const other = stray(say)
         return (
           <div key={a.id} className="relative">
-            <button data-answer={a.id} className="piece w-full pr-9" title={`Copy: ${a.ask}`} aria-label={`Copy ${a.ask}: ${a.say}`} onClick={() => onCopy(a)}>
-              <span className="block truncate text-[11.5px] text-fg-muted">{a.ask}</span>
-              <span className="line-clamp-4 whitespace-pre-line [overflow-wrap:anywhere]">{a.say}</span>
+            <button data-answer={a.id} className="piece w-full pr-9" title={`Copy: ${ask}`} aria-label={`Copy ${ask}: ${say}`} onClick={() => onCopy({ ...a, ask, say })}>
+              <span className="block truncate text-[11.5px] text-fg-muted">{ask}</span>
+              <span className="line-clamp-4 whitespace-pre-line [overflow-wrap:anywhere]">{withGaps(say)}</span>
               {tick(a.id)}
             </button>
-            <button className="btn absolute right-1 top-1 h-7 w-7 justify-center p-0 text-fg-muted" aria-label={`Change ${a.ask}`} title="Change" onClick={() => setOpen(a)}>
+            <button className="btn absolute right-1 top-1 h-7 w-7 justify-center p-0 text-fg-muted" aria-label={`Change ${ask}`} title="Change" onClick={() => setOpen(a)}>
               <Pencil size={12} />
             </button>
             {other && <p className="mt-1 px-0.5 text-[12px] leading-snug text-warning">Names {other}, which is another application.</p>}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, ClipboardList } from 'lucide-react'
 import type { FormAnswer, FormsContent } from '../../../shared/ipc'
-import { strayIn } from '../../../shared/resume/letterReuse'
+import { forAnyForm, forThisForm, strayIn } from '../../../shared/resume/letterReuse'
 import type { Piece } from '../../../shared/resume/pieces'
 import { newId } from '../../../shared/resume/types'
 import { FormAnswers, type Said } from './FormAnswers'
@@ -43,7 +43,7 @@ export function FormsWindow() {
   useEffect(() => {
     setCopied(new Set())
     setSaid(null)
-  }, [content?.name])
+  }, [content?.key])
 
   /** `at` is the piece's place, so the same town in two jobs is ticked one at a time. */
   const copy = async (what: string, text: string, at = ''): Promise<void> => {
@@ -87,25 +87,31 @@ export function FormsWindow() {
           <Segmented<'resume' | 'answers'> label="Copy from" value={view} onChange={setView} options={[{ value: 'resume', label: 'Your resume' }, { value: 'answers', label: 'Your answers' }]} />
         </div>
       </header>
-      {view === 'answers' ? (
-        <FormAnswers
-          answers={answers}
-          onChange={keep}
-          onCopy={(a) => void copy(`“${a.ask}”`, a.say, `answer/${a.id}`)}
-          tick={(id) => tick(`answer/${id}`)}
-          stray={(text) => (content.slips ? strayIn(text, content.slips) : null)}
-        >
-          {content.knows && (
-            <FormQuestion
-              key={content.name}
-              knows={content.knows}
-              onCopy={(got) => void copy('the answer', got.say, `asked/${got.say}`)}
-              onKeep={(got) => keep([...answers, { id: newId(), ...got }], { text: 'Saved with your answers' })}
-              ticked={(got) => tick(`asked/${got.say}`)}
-            />
-          )}
-        </FormAnswers>
-      ) : (
+      {/* Hidden, so a question and its answer are still there after a look at the resume. */}
+      <FormAnswers
+        hidden={view !== 'answers'}
+        answers={answers}
+        onChange={keep}
+        onCopy={(a) => void copy(`“${a.ask}”`, a.say, `answer/${a.id}`)}
+        tick={(id) => tick(`answer/${id}`)}
+        named={(text) => forThisForm(text, content.job)}
+        stray={(say) => (content.slips ? strayIn(say, { job: content.job, ...content.slips }) : null)}
+      >
+        {content.knows && (
+          <FormQuestion
+            key={content.key}
+            knows={content.knows}
+            onReady={() => setSaid({ text: 'Your answer is ready' })}
+            onCopy={(got) => void copy('the answer', got.say, `asked/${got.say}`)}
+            onKeep={(got) => {
+              const [ask, say] = [got.ask, got.say].map((t) => forAnyForm(t, content.job, content.text))
+              keep([...answers, { id: newId(), ask, say }], { text: say === got.say ? 'Saved with your answers' : 'Saved. In other forms it names the employer they are for.' })
+            }}
+            ticked={(got) => tick(`asked/${got.say}`)}
+          />
+        )}
+      </FormAnswers>
+      {view === 'resume' && (
       <main className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-6 pt-3.5" data-testid="pieces">
         {content.files.length > 0 && (
           <section data-testid="files">

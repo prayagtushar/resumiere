@@ -1,4 +1,4 @@
-import { newNumbers } from './applyEdit'
+import { newNumbers, newYears, spansOf } from './applyEdit'
 import { aiNote, sealer } from './exports'
 import type { Demand } from './howToApply'
 import { withoutGaps } from './letter'
@@ -39,18 +39,22 @@ export interface Room {
 }
 const MANY = String.raw`(\d{1,2}[,. ]?\d{3}|\d{2,3})(?![\d%])`
 const UNIT = String.raw`(word|char(?:acter)?)s?\b`
-const LEAST = /(?:at least|min(?:imum)?(?: of)?|(?:(?<!no |not )more|(?:no|not) (?:less|fewer)) than|over)[\s.:]*(?:\d+\s*(?:-|–|to)\s*)?$/i
+const NOT = String.raw`(?:\b(?:no|not|never|cannot)\b|n['’]t\b)[^.?!;]{0,30}`
+const LEAST = new RegExp(String.raw`(?:(?:at least|min(?:imum)?(?: (?:of|length|count|words?|char(?:acter)?s?))*|(?<!${NOT})(?:more than|over)|${NOT}(?:less|fewer) than)[\s.:]*(?:\d+\s*(?:-|–|to)\s*)?|\b(?:between|from)\s*)$`, 'i')
+
+/** "Answers over 300 words will not be read." */
+const TOO_LONG = /^[^.?!;]{0,20}(?:\bnot\b|n['’]t\b|\b(?:cut|truncated|rejected|ignored)\b)/i
 
 /** How long the answer may be, where the question says: "max. 500 characters", "in 150 words or less", "0/500". */
 export function roomIn(question: string): Room | null {
   const ask = question.replace(/\s+/g, ' ')
   const room = (n: string, unit = ''): Room => ({ most: Number(n.replace(/\D/g, '')), of: /^w/i.test(unit) ? 'words' : 'characters' })
-  for (const m of ask.matchAll(new RegExp(String.raw`${MANY}[\s-]*(?:max(?:imum)?\.?\s*|or (?:less|fewer)\s+)?${UNIT}(?!\W*(?:min(?:imum)?\b|or more|at least|(?:per|a|each|every) ))`, 'gi')))
-    if (!LEAST.test(ask.slice(0, m.index))) return room(m[1], m[2])
-  const said = ask.match(new RegExp(String.raw`\b${UNIT}(?:\s*(?:limit|count|max(?:imum)?\.?|length))*\s*[:=(]*\s*(?:is|of|max(?:imum)?\.?|up to)?\s*${MANY}`, 'i'))
-  if (said) return room(said[2], said[1])
-  const counter = ask.match(new RegExp(String.raw`(?:^|\s|\()0\s*/\s*${MANY}`))
-  return counter && room(counter[1])
+  for (const m of ask.matchAll(new RegExp(String.raw`(?<![\w.,])${MANY}[\s-]*(?:max(?:imum)?\.?\s*|or (?:less|fewer)\s+)?${UNIT}(?!\W*(?:min(?:imum)?\b|or more|at least|(?:per|a|each|every) ))`, 'gi')))
+    if (!LEAST.test(ask.slice(0, m.index)) || TOO_LONG.test(ask.slice(m.index + m[0].length))) return room(m[1], m[2])
+  for (const m of ask.matchAll(new RegExp(String.raw`\b${UNIT}(?:\s*(?:limit|count|max(?:imum)?\.?|length|remaining|left|allowed))*\s*[:=(–-]*\s*(?:is|of|max(?:imum)?\.?|up to)?\s*(?:\d+\s*(?:-|–|to)\s*)?${MANY}`, 'gi')))
+    if (!LEAST.test(ask.slice(0, m.index))) return room(m[2], m[1])
+  const counter = ask.match(new RegExp(String.raw`(?:${UNIT}(?:\s*(?:count|limit|used))?\s*[:(]*\s*|^|\s|\()0\s*/\s*${MANY}`, 'i'))
+  return counter && room(counter[2], counter[1])
 }
 
 /** How much of the room an answer takes. */
@@ -79,12 +83,14 @@ export function answerPrompt(ask: string, knows: Knows, before = ''): { system: 
   return { system: SYSTEM, prompt: prompt.filter(Boolean).join('\n\n'), restore }
 }
 
-/** Figures in an answer that nobody gave: neither the resume nor the person. The question is no proof, for it is the
- *  employer who says "five years" there; of what the post says an answer may speak. Years that the dates on the resume
- *  come to are the resume's. */
-export function doubtful(answer: string, { resume, rules, post, contact }: Knows, now = new Date()): string[] {
-  const years = [...new Set([...(resume.match(/\b(?:19|20)\d\d\b/g) ?? []).map(Number), now.getFullYear()])]
-  const spans = new Set(years.flatMap((a) => years.flatMap((b) => (b > a ? [b - a, b - a - 1] : []))))
-  const counted = (n: string): boolean => spans.has(Number(n)) && new RegExp(`^${n}\\+?$|\\b${n}\\+?[ -]+(?:years?|yrs)\\b`, 'i').test(answer)
-  return newNumbers([resume, rules, post, ...contact].join('\n'), withoutGaps(answer)).filter((n) => !counted(n))
+/** Figures in an answer or a letter that nobody gave: neither the resume nor the person. The question is no proof, for it is the
+ *  employer who says "five years" there. Of what the post says an answer may speak, but not claim its years. Those that
+ *  the dates on the resume come to are the resume's. */
+export function doubtful(answer: string, { resume, rules, post, contact }: Pick<Knows, 'resume' | 'rules' | 'post' | 'contact'>, now = new Date()): string[] {
+  const [told, made] = [[resume, rules, ...contact].join('\n'), withoutGaps(answer).trim()]
+  // Nothing but a figure: that is them.
+  const bare = /^\d[\d,.]*\+?$/.test(made)
+  const spans = spansOf(resume, now)
+  const counted = (n: string): boolean => spans.has(Number(n)) && (bare || new RegExp(`\\b${n}\\+?[ -]+(?:years?|yrs)\\b`, 'i').test(made))
+  return [...new Set([...newNumbers(bare ? told : `${told}\n${post}`, made).filter((n) => !counted(n)), ...newYears(told, made, now)])]
 }

@@ -237,12 +237,24 @@ describe('the last day of a walk-in', () => {
     // A poster, as the Mac reads it: the little calendar became a number.
     [`WALK-IN DRIVE\nMeridian Precision Pvt. Ltd.\n${'CNC machining for the auto industry. '.repeat(7)}\nSalary: 18,000 - 26,000 per month\n17 Date: 11 Jan to 13 Jan 2027\nTime: 10 AM to 4 PM`, '2027-01-13'],
     // The last day to apply is said, so that is it.
-    ['Last date to apply: 9 January 2027. Walk-in on 2 January 2027', '2027-01-09']
+    ['Last date to apply: 9 January 2027. Walk-in on 2 January 2027', '2027-01-09'],
+    // With the month first, the last day has none of its own.
+    ['Walk-in drive: Jan 4 to 8, 2027', '2027-01-08'],
+    ['Walk-in interviews January 4 - 8', '2027-01-08'],
+    ['Walk-in: January 4th, 5th and 6th, 2027, 10 am to 4 pm', '2027-01-06'],
+    ['Walk-in interview January 4, 10 am to 2 pm', '2027-01-04'],
+    ['Interested candidates may walk in directly to the below mentioned venue. Harbor Business Services Pvt. Ltd. 2nd Floor, Lake Road, Pune. Time- 10 am to 1pm Date- 2nd Jan 2027 and 5th Jan 2027', '2027-01-05'],
+    // The day of the notice and the first day of the training aren't its days.
+    ['WALK-IN-INTERVIEW\nNotice No. 14/2026 dated 28.12.2026\nEligible candidates may appear on 15.01.2027 at 10:30 AM', '2027-01-15'],
+    ['Walk-in interview on 4 January, training starts 11 January', '2027-01-04']
   ])('%s', (post, last) => expect(day(post)).toBe(last))
   it.each([
     'Walk-in, Monday to Saturday between 10 am and 4 pm.',
     'Walk-in for the 2026 batch only, joining on 4 January 2027',
     'Clean the walk-in cooler every evening. New shifts from 4 January 2027',
+    'You will look after booked clients and walk-ins. The position starts January 18, 2027.',
+    'Serve members who walk in or drive up. Training class begins January 25, 2027.',
+    'Fit kitchens and walk-in wardrobes across Yorkshire. Start on 11 January 2027.',
     'Long periods of walking and standing.\nPosted on 27/12/2026',
     `Shift Lead\n${'We sell tools. '.repeat(20)}\nDate: 4 January 2027`
   ])('none in: %s', (post) => expect(day(post)).toBe(''))

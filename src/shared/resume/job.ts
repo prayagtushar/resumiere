@@ -77,7 +77,7 @@ export const sentOn = (j: JobInfo | undefined): string => (j && j.status !== 'pr
 /** Moving to "Sent" fills in today, unless a date is already there. One that was taken back keeps its date for the rest of
  *  that day, in case "Preparing" was the slip; after that it was never sent. */
 export function withStatus(j: JobInfo, status: JobStatus, now = new Date()): JobInfo {
-  const { unsent, ...rest } = j
+  const { unsent, done: _, ...rest } = j
   if (status === j.status) return j
   if (status === 'preparing') return { ...rest, status, ...(j.sent ? { unsent: today(now) } : {}) }
   return { ...rest, status, sent: j.status === 'preparing' && (!j.sent || unsent !== today(now)) ? today(now) : j.sent }

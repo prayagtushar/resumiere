@@ -34,7 +34,7 @@ import { calledDetails, outdated, withDetails, type Detail } from '../../shared/
 import { afterNote, NOTES, type NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { POST_FILE } from './components/PostBox'
-import { closingDay, isJobPost, justPost, readPost } from '../../shared/resume/readPost'
+import { closingDay, isJobPost, justPost, readPost, withoutPhone } from '../../shared/resume/readPost'
 import { mentions, short } from '../../shared/resume/company'
 import { CompareDialog, whenLabel, type CompareWith } from './components/CompareDialog'
 import { sameJob, type Application } from '../../shared/resume/before'
@@ -45,6 +45,7 @@ import { redactContacts } from '../../shared/resume/redact'
 import { streetOf } from '../../shared/resume/address'
 import { aiText, toJsonResume, toMarkdown, toPlainText } from '../../shared/resume/exports'
 import { flushSync } from 'react-dom'
+import { typeInto } from './lib/typeInto'
 import { keepCaret } from './lib/undoFocus'
 import { shownResume } from '../../shared/resume/shown'
 import { blankData } from '../../shared/resume/blank'
@@ -793,15 +794,42 @@ export default function App(): React.JSX.Element {
   const madeFrom = doc?.mode === 'latex' ? formBackup?.path : null
   const name = doc?.path || madeFrom ? stem((doc?.path || madeFrom)!) : (resumeFileName(person ?? '') ?? 'Resume')
 
-  const beginImport = async (file: ImportFile, isPost = dialogRef.current === 'application'): Promise<void> => {
+  const wordsOf = async (file: ImportFile): Promise<Read> => {
+    if ('text' in file) return { text: file.kind === 'json' ? file.text : fromLinkedInPage(wordHeadings(file.text, file.looks)), pictured: false }
     const reading: Toast = { kind: 'busy', msg: 'Reading the words off the picture. The first time, macOS needs a minute or two to get ready.' }
-    const read = async (): Promise<Read> => {
-      if ('text' in file) return { text: file.kind === 'json' ? file.text : fromLinkedInPage(wordHeadings(file.text, file.looks)), pictured: false }
-      const bytes = 'bytes' in file ? file.bytes : Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))
-      return (file.kind === 'pdf' ? pdfText : pictureText)(bytes, () => setToast(reading))
+    const bytes = 'bytes' in file ? file.bytes : Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))
+    return (file.kind === 'pdf' ? pdfText : pictureText)(bytes, () => setToast(reading)).finally(() => dismissToast(reading))
+  }
+  const noWords = (file: ImportFile): void => notify(`No words could be made out in ${file.name}.`, true)
+  /** For a picture pasted into `box`: its words land there, wherever somebody is by the time they are read. */
+  const pasteInto = (box: HTMLTextAreaElement): ((files: ImportFile[]) => Promise<void>) => {
+    const [write, was, key, called] = [jobHere(), job, doc?.key, name]
+    const [own, inJob] = [!!box.closest('[role=dialog]'), !!resume && !!doc?.path && box.dataset.testid === 'jd-input']
+    const [before, after] = [box.value.slice(0, box.selectionStart), box.value.slice(box.selectionEnd)]
+    return async (files) => {
+      const words: string[] = []
+      for (const file of files) {
+        const text = unmarked((await wordsOf(file)).text).trim()
+        if (text) words.push(withoutPhone(text))
+        else noWords(file)
+      }
+      if (!words.length) return
+      if (box.isConnected && (own || docKeyRef.current === key)) return typeInto(box, words.join('\n'))
+      // That window was closed: they don't want it any more.
+      if (own) return
+      if (!inJob) return notify('The picture was read after you left. Paste it there again.', 'hint')
+      const post = justPost([before, ...words, after].filter((t) => t.trim()).join('\n'))
+      // A resume that is for no job stays so.
+      const compared = { ...was, post }
+      write(was, isApplication(was) ? withPost(was, was, { post }, resume?.page?.paper === 'a4') : compared)
+      notify(`The post is read, and in Job match of “${called}”.`)
     }
-    const said = await read().finally(() => dismissToast(reading))
-    if (!said.text.trim()) return notify(`No words could be made out in ${file.name}.`, true)
+  }
+  const pasteRef = useRef(pasteInto)
+  pasteRef.current = pasteInto
+  const beginImport = async (file: ImportFile, isPost = dialogRef.current === 'application'): Promise<void> => {
+    const said = await wordsOf(file)
+    if (!said.text.trim()) return noWords(file)
     const asResume = (): void => {
       setImporting({ file, ...said })
       setDialog('import')
@@ -1111,11 +1139,13 @@ export default function App(): React.JSX.Element {
     if (!from) return null
     const letter = letterGoes(from.letter) ? letterText(from).trim() : ''
     return {
+      key: doc?.key ?? '',
       name,
+      job: { company: job.company, role: job.role, post: jd },
       groups: [...formPieces(from.data), ...(letter ? [{ title: 'Cover letter', items: [{ small: [], long: [{ label: 'Cover letter', text: letter }] }] }] : []), ...profilePieces(from.data)],
       text: toPlainText(from.data),
       files: doc && pdf ? [{ docId: doc.key, name: sentAs('Resume') }] : [],
-      ...(others.length > 0 && { slips: { job: { company: job.company, role: job.role, post: jd }, others, data: from.data } }),
+      ...(others.length > 0 && { slips: { others, data: from.data } }),
       ...(aiReady(settings) && { knows: { resume: aiResume, post: jd, company: job.company, role: job.role, rules: rulesNow(), ...heldNow(), ai: howToApply(jd).filter((d) => d.about === 'ai') } })
     }
   }
@@ -1414,13 +1444,15 @@ export default function App(): React.JSX.Element {
       if (!(post || here(e)) || !e.clipboardData) return
       const { files, ...data } = { files: [...e.clipboardData.files], html: e.clipboardData.getData('text/html'), text: e.clipboardData.getData('text/plain') }
       // Words go in as they are. With a file comes its name at most.
-      if (post && (!files.length || data.html || data.text.trim().includes('\n'))) return
+      if (post && (!files.length || (data.html && textOf(data.html).trim()) || data.text.trim().includes('\n'))) return
       e.preventDefault()
+      const put = post ? pasteRef.current(e.target as HTMLTextAreaElement) : ([file]: ImportFile[]): Promise<void> => importRef.current(file)
       runSafe(async () => {
-        const path = (await window.api.pasteboardFiles()).find((p) => IMPORTS.test(p))
-        if (path) return importRef.current(await window.api.importDropped(path), post || undefined)
-        const picture = files.find((f) => f.type.startsWith('image/'))
-        if (picture) return importRef.current({ kind: 'image', name: 'Pasted picture', bytes: new Uint8Array(await picture.arrayBuffer()) }, post || undefined)
+        const read: ImportFile[] = []
+        // A long post is often in two pictures.
+        for (const path of (await window.api.pasteboardFiles()).filter((p) => IMPORTS.test(p)).slice(0, post ? 9 : 1)) read.push(await window.api.importDropped(path))
+        if (!read.length) for (const f of files.filter((f) => f.type.startsWith('image/'))) read.push({ kind: 'image', name: 'Pasted picture', bytes: new Uint8Array(await f.arrayBuffer()) })
+        if (read.length) return put(read)
         if (post) return notify('That can’t be read. Paste the text of the post, a picture of it, or its link.', 'hint')
         const text = (data.html && textOf(data.html)) || data.text
         if (text.split(/\s+/).length < 20) return notify('Copy the whole text of a resume first, then paste it here.', 'hint')

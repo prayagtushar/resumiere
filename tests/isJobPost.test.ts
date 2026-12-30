@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { resumeText } from '../src/shared/resume/jd'
-import { isJobPost } from '../src/shared/resume/readPost'
+import { isJobPost, withoutPhone } from '../src/shared/resume/readPost'
 import { samples } from '../src/shared/resume/samples'
 import type { ResumeDoc } from '../src/shared/resume/types'
 
@@ -25,5 +25,12 @@ describe('a file that is a job post', () => {
     expect(isJobPost(`YOUR NAME\nCity, ST | your.email@college.example | (your) phone number\n\n${advice}`)).toBe(false)
     expect(isJobPost(`First Name Last Name\nStreet Address\n\n${advice}`)).toBe(false)
     expect(isJobPost(`NAME\n[Phone Number] | [College Email Address] | [City, State]\n\n${advice}`)).toBe(false)
+  })
+})
+
+describe('a picture of a phone', () => {
+  it('gives the post without the clock and the buttons', () => {
+    expect(withoutPhone('9:41\nSilver Birch\nNurse Leader\nPortland, OR • 3 days ago\nEasy Apply\n• Save •\nAbout the job\nApply by 9:41 on Friday, or save the date\n12:30\nShare')).toBe('Silver Birch\nNurse Leader\nPortland, OR • 3 days ago\nAbout the job\nApply by 9:41 on Friday, or save the date\n12:30')
+    expect(withoutPhone('Save')).toBe('Save')
   })
 })

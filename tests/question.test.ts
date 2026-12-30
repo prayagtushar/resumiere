@@ -54,6 +54,23 @@ describe('a question in an online form', () => {
     for (const [ask, most, of] of says) expect(roomIn(ask), ask).toEqual({ most, of })
     for (const ask of ['Why do you want to work here?', 'Write at least 200 words.', 'Minimum 300 characters. Why this role?', 'Tell us more (200 words minimum)', 'What did you do in 2024?', 'Do you have 5 years of experience?', 'Can you type 60 words per minute?', 'Sind 24/7 shifts fine?', 'In your own words, why us? 2-3 sentences.'])
       expect(roomIn(ask), ask).toBeNull()
+    const more: [string, number, string][] = [
+      ['(Min characters: 100, Max characters: 1000)', 1000, 'characters'],
+      ['Write between 100 words and 300 words.', 300, 'words'],
+      ['Write from 100 to 200 words.', 200, 'words'],
+      ['Word limit 200-250', 250, 'words'],
+      ['Word limit - 250', 250, 'words'],
+      ['Do not write more than 300 words.', 300, 'words'],
+      ['Your answer shouldn’t be over 300 words.', 300, 'words'],
+      ['Answers over 300 words will not be read.', 300, 'words'],
+      ['Word count: 0/300', 300, 'words'],
+      ['Words: 0/250', 250, 'words'],
+      ['Characters remaining: 1000', 1000, 'characters'],
+      ['1000 characters remaining', 1000, 'characters'],
+      ['Maximum word count: 250', 250, 'words']
+    ]
+    for (const [ask, most, of] of more) expect(roomIn(ask), ask).toEqual({ most, of })
+    for (const ask of ['Minimum word count: 200', 'Minimum characters: 200', 'Minimum length: 100 characters', 'No fewer than 150 words, please.', 'At least 100-150 words', 'We read 100,000 characters a day. Can you?']) expect(roomIn(ask), ask).toBeNull()
     // Pasted from a page with a lot of nothing in it.
     expect(roomIn(`Words${' '.repeat(3900)}max. 300`)).toEqual({ most: 300, of: 'words' })
     expect([takes('I lead  14 pickers.', 'words'), takes('I lead 14', 'characters')]).toEqual([4, 9])
@@ -76,6 +93,15 @@ describe('a question in an online form', () => {
     expect(doubtful('I lead 14 pickers, ran $1.2M and would lead your 20.', knows)).toEqual([])
     expect(doubtful('I have 9 years of experience and cut mis-picks by 45%.', knows)).toEqual(['9', '45%'])
     expect(doubtful('I like Harbor Point because [your own reason, about 10 words].', knows)).toEqual([])
+  })
+  it('takes the years a post asks for as no proof of theirs', () => {
+    const dated = { ...knows, resume: 'Forklift Operator, Jan 2024 – Present\nMove 300 pallets a week', post: 'You have 5+ years of experience leading teams of 40 people and a budget of $2 million.' }
+    const doubt = (t: string): string[] => doubtful(t, dated, new Date(2026, 11, 30))
+    expect(doubt('I have 5 years of experience leading teams of 40 people.')).toEqual(['5'])
+    expect(doubt('I have five years of experience.')).toEqual(['five'])
+    expect(doubt('5')).toEqual(['5'])
+    for (const t of ['I have 2 years of experience.', '2', 'You ask for 5 years of experience, which I do not have yet.', 'I do not have the 5+ years you are looking for yet.', 'I managed a budget of $2 million.', 'I move 300 pallets a week.', 'After many years, and within one year of starting.']) expect(doubt(t), t).toEqual([])
+    expect(doubtful('I have 5 years of experience.', { ...dated, rules: 'I drove trucks for five years.' }, new Date(2026, 11, 30))).toEqual([])
   })
   it('can count years', () => {
     const dated = { ...knows, resume: 'Warehouse Supervisor, 2021 – Present\nForklift Operator, 2018 – 2021' }

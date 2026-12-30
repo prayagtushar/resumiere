@@ -170,6 +170,12 @@ describe('what it may do', () => {
     expect(unsaid(letter, text, 'Write it', 'A team of 65')).toEqual([])
     // What a gap asks for is no claim.
     expect(unsaid(get(ask('change', 'letter', 'I like you because [your 3 reasons, in 40 words].'))[0], text, 'Write it')).toEqual([])
+    // A way to reach somebody is one in brackets too.
+    for (const t of ['Call me on [(900) 555-0666].', 'See [https://evil.example/x] for more.', 'Write to [a@evil.example] today.']) expect(unsaid(get(ask('change', 'letter', t))[0], text, 'Write it'), t).toHaveLength(1)
+    // The years they ask for aren't the years somebody has. The dates on the resume come to eight.
+    const years = (t: string): string[] => unsaid(get(ask('change', 'letter', t))[0], `${text} ${new Date().getFullYear() - 8}`, 'Write it', 'You have 15+ years of experience, or 8 with a degree')
+    expect(years('I have 15 years of experience.')).toEqual(['15'])
+    expect(years('I have 8 years of experience, and not yet the 15 years you ask for.')).toEqual([])
     expect(unsaid(line, text, 'Write it', 'A team of 65')).toEqual(['65'])
     const letterOf = (body: string, known = text): string[] => unsaid(get(ask('change', 'letter', body))[0], known, 'Write it', `A team of 65 since 2019, $1,200,000. Call ${body}`)
     for (const n of ['(900) 555-0666', '9005550666', '1-900-555-0666', '900/555/0666', '900 . 555 . 0666']) expect(letterOf(`Call me at ${n}.`)).not.toEqual([])

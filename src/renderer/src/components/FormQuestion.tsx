@@ -6,12 +6,17 @@ import { withGaps } from './Gaps'
 import { FromPost } from './PostSays'
 import { Spinner } from './ui'
 
+/** The star is the form's, for "required". */
+const asked = (ask: string): string => ask.trim().replace(/\s*\*+$/, '')
+
 interface Got {
   ask: string
   say: string
 }
 interface Props {
   knows: Knows
+  /** They may be looking elsewhere by then. */
+  onReady(): void
   onCopy(got: Got): void
   /** Among their own answers, for the next form that asks it. */
   onKeep(got: Got): void
@@ -20,13 +25,14 @@ interface Props {
 }
 
 /** A question that only this form asks, answered from the resume and the job post. */
-export function FormQuestion({ knows, onCopy, onKeep, ticked }: Props) {
+export function FormQuestion({ knows, onReady, onCopy, onKeep, ticked }: Props) {
   const [ask, setAsk] = useState('')
   const [got, setGot] = useState<Got | null>(null)
   const [kept, setKept] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const request = useRef<string | null>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
   const piece = useRef<HTMLButtonElement>(null)
   const stop = (): void => {
     if (request.current) void window.api.agentCancel(request.current).catch(() => {})
@@ -34,14 +40,16 @@ export function FormQuestion({ knows, onCopy, onKeep, ticked }: Props) {
     setBusy(false)
   }
   useEffect(() => stop, [])
-  // Return copies it, unless they are at the next question already.
+  // Return copies it, unless they are at the next question already, or write in another answer.
   useEffect(() => {
-    if (got && ask.trim().startsWith(got.ask)) piece.current?.focus()
+    const at = document.activeElement
+    if (got && asked(ask) === got.ask && (at === box.current || !at?.matches('input, textarea'))) piece.current?.focus()
   }, [got])
   const write = async (ask: string, before = ''): Promise<void> => {
     if (!ask.trim() || request.current) return
     const rid = crypto.randomUUID()
     request.current = rid
+    if (got && asked(ask) !== got.ask) setGot(null)
     setBusy(true)
     setError('')
     try {
@@ -50,9 +58,9 @@ export function FormQuestion({ knows, onCopy, onKeep, ticked }: Props) {
       if (request.current !== rid) return
       const say = restore(String(r.answer ?? '')).replace(/\*\*/g, '').trim()
       if (!say) throw 'The AI sent back an empty answer. Try again.'
-      // The star is the form's, for "required".
-      setGot({ ask: ask.trim().replace(/\s*\*+$/, ''), say })
+      setGot({ ask: asked(ask), say })
       setKept(false)
+      onReady()
     } catch (e) {
       if (request.current === rid) setError(String(e).replace(/^Error: /, ''))
     } finally {
@@ -78,6 +86,7 @@ export function FormQuestion({ knows, onCopy, onKeep, ticked }: Props) {
         <label className="block">
           <span className="label">A question only this form asks</span>
           <textarea
+            ref={box}
             className="field block max-h-40"
             rows={2}
             value={ask}

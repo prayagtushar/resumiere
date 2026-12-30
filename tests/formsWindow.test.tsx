@@ -8,7 +8,7 @@ import { blankData } from '../src/shared/resume/blank'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 const knows: Knows = { resume: 'Lead 14 pickers', post: 'Night Shift Supervisor', company: 'Harbor Point', role: 'Shift Lead', rules: '', contact: [], street: [], ai: [] }
-const content: FormsContent = { name: 'Harbor Point', groups: [], text: 'Dana Whitlock', files: [], knows }
+const content: FormsContent = { key: 'a', name: 'Harbor Point', job: { company: 'Harbor Point', role: 'Shift Lead', post: '' }, groups: [], text: 'Dana Whitlock', files: [], knows }
 let root: Root
 let host: HTMLElement
 let asked: { prompt: string; rid: string; answer(v: unknown): void; fail(e: unknown): void }[]
@@ -145,11 +145,78 @@ describe('a question only this form asks', () => {
     expect(box().value).toBe('Why?')
     await enter()
     expect(asked[0].prompt).toContain('Lead 15 pickers')
-    shows = { ...content, name: 'Cedar Bakery' }
+    // The file has another name now, and is the same one.
+    shows = { ...content, name: 'Harbor Point – Shift Lead' }
+    await act(async () => changed())
+    await wait()
+    expect(box().value).toBe('Why?')
+    shows = { ...content, key: 'b' }
     await act(async () => changed())
     await wait()
     expect(box().value).toBe('')
     expect(stopped).toEqual([asked[0].rid])
+  })
+  it('is still there, with its answer, after a look at the resume', async () => {
+    await start()
+    await click('Your answers')
+    await type('Why?')
+    await enter()
+    await click('Your resume')
+    expect(host.querySelector<HTMLElement>('[data-testid="answers"]')!.hidden).toBe(true)
+    await answer('I lead 14 pickers.')
+    expect(host.querySelector('[role=status]')!.textContent).toBe('Your answer is ready')
+    await click('Your answers')
+    expect(box().value).toBe('Why?')
+    expect(button(/^Copy the answer: I lead 14 pickers/)).toBeDefined()
+  })
+  it('never has the last answer under the next question', async () => {
+    await start()
+    await click('Your answers')
+    await type('Why?')
+    await enter()
+    await answer('I lead 14 pickers.')
+    await type('Can you drive?')
+    expect(host.textContent).toContain('I lead 14 pickers.')
+    await act(async () => box().focus())
+    await enter()
+    expect(host.textContent).not.toContain('I lead 14 pickers.')
+    await act(async () => asked[1].fail('It failed.'))
+    await wait()
+    expect(button(/^Copy the answer/)).toBeUndefined()
+    // For the same one again the old answer stays until there is another.
+    await enter()
+    await answer('Yes.')
+    await enter()
+    expect(button(/^Copy the answer: Yes/)).toBeDefined()
+  })
+  it('takes the caret from nobody who writes in another answer', async () => {
+    await start()
+    await click('Your answers')
+    await type('Why?')
+    await enter()
+    await click('Notice period')
+    const say = [...host.querySelectorAll('textarea')].at(-1)!
+    await act(async () => say.focus())
+    await answer('I lead 14 pickers.')
+    expect(document.activeElement).toBe(say)
+  })
+  it('is kept without the name of the employer, and has the name of the next one there', async () => {
+    await start()
+    await click('Your answers')
+    await type('Why Harbor Point?')
+    await enter()
+    await answer('I would like to join Harbor Point as a lead. The Shift Lead position at Harbor Point fits what I do.')
+    await click('Keep for other forms')
+    expect(kept[0].say).toBe('I would like to join [Company] as a lead. The [Role] position at [Company] fits what I do.')
+    expect(host.querySelector('[role=status]')!.textContent).toBe('Saved. In other forms it names the employer they are for.')
+    expect(kept[0].ask).toBe('Why [Company]?')
+    expect(button(/^Copy Why Harbor Point/)!.textContent).toContain('join Harbor Point as a lead. The Shift Lead position')
+    shows = { ...content, key: 'b', job: { company: 'Cedar Bakery', role: '', post: '' } }
+    await act(async () => changed())
+    await wait()
+    expect(button(/^Copy Why Cedar Bakery/)!.querySelector('mark')!.textContent).toBe('[Role]')
+    await click(/^Copy Why Cedar Bakery/)
+    expect(copied.at(-1)).toBe('I would like to join Cedar Bakery as a lead. The [Role] position at Cedar Bakery fits what I do.')
   })
   it('points at a kept answer that names the employer of another application', async () => {
     kept = [
@@ -158,7 +225,7 @@ describe('a question only this form asks', () => {
       { id: 'c', ask: 'Reference', say: 'Ana Ruiz, my manager at Alder Foods' }
     ]
     const data = { ...blankData(), sections: [{ id: 's', title: 'Experience', kind: 'entries' as const, items: [{ id: 'e', title: 'Baker', subtitle: 'Alder Foods', location: '', date: '2021 – Present', url: '', urlLabel: '', bullets: [] }] }] }
-    await start({ ...content, slips: { job: { company: 'Harbor Point', role: 'Shift Lead', post: '' }, others: ['Cedar Bakery', 'Alder Foods'], data } })
+    await start({ ...content, slips: { others: ['Cedar Bakery', 'Alder Foods'], data } })
     await click('Your answers')
     const [a, b, c] = ['a', 'b', 'c'].map((id) => host.querySelector(`[data-answer="${id}"]`)!.parentElement!.textContent)
     expect(a).toContain('Names Cedar Bakery, which is another application.')

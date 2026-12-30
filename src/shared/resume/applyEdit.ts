@@ -41,3 +41,23 @@ export function newNumbers(before: string, after: string): string[] {
     ])
   ]
 }
+
+/** How many years lie between any two in a resume, and up to now. */
+export function spansOf(resume: string, now = new Date()): Set<number> {
+  const years = [...new Set([...(resume.match(/\b(?:19|20)\d\d\b/g) ?? []).map(Number), now.getFullYear()])]
+  return new Set(years.flatMap((a) => years.flatMap((b) => (b > a ? [b - a, b - a - 1] : []))))
+}
+const YEARS = String.raw`(?<![\w.,-])(\d{1,2}|(?:[a-z]+ty-)?[a-z]+)\+?[ -]+(?:years?|yrs)\b`
+const WANTED = String.raw`\b(?:you(?:['’]re| are)?|(?:the|your|this) (?:post|ad|job|role|position))\b[^,;.\n]{0,20}\b(?:ask|want|need|requir|look|seek|mention|list)\w*`
+const AS_WANTED = new RegExp(`${WANTED}[^,;.\\n]{0,40}?${YEARS}|${YEARS}[^,;.\\n]{0,40}?${WANTED}`, 'gi')
+/** "5 years of experience" where neither the resume nor the person says so, and the dates don't come to it. A job post is
+ *  no proof of that, for it is the employer who wants them. "The 5 years you ask for" claims nothing. */
+export const newYears = (known: string, text: string, now = new Date()): string[] => [
+  ...new Set(
+    [...text.replace(AS_WANTED, ' ').matchAll(new RegExp(YEARS, 'gi'))]
+      .map((m) => ({ said: m[1], is: Number(m[1]) || (spelledOut(m[1])[0]?.is ?? 0) }))
+      // "Within one year", "the first two years".
+      .filter(({ said, is }) => is > (/\d/.test(said) ? 0 : 2) && newNumbers(known, `${is}`).length > 0 && !spansOf(known, now).has(is))
+      .map((y) => y.said)
+  )
+]

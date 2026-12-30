@@ -150,7 +150,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   }
   useEffect(() => void window.api.mailApp().then(setApp, () => {}), [])
   const company = doc.job?.company.trim()
-  const about = kind === 'resign' ? jobNow(doc.data) : null
+  const about = kind === 'resign' ? jobNow(doc.data, true) : null
   const send = (how: Promise<unknown>): void =>
     void how.then(() => {
       sent.current = true
@@ -177,7 +177,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   return (
     <Dialog
       title={TITLES[kind]}
-      subtitle={(about ? [about.title, about.company] : [doc.job?.role.trim(), company]).filter(Boolean).join(', ')}
+      subtitle={(kind === 'resign' ? [about?.title, about?.company] : [doc.job?.role.trim(), company]).filter(Boolean).join(', ')}
       width="max-w-xl"
       onClose={onClose}
       footer={

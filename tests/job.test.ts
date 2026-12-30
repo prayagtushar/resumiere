@@ -168,7 +168,34 @@ describe('a post with something else where the title and the employer stand', ()
   it('has no title rather than a duty', () => {
     for (const duty of ['Develop annual sales strategy and goals', 'Providing exceptional customer service in person, over the phone and by email', 'Clean residents’ rooms and shared areas'])
       expect(readPost(`${duty}\nKeep the records up to date\n\nRequirements\n- Two years of experience`).role, duty).toBe('')
+    for (const duty of ['Close sales effectively by working closely with the team', 'Transport crew members safely to where they start', 'Schedule visits with our service staff']) expect(readPost(`${duty}\nKeep the records up to date\n\nRequirements\n- Two years of experience`).role, duty).toBe('')
     for (const title of ['Support worker for young people', 'Early years teaching assistant', 'Customer service advisor – late shifts', 'Leading hand fitter and welder']) expect(readPost(`${title}\nHarbor House\nBristol\n\nWe are looking for somebody kind.`).role, title).not.toBe('')
+  })
+  it('cuts nothing off a name', () => {
+    const text = '\n\nAbout the role\nYou will help our customers and keep the place tidy. You need to be friendly and on time.'
+    const [shop, home] = ['Shop Assistant', 'Housekeeper']
+    for (const [post, company, role] of [
+      ['Shop Assistant\nCo-op\nLeeds, LS1\n£12.60 per hour', 'Co-op', shop],
+      ['Company: Co-op\nPosition: Shop Assistant\nLocation: Leeds', 'Co-op', shop],
+      ['Shop Assistant at Co-op\nLeeds', 'Co-op', shop],
+      ['Housekeeper\nPrivate Household\nBoston, MA', 'Private Household', home],
+      ['Housekeeper\nCo. Coffee\nLeeds', 'Co. Coffee', home],
+      // Nor leaves the town or the pay on it.
+      ['Shop Assistant at Copper Kettle in Bristol\n£12.21 an hour', 'Copper Kettle', shop],
+      ['Shop Assistant at Harbor Market $17/hr\nSalem, OR', 'Harbor Market', shop],
+      ['Shop Assistant at Harbor House £32k\nLeeds', 'Harbor House', shop]
+    ])
+      expect(readPost(post + text), post).toEqual({ company, role })
+  })
+  it('takes no headline for the title, and no hours for the employer', () => {
+    for (const h of ['Exciting Opportunity at Harbor House', 'Off Campus Drive at Harbor House', 'Current Vacancies at Harbor House']) expect(readPost(`${h}\nPosition: Sales Manager\nLocation: Pune\nExperience: 3-5 years\n\nYou will lead a team of ten and visit customers.`), h).toEqual({ company: 'Harbor House', role: 'Sales Manager' })
+    expect(readPost('Walk-in Drive\nCedar Foods Pvt. Ltd.\nSales Executive\n5th January, 10 am to 2 pm\nVenue: 12, Lake Road, Pune\nContact: 98765 43210')).toEqual({ company: 'Cedar Foods', role: 'Sales Executive' })
+    expect(readPost('Waiting staff for busy restaurant\nHarbor House\nLeeds\n\nYou will look after our guests.')).toEqual({ company: 'Harbor House', role: 'Waiting staff for busy restaurant' })
+  })
+  it('knows the employer on a card by its place, whatever it is called', () => {
+    const card = '4.1\n(212 Reviews)\n2 - 5 years\n₹ 3-4.5 Lacs P.A.\nPune\n\nJob description\nYou will keep records and answer mail.'
+    expect(readPost(`Back Office\nBaker Harbor\n${card}`)).toEqual({ company: 'Baker Harbor', role: 'Back Office' })
+    expect(readPost(`Java Fullstack\nHead Infotech\n${card}`)).toEqual({ company: 'Head Infotech', role: 'Java Fullstack' })
   })
   it('never calls a company by its legal form or by a duty', () => {
     expect(readPost('Java Developer\nLtd. Lakewood India\nPune\n2-4 years').company).toBe('Lakewood India')

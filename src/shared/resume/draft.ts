@@ -66,7 +66,7 @@ export const proof = (t: string): number => (/[$£€]\s?\d|\d\s?%/.test(t) ? 3 
 const best = (lines: { t: string; w: number }[]): string[] => lines.sort((a, b) => b.w - a.w).map((l) => l.t)
 
 /** The first part of "Charge Nurse, Cardiac ICU" or "Editor | Freelance". */
-export const plainTitle = (t: string): string => unmark(t).split(/\s*[,|(–—]|\s+-\s/)[0].trim()
+export const plainTitle = (t: string): string => unmark(t).replace(/^\s*\(([^)]*)\)\s*/, '$1 ').split(/\s*[,|(–—]|\s+-\s/)[0].trim()
 
 const isTitleWord = (w: string): boolean => TITLE_WORDS.has(w) || RARER_TITLE_WORDS.has(w)
 /** A job title inside a sentence: "a registered nurse", "an ICU nurse", "a Java developer". A word that isn't known keeps its capital, for it may be a name. */

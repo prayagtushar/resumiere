@@ -3,17 +3,17 @@ import { CircleAlert, FileText, Mail, MessageSquareText, Sparkles, Target, Trash
 import type { LineFix } from '../../../shared/resume/slips'
 import { respell } from '../../../shared/resume/spelling'
 import type { Settings } from '../../../shared/ipc'
-import { newNumbers } from '../../../shared/resume/applyEdit'
 import { letterParts } from '../../../shared/resume/assist'
 import { aiText, canDraft } from '../../../shared/resume/exports'
 import { replaceAll } from '../../../shared/resume/find'
 import { forLetter, howToApply } from '../../../shared/resume/howToApply'
 import { gapsIn, greetingFor, LETTER_SCHEMA, letterGaps, letterOutline, letterPrompt, newLetter, wordCount } from '../../../shared/resume/letter'
 import { sentOn } from '../../../shared/resume/job'
+import { doubtful } from '../../../shared/resume/question'
 import { employersOf, pastOf, renamed, reuseLetter, type Former, type Slip } from '../../../shared/resume/letterReuse'
 import { calledDetails, type Detail } from '../../../shared/resume/details'
 import type { JobInfo, Letter, ResumeDoc } from '../../../shared/resume/types'
-import { aiOff, aiReady, rulesNow } from '../lib/ai'
+import { aiOff, aiReady, heldNow, rulesNow } from '../lib/ai'
 import { Mended } from './Mended'
 import { FromPost } from './PostSays'
 import { FindBar } from './form/FindBar'
@@ -250,7 +250,7 @@ export function LetterPane(p: Props) {
   const set = (patch: Partial<Letter>): void => p.onChange({ ...letter, ...patch })
   const gaps = gapsIn(letter)
   const words = wordCount(letter.body)
-  const added = drafted ? newNumbers(aiText(doc.data) + job.post, letter.body) : []
+  const added = drafted ? doubtful(letter.body, { resume: aiText(doc.data), rules: rulesNow(), post: job.post, contact: heldNow().contact }) : []
   const company = job.company.trim()
   const hello = greetingFor(letter, company)
   const show = (text: string): void => {
@@ -276,7 +276,7 @@ export function LetterPane(p: Props) {
       : []),
     ...(p.pages && p.pages > 1 ? [{ text: 'It runs onto a second page. Aim for one.' }] : []),
     ...(company && words > 40 && !`${letter.greeting} ${letter.to} ${letter.body}`.toLowerCase().includes(company.toLowerCase()) ? [{ text: `${company} isn’t mentioned anywhere in the letter.` }] : []),
-    ...(added.length ? [{ text: `Check ${added.join(', ')}: not in your resume or the job post.` }] : []),
+    ...(added.length ? [{ text: `Check ${added.join(', ')}: not in your resume.` }] : []),
     ...p.typos
       .filter(({ word }) => !p.wrong.some((f) => f.was.includes(word) && !f.now.includes(word)))
       .slice(0, 5)

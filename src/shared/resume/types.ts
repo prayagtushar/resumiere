@@ -119,6 +119,8 @@ export interface JobInfo {
   closes?: string
   /** The last day you followed up, once you have. */
   followed?: string
+  /** They said no themselves, or have written back after one: there is nothing left to write. */
+  done?: boolean
   /** The day of the next interview, once it is known. */
   interview?: string
   /** When it starts, "14:30", once that is known too. */

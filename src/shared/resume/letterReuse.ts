@@ -98,6 +98,16 @@ export function reuseLetter(old: Letter, from: JobInfo | undefined, to: JobInfo,
   }
 }
 
+/** An answer for one form, to be kept for others: whom it was written to stands open. */
+export const forAnyForm = (say: string, job: Pick<JobInfo, 'company' | 'role'>, resume: string): string =>
+  reuseLetter({ to: '', greeting: '', body: say, closing: '' }, { ...emptyJob(), ...job }, emptyJob(), resume).letter.body
+/** A kept answer with the names of the job that this form is for. */
+export function forThisForm(say: string, { company, role }: Pick<JobInfo, 'company' | 'role'>): string {
+  const [firm, title] = [company.trim(), role.trim()]
+  const named = firm ? say.replace(/\[company\]/gi, () => firm) : say
+  return title ? named.replace(/(?:\b(a)n? )?\[role\]/gi, (_, a?: string) => `${a ? `${a}${takesAn(title) ? 'n' : ''} ` : ''}${title}`) : named
+}
+
 /** Whether a letter goes along to an application at `company`: it names that one, or nobody at all. Else it was written to
  *  somebody else, whoever that was. The names of their own past are in the resume, but "at Google" is no past for knowing
  *  Google Analytics. */

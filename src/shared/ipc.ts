@@ -209,8 +209,12 @@ export type MenuCommand =
 
 /** What the window for online forms shows. */
 export interface FormsContent {
-  /** The resume it is from. */
+  /** The document it is from. Its file can get another name, and two can have the same. */
+  key: string
+  /** What that is called. */
   name: string
+  /** What the forms are for, as far as that is known. */
+  job: Pick<JobInfo, 'company' | 'role' | 'post'>
   groups: PieceGroup[]
   /** All of it as plain text. */
   text: string
@@ -219,7 +223,7 @@ export interface FormsContent {
   /** The title of the group to begin at. */
   first?: string
   /** What it takes to see that a kept answer names the employer of another application. */
-  slips?: { job: Pick<JobInfo, 'company' | 'role' | 'post'>; others: string[]; data: ResumeData }
+  slips?: { others: string[]; data: ResumeData }
   /** What an AI app answers the form's own questions from. Not there without one. */
   knows?: Knows
 }

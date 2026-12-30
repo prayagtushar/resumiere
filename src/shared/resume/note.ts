@@ -3,7 +3,7 @@ import { detailLines, detailsFor } from './askedFor'
 import { mentions, saysKind } from './company'
 import { applyAddress, askedSubject, chatNumber, filledSubject, referenceIn, shownNumber, signedBy, wholeNumber } from './byMail'
 import { draftChat, draftMail, draftMe } from './draft'
-import { daysSince, hasFollowed, interviewed, today, withStatus } from './job'
+import { daysSince, hasFollowed, interviewed, today, webLink, withStatus } from './job'
 import { greetingFor, isAnybody, letterGaps, letterText } from './letter'
 import { resignation } from './leaving'
 import { isFinished } from './letterReuse'
@@ -23,7 +23,7 @@ export const NOTES: Record<NoteKind, string> = { apply: 'Apply', chat: 'Apply', 
 export function noteKinds(job: JobInfo, now = new Date()): NoteKind[] {
   if (job.status === 'sent') return ['follow-up', 'withdraw']
   if (job.status === 'offer') return ['accept', 'time', 'more', 'decline']
-  if (job.status === 'closed') return job.sent ? ['feedback'] : []
+  if (job.status === 'closed') return job.sent && !job.done ? ['feedback'] : []
   if (job.status !== 'interview') return []
   if (interviewed(job, now)) return hasFollowed(job, now) ? ['follow-up', 'references', 'withdraw'] : ['thanks', 'follow-up', 'references', 'withdraw']
   return !job.interview ? ['confirm', 'thanks', 'references', 'withdraw'] : job.interview === today(now) ? ['thanks', 'references', 'withdraw'] : ['confirm', 'references', 'withdraw']
@@ -32,7 +32,8 @@ export function noteKinds(job: JobInfo, now = new Date()): NoteKind[] {
 /** Where the application stands once that is sent. */
 export function afterNote(job: JobInfo, kind: NoteKind, now = new Date()): JobInfo {
   if (kind === 'follow-up' || kind === 'thanks') return { ...job, followed: today(now) }
-  return kind === 'decline' || kind === 'withdraw' ? withStatus(job, 'closed', now) : job
+  if (kind === 'feedback') return { ...job, done: true }
+  return kind === 'decline' || kind === 'withdraw' ? { ...withStatus(job, 'closed', now), done: true } : job
 }
 
 export interface Note {
@@ -71,6 +72,7 @@ function written(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[]): Note {
   // Nobody writes "Dear Harbor House" or "To Whom It May Concern" to somebody they have met.
   const nobody = isAnybody(named) || letterGaps(named).length > 0 || (company !== '' && mentions(named, company).length > 0)
   const met = daysSince(job?.interview ?? '')
+  const talked = met !== null && met >= 0
   const first = ['apply', 'chat'].includes(kind) || (['follow-up', 'withdraw', 'feedback'].includes(kind) && !job?.interview)
   const hello = named && !/hiring manager/i.test(named) && (first ? !letterGaps(named).length : !nobody) ? named : ''
   const name = signedName(data.basics.name)
@@ -103,7 +105,7 @@ function written(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[]): Note {
   }
   // Neither goes to the employer, so their address has no place in it.
   if (kind === 'referral') {
-    const link = job?.link.trim()
+    const link = webLink(job?.link ?? '')
     const known = referenceIn(job?.post ?? '')
     const about = draftMe(data)
     return {
@@ -163,8 +165,8 @@ function written(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[]): Note {
     feedback: {
       subject: 'Thank you for letting me know',
       body: [
-        `Thank you for letting me know, and for ${job?.interview ? `talking with me about ${post}. I enjoyed getting to know you and the team.` : `the time you gave my application for ${post}.`}`,
-        `If you can spare a line on what would have made ${job?.interview ? 'me' : 'it'} a stronger choice, I would be glad to hear it. And if something similar opens up, please keep me in mind.`
+        `Thank you for letting me know, and for ${talked ? `talking with me about ${post}. I enjoyed getting to know you and the team.` : `the time you gave my application for ${post}.`}`,
+        `If you can spare a line on what would have made ${talked ? 'me' : 'it'} a stronger choice, I would be glad to hear it. And if something similar opens up, please keep me in mind.`
       ]
     },
     withdraw: {

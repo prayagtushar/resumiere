@@ -387,6 +387,9 @@ describe('words for somewhere else', () => {
     expect(mailed).toEqual([['', 'Four days a week?', copied[0]]])
     // Said by them, it is no longer in doubt.
     await say('Yes, 11 years. And as a message for LinkedIn?')
+    // What it wrote goes along, and their name still doesn't.
+    expect(w.ai[1].prompt).toContain('[Your name]')
+    expect(w.ai[1].prompt).not.toContain('Whitlock')
     await reply(w, { reply: '> Hi Ana, I have run shifts for 11 years. Could the job be done part-time?' })
     const last = [...pane().querySelectorAll('[data-testid="assistant-words"]')].at(-1)!
     expect(last.textContent).not.toContain('right?')

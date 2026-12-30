@@ -322,9 +322,7 @@ export function AssistantPane(p: Props) {
       if (now?.directEdits ?? true) steps = carry(steps, (s) => !s.check.length, n)
       const remembered = toRemember(r.remember, memory, word.at(-1)!.post ? '' : q, doc ? written : texWords(tex))
       if (remembered.length) void latest.current.onSettings({ memory: [...memory, ...remembered] })
-      // Who they are is never told, so an email comes with a place for the name.
-      const me = doc?.data.basics.name.trim() ? signedName(doc.data.basics.name) : '$&'
-      const reply = restore(String(r.reply ?? '')).trim().replace(/\[your (?:full )?name\]/gi, me)
+      const reply = restore(String(r.reply ?? '')).trim()
       // An email or a message is held to what a letter is.
       const doubt = unsaid({ do: 'change', spot: { on: 'letter' }, was: '', text: toUse(reply), why: '' }, `${facts}\n${doc?.letter?.body ?? ''}`, typed, posts, source, said)
       say(reply || (steps.length ? 'Done.' : 'I have nothing to add to that.'), { ...(steps.length ? { steps } : {}), ...(doubt.length ? { doubt } : {}), ...(remembered.length ? { remembered } : {}) })
@@ -382,9 +380,11 @@ export function AssistantPane(p: Props) {
     void p.onSettings({ requests: [...requests, text] })
   }
 
-  // A job post that is dropped as a file, while the chat is what they look at.
-  const sendNow = useRef(send)
-  sendNow.current = send
+  /** Who they are is never told, so an email comes with a place for the name. It is filled in only where they see it. */
+  const signed = (text: string): string => text.replace(/\[your (?:full )?name\]/gi, (gap) => (p.doc?.data.basics.name.trim() ? signedName(p.doc.data.basics.name) : gap))
+  // A job post that is dropped as a file, while the chat is what they look at. An answer that is being written goes on.
+  const dropped = useRef((_text: string): void => {})
+  dropped.current = (text) => (busy ? setDraft((d) => [d.trim(), text].filter(Boolean).join('\n')) : void send(text))
   useEffect(() => {
     if (!ready) return
     const take = (e: Event): void => {
@@ -392,7 +392,7 @@ export function AssistantPane(p: Props) {
       e.preventDefault()
       const text = (e as CustomEvent<string>).detail
       const post = justPost(text)
-      void sendNow.current(isPost(post) ? post : text, { instead: true })
+      dropped.current(isPost(post) ? post : text)
     }
     window.addEventListener(POST_FILE, take)
     return () => window.removeEventListener(POST_FILE, take)
@@ -541,7 +541,7 @@ export function AssistantPane(p: Props) {
                 </div>
               ) : (
                 <div key={at} className="anim-rise scroll-mt-3 space-y-2">
-                  <Reply text={m.text} doubt={m.doubt} />
+                  <Reply text={signed(m.text)} doubt={m.doubt} />
                   {m.steps && (
                     <Steps
                       steps={m.steps}

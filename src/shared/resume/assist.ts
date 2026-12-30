@@ -1,4 +1,4 @@
-import { newNumbers } from './applyEdit'
+import { newNumbers, newYears } from './applyEdit'
 import { yearsMeant } from './dates'
 import { aiNote, sealer } from './exports'
 import { newLetter, withoutGaps } from './letter'
@@ -485,7 +485,7 @@ export const GONE = ''
 
 /** Figures in it that neither the resume nor the person ever gave, and ways to reach them that they didn't type: a job
  *  post must not be able to send their calls elsewhere. A letter may speak of the figures in the post, but not
- *  of a phone number there. `tex` is the source, where a figure can also be a length. `figures` is what they say that is
+ *  of a phone number there, nor of the years it asks for as theirs. `tex` is the source, where a figure can also be a length. `figures` is what they say that is
  *  good for a figure, and for nothing else. */
 export function unsaid(edit: Edit, known: string, typed = known, post = '', tex = '', figures = ''): string[] {
   const reach = (edit.do === 'change' && edit.spot.on === 'contact') || (edit.do === 'add' && edit.to.on === 'links')
@@ -499,8 +499,8 @@ export function unsaid(edit: Edit, known: string, typed = known, post = '', tex 
     const digits = (t: string): string => t.replace(/\D/g, '')
     const theirs = (known.match(CALLABLE) ?? []).map(digits)
     const years = (t: string): boolean => /^(?:(?:19|20)\d\d\D*)+$/.test(t)
-    const calls = (says.match(CALLABLE) ?? []).filter((c) => !years(c) && !theirs.some((k) => k.endsWith(digits(c)) || digits(c).endsWith(k)))
-    return [...new Set([...ways(says).filter((w) => !had.has(w)), ...calls, ...newNumbers(`${known}\n${figures}\n${meant}\n${post.replace(CALLABLE, ' ')}`, says.replace(CALLABLE, (c) => (years(c) ? c : ' ')))])]
+    const calls = (now.match(CALLABLE) ?? []).filter((c) => !years(c) && !theirs.some((k) => k.endsWith(digits(c)) || digits(c).endsWith(k)))
+    return [...new Set([...ways(now).filter((w) => !had.has(w)), ...calls, ...newNumbers(`${known}\n${figures}\n${meant}\n${post.replace(CALLABLE, ' ')}`, says.replace(CALLABLE, (c) => (years(c) ? c : ' '))), ...newYears(`${known}\n${figures}\n${meant}`, says)])]
   }
   return [...new Set([...ways(now).filter((w) => !had.has(w)), ...newNumbers(`${known}\n${figures}\n${meant}\n${texWords(tex)}`, edit.do === 'replace' ? texWords(now) : now)])]
 }

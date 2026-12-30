@@ -827,8 +827,28 @@ svg.lucide {
 @keyframes col-close {
   to { grid-template-columns: 0fr; }
 }
-.panel-exit-left[data-still]:not([data-leaving]),
-.panel-exit-left[data-still]:not([data-leaving]) > .anim-panel-left {
+/* The file list keeps its width and rides in on the edge of its column, as one piece. */
+.panel-exit-left {
+  display: flex;
+  justify-content: flex-end;
+  width: var(--side, clamp(232px, 18vw, 280px));
+  max-width: max(232px, calc(100vw - 656px));
+  border-right: 1px solid var(--line);
+  animation: side-open 300ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.panel-exit-left[data-leaving] {
+  animation: side-close 240ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+.panel-exit-left[data-leaving] > * {
+  animation: none;
+}
+@keyframes side-open {
+  from { width: 0; }
+}
+@keyframes side-close {
+  to { width: 0; }
+}
+.panel-exit-left[data-still]:not([data-leaving]) {
   animation: none;
 }
 .anim-swap {

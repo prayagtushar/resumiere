@@ -19,7 +19,8 @@ import {
   Search,
   SquareArrowOutUpRight,
   Trash2,
-  X
+  X,
+  ChevronsUpDown
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { OWN_COPY, UNLISTED, type FileDrag, type FileNode, type Workspace } from '../../../shared/ipc'
@@ -472,8 +473,9 @@ const Files = memo(function Files(p: Props) {
   return (
     <Shell
       title={
-        <button className="truncate text-left text-[12.5px] font-semibold hover:text-accent" title={`${p.ws.root}\nClick to choose another folder`} onClick={p.onChoose}>
-          {p.ws.name}
+        <button className="group/ws -mx-1.5 flex min-w-0 max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[13px] font-semibold transition-colors hover:bg-surface-3" title={`${p.ws.root}\nClick to choose another folder`} onClick={p.onChoose}>
+          <span className="truncate">{p.ws.name}</span>
+          <ChevronsUpDown size={11} className="shrink-0 text-fg-faint transition-colors group-hover/ws:text-fg-muted" />
         </button>
       }
       actions={
@@ -597,11 +599,12 @@ function findNode(nodes: FileNode[], path: string): FileNode | null {
 
 function Shell({ children, title, actions }: { children: ReactNode; title?: ReactNode; actions?: ReactNode }) {
   return (
-    <aside className="anim-panel-left flex h-full w-[var(--side,clamp(232px,18vw,280px))] max-w-[max(232px,calc(100vw-656px))] shrink-0 flex-col bg-surface t-colors" aria-label="Files" data-testid="sidebar">
-      <div className="flex h-11 items-center gap-0.5 pl-3 pr-2">
-        <div className="min-w-0 flex-1">{title ?? <span className="text-[12px] font-semibold text-fg-muted">Files</span>}</div>
+    <aside className="flex h-full w-[var(--side,clamp(232px,18vw,280px))] max-w-[max(232px,calc(100vw-656px))] shrink-0 flex-col bg-surface-2 t-colors" aria-label="Files" data-testid="sidebar">
+      {/* The window's own buttons and the one that hides this list sit at the left of this row. */}
+      <div data-tauri-drag-region className="flex h-[52px] shrink-0 items-center justify-end gap-0.5 pr-2.5">
         {actions}
       </div>
+      <div className="flex h-8 shrink-0 items-center px-3.5">{title ?? <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-faint">Files</span>}</div>
       {children}
     </aside>
   )

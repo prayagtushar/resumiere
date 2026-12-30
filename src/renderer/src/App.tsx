@@ -107,8 +107,7 @@ import {
   FileDown,
   Undo2,
   Redo2,
-  PanelLeftClose,
-  PanelLeftOpen,
+  PanelLeft,
   ScanSearch,
   Globe,
   Mail
@@ -2414,7 +2413,7 @@ export default function App(): React.JSX.Element {
   recentRef.current = openRecent
   const openApplication = (abs: string): void => (abs === doc?.path ? setView('doc') : void openRecent(abs))
 
-  const sideExit = useExit(sidebar && true, 180)
+  const sideExit = useExit(sidebar && true, 240)
   // There from the start, the file list doesn't slide in.
   const sideStill = useRef(true)
   if (!sideExit.shown) sideStill.current = false
@@ -2911,19 +2910,136 @@ export default function App(): React.JSX.Element {
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg text-fg">
-      {/* Room for the window's own buttons, which a full screen doesn't show. */}
-      <header data-tauri-drag-region className={`t-colors grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-surface pr-3 ${fullScreen ? 'pl-3' : 'pl-[88px]'}`}>
-        <div data-tauri-drag-region className="flex min-w-0 items-center gap-2">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+      {sideExit.shown && (
+        <SidePane leaving={sideExit.leaving} still={sideStill.current}>
+        <Sidebar
+          ws={ws}
+          activePath={view === 'doc' ? relOf(doc?.path) : null}
+          dirty={dirty}
+          writing={files}
+          ownPdfs={ownPdfSet}
+          pdfName={(pdf) => `${resumeFileName(docs?.get(absOf(pdf.path.replace(/\.pdf$/i, '.resume')))?.data.basics.name ?? '') ?? pdf.name.replace(/\.pdf$/i, '')}.pdf`}
+          due={due}
+          onChoose={() => void chooseFolder()}
+          applicationsOpen={view === 'applications'}
+          onApplications={() => actions.current.applications()}
+          onOpen={(n) => void openNode(n)}
+          onNewResume={(d) => void newInWorkspace(d)}
+          onNewFolder={async (d) => {
+            const rel = await wsOp('new-folder', d, { name: 'New folder' })
+            if (rel) setRenamingPath(rel)
+          }}
+          onRename={async (n, newName) => {
+            await relocate('rename', n, newName).catch((e) => notify(String(e), true))
+            await refreshWs()
+          }}
+          onMove={async (nodes, dir) => {
+            const moved: { now: FileNode; from: string }[] = []
+            for (const n of nodes) {
+              const now = await moveNode(n, dir)
+              if (now) moved.push({ now, from: n.path.split('/').slice(0, -1).join('/') })
+            }
+            await refreshWs()
+            if (moved.length < nodes.length) return
+            const back = async (): Promise<void> => {
+              for (const { now, from } of moved.reverse()) await moveNode(now, from)
+              await refreshWs()
+            }
+            notify(`Moved ${called(nodes.map((n) => n.path))} to “${basename(dir) || ws!.name}”.`, false, { label: 'Undo', run: () => runSafe(back) })
+          }}
+          onDuplicate={async (nodes) => {
+            // The copy has the last words too, unless saving is left to you.
+            const open = relOf(doc?.path)
+            if (open && dirty && autosave && !lossy.current.has(doc!.path!) && nodes.some((n) => open === n.path || open.startsWith(`${n.path}/`))) await Promise.resolve(actions.current.save()).catch(() => {})
+            let last: string | null = null
+            for (const n of nodes) last = (await wsOp('duplicate', n.path)) ?? last
+            if (nodes.length === 1 && last) setRenamingPath(last)
+          }}
+          onTrash={async (nodes) => {
+            if (!nodes.length) return
+            const inside = (rel: string, path: string | null | undefined): boolean => path === absOf(rel) || !!path?.startsWith(absOf(rel) + '/')
+            const was = doc && nodes.some((n) => inside(n.path, doc.path)) ? doc.path! : null
+            if (was) {
+              // It goes with what was written last, and is closed before that, or its PDF could be drawn again after it.
+              if (dirty && lossy.current.has(was) && !(await confirm(`Move “${stem(was)}” to the Trash without your last changes?\n\nThey aren’t in the file, as it has content this app can’t keep. Use Save As first to have them in a file of their own.`, 'Move to Trash'))) return
+              if (dirty && !lossy.current.has(was)) {
+                await Promise.resolve(actions.current.save()).catch(() => {})
+                if (diskRef.current !== mineNow) return
+              }
+              owedPdf.current = null
+              setOwes(false)
+              closeDoc()
+            }
+            await leaving.current
+            const gone: { path: string; id: string | null }[] = []
+            const failed: string[] = []
+            for (const path of nodes.flatMap((n) => [n.path, ...(n.pdf ? [n.pdf.path] : [])]))
+              await window.api.workspaceOp('trash', path).then(
+                (id) => gone.push({ path, id }),
+                (e) => failed.push(`${basename(path)}: ${e}`)
+              )
+            // Another PDF may get that name one day.
+            const ours = ownPdfs().filter((p) => gone.some((g) => inside(g.path, p)))
+            if (ours.length) setOwnPdfs(ownPdfs().filter((p) => !ours.includes(p)))
+            await refreshWs()
+            await window.api.listRecents().then(setRecents)
+            if (failed.length) {
+              if (was && !gone.some((g) => inside(g.path, was))) await window.api.openPath(was).then(loadFile, () => {})
+              return notify(failed.join('\n'), true)
+            }
+            if (was) forgetLast(was)
+            const back = async (): Promise<void> => {
+              let again: string | null = null
+              for (const { path, id } of gone.reverse()) {
+                const rel = await wsOp('put-back', path, { name: id! })
+                if (rel && was && inside(path, was)) again = absOf(rel) + was.slice(absOf(path).length)
+                if (rel) setOwnPdfs([...ours.filter((p) => inside(path, p)).map((p) => absOf(rel) + p.slice(absOf(path).length)), ...ownPdfs()])
+              }
+              if (again && !docKeyRef.current) loadFile(await window.api.openPath(again))
+            }
+            notify(`Moved ${called(nodes.map((n) => n.path))}${nodes.length === 1 && nodes[0].pdf ? ' and its PDF' : ''} to the Trash.`, false, gone.every((g) => g.id) ? { label: 'Undo', run: () => runSafe(back) } : undefined)
+          }}
+          onBringIn={async (dir, paths) => {
+            const added = JSON.parse((await wsOp('bring-in', dir, { content: JSON.stringify(paths) })) ?? '[]') as string[]
+            const back = async (): Promise<void> => {
+              for (const path of added) await window.api.workspaceOp('trash', path)
+              await refreshWs()
+            }
+            if (added.length) notify(`Added ${called(added)} to “${basename(dir) || ws!.name}”.`, false, { label: 'Undo', run: () => runSafe(back) })
+            return added
+          }}
+          notify={notify}
+          onReveal={(n) => void wsOp('reveal', n.path)}
+          onLook={(n, follow) => runSafe(() => lookAt(n, follow))}
+          comparable={!!resume}
+          onCompare={(n) => openCompare('files', absOf(n.path))}
+          renaming={renamingPath}
+          onRenamingDone={() => setRenamingPath(null)}
+          onNamed={() => {
+            // A new resume has its name: on to the first thing to fill in.
+            const at = doc?.path === justMade.current ? boxes().find((b) => !b.value.trim())?.dataset.at : undefined
+            if (at) reveal({ at })
+            return !!at
+          }}
+        />
+        </SidePane>
+      )}
+      {/* One button in one place: over the file list when that is open, in the bar when it is not. */}
           <button
-            className="btn btn-icon"
+            className={`btn btn-icon fixed top-[10px] z-10 ${fullScreen ? 'left-3' : 'left-[84px]'}`}
             onClick={() => setSidebar((v) => !v)}
             title={sidebar ? 'Hide files (⌃⌘S)' : 'Show files (⌃⌘S)'}
             aria-label={sidebar ? 'Hide files' : 'Show files'}
             aria-pressed={sidebar}
             data-testid="toggle-sidebar"
           >
-            {sidebar ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+            <PanelLeft size={16} />
           </button>
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Room for the window's own buttons, which a full screen doesn't show, and for the button above. */}
+      <header data-tauri-drag-region className={`t-colors grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-surface pr-3 transition-[padding] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${sidebar ? 'pl-3' : fullScreen ? 'pl-[52px]' : 'pl-[124px]'}`}>
+        <div data-tauri-drag-region className="flex min-w-0 items-center gap-2">
           {doc && view === 'doc' && (
             <div data-tauri-drag-region className="flex min-w-0 flex-col leading-tight" title={doc.path ?? undefined}>
               <h1 data-tauri-drag-region className="truncate text-[13px] font-semibold" data-testid="doc-title">
@@ -3050,120 +3166,6 @@ export default function App(): React.JSX.Element {
       </header>
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-      {sideExit.shown && (
-        <SidePane leaving={sideExit.leaving} still={sideStill.current}>
-        <Sidebar
-          ws={ws}
-          activePath={view === 'doc' ? relOf(doc?.path) : null}
-          dirty={dirty}
-          writing={files}
-          ownPdfs={ownPdfSet}
-          pdfName={(pdf) => `${resumeFileName(docs?.get(absOf(pdf.path.replace(/\.pdf$/i, '.resume')))?.data.basics.name ?? '') ?? pdf.name.replace(/\.pdf$/i, '')}.pdf`}
-          due={due}
-          onChoose={() => void chooseFolder()}
-          applicationsOpen={view === 'applications'}
-          onApplications={() => actions.current.applications()}
-          onOpen={(n) => void openNode(n)}
-          onNewResume={(d) => void newInWorkspace(d)}
-          onNewFolder={async (d) => {
-            const rel = await wsOp('new-folder', d, { name: 'New folder' })
-            if (rel) setRenamingPath(rel)
-          }}
-          onRename={async (n, newName) => {
-            await relocate('rename', n, newName).catch((e) => notify(String(e), true))
-            await refreshWs()
-          }}
-          onMove={async (nodes, dir) => {
-            const moved: { now: FileNode; from: string }[] = []
-            for (const n of nodes) {
-              const now = await moveNode(n, dir)
-              if (now) moved.push({ now, from: n.path.split('/').slice(0, -1).join('/') })
-            }
-            await refreshWs()
-            if (moved.length < nodes.length) return
-            const back = async (): Promise<void> => {
-              for (const { now, from } of moved.reverse()) await moveNode(now, from)
-              await refreshWs()
-            }
-            notify(`Moved ${called(nodes.map((n) => n.path))} to “${basename(dir) || ws!.name}”.`, false, { label: 'Undo', run: () => runSafe(back) })
-          }}
-          onDuplicate={async (nodes) => {
-            // The copy has the last words too, unless saving is left to you.
-            const open = relOf(doc?.path)
-            if (open && dirty && autosave && !lossy.current.has(doc!.path!) && nodes.some((n) => open === n.path || open.startsWith(`${n.path}/`))) await Promise.resolve(actions.current.save()).catch(() => {})
-            let last: string | null = null
-            for (const n of nodes) last = (await wsOp('duplicate', n.path)) ?? last
-            if (nodes.length === 1 && last) setRenamingPath(last)
-          }}
-          onTrash={async (nodes) => {
-            if (!nodes.length) return
-            const inside = (rel: string, path: string | null | undefined): boolean => path === absOf(rel) || !!path?.startsWith(absOf(rel) + '/')
-            const was = doc && nodes.some((n) => inside(n.path, doc.path)) ? doc.path! : null
-            if (was) {
-              // It goes with what was written last, and is closed before that, or its PDF could be drawn again after it.
-              if (dirty && lossy.current.has(was) && !(await confirm(`Move “${stem(was)}” to the Trash without your last changes?\n\nThey aren’t in the file, as it has content this app can’t keep. Use Save As first to have them in a file of their own.`, 'Move to Trash'))) return
-              if (dirty && !lossy.current.has(was)) {
-                await Promise.resolve(actions.current.save()).catch(() => {})
-                if (diskRef.current !== mineNow) return
-              }
-              owedPdf.current = null
-              setOwes(false)
-              closeDoc()
-            }
-            await leaving.current
-            const gone: { path: string; id: string | null }[] = []
-            const failed: string[] = []
-            for (const path of nodes.flatMap((n) => [n.path, ...(n.pdf ? [n.pdf.path] : [])]))
-              await window.api.workspaceOp('trash', path).then(
-                (id) => gone.push({ path, id }),
-                (e) => failed.push(`${basename(path)}: ${e}`)
-              )
-            // Another PDF may get that name one day.
-            const ours = ownPdfs().filter((p) => gone.some((g) => inside(g.path, p)))
-            if (ours.length) setOwnPdfs(ownPdfs().filter((p) => !ours.includes(p)))
-            await refreshWs()
-            await window.api.listRecents().then(setRecents)
-            if (failed.length) {
-              if (was && !gone.some((g) => inside(g.path, was))) await window.api.openPath(was).then(loadFile, () => {})
-              return notify(failed.join('\n'), true)
-            }
-            if (was) forgetLast(was)
-            const back = async (): Promise<void> => {
-              let again: string | null = null
-              for (const { path, id } of gone.reverse()) {
-                const rel = await wsOp('put-back', path, { name: id! })
-                if (rel && was && inside(path, was)) again = absOf(rel) + was.slice(absOf(path).length)
-                if (rel) setOwnPdfs([...ours.filter((p) => inside(path, p)).map((p) => absOf(rel) + p.slice(absOf(path).length)), ...ownPdfs()])
-              }
-              if (again && !docKeyRef.current) loadFile(await window.api.openPath(again))
-            }
-            notify(`Moved ${called(nodes.map((n) => n.path))}${nodes.length === 1 && nodes[0].pdf ? ' and its PDF' : ''} to the Trash.`, false, gone.every((g) => g.id) ? { label: 'Undo', run: () => runSafe(back) } : undefined)
-          }}
-          onBringIn={async (dir, paths) => {
-            const added = JSON.parse((await wsOp('bring-in', dir, { content: JSON.stringify(paths) })) ?? '[]') as string[]
-            const back = async (): Promise<void> => {
-              for (const path of added) await window.api.workspaceOp('trash', path)
-              await refreshWs()
-            }
-            if (added.length) notify(`Added ${called(added)} to “${basename(dir) || ws!.name}”.`, false, { label: 'Undo', run: () => runSafe(back) })
-            return added
-          }}
-          notify={notify}
-          onReveal={(n) => void wsOp('reveal', n.path)}
-          onLook={(n, follow) => runSafe(() => lookAt(n, follow))}
-          comparable={!!resume}
-          onCompare={(n) => openCompare('files', absOf(n.path))}
-          renaming={renamingPath}
-          onRenamingDone={() => setRenamingPath(null)}
-          onNamed={() => {
-            // A new resume has its name: on to the first thing to fill in.
-            const at = doc?.path === justMade.current ? boxes().find((b) => !b.value.trim())?.dataset.at : undefined
-            if (at) reveal({ at })
-            return !!at
-          }}
-        />
-        </SidePane>
-      )}
       {view === 'applications' && (
         <main className="min-w-0 flex-1">
           <Applications
@@ -3468,6 +3470,8 @@ export default function App(): React.JSX.Element {
       />
       )}
       </main>
+      </div>
+      </div>
       </div>
 
       {dialog === 'templates' && (

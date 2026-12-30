@@ -1,3 +1,4 @@
+import { common } from '../../../shared/resume/diff'
 import { WIN } from './platform'
 
 /** On a Mac the LaTeX engine is shut in, and can read nothing but its own files. Windows has no such thing for
@@ -47,25 +48,35 @@ export async function trustTex(path: string, text: string): Promise<void> {
   }
 }
 
-/** What a change did to LaTeX, shown to its owner as it is: the lines that came and the lines that went.
- *  It makes no promise about what they do. Taking a line out can wake up what stood behind it, so those show too. */
+/** A line of someone else's text made safe to show: what can't be seen, or turns the reading order, is spelled out. */
+export const plainLine = (l: string): string =>
+  l.replace(/\t/g, ' ').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}>`).trim()
+
+/** What a change did to LaTeX, shown to its owner as it is: the lines that came and the lines that went, in
+ *  their order, so a line that moved shows as both. It makes no promise about what they do. Taking a line out can
+ *  wake up what stood behind it, so those show too. Lines with a command in them come before plain words when
+ *  there are too many to show, and what is left out is said. */
 export const addedTo = (before: string, after: string): string => {
   const lines = (tex: string): string[] => tex.replace(/\r\n?/g, '\n').split('\n')
-  const less = (from: string[], other: string[]): string[] => {
-    const have = new Map<string, number>()
-    for (const l of other) have.set(l, (have.get(l) ?? 0) + 1)
-    return from.filter((l) => {
-      const n = have.get(l) ?? 0
-      if (n) have.set(l, n - 1)
-      return !n
-    })
+  let [was, now] = [lines(before), lines(after)]
+  if (was.join('\n') === now.join('\n')) return 'Only the ends of lines changed.'
+  let head = 0
+  while (head < was.length && head < now.length && was[head] === now[head]) head++
+  let tail = 0
+  while (tail < was.length - head && tail < now.length - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail++
+  ;[was, now] = [was.slice(head, was.length - tail), now.slice(head, now.length - tail)]
+  // Past this size the lines in between are all shown as changed, which says more, never less.
+  const kept = was.length * now.length <= 4_000_000 ? common(was, now, (x, y) => x === y) : []
+  const [stayA, stayB] = [new Set(kept.map(([i]) => i)), new Set(kept.map(([, j]) => j))]
+  const show = (ls: string[]): string => {
+    const all = ls.map(plainLine)
+    const first = all.filter((l) => /[\\^%{}$&#~]/.test(l)).slice(0, 30)
+    const plain = all.filter((l) => !/[\\^%{}$&#~]/.test(l)).slice(0, 8)
+    const shown = all.filter((l) => first.includes(l) || plain.includes(l))
+    const cut = shown.map((l) => (l.length > 400 ? `${l.slice(0, 400)}… (${l.length - 400} more characters of this line are not shown)` : l || '(an empty line)'))
+    const left = all.length - shown.length
+    return cut.map((l) => `  ${l}`).join('\n') + (left > 0 ? `\n  … ${left} more ${left === 1 ? 'line is' : 'lines are'} not shown here.` : '')
   }
-  const show = (ls: string[]): string =>
-    ls
-      .slice(0, 8)
-      .map((l) => `  ${l.trim().length > 160 ? `${l.trim().slice(0, 160)}…` : l.trim() || '(an empty line)'}`)
-      .join('\n') + (ls.length > 8 ? `\n  … and ${ls.length - 8} more ${ls.length - 8 === 1 ? 'line' : 'lines'}` : '')
-  const [was, now] = [lines(before), lines(after)]
-  const [came, went] = [less(now, was), less(was, now)]
-  return [came.length ? `New or changed lines:\n${show(came)}` : '', went.length ? `Lines as they were before:\n${show(went)}` : ''].filter(Boolean).join('\n\n') || 'Only the ends of lines changed.'
+  const [came, went] = [now.filter((_, j) => !stayB.has(j)), was.filter((_, i) => !stayA.has(i))]
+  return [came.length ? `New or changed lines:\n${show(came)}` : '', went.length ? `Lines as they were before:\n${show(went)}` : ''].filter(Boolean).join('\n\n')
 }

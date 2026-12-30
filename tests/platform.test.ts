@@ -79,6 +79,13 @@ describe('what a change did to LaTeX', () => {
   })
   it('cuts long changes short and says how much is left', () => {
     const said = addedTo('', Array.from({ length: 11 }, (_, i) => `line ${i}`).join('\n'))
-    expect(said).toContain('… and 3 more lines')
+    expect(said).toContain('… 3 more lines are not shown here.')
+    // A line with a command in it is shown even behind many plain ones.
+    expect(addedTo('', [...Array.from({ length: 20 }, (_, i) => `line ${i}`), '\\input{x}'].join('\n'))).toContain('\\input{x}')
+  })
+  it('shows a line that moved, and what the eye would miss', () => {
+    expect(addedTo('a\nb\nc', 'b\nc\na')).toMatch(/New or changed lines:\n  a|Lines as they were before:\n  a/)
+    expect(addedTo('a', 'a\u202e\\input{x}\u0000')).toContain('a<U+202E>\\input{x}<U+0000>')
+    expect(addedTo('a\r\nb', 'a\nb')).toBe('Only the ends of lines changed.')
   })
 })

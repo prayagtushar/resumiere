@@ -690,6 +690,8 @@ export default function App(): React.JSX.Element {
     const again = (): void => setTexTurn((n) => n + 1)
     void (async () => {
       const why = texWhy.current?.key === key ? texWhy.current : null
+      // Nothing with a null character in it is LaTeX anyone wrote.
+      if (text.includes('\0')) return notify('This LaTeX holds a character that can’t be shown, so it isn’t drawn.', true)
       if (await texTrusted(path, text)) {
         if (!same()) return again()
         if (why && texWhy.current === why) texWhy.current = null
@@ -698,7 +700,7 @@ export default function App(): React.JSX.Element {
       const name = path ? `“${basename(path)}”` : 'this LaTeX'
       const risk = 'LaTeX can read other files on this PC and put their text on the page.'
       const ok = why
-        ? await confirm(`${why.who} changed ${name}. Draw it?\n\n${addedTo(why.before, text)}\n\n${risk} Say yes only if the change is what you asked for.`, 'Draw it', false, 'Close it')
+        ? await confirm(`${why.who} changed ${name}. Draw it?\n\n${risk} Say yes only if the change below is what you asked for.\n\n${addedTo(why.before, text)}`, 'Draw it', false, 'Close it')
         : await confirm(`Draw ${name}?\n\n${risk} Say yes only if you wrote it, or trust who did.`, 'Draw it', false, 'Close it')
       if (docKeyRef.current !== key) return
       if (!ok) return closeRef.current()

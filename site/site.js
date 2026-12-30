@@ -76,10 +76,10 @@ addEventListener('resize', place)
 place()
 
 // Sections arrive as they are reached
-const arriving = [...document.querySelectorAll('.rule, .say, .film:not(.lead), .skills > div, .steps li, .apart .kicker, .apart h2, .tile, .finale h2, .finale .actions')]
+const arriving = [...document.querySelectorAll('.rule, .say, .film:not(.lead), .cell, .steps li, .apart .kicker, .apart h2, .tile, .finale h2, .finale .actions')]
 arriving.forEach((e, i) => {
   if (!e.matches('.rule, .film')) e.classList.add('reveal')
-  if (e.matches('.tile, .skills > div, .steps li')) e.style.setProperty('--d', `${([...e.parentNode.children].indexOf(e) % 4) * 0.08}s`)
+  if (e.matches('.tile, .cell, .steps li')) e.style.setProperty('--d', `${([...e.parentNode.children].indexOf(e) % 4) * 0.08}s`)
 })
 const arrive = new IntersectionObserver((all) => {
   for (const e of all) if (e.isIntersecting) { e.target.classList.add('in'); arrive.unobserve(e.target) }

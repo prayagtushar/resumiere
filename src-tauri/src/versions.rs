@@ -96,6 +96,10 @@ struct Store(PathBuf);
 
 impl Store {
     fn dir(&self, doc: &Path) -> PathBuf {
+        // Windows writes one file's name with either slash. Its versions are kept under one of them.
+        #[cfg(windows)]
+        return self.0.join(key(&doc.to_string_lossy().replace('\\', "/")));
+        #[cfg(not(windows))]
         self.0.join(key(&doc.to_string_lossy()))
     }
 

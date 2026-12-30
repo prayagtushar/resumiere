@@ -176,7 +176,7 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
     }
     let dir = std::env::temp_dir().join(format!("rb-smoke-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let dir = dir.canonicalize().map_err(|e| e.to_string())?;
+    let dir = paths::real(&dir).map_err(|e| e.to_string())?;
     let path = dir.join("Résumé – test.resume");
     let content = "{\"format\":\"resume-builder\",\"version\":1,\"note\":\"🚀 日本\"}";
     let granted = app.state::<files::Granted>();
@@ -298,7 +298,13 @@ async fn smoke_extras(app: tauri::AppHandle) -> i32 {
     }
     let e2e = smoke_end_to_end(&app).await;
     say!("[smoke] end to end: {e2e:?}");
-    let ok = words == ["migratoin"]
+    // Only the Mac checks spelling here. Elsewhere the web view underlines words by itself.
+    let spelled = if cfg!(mac) {
+        words == ["migratoin"]
+    } else {
+        typos.is_ok()
+    };
+    let ok = spelled
         && steps.is_ok()
         && tree == ["Applications", "Applications/Backend.resume"]
         && e2e.is_ok();

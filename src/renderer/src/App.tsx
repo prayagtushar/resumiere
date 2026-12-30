@@ -139,6 +139,7 @@ import { pdfText, pictureText, type FileText as Read } from './lib/pdfText'
 import { textOf } from './lib/pasted'
 import { fromLinkedInPage, unmarked, wordHeadings } from '../../shared/resume/importer'
 import { cmd, notCmd, WIN } from './lib/platform'
+import { texTrusted, trustTex } from './lib/trust'
 
 const LAST_KEY = 'rb-last-files'
 type LastFiles = { global?: string; byRoot?: Record<string, string> }
@@ -334,7 +335,10 @@ export default function App(): React.JSX.Element {
   const printed = useMemo(() => (resume ? shownResume(resume) : null), [resume])
   const snapshot = doc?.mode === 'form' ? JSON.stringify(resume) : tex
   const dirty = !!doc && snapshot !== saved
-  const { pdf, pdfSource, diagnostics, status, finish: finishPdf } = useCompile(doc?.key ?? null, source, doc?.mode === 'form')
+  // On Windows a LaTeX file from elsewhere waits for a yes before it is drawn (lib/trust.ts).
+  const [, texAnswered] = useState(0)
+  const texHeld = doc?.mode === 'latex' && !texTrusted(doc.path)
+  const { pdf, pdfSource, diagnostics, status, finish: finishPdf } = useCompile(texHeld ? null : (doc?.key ?? null), source, doc?.mode === 'form')
   // The letter compiles under its own id, so it never stands in for the resume's PDF.
   /** Beside the assistant is the page it is at work on: the one shown before, then the one it changed last. */
   const [letterBeside, setLetterBeside] = useState(false)
@@ -655,6 +659,19 @@ export default function App(): React.JSX.Element {
     setSaved(content)
   }, [])
 
+  /** LaTeX that was written here, in a document that had no file yet. */
+  const texMadeHere = useRef(new Set<string>())
+  const closeRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    if (doc?.mode !== 'latex') return
+    if (!doc.path) return void texMadeHere.current.add(doc.key)
+    if (texTrusted(doc.path)) return
+    const { key, path } = doc
+    const yes = (): void => (trustTex(path), texAnswered((n) => n + 1))
+    if (texMadeHere.current.has(key)) return yes()
+    void confirm(`Draw “${basename(path)}”?\n\nA LaTeX file can read other files on this PC and put their text on the page. Say yes only if you wrote it, or trust who did.`, 'Draw it', false, 'Close it').then((ok) => (ok ? yes() : closeRef.current()))
+  }, [doc?.key, doc?.path, doc?.mode])
+
   /** Nothing open: the start screen. */
   const closeDoc = (): void => {
     history.current.clear()
@@ -665,6 +682,7 @@ export default function App(): React.JSX.Element {
     setFormBackup(null)
     setSaved('')
   }
+  closeRef.current = closeDoc
 
   const docKeyRef = useRef<string | undefined>(undefined)
   docKeyRef.current = doc?.key
@@ -2615,6 +2633,7 @@ export default function App(): React.JSX.Element {
     const form = /\.resume$/i.test(n.name)
     const r = form ? parseResume(text, Object.keys(renderers)) : null
     if (form && !r) return notify(`${n.name} is not a valid resume file.`, true)
+    if (!r && !texTrusted(path)) return notify(`Open ${n.name} to see its page.`, 'hint')
     const { status } = await window.api.compile('look', r ? renderResume(r) : text, form)
     if (status === 'error') return notify(`${n.name} has mistakes in it, so there is no page to show. Open it to see them.`, true)
     if (status === 'ok') await window.api.quickLook(n.path, 'look', follow)

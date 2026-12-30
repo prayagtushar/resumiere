@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { winKeys, winWords } from '../src/renderer/src/lib/platform'
+import { backslashes, slashes, winKeys, winWords } from '../src/renderer/src/lib/platform'
 
 describe('shortcuts as a Windows keyboard names them', () => {
   it('puts Ctrl first', () => {
@@ -24,5 +24,24 @@ describe('what the app says about the computer, on Windows', () => {
   it('keeps what a resume says', () => {
     expect(winWords('Windows, macOS, Linux')).toBe('Windows, macOS, Linux')
     expect(winWords('Mac support engineer')).toBe('Mac support engineer')
+  })
+})
+
+describe('paths from Windows', () => {
+  it('are written with forward slashes, wherever they stand', () => {
+    expect(slashes({ path: 'C:\\Users\\Ana\\Base.resume', content: 'a\\b', list: ['\\\\nas\\cv\\x.tex'] }, true)).toEqual({ path: 'C:/Users/Ana/Base.resume', content: 'a\\b', list: ['//nas/cv/x.tex'] })
+  })
+  it('leaves LaTeX and other text alone', () => {
+    expect(slashes('\\documentclass{article}\n\\begin{document}', true)).toBe('\\documentclass{article}\n\\begin{document}')
+    expect(slashes('C:\\x\nsecond line', true)).toBe('C:\\x\nsecond line')
+  })
+  it('does nothing on a Mac', () => {
+    expect(slashes('C:\\Users', false)).toBe('C:\\Users')
+  })
+})
+
+describe('paths back to Windows', () => {
+  it('get their backslashes again', () => {
+    expect(backslashes({ path: 'C:/Users/Ana/Base.resume', url: 'https://example.com/a', content: '{"a":"b/c"}' }, true)).toEqual({ path: 'C:\\Users\\Ana\\Base.resume', url: 'https://example.com/a', content: '{"a":"b/c"}' })
   })
 })

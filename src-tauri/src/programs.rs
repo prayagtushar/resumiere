@@ -10,6 +10,53 @@ pub const NO_WINDOW: u32 = 0x0800_0000;
 
 static RUNNING: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 
+/// What Windows holds a program to, for as long as this is kept: when it goes, the program ends.
+#[cfg(windows)]
+pub struct Held(windows_sys::Win32::Foundation::HANDLE);
+
+// The handle is only closed, and that from any thread.
+#[cfg(windows)]
+unsafe impl Send for Held {}
+
+#[cfg(windows)]
+impl Drop for Held {
+    fn drop(&mut self) {
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
+    }
+}
+
+/// Holds a program to this much memory, and keeps it from starting any other program. Windows ends it when it
+/// asks for more, and when the app is gone. None where Windows doesn't allow that; the other limits still count.
+#[cfg(windows)]
+pub fn hold(child: &Child, memory: u64) -> Option<Held> {
+    use windows_sys::Win32::System::JobObjects as job;
+    let process = child.raw_handle()?;
+    unsafe {
+        let held = job::CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if held.is_null() {
+            return None;
+        }
+        let held = Held(held);
+        let mut limits: job::JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        limits.BasicLimitInformation.LimitFlags = job::JOB_OBJECT_LIMIT_PROCESS_MEMORY
+            | job::JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+            | job::JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        limits.BasicLimitInformation.ActiveProcessLimit = 1;
+        limits.ProcessMemoryLimit = memory as usize;
+        let size = std::mem::size_of::<job::JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+        let set = job::SetInformationJobObject(
+            held.0,
+            job::JobObjectExtendedLimitInformation,
+            std::ptr::from_ref(&limits).cast(),
+            size,
+        );
+        if set == 0 || job::AssignProcessToJobObject(held.0, process as _) == 0 {
+            return None;
+        }
+        Some(held)
+    }
+}
+
 /// Holds a program's place on the list, for as long as it is waited for.
 pub struct Running(i32);
 

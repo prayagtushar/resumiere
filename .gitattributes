@@ -1,0 +1,3 @@
+# Every file comes out of the repository byte for byte, on Windows too: the LaTeX cache and the test files
+# are compared by what is in them.
+* -text

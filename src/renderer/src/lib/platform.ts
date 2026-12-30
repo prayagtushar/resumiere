@@ -2,6 +2,34 @@
 export const WIN = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent)
 export const MAC = !WIN
 
+const WIN_PATH = /^(?:[A-Za-z]:\\|\\\\[^\\\n]+\\)[^\n\r]*$/
+/** "C:\\Users\\Ana\\Base.resume" as "C:/Users/Ana/Base.resume", wherever it stands in what the app's other half
+ *  sends. Windows takes both, and the page then has one way of taking a path apart, on every system. */
+export function slashes<T>(value: T, win = WIN): T {
+  if (!win) return value
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return v.length < 2048 && WIN_PATH.test(v) ? v.replace(/\\/g, '/') : v
+    if (Array.isArray(v)) return v.map(walk)
+    if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
+    return v
+  }
+  return walk(value) as T
+}
+
+const PAGE_PATH = /^[A-Za-z]:\/[^\n\r]*$/
+/** The other way, for what the page sends back: the app's other half and Windows itself write "C:\\…", and what
+ *  they compare has to be spelled alike. */
+export function backslashes<T>(value: T, win = WIN): T {
+  if (!win) return value
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return v.length < 2048 && PAGE_PATH.test(v) ? v.replace(/\//g, '\\') : v
+    if (Array.isArray(v)) return v.map(walk)
+    if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
+    return v
+  }
+  return walk(value) as T
+}
+
 type Keys = { metaKey: boolean; ctrlKey: boolean; altKey: boolean }
 /** The key for commands: ⌘ on a Mac, Ctrl on Windows. */
 export const cmd = (e: Keys): boolean => (MAC ? e.metaKey : e.ctrlKey)

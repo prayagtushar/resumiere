@@ -4,11 +4,17 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { CompileResult, Diagnostic, FormAnswer, FormsContent, MenuCommand, OpenedFile, RendererApi } from '../../../shared/ipc'
 import { plain } from './plain'
+import { backslashes, slashes, WIN } from './platform'
 
 const invoke = <T>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
-  call<T>(cmd, args).catch((e) => {
+  call<T>(cmd, backslashes(args)).then(slashes, (e) => {
     throw plain(e)
   })
+
+/** What the app says by itself, with every Windows path in it written the one way the page knows. */
+const hear = <T>(event: string, cb: (e: { payload: T }) => void): Promise<UnlistenFn> => listen<T>(event, (e) => cb({ payload: slashes(e.payload) }))
+
+const px = (n: number): number => (WIN ? n / window.devicePixelRatio : n)
 
 type Outcome =
   | { status: 'ok'; durationMs: number; diagnostics: Diagnostic[] }
@@ -87,20 +93,21 @@ export const api: RendererApi = {
   workspaceImport: (path) => invoke('workspace_import', { path }),
   importDropped: (path) => invoke('import_dropped', { path }),
   // Tauri calls these positions physical, but on a Mac they come in points, which are the page's own pixels.
+  // On Windows they are the screen's pixels: `px` makes the page's of them.
   onDropPaths: (cb) =>
     subscribe(() =>
       getCurrentWebview().onDragDropEvent(({ payload: p }) => {
-        if (p.type === 'drop') cb(p.paths, p.position.x, p.position.y)
+        if (p.type === 'drop') cb(slashes(p.paths), px(p.position.x), px(p.position.y))
       })
     ),
   onFileDrag: (cb) => {
     let paths: string[] = []
     return subscribe(() =>
       getCurrentWebview().onDragDropEvent(({ payload: p }) => {
-        if (p.type === 'enter') paths = p.paths
+        if (p.type === 'enter') paths = slashes(p.paths)
         if (p.type === 'leave') cb({ kind: 'leave', paths, x: -1, y: -1 })
-        else if (p.type === 'drop') cb({ kind: 'drop', paths: p.paths, x: p.position.x, y: p.position.y })
-        else cb({ kind: 'over', paths, x: p.position.x, y: p.position.y })
+        else if (p.type === 'drop') cb({ kind: 'drop', paths: slashes(p.paths), x: px(p.position.x), y: px(p.position.y) })
+        else cb({ kind: 'over', paths, x: px(p.position.x), y: px(p.position.y) })
       })
     )
   },
@@ -112,14 +119,14 @@ export const api: RendererApi = {
   },
   workspaceDragOut: (paths, called) => invoke('workspace_drag_out', { paths, called }),
   quickLook: (path, docId, follow = false) => invoke('quick_look', { path, docId, follow }),
-  onLookStep: (cb) => subscribe(() => listen<number>('look-step', (e) => cb(e.payload))),
+  onLookStep: (cb) => subscribe(() => hear<number>('look-step', (e) => cb(e.payload))),
   workspaceCopy: (paths, called) => invoke('workspace_copy', { paths, called }),
   openLink: (url) => invoke('open_link', { url }),
   addDay: (name, event) => invoke('add_day', { name, event }),
   showPieces: (content, open) => invoke('show_pieces', { content: JSON.stringify(content), open }),
   pieces: async () => JSON.parse((await invoke<string>('pieces')) || 'null') as FormsContent | null,
-  onPieces: (cb) => subscribe(() => listen('pieces', () => cb())),
-  onFormsClosed: (cb) => subscribe(() => listen<boolean>('forms-closed', (e) => cb(e.payload))),
+  onPieces: (cb) => subscribe(() => hear('pieces', () => cb())),
+  onFormsClosed: (cb) => subscribe(() => hear<boolean>('forms-closed', (e) => cb(e.payload))),
   copyText: (text) => invoke('copy_text', { text }),
   answers: async () => JSON.parse((await invoke<string>('answers')) || '[]') as FormAnswer[],
   keepAnswers: (answers) => invoke('keep_answers', { content: JSON.stringify(answers) }),
@@ -132,19 +139,19 @@ export const api: RendererApi = {
   pasteboardFiles: () => invoke('pasteboard_files'),
   onOpenRequest: (cb) => {
     invoke<OpenedFile[]>('take_pending_opens').then((files) => files.forEach(cb))
-    return subscribe(() => listen<OpenedFile>('open-request', (e) => cb(e.payload)))
+    return subscribe(() => hear<OpenedFile>('open-request', (e) => cb(e.payload)))
   },
   onOpenFailed: (cb) => {
     const take = (): Promise<unknown> => invoke<string[]>('take_failed_opens').then((all) => all.forEach((why) => cb(plain(why))))
-    return subscribe(() => listen('open-failed', () => void take()).then((un) => (void take(), un)))
+    return subscribe(() => hear('open-failed', () => void take()).then((un) => (void take(), un)))
   },
   onSentJob: (cb) => {
     const take = (): Promise<unknown> => invoke<{ link: string; page: string } | null>('take_sent_job').then((job) => job && cb(job))
     // Once somebody listens: the app may have been started for one.
-    return subscribe(() => listen('job-sent', () => void take()).then((un) => (void take(), un)))
+    return subscribe(() => hear('job-sent', () => void take()).then((un) => (void take(), un)))
   },
   jobButton: () => invoke('job_button'),
-  onMenuCommand: (cb) => subscribe(() => listen<MenuCommand>('menu-command', (e) => cb(e.payload))),
+  onMenuCommand: (cb) => subscribe(() => hear<MenuCommand>('menu-command', (e) => cb(e.payload))),
   detectAgent: (id) => invoke('detect_agent', { id }),
   agentSignIn: (id) => invoke('agent_sign_in', { id }),
   agentPage: (id) => invoke('agent_page', { id }),
@@ -152,7 +159,7 @@ export const api: RendererApi = {
   setUnsaved: (unsaved) => invoke('set_unsaved', { unsaved }),
   quitNow: (reopen = false) => invoke('quit_now', { reopen }),
   holdQuit: () => invoke('hold_quit'),
-  onQuitRequested: (cb) => subscribe(() => listen('quit-requested', () => cb()))
+  onQuitRequested: (cb) => subscribe(() => hear('quit-requested', () => cb()))
 }
 
 declare global {

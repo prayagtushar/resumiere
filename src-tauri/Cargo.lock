@@ -3461,6 +3461,7 @@ dependencies = [
  "tokio",
  "trash",
  "ttf-parser",
+ "windows-sys 0.61.2",
  "woff2-patched",
  "zip 2.6.1",
 ]

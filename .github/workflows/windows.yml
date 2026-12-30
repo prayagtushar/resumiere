@@ -58,6 +58,24 @@ jobs:
           Write-Host "exit $($p.ExitCode)"
           exit $p.ExitCode
         continue-on-error: true
+      # A picture of the app as it opens, since nobody is there to look at it.
+      - name: Picture of the window
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath "src-tauri\target\release\resumiere.exe" -PassThru
+          Start-Sleep -Seconds 25
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $picture.Save("$PWD\window.png")
+          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: window
+          path: window.png
+        continue-on-error: true
       - uses: actions/upload-artifact@v4
         with:
           name: resumiere-windows

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { printOf, texTrusted, trustTex } from '../src/renderer/src/lib/trust'
 import { backslashes, slashes, winKeys, winWords } from '../src/renderer/src/lib/platform'
 
 describe('shortcuts as a Windows keyboard names them', () => {
@@ -43,5 +44,23 @@ describe('paths from Windows', () => {
 describe('paths back to Windows', () => {
   it('get their backslashes again', () => {
     expect(backslashes({ path: 'C:/Users/Ana/Base.resume', url: 'https://example.com/a', content: '{"a":"b/c"}' }, true)).toEqual({ path: 'C:\\Users\\Ana\\Base.resume', url: 'https://example.com/a', content: '{"a":"b/c"}' })
+  })
+})
+
+describe('LaTeX from elsewhere, on Windows', () => {
+  it('is trusted for the text that was said yes to, and no other', async () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
+    expect(await texTrusted('C:/cv/a.tex', 'one', true)).toBe(false)
+    await trustTex('C:/cv/a.tex', 'one')
+    expect(await texTrusted('C:/cv/a.tex', 'one', true)).toBe(true)
+    expect(await texTrusted('C:/cv/a.tex', 'one, and \\input{C:/secret}', true)).toBe(false)
+    expect(await texTrusted('C:/cv/b.tex', 'one', true)).toBe(false)
+    expect(await texTrusted(null, 'one', true)).toBe(false)
+    vi.unstubAllGlobals()
+  })
+  it('needs no asking on a Mac, where the engine is shut in', async () => {
+    expect(await texTrusted(null, 'anything', false)).toBe(true)
+    expect(await printOf('a')).toMatch(/^[0-9a-f]{64}$/)
   })
 })

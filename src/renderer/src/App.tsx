@@ -336,8 +336,9 @@ export default function App(): React.JSX.Element {
   const snapshot = doc?.mode === 'form' ? JSON.stringify(resume) : tex
   const dirty = !!doc && snapshot !== saved
   // On Windows a LaTeX file from elsewhere waits for a yes before it is drawn (lib/trust.ts).
-  const [, texAnswered] = useState(0)
-  const texHeld = doc?.mode === 'latex' && !texTrusted(doc.path)
+  /** The LaTeX documents that may be drawn: made here from the form, or said yes to. */
+  const [texOk, setTexOk] = useState<ReadonlySet<string>>(new Set())
+  const texHeld = WIN && doc?.mode === 'latex' && !texOk.has(doc.key)
   const { pdf, pdfSource, diagnostics, status, finish: finishPdf } = useCompile(texHeld ? null : (doc?.key ?? null), source, doc?.mode === 'form')
   // The letter compiles under its own id, so it never stands in for the resume's PDF.
   /** Beside the assistant is the page it is at work on: the one shown before, then the one it changed last. */
@@ -659,18 +660,28 @@ export default function App(): React.JSX.Element {
     setSaved(content)
   }, [])
 
-  /** LaTeX that was written here, in a document that had no file yet. */
-  const texMadeHere = useRef(new Set<string>())
   const closeRef = useRef<() => void>(() => {})
   useEffect(() => {
-    if (doc?.mode !== 'latex') return
-    if (!doc.path) return void texMadeHere.current.add(doc.key)
-    if (texTrusted(doc.path)) return
+    if (!WIN || doc?.mode !== 'latex' || texOk.has(doc.key)) return
     const { key, path } = doc
-    const yes = (): void => (trustTex(path), texAnswered((n) => n + 1))
-    if (texMadeHere.current.has(key)) return yes()
-    void confirm(`Draw “${basename(path)}”?\n\nA LaTeX file can read other files on this PC and put their text on the page. Say yes only if you wrote it, or trust who did.`, 'Draw it', false, 'Close it').then((ok) => (ok ? yes() : closeRef.current()))
-  }, [doc?.key, doc?.path, doc?.mode])
+    const text = texRef.current
+    const yes = (): void => setTexOk((ok) => new Set(ok).add(key))
+    void (async () => {
+      if (await texTrusted(path, text)) return yes()
+      const name = path ? `“${basename(path)}”` : 'this LaTeX'
+      const ok = await confirm(`Draw ${name}?\n\nLaTeX can read other files on this PC and put their text on the page. Say yes only if you wrote it, or trust who did.`, 'Draw it', false, 'Close it')
+      if (docKeyRef.current !== key) return
+      if (!ok) return closeRef.current()
+      if (path) await trustTex(path, text)
+      yes()
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc?.key])
+  // What its owner has written since, and saved, is theirs too.
+  useEffect(() => {
+    if (WIN && doc?.mode === 'latex' && doc.path && texOk.has(doc.key)) void trustTex(doc.path, saved)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved, doc?.path, texOk])
 
   /** Nothing open: the start screen. */
   const closeDoc = (): void => {
@@ -1436,7 +1447,10 @@ export default function App(): React.JSX.Element {
         setPane('write')
         const generated = renderResume(resume)
         setFormBackup({ resume, path, saved: path ? JSON.stringify(resume) : saved, disk: diskRef.current })
-        setDoc({ key: crypto.randomUUID(), path: null, mode: 'latex' })
+        const key = crypto.randomUUID()
+        // The app's own LaTeX, made from the form.
+        setTexOk((ok) => new Set(ok).add(key))
+        setDoc({ key, path: null, mode: 'latex' })
         setResume(null)
         setTex(generated)
         // Edits that were never saved aren't any safer for being LaTeX now.
@@ -2633,7 +2647,7 @@ export default function App(): React.JSX.Element {
     const form = /\.resume$/i.test(n.name)
     const r = form ? parseResume(text, Object.keys(renderers)) : null
     if (form && !r) return notify(`${n.name} is not a valid resume file.`, true)
-    if (!r && !texTrusted(path)) return notify(`Open ${n.name} to see its page.`, 'hint')
+    if (!r && !(await texTrusted(path, text))) return notify(`Open ${n.name} to see its page.`, 'hint')
     const { status } = await window.api.compile('look', r ? renderResume(r) : text, form)
     if (status === 'error') return notify(`${n.name} has mistakes in it, so there is no page to show. Open it to see them.`, true)
     if (status === 'ok') await window.api.quickLook(n.path, 'look', follow)

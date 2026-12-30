@@ -187,6 +187,8 @@ function isPhrase(l: string): boolean {
 /** "Develop annual sales strategy and goals": what there is to do, from a post that came without its title. */
 const isDuty = (l: string): boolean => isPhrase(l) && !JOB_WORD.test(l) && !/^\S+ing (?:staff|crew)\b/i.test(l) && (isAction(l.split(' ')[0].toLowerCase()) || /^\p{Lu}\p{Ll}+ing\b/u.test(l))
 
+/** "5th January, 10 am to 2 pm" */
+const DAY_OR_HOUR = new RegExp(`\\b(?:\\d{1,2}(?:st|nd|rd|th)?(?: of)? ${MONTH}|${MONTH} \\d{1,2})\\b|\\b\\d{1,2}(?:[:.]\\d\\d)? ?[ap]\\.?m\\b`, 'i')
 /** A name as it stands beside a title or a place: short, begins like one, and asks and says nothing. */
 function nameIn(line: string): string {
   let [c] = bars(forWhom(line.replace(/ logo$| +\d(?:\.\d)? ?[★⭐].*$| +\d\.\d \([\d,.k+]+ reviews?\)$/i, '').trim()))
@@ -199,7 +201,7 @@ function nameIn(line: string): string {
     if (parts(c.slice(cut + 1)).every((w) => REGIONS.has(w)) && !ORG.test(c.slice(0, cut))) return ''
     c = c.slice(0, cut)
   }
-  if (new RegExp(`\\b(?:\\d{1,2}(?:st|nd|rd|th)?(?: of)? ${MONTH}|${MONTH} \\d{1,2})\\b|\\b\\d{1,2}(?:[:.]\\d\\d)? ?[ap]\\.?m\\b`, 'i').test(c)) return ''
+  if (DAY_OR_HOUR.test(c)) return ''
   const firm = LEGAL.test(c) || ORG.test(c)
   c = c.replace(LEGAL, '').replace(LEGAL, '').trim()
   if (!c || c.length > 60 || parts(c).length > 9 || /[!?:;]$|[a-z]{3}\.$|^[\w /#]{3,25}:\s|\b20\d\d\b|['’]s .*\b(?:department|division|team|unit)$/i.test(c) || !(firm ? /^[A-Za-z0-9]/ : /^(?:[A-Z0-9]|[a-z]{1,2}[A-Z]|[a-z][\w-]{2,}$)/).test(bare(c))) return ''

@@ -135,7 +135,7 @@ describe('a picture of a job post', () => {
       const w = await started()
       await w.menu('write')
       await act(async () => done.answer())
-      await wait(100)
+      await until(() => /The post is read, and in Job match\./.test(toast()))
       await w.menu('save')
       expect(saved(w, A).job).toMatchObject({ company: 'Harbor Point', role: 'Night Shift Supervisor' })
       expect(document.querySelector('[role=dialog]')).toBeNull()

@@ -814,7 +814,12 @@ export default function App(): React.JSX.Element {
         else noWords(file)
       }
       if (!words.length) return
-      if (box.isConnected && (own || docKeyRef.current === key)) return typeInto(box, words.join('\n'))
+      if (box.isConnected && (own || docKeyRef.current === key)) {
+        typeInto(box, words.join('\n'))
+        // Over another post, it is told what that changed.
+        if (box.closest('[hidden]') && !before.trim() && !after.trim()) notify(inJob ? 'The post is read, and in Job match.' : 'The picture is read. Its words are where you pasted it.')
+        return
+      }
       // That window was closed: they don't want it any more.
       if (own) return
       if (!inJob) return notify('The picture was read after you left. Paste it there again.', 'hint')

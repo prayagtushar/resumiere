@@ -64,3 +64,20 @@ describe('LaTeX from elsewhere, on Windows', () => {
     expect(await printOf('a')).toMatch(/^[0-9a-f]{64}$/)
   })
 })
+
+import { addedTo } from '../src/renderer/src/lib/trust'
+
+describe('what a change put into LaTeX', () => {
+  it('names the commands that read files apart from the others', () => {
+    const said = addedTo('\\textbf{a}', '\\textbf{a} \\textit{b} \\input{C:/Users/x/secret.txt}')
+    expect(said).toContain('can read files or make new commands: \\input')
+    expect(said).toContain('Other commands it adds: \\textit')
+  })
+  it('counts a command that comes more often than before', () => {
+    expect(addedTo('\\input{a}', '\\input{a}\\input{b}')).toContain('\\input')
+  })
+  it('says so when only words came', () => {
+    expect(addedTo('\\textbf{a}', '\\textbf{a b}')).toBe('The change adds no commands, only words.')
+    expect(addedTo('\\textbf{a}', '\\textbf{a} \\textit{b}')).toContain('It adds no command that reads a file.')
+  })
+})

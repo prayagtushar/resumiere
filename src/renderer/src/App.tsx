@@ -139,7 +139,7 @@ import { pdfText, pictureText, type FileText as Read } from './lib/pdfText'
 import { textOf } from './lib/pasted'
 import { fromLinkedInPage, unmarked, wordHeadings } from '../../shared/resume/importer'
 import { cmd, notCmd, WIN } from './lib/platform'
-import { texTrusted, trustTex } from './lib/trust'
+import { addedTo, texTrusted, trustTex } from './lib/trust'
 import { ours } from '../../shared/resume/ours'
 
 const LAST_KEY = 'rb-last-files'
@@ -344,9 +344,15 @@ export default function App(): React.JSX.Element {
   if (WIN && doc?.mode === 'latex' && !texHeld) ours(tex)
   /** Text that its owner didn't type has come into the LaTeX: from the assistant, or from an earlier version.
    *  It is asked about before it is drawn, as a file from elsewhere is. Goes with the change, in one step. */
-  const texAgain = (): void => {
+  const texWhy = useRef<{ key: string; who: string; before: string } | null>(null)
+  const [texTurn, setTexTurn] = useState(0)
+  const texAgain = (who: string, before: string): void => {
     const key = doc?.key
-    if (WIN && key) setTexOk((ok) => new Set([...ok].filter((k) => k !== key)))
+    if (!WIN || !key) return
+    // The first text of several changes in a row is the one its owner last saw drawn.
+    if (texWhy.current?.key !== key) texWhy.current = { key, who, before }
+    setTexOk((ok) => new Set([...ok].filter((k) => k !== key)))
+    setTexTurn((n) => n + 1)
   }
   const { pdf, pdfSource, diagnostics, status, finish: finishPdf } = useCompile(texHeld ? null : (doc?.key ?? null), source, doc?.mode === 'form')
   // The letter compiles under its own id, so it never stands in for the resume's PDF.
@@ -679,19 +685,33 @@ export default function App(): React.JSX.Element {
     // One question at a time for one document.
     if (texAsking.current === key) return
     texAsking.current = key
+    // The yes is for this text and no other: if it has changed by the time the answer is in, the question comes again.
+    const same = (): boolean => docKeyRef.current === key && texRef.current === text
+    const again = (): void => setTexTurn((n) => n + 1)
     void (async () => {
-      if (await texTrusted(path, text)) return yes()
+      const why = texWhy.current?.key === key ? texWhy.current : null
+      if (await texTrusted(path, text)) {
+        if (!same()) return again()
+        if (why && texWhy.current === why) texWhy.current = null
+        return yes()
+      }
       const name = path ? `“${basename(path)}”` : 'this LaTeX'
-      const ok = await confirm(`Draw ${name}?\n\nLaTeX can read other files on this PC and put their text on the page. Say yes only if you wrote it, or trust who did.`, 'Draw it', false, 'Close it')
+      const risk = 'LaTeX can read other files on this PC and put their text on the page.'
+      const ok = why
+        ? await confirm(`${why.who} changed ${name}. Draw it?\n\n${addedTo(why.before, text)}\n\n${risk} Say yes only if the change is what you asked for.`, 'Draw it', false, 'Close it')
+        : await confirm(`Draw ${name}?\n\n${risk} Say yes only if you wrote it, or trust who did.`, 'Draw it', false, 'Close it')
       if (docKeyRef.current !== key) return
       if (!ok) return closeRef.current()
+      if (!same()) return again()
       if (path) await trustTex(path, text)
+      if (!same()) return again()
+      if (why && texWhy.current === why) texWhy.current = null
       yes()
     })().finally(() => {
       if (texAsking.current === key) texAsking.current = null
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc?.key, texOk])
+  }, [doc?.key, texOk, texTurn])
   // What its owner has written since, and saved, is theirs too.
   useEffect(() => {
     if (WIN && doc?.mode === 'latex' && doc.path && texOk.has(doc.key)) void trustTex(doc.path, saved)
@@ -2773,8 +2793,8 @@ export default function App(): React.JSX.Element {
       }
       // On Windows LaTeX can read any file, and the assistant's words may come from a job post or a web page.
       // So there its owner is asked before what it wrote is drawn.
-      if (after !== before) (texAgain(), put(after))
-      return { done, undo: () => texRef.current === after && (texAgain(), put(before), true) }
+      if (after !== before) (texAgain('The assistant', before), put(after))
+      return { done, undo: () => texRef.current === after && (texAgain('Taking back the assistant’s change', after), put(before), true) }
     }
     const before = resumeRef.current
     if (!before) return { done: edits.map(() => false), undo: () => false }
@@ -3584,7 +3604,7 @@ export default function App(): React.JSX.Element {
             if (docKeyRef.current !== doc.key) return
             freshVersion.current = true
             if (r) editResume({ ...r, ...(resume?.job ? { job: resume.job } : {}) }, true)
-            else (texAgain(), editor.current?.setText(content))
+            else (texAgain('Restoring an earlier version', texRef.current), editor.current?.setText(content))
             setDialog(null)
             setView('doc')
             notify(`Restored the version from ${when.replace(/^Today|^Yesterday/, (d) => d.toLowerCase())}.`)

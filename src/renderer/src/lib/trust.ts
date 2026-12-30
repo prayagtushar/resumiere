@@ -46,3 +46,21 @@ export async function trustTex(path: string, text: string): Promise<void> {
     // Without a place to keep it, the question comes again.
   }
 }
+
+/** The commands of LaTeX that reach for a file, a package or the making of commands. */
+const REACHES = /^\\(?:input|include|openin|read|verbatiminput|lstinputlisting|includegraphics|includepdf|InputIfFileExists|IfFileExists|file|usepackage|RequirePackage|documentclass|catcode|csname|expandafter|def|edef|gdef|xdef|let|newcommand|renewcommand|directlua|write|special|font|setmainfont|newfontfamily|fontspec)$/
+/** What a change put into LaTeX, said for its owner: the commands that are new or come more often than before. */
+export const addedTo = (before: string, after: string): string => {
+  const count = (tex: string): Map<string, number> => {
+    const n = new Map<string, number>()
+    for (const c of tex.match(/\\[A-Za-z@]+|\^\^/g) ?? []) n.set(c, (n.get(c) ?? 0) + 1)
+    return n
+  }
+  const [was, now] = [count(before), count(after)]
+  const more = [...now].filter(([c, n]) => n > (was.get(c) ?? 0)).map(([c]) => c)
+  const reach = more.filter((c) => c === '^^' || REACHES.test(c))
+  const rest = more.filter((c) => !reach.includes(c))
+  const list = (cs: string[]): string => cs.slice(0, 12).join(' ') + (cs.length > 12 ? ` and ${cs.length - 12} more` : '')
+  if (!more.length) return 'The change adds no commands, only words.'
+  return [reach.length ? `It adds commands that can read files or make new commands: ${list(reach)}` : 'It adds no command that reads a file.', rest.length ? `Other commands it adds: ${list(rest)}` : ''].filter(Boolean).join('\n')
+}

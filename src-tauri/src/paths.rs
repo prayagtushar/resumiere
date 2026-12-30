@@ -2,7 +2,10 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager, Runtime};
 
 pub fn resources<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
-    app.path().resource_dir().expect("resource dir")
+    // Started in Terminal by way of a symbolic link, Tauri names no folder.
+    app.path()
+        .resource_dir()
+        .unwrap_or_else(|_| beside("../Resources"))
 }
 
 /// A program that comes with the app, next to its own.

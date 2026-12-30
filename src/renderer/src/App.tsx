@@ -261,8 +261,6 @@ interface Doc {
 }
 
 const basename = (p: string): string => p.split('/').pop() ?? p
-/** How often LaTeX reaches for a file, a package or the making of commands. */
-const risky = (tex: string): number => tex.match(/\\(?:input|include|openin|read|verbatiminput|lstinputlisting|includegraphics|includepdf|InputIfFileExists|IfFileExists|file|usepackage|RequirePackage|documentclass|catcode|csname|expandafter|def|edef|gdef|xdef|let|newcommand|renewcommand|directlua|write|special|font|setmainfont|newfontfamily|fontspec)(?![A-Za-z])|\^\^/g)?.length ?? 0
 const stem = (p: string): string => basename(p).replace(/\.[^.]+$/, '')
 const typingName = (): boolean => document.activeElement?.getAttribute('data-at') === 'basics.name'
 /** Whether a file is called that. The second of two has a number behind it, and "Harbor Dental 2025" is a name of its own. */
@@ -344,6 +342,12 @@ export default function App(): React.JSX.Element {
   const texHeld = WIN && doc?.mode === 'latex' && !texOk.has(doc.key)
   // What its owner writes in a document that may be drawn may be drawn too.
   if (WIN && doc?.mode === 'latex' && !texHeld) ours(tex)
+  /** Text that its owner didn't type has come into the LaTeX: from the assistant, or from an earlier version.
+   *  It is asked about before it is drawn, as a file from elsewhere is. Goes with the change, in one step. */
+  const texAgain = (): void => {
+    const key = doc?.key
+    if (WIN && key) setTexOk((ok) => new Set([...ok].filter((k) => k !== key)))
+  }
   const { pdf, pdfSource, diagnostics, status, finish: finishPdf } = useCompile(texHeld ? null : (doc?.key ?? null), source, doc?.mode === 'form')
   // The letter compiles under its own id, so it never stands in for the resume's PDF.
   /** Beside the assistant is the page it is at work on: the one shown before, then the one it changed last. */
@@ -666,11 +670,15 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const closeRef = useRef<() => void>(() => {})
+  const texAsking = useRef<string | null>(null)
   useEffect(() => {
     if (!WIN || doc?.mode !== 'latex' || texOk.has(doc.key)) return
     const { key, path } = doc
     const text = texRef.current
     const yes = (): void => setTexOk((ok) => new Set(ok).add(key))
+    // One question at a time for one document.
+    if (texAsking.current === key) return
+    texAsking.current = key
     void (async () => {
       if (await texTrusted(path, text)) return yes()
       const name = path ? `“${basename(path)}”` : 'this LaTeX'
@@ -679,9 +687,11 @@ export default function App(): React.JSX.Element {
       if (!ok) return closeRef.current()
       if (path) await trustTex(path, text)
       yes()
-    })()
+    })().finally(() => {
+      if (texAsking.current === key) texAsking.current = null
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc?.key])
+  }, [doc?.key, texOk])
   // What its owner has written since, and saved, is theirs too.
   useEffect(() => {
     if (WIN && doc?.mode === 'latex' && doc.path && texOk.has(doc.key)) void trustTex(doc.path, saved)
@@ -2762,10 +2772,9 @@ export default function App(): React.JSX.Element {
         texRef.current = text
       }
       // On Windows LaTeX can read any file, and the assistant's words may come from a job post or a web page.
-      // So there it adds no command that reads a file or makes new commands.
-      if (WIN && risky(after) > risky(before)) return { done: edits.map(() => false), undo: () => false }
-      if (after !== before) put(after)
-      return { done, undo: () => texRef.current === after && (put(before), true) }
+      // So there its owner is asked before what it wrote is drawn.
+      if (after !== before) (texAgain(), put(after))
+      return { done, undo: () => texRef.current === after && (texAgain(), put(before), true) }
     }
     const before = resumeRef.current
     if (!before) return { done: edits.map(() => false), undo: () => false }
@@ -3575,7 +3584,7 @@ export default function App(): React.JSX.Element {
             if (docKeyRef.current !== doc.key) return
             freshVersion.current = true
             if (r) editResume({ ...r, ...(resume?.job ? { job: resume.job } : {}) }, true)
-            else editor.current?.setText(content)
+            else (texAgain(), editor.current?.setText(content))
             setDialog(null)
             setView('doc')
             notify(`Restored the version from ${when.replace(/^Today|^Yesterday/, (d) => d.toLowerCase())}.`)

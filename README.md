@@ -21,7 +21,7 @@
   </picture>
 </p>
 
-Résumière is a native macOS app for writing resumes. Write, Design, Review and Letter on the left, and your
+Résumière is a native macOS app for writing resumes, with a [Windows build](#windows). Write, Design, Review and Letter on the left, and your
 finished page on the right, updating as you type. Prefer LaTeX? Switch to the source at any time. It goes
 online only for what you ask it to: reading a job post from its link, a Google font, a look for updates.
 
@@ -37,6 +37,29 @@ You need a Mac with Apple Silicon (M1 or later) and macOS 13.3 or later.
 
 Updates install from inside the app: Résumière → Check for Updates…, or say yes when it offers to look once a day
 (Settings → Updates).
+
+## Windows
+
+Résumière also builds for Windows 10 and 11 (64-bit Intel or AMD). The installer is made by the
+[Windows workflow](.github/workflows/windows.yml), which builds it on Windows, runs the Rust tests and the app's own
+end-to-end check there (12 templates, a letter, save, reopen, export, print), and keeps the installer with the run.
+It isn't signed, so Windows SmartScreen asks before it runs: **More info**, then **Run anyway**.
+
+What differs from the Mac:
+
+- **No sandbox for the TeX engine.** Windows has nothing like `sandbox-exec`, so the engine runs with `--untrusted`
+  (no shell escape), alone in a job that caps its memory and lets it start no other program, and LaTeX that
+  isn't the app's own is drawn only after you say yes to that exact text. A change the assistant makes to LaTeX is
+  asked about too, with the commands it adds.
+- **Only Claude Code as the assistant.** Codex, OpenCode and Antigravity rely on the Mac sandbox and are left out.
+- **Not there:** the writing help that runs on the Mac, reading text from pictures, Quick Look, the Share menu
+  (the folder opens instead), import of old `.doc` and `.rtf` files, and the list of spelling suggestions (the web
+  view underlines misspelled words itself).
+- **Not yet:** updates from inside the app.
+- Shortcuts use Ctrl where the Mac uses ⌘.
+
+To build it yourself on Windows: Bun, Rust (stable, MSVC), then put Tectonic 0.17.0 at
+`src-tauri/binaries/tectonic-x86_64-pc-windows-msvc.exe` and run `bunx tauri build --bundles nsis`.
 
 ## Features
 

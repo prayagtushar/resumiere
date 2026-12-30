@@ -3546,6 +3546,7 @@ export default function App(): React.JSX.Element {
             empty={doc.mode === 'form' && !!printed && isBlank(printed)}
             compiling={status.kind === 'compiling'}
             failed={status.kind === 'error'}
+            unasked={texHeld}
             onLayout={setLayout}
             onLocate={(c) => void locate(c)}
             handleRef={preview}

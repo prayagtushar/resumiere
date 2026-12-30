@@ -35,6 +35,8 @@ interface Props {
   /** Nothing is filled in yet: say what the white page is for. */
   empty?: boolean
   failed?: boolean
+  /** On Windows: this LaTeX is not drawn until its owner says yes. */
+  unasked?: boolean
   onLayout?(layout: PdfLayout): void
 }
 
@@ -60,7 +62,7 @@ async function measure(page: pdfjs.PDFPageProxy): Promise<Measured> {
 
 const ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
 
-export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayout, onLocate, handleRef }: Props) {
+export function PdfPreview({ pdf, docKey, compiling, info, failed, unasked, empty, onLayout, onLocate, handleRef }: Props) {
   const onLayoutRef = useRef(onLayout)
   onLayoutRef.current = onLayout
   /** Per rendered page: its canvas, size in points and text runs. */
@@ -343,7 +345,9 @@ export function PdfPreview({ pdf, docKey, compiling, info, failed, empty, onLayo
         )}
         {!ready && (
           <div className="anim-late absolute inset-0 flex flex-col items-center justify-center gap-3 text-[13px] text-fg-faint" style={{ animationDelay: '250ms' }}>
-            {renderError ? (
+            {unasked ? (
+              <span className="max-w-64 text-center leading-relaxed">Waiting for your yes before this LaTeX is drawn.</span>
+            ) : renderError ? (
               <span className="max-w-64 text-center leading-relaxed">The preview couldn’t be drawn. Export the PDF to check it, or make another edit to try again.</span>
             ) : failed && !compiling ? (
               <span className="max-w-64 text-center leading-relaxed">No preview yet. Fix the errors on the left and it will show up here.</span>

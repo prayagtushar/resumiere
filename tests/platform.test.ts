@@ -96,3 +96,18 @@ describe('what a change did to LaTeX', () => {
     expect(all('a', 'a\u202e\\input{x}\u0000')).toContain('a<U+202E>\\input{x}<U+0000>')
   })
 })
+
+import { doubt, doubted, trustTex as yesTo } from '../src/renderer/src/lib/trust'
+
+describe('a change nobody said yes to', () => {
+  it('is remembered for the file until a yes comes', async () => {
+    const kept = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) })
+    expect(doubted('C:/a.tex')).toBeNull()
+    doubt('C:/a.tex', 'The assistant')
+    expect(doubted('C:/a.tex')).toBe('The assistant')
+    await yesTo('C:/a.tex', 'text')
+    expect(doubted('C:/a.tex')).toBeNull()
+    vi.unstubAllGlobals()
+  })
+})

@@ -139,7 +139,7 @@ import { pdfText, pictureText, type FileText as Read } from './lib/pdfText'
 import { textOf } from './lib/pasted'
 import { fromLinkedInPage, unmarked, wordHeadings } from '../../shared/resume/importer'
 import { cmd, notCmd, WIN } from './lib/platform'
-import { changeParts, texTrusted, trustTex } from './lib/trust'
+import { changeParts, doubt, doubted, texTrusted, trustTex } from './lib/trust'
 import { ours } from '../../shared/resume/ours'
 
 const LAST_KEY = 'rb-last-files'
@@ -351,6 +351,7 @@ export default function App(): React.JSX.Element {
     if (!WIN || !key) return
     // The first text of several changes in a row is the one its owner last saw drawn.
     if (texWhy.current?.key !== key) texWhy.current = { key, who, before }
+    if (doc?.path) doubt(doc.path, who)
     setTexOk((ok) => new Set([...ok].filter((k) => k !== key)))
     setTexTurn((n) => n + 1)
   }
@@ -694,6 +695,9 @@ export default function App(): React.JSX.Element {
       if (text.includes('\0')) return notify('This LaTeX holds a character that can’t be shown, so it isn’t drawn.', true)
       if (await texTrusted(path, text)) {
         if (!same()) return again()
+        // The text is one its owner said yes to: whatever was changed in between is gone again.
+        if (path) await trustTex(path, text)
+        if (!same()) return again()
         if (why && texWhy.current === why) texWhy.current = null
         return yes()
       }
@@ -703,7 +707,7 @@ export default function App(): React.JSX.Element {
       if (why) {
         // All of the change is shown before the yes, a part at a time.
         const parts = changeParts(why.before, text)
-        if (!parts) return notify(`${why.who} changed more of ${name} than can be shown, so it isn’t drawn. Take the change back, or close the file and open it again to be asked about the whole of it.`, true)
+        if (!parts) return notify(`${why.who} changed more of ${name} than can be shown, so it isn’t drawn. Take the change back to see the page again.`, true)
         ok = true
         for (let i = 0; ok && i < parts.length; i++) {
           const last = i === parts.length - 1
@@ -711,7 +715,11 @@ export default function App(): React.JSX.Element {
           ok = await confirm(`${why.who} changed ${name}. Draw it?${part}\n\n${risk} Say yes only if the change below is what you asked for.\n\n${parts[i]}`, last ? 'Draw it' : 'Next part', false, 'Close it')
           if (docKeyRef.current !== key) return
         }
-      } else ok = await confirm(`Draw ${name}?\n\n${risk} Say yes only if you wrote it, or trust who did.`, 'Draw it', false, 'Close it')
+      } else {
+        const by = doubted(path)
+        const since = by ? `${by} changed this file since you last said yes to it, and that change can’t be shown here. Read the file before you say yes.\n\n` : ''
+        ok = await confirm(`Draw ${name}?\n\n${since}${risk} Say yes only if you wrote it, or trust who did.`, 'Draw it', false, 'Close it')
+      }
       if (docKeyRef.current !== key) return
       if (!ok) return closeRef.current()
       if (!same()) return again()

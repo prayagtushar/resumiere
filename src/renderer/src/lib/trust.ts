@@ -34,6 +34,40 @@ export async function texTrusted(path: string | null | undefined, text: string, 
   return print !== null && all()[path] === print
 }
 
+const DOUBT = 'rb-changed-tex'
+const doubts = (): Record<string, string> => {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(DOUBT) ?? '{}')
+    return kept && typeof kept === 'object' && !Array.isArray(kept) ? (kept as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+/** Someone other than its owner changed this file's LaTeX, and no yes has come since. Kept past a close, so the
+ *  question on the next opening still says who. */
+export function doubt(path: string, who: string): void {
+  try {
+    localStorage.setItem(DOUBT, JSON.stringify(Object.fromEntries(Object.entries({ ...doubts(), [path]: who }).slice(-500))))
+  } catch {
+    // Then the plain question is asked.
+  }
+}
+/** Who changed it, if no yes has come since. */
+export const doubted = (path: string | null | undefined): string | null => {
+  const who = path ? doubts()[path] : null
+  return typeof who === 'string' ? who.slice(0, 80) : null
+}
+const sure = (path: string): void => {
+  try {
+    const now = doubts()
+    if (!(path in now)) return
+    delete now[path]
+    localStorage.setItem(DOUBT, JSON.stringify(now))
+  } catch {
+    // Nothing was kept.
+  }
+}
+
 /** The owner has said yes to this text, or has written it here. */
 export async function trustTex(path: string, text: string): Promise<void> {
   const print = await printOf(text)
@@ -43,6 +77,7 @@ export async function trustTex(path: string, text: string): Promise<void> {
     delete now[path]
     now[path] = print
     localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(Object.entries(now).slice(-500))))
+    sure(path)
   } catch {
     // Without a place to keep it, the question comes again.
   }

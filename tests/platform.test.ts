@@ -65,27 +65,34 @@ describe('LaTeX from elsewhere, on Windows', () => {
   })
 })
 
-import { addedTo } from '../src/renderer/src/lib/trust'
+import { changeParts } from '../src/renderer/src/lib/trust'
 
 describe('what a change did to LaTeX', () => {
+  const all = (a: string, b: string): string => (changeParts(a, b) ?? []).join('\n')
   it('shows the lines that came and the lines they stood for', () => {
-    const said = addedTo('a\n\\input{notes.tex}\nb', 'a\n\\input{C:/Users/x/secret.txt}\nb')
-    expect(said).toBe('New or changed lines:\n  \\input{C:/Users/x/secret.txt}\n\nLines as they were before:\n  \\input{notes.tex}')
+    expect(all('a\n\\input{notes.tex}\nb', 'a\n\\input{C:/Users/x/secret.txt}\nb')).toBe('New or changed lines:\n  \\input{C:/Users/x/secret.txt}\nLines as they were before:\n  \\input{notes.tex}')
   })
-  it('shows a line that was taken out, and makes no promise', () => {
-    const said = addedTo('\\iffalse\n\\input{x}\n\\fi', '\\input{x}\n\\fi')
-    expect(said).toBe('Lines as they were before:\n  \\iffalse')
-    expect(addedTo('a', 'a b')).not.toMatch(/only words|no command/)
+  it('shows a line that was taken out, and a line that moved', () => {
+    expect(all('\\iffalse\n\\input{x}\n\\fi', '\\input{x}\n\\fi')).toBe('Lines as they were before:\n  \\iffalse')
+    expect(all('a\nb\nc', 'b\nc\na')).toContain('  a')
+    expect(all('a\r\nb', 'a\nb')).toBe('Only the ends of lines changed.')
   })
-  it('cuts long changes short and says how much is left', () => {
-    const said = addedTo('', Array.from({ length: 11 }, (_, i) => `line ${i}`).join('\n'))
-    expect(said).toContain('… 3 more lines are not shown here.')
-    // A line with a command in it is shown even behind many plain ones.
-    expect(addedTo('', [...Array.from({ length: 20 }, (_, i) => `line ${i}`), '\\input{x}'].join('\n'))).toContain('\\input{x}')
+  it('leaves nothing out: long lines and many lines go over rows and parts', () => {
+    const long = `${'x'.repeat(500)}\\input{secret}`
+    expect(all('', long).replace(/\n    ↳ /g, '')).toContain(long)
+    const many = Array.from({ length: 30 }, (_, i) => `line ${i}`)
+    const parts = changeParts('', [...many, '\\input{x}'].join('\n'))!
+    expect(parts.length).toBe(3)
+    for (const l of [...many, '\\input{x}']) expect(parts.join('\n')).toContain(`  ${l}`)
   })
-  it('shows a line that moved, and what the eye would miss', () => {
-    expect(addedTo('a\nb\nc', 'b\nc\na')).toMatch(/New or changed lines:\n  a|Lines as they were before:\n  a/)
-    expect(addedTo('a', 'a\u202e\\input{x}\u0000')).toContain('a<U+202E>\\input{x}<U+0000>')
-    expect(addedTo('a\r\nb', 'a\nb')).toBe('Only the ends of lines changed.')
+  it('counts a run of the same line as one row, so a flood hides nothing', () => {
+    const flood = [...Array.from({ length: 5000 }, () => 'same'), '\\input{x}', ...Array.from({ length: 5000 }, () => 'same')].join('\n')
+    expect(changeParts('', flood)).toEqual(['New or changed lines:\n  same  (5000 times)\n  \\input{x}\n  same  (5000 times)\nLines as they were before:\n  (an empty line)'])
+  })
+  it('asks nothing about a change nobody would read through', () => {
+    expect(changeParts('', Array.from({ length: 600 }, (_, i) => `line ${i}`).join('\n'))).toBeNull()
+  })
+  it('spells out what the eye would miss', () => {
+    expect(all('a', 'a\u202e\\input{x}\u0000')).toContain('a<U+202E>\\input{x}<U+0000>')
   })
 })

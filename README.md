@@ -50,7 +50,7 @@ What differs from the Mac:
 - **No sandbox for the TeX engine.** Windows has nothing like `sandbox-exec`, so the engine runs with `--untrusted`
   (no shell escape), alone in a job that caps its memory and lets it start no other program, and LaTeX that
   isn't the app's own is drawn only after you say yes to that exact text. A change the assistant makes to LaTeX is
-  asked about too, with the changed lines shown.
+  asked about too, with every changed line shown first.
 - **Only Claude Code as the assistant.** Codex, OpenCode and Antigravity rely on the Mac sandbox and are left out.
 - **Not there:** the writing help that runs on the Mac, reading text from pictures, Quick Look, the Share menu
   (the folder opens instead), import of old `.doc` and `.rtf` files, and the list of spelling suggestions (the web

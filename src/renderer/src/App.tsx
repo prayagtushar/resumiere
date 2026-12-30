@@ -139,7 +139,7 @@ import { pdfText, pictureText, type FileText as Read } from './lib/pdfText'
 import { textOf } from './lib/pasted'
 import { fromLinkedInPage, unmarked, wordHeadings } from '../../shared/resume/importer'
 import { cmd, notCmd, WIN } from './lib/platform'
-import { addedTo, texTrusted, trustTex } from './lib/trust'
+import { changeParts, texTrusted, trustTex } from './lib/trust'
 import { ours } from '../../shared/resume/ours'
 
 const LAST_KEY = 'rb-last-files'
@@ -699,9 +699,19 @@ export default function App(): React.JSX.Element {
       }
       const name = path ? `“${basename(path)}”` : 'this LaTeX'
       const risk = 'LaTeX can read other files on this PC and put their text on the page.'
-      const ok = why
-        ? await confirm(`${why.who} changed ${name}. Draw it?\n\n${risk} Say yes only if the change below is what you asked for.\n\n${addedTo(why.before, text)}`, 'Draw it', false, 'Close it')
-        : await confirm(`Draw ${name}?\n\n${risk} Say yes only if you wrote it, or trust who did.`, 'Draw it', false, 'Close it')
+      let ok: boolean
+      if (why) {
+        // All of the change is shown before the yes, a part at a time.
+        const parts = changeParts(why.before, text)
+        if (!parts) return notify(`${why.who} changed more of ${name} than can be shown, so it isn’t drawn. Take the change back, or close the file and open it again to be asked about the whole of it.`, true)
+        ok = true
+        for (let i = 0; ok && i < parts.length; i++) {
+          const last = i === parts.length - 1
+          const part = parts.length > 1 ? ` (part ${i + 1} of ${parts.length})` : ''
+          ok = await confirm(`${why.who} changed ${name}. Draw it?${part}\n\n${risk} Say yes only if the change below is what you asked for.\n\n${parts[i]}`, last ? 'Draw it' : 'Next part', false, 'Close it')
+          if (docKeyRef.current !== key) return
+        }
+      } else ok = await confirm(`Draw ${name}?\n\n${risk} Say yes only if you wrote it, or trust who did.`, 'Draw it', false, 'Close it')
       if (docKeyRef.current !== key) return
       if (!ok) return closeRef.current()
       if (!same()) return again()

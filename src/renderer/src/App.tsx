@@ -351,7 +351,6 @@ export default function App(): React.JSX.Element {
     if (!WIN || !key) return
     // The first text of several changes in a row is the one its owner last saw drawn.
     if (texWhy.current?.key !== key) texWhy.current = { key, who, before }
-    if (doc?.path) doubt(doc.path, who)
     setTexOk((ok) => new Set([...ok].filter((k) => k !== key)))
     setTexTurn((n) => n + 1)
   }
@@ -705,6 +704,7 @@ export default function App(): React.JSX.Element {
       const risk = 'LaTeX can read other files on this PC and put their text on the page.'
       let ok: boolean
       if (why) {
+        await doubt(text, why.who)
         // All of the change is shown before the yes, a part at a time.
         const parts = changeParts(why.before, text)
         if (!parts) return notify(`${why.who} changed more of ${name} than can be shown, so it isn’t drawn. Take the change back to see the page again.`, true)
@@ -716,8 +716,8 @@ export default function App(): React.JSX.Element {
           if (docKeyRef.current !== key) return
         }
       } else {
-        const by = doubted(path)
-        const since = by ? `${by} changed this file since you last said yes to it, and that change can’t be shown here. Read the file before you say yes.\n\n` : ''
+        const by = await doubted(text)
+        const since = by ? `${by} changed this LaTeX and got no yes for it, and that change can’t be shown here. Read the file before you say yes.\n\n` : ''
         ok = await confirm(`Draw ${name}?\n\n${since}${risk} Say yes only if you wrote it, or trust who did.`, 'Draw it', false, 'Close it')
       }
       if (docKeyRef.current !== key) return
@@ -734,7 +734,8 @@ export default function App(): React.JSX.Element {
   }, [doc?.key, texOk, texTurn])
   // What its owner has written since, and saved, is theirs too.
   useEffect(() => {
-    if (WIN && doc?.mode === 'latex' && doc.path && texOk.has(doc.key)) void trustTex(doc.path, saved)
+    // Only what is in the editor now, which may be drawn: a save from before a change was taken back is not that.
+    if (WIN && doc?.mode === 'latex' && doc.path && texOk.has(doc.key) && saved === texRef.current) void trustTex(doc.path, saved)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved, doc?.path, texOk])
 

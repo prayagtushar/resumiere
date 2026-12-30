@@ -43,25 +43,28 @@ const doubts = (): Record<string, string> => {
     return {}
   }
 }
-/** Someone other than its owner changed this file's LaTeX, and no yes has come since. Kept past a close, so the
- *  question on the next opening still says who. */
-export function doubt(path: string, who: string): void {
+/** Someone other than its owner put this text into LaTeX, and no yes has come for it. Kept by the text itself and
+ *  not by where it lies, so it holds through a close, a rename and a copy under another name. */
+export async function doubt(text: string, who: string): Promise<void> {
+  const print = await printOf(text)
+  if (!print) return
   try {
-    localStorage.setItem(DOUBT, JSON.stringify(Object.fromEntries(Object.entries({ ...doubts(), [path]: who }).slice(-500))))
+    localStorage.setItem(DOUBT, JSON.stringify(Object.fromEntries(Object.entries({ ...doubts(), [print]: who }).slice(-500))))
   } catch {
     // Then the plain question is asked.
   }
 }
-/** Who changed it, if no yes has come since. */
-export const doubted = (path: string | null | undefined): string | null => {
-  const who = path ? doubts()[path] : null
+/** Who put it there, if no yes has come for it. */
+export async function doubted(text: string): Promise<string | null> {
+  const print = await printOf(text)
+  const who = print ? doubts()[print] : null
   return typeof who === 'string' ? who.slice(0, 80) : null
 }
-const sure = (path: string): void => {
+const sure = (print: string): void => {
   try {
     const now = doubts()
-    if (!(path in now)) return
-    delete now[path]
+    if (!(print in now)) return
+    delete now[print]
     localStorage.setItem(DOUBT, JSON.stringify(now))
   } catch {
     // Nothing was kept.
@@ -77,7 +80,7 @@ export async function trustTex(path: string, text: string): Promise<void> {
     delete now[path]
     now[path] = print
     localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(Object.entries(now).slice(-500))))
-    sure(path)
+    sure(print)
   } catch {
     // Without a place to keep it, the question comes again.
   }

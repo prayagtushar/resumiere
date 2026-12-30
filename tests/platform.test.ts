@@ -103,11 +103,13 @@ describe('a change nobody said yes to', () => {
   it('is remembered for the file until a yes comes', async () => {
     const kept = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) })
-    expect(doubted('C:/a.tex')).toBeNull()
-    doubt('C:/a.tex', 'The assistant')
-    expect(doubted('C:/a.tex')).toBe('The assistant')
-    await yesTo('C:/a.tex', 'text')
-    expect(doubted('C:/a.tex')).toBeNull()
+    expect(await doubted('\\input{x}')).toBeNull()
+    await doubt('\\input{x}', 'The assistant')
+    // Whatever the file is called by then.
+    expect(await doubted('\\input{x}')).toBe('The assistant')
+    expect(await doubted('\\input{y}')).toBeNull()
+    await yesTo('C:/renamed.tex', '\\input{x}')
+    expect(await doubted('\\input{x}')).toBeNull()
     vi.unstubAllGlobals()
   })
 })

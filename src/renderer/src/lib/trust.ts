@@ -47,20 +47,25 @@ export async function trustTex(path: string, text: string): Promise<void> {
   }
 }
 
-/** The commands of LaTeX that reach for a file, a package or the making of commands. */
-const REACHES = /^\\(?:input|include|openin|read|verbatiminput|lstinputlisting|includegraphics|includepdf|InputIfFileExists|IfFileExists|file|usepackage|RequirePackage|documentclass|catcode|csname|expandafter|def|edef|gdef|xdef|let|newcommand|renewcommand|directlua|write|special|font|setmainfont|newfontfamily|fontspec)$/
-/** What a change put into LaTeX, said for its owner: the commands that are new or come more often than before. */
+/** What a change did to LaTeX, shown to its owner as it is: the lines that came and the lines that went.
+ *  It makes no promise about what they do. Taking a line out can wake up what stood behind it, so those show too. */
 export const addedTo = (before: string, after: string): string => {
-  const count = (tex: string): Map<string, number> => {
-    const n = new Map<string, number>()
-    for (const c of tex.match(/\\[A-Za-z@]+|\^\^/g) ?? []) n.set(c, (n.get(c) ?? 0) + 1)
-    return n
+  const lines = (tex: string): string[] => tex.replace(/\r\n?/g, '\n').split('\n')
+  const less = (from: string[], other: string[]): string[] => {
+    const have = new Map<string, number>()
+    for (const l of other) have.set(l, (have.get(l) ?? 0) + 1)
+    return from.filter((l) => {
+      const n = have.get(l) ?? 0
+      if (n) have.set(l, n - 1)
+      return !n
+    })
   }
-  const [was, now] = [count(before), count(after)]
-  const more = [...now].filter(([c, n]) => n > (was.get(c) ?? 0)).map(([c]) => c)
-  const reach = more.filter((c) => c === '^^' || REACHES.test(c))
-  const rest = more.filter((c) => !reach.includes(c))
-  const list = (cs: string[]): string => cs.slice(0, 12).join(' ') + (cs.length > 12 ? ` and ${cs.length - 12} more` : '')
-  if (!more.length) return 'The change adds no commands, only words.'
-  return [reach.length ? `It adds commands that can read files or make new commands: ${list(reach)}` : 'It adds no command that reads a file.', rest.length ? `Other commands it adds: ${list(rest)}` : ''].filter(Boolean).join('\n')
+  const show = (ls: string[]): string =>
+    ls
+      .slice(0, 8)
+      .map((l) => `  ${l.trim().length > 160 ? `${l.trim().slice(0, 160)}…` : l.trim() || '(an empty line)'}`)
+      .join('\n') + (ls.length > 8 ? `\n  … and ${ls.length - 8} more ${ls.length - 8 === 1 ? 'line' : 'lines'}` : '')
+  const [was, now] = [lines(before), lines(after)]
+  const [came, went] = [less(now, was), less(was, now)]
+  return [came.length ? `New or changed lines:\n${show(came)}` : '', went.length ? `Lines as they were before:\n${show(went)}` : ''].filter(Boolean).join('\n\n') || 'Only the ends of lines changed.'
 }

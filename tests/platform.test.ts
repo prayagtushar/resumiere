@@ -67,17 +67,18 @@ describe('LaTeX from elsewhere, on Windows', () => {
 
 import { addedTo } from '../src/renderer/src/lib/trust'
 
-describe('what a change put into LaTeX', () => {
-  it('names the commands that read files apart from the others', () => {
-    const said = addedTo('\\textbf{a}', '\\textbf{a} \\textit{b} \\input{C:/Users/x/secret.txt}')
-    expect(said).toContain('can read files or make new commands: \\input')
-    expect(said).toContain('Other commands it adds: \\textit')
+describe('what a change did to LaTeX', () => {
+  it('shows the lines that came and the lines they stood for', () => {
+    const said = addedTo('a\n\\input{notes.tex}\nb', 'a\n\\input{C:/Users/x/secret.txt}\nb')
+    expect(said).toBe('New or changed lines:\n  \\input{C:/Users/x/secret.txt}\n\nLines as they were before:\n  \\input{notes.tex}')
   })
-  it('counts a command that comes more often than before', () => {
-    expect(addedTo('\\input{a}', '\\input{a}\\input{b}')).toContain('\\input')
+  it('shows a line that was taken out, and makes no promise', () => {
+    const said = addedTo('\\iffalse\n\\input{x}\n\\fi', '\\input{x}\n\\fi')
+    expect(said).toBe('Lines as they were before:\n  \\iffalse')
+    expect(addedTo('a', 'a b')).not.toMatch(/only words|no command/)
   })
-  it('says so when only words came', () => {
-    expect(addedTo('\\textbf{a}', '\\textbf{a b}')).toBe('The change adds no commands, only words.')
-    expect(addedTo('\\textbf{a}', '\\textbf{a} \\textit{b}')).toContain('It adds no command that reads a file.')
+  it('cuts long changes short and says how much is left', () => {
+    const said = addedTo('', Array.from({ length: 11 }, (_, i) => `line ${i}`).join('\n'))
+    expect(said).toContain('… and 3 more lines')
   })
 })

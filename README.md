@@ -94,7 +94,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
 - **Applications.** Paste a job post, or just its link, and get a copy of your resume for that job: the company, the role
   and the skills it asks for are read from it. A recruiter's mail and a message from a WhatsApp group are read as well,
-  and so is a picture of an ad: paste the screenshot, and your Mac reads the words off it. You can also drag the link from
+  and so is a picture of an ad: paste the screenshot, or two of a long one, and your Mac reads the words off it. You can also drag the link from
   the browser onto the window, or the PDF or Word file a recruiter sent you, straight out of the email. The copies have a folder of their own, so your main resume stays on top, and each file and its PDF are
   named after the job. Then track each one from preparing to offer. One you have sent keeps its job: paste the next post
   there, and that job gets a copy of its own. More about the same job can go over a short post, and the company, the link
@@ -149,9 +149,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   and last name, each job's title, company and dates, every skill, and your references, also when the resume leaves them
   out. A headline and an "About" for your LinkedIn profile are there too, written from the resume. One click copies a
   piece, and a tick shows how far you got. Its second page is for what every form asks and no resume says: notice period,
-  desired salary, permission to work, references. You write those once. A question of the form's own ("Why do you want to
-  work here?") gets an answer there too, if you use AI: from your resume and the post, no longer than the box allows, with
-  a gap where only you know. When you close the window, the app asks whether the application went out.
+  desired salary, permission to work, references. You write those once, and [Company] in one becomes the name of whoever
+  the form is for. A question of the form's own ("Why do you want to work here?") gets an answer there too, if you use AI:
+  from your resume and the post, no longer than the box allows, with a gap where only you know. When you close the window, the app asks whether the application went out.
 - **Export.** PDF (⌘E), Word, plain text, LaTeX, Markdown, [JSON Resume](https://jsonresume.org), and a web page in one
   HTML file (without your phone number, street, ID numbers, date of birth or references). What goes to someone is called after you
   and the company ("Jane Doe Resume – Cedar Clinic.docx"). ⌘P prints the page as it is. The people under "References"

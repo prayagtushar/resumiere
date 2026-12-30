@@ -7,8 +7,8 @@
 - A question that only one online form asks gets an answer in the forms window, from the resume and the post, within the
   length the form allows.
 - Asking for a referral, writing back after a no, and the resignation, with the last day counted from the notice period.
-- The page is drawn about 30% sooner after each change, and the app is 15 MB smaller: the engine no longer looks through
-  the lists of a whole TeX distribution each time.
+- The page is drawn about 30% sooner after each change and is there 0.6 seconds after the app is opened, not 1.1. The app
+  is 15 MB smaller: the engine no longer looks through the lists of a whole TeX distribution each time.
 - A picture of a job ad can be pasted, and the last day of a walk-in is the last day to apply. Title and employer are
   read right in more posts, measured on 7,900 real ones.
 - The assistant is measured on 59 requests instead of 40, [several turns and harder ones among them](assistant-eval.md).

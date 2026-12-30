@@ -1,10 +1,13 @@
 //! Finder-style file handling for the workspace sidebar: native drag-out to
 //! other apps, and Copy/Paste through the system pasteboard (so files copied
 //! here paste in Finder and the other way round).
+//!
+//! Only on the Mac so far. Elsewhere nothing is dragged out or copied, and the pasteboard is said to hold no files;
+//! what is dropped onto the window is still taken in.
 
 use std::path::PathBuf;
 
-/// Files the frontend may hand to macOS must be inside the open workspace.
+/// Files the frontend may hand to the system must be inside the open workspace.
 fn checked<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     rels: &[String],
@@ -77,14 +80,14 @@ pub fn drag_out<R: tauri::Runtime>(
     window: &tauri::WebviewWindow<R>,
     files: Vec<PathBuf>,
 ) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
+    #[cfg(mac)]
     {
         let view = window.ns_view().map_err(|e| e.to_string())? as usize;
         window
             .run_on_main_thread(move || unsafe { mac::start_drag(view as *mut _, &files) })
             .map_err(|e| e.to_string())?;
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(mac))]
     let _ = (window, files);
     Ok(())
 }
@@ -96,9 +99,9 @@ pub async fn workspace_copy<R: tauri::Runtime>(
     called: Option<String>,
 ) -> Result<(), String> {
     let files = renamed(checked(&app, &paths)?, called).await?;
-    #[cfg(target_os = "macos")]
+    #[cfg(mac)]
     mac::write_pasteboard(&files);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(mac))]
     let _ = files;
     Ok(())
 }
@@ -106,13 +109,13 @@ pub async fn workspace_copy<R: tauri::Runtime>(
 /// Absolute paths of files on the system pasteboard (copied here or in Finder).
 #[tauri::command]
 pub fn pasteboard_files() -> Vec<String> {
-    #[cfg(target_os = "macos")]
+    #[cfg(mac)]
     return mac::read_pasteboard();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(mac))]
     Vec::new()
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(mac)]
 mod mac {
     use objc2::rc::Retained;
     use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};

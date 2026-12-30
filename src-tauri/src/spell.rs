@@ -1,5 +1,7 @@
 use serde::Serialize;
+#[cfg(mac)]
 use std::collections::BTreeMap;
+#[cfg(mac)]
 use std::sync::Mutex;
 use tauri::{AppHandle, Runtime};
 
@@ -18,6 +20,7 @@ pub struct Misspelling {
 }
 
 /// The words macOS doesn't know. That takes a few milliseconds for a whole resume.
+#[cfg(mac)]
 fn find(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
     use objc2_app_kit::NSSpellChecker;
     use objc2_foundation::{ns_string, NSArray, NSString};
@@ -70,9 +73,11 @@ fn find(texts: &[String], ignore: &[String]) -> Vec<Misspelling> {
 }
 
 /// What macOS has to offer for a word: its correction, and what else it could be.
+#[cfg(mac)]
 type Offer = (Option<String>, Vec<String>);
 
 /// In its line, as that tells what was meant: "adress" alone would be "dress".
+#[cfg(mac)]
 fn offer(line: &str, start: usize, len: usize) -> Offer {
     use objc2_app_kit::NSSpellChecker;
     use objc2_foundation::{ns_string, NSRange, NSString};
@@ -92,6 +97,7 @@ fn offer(line: &str, start: usize, len: usize) -> Offer {
     (fix, guesses)
 }
 
+#[cfg(mac)]
 async fn on_main<R: Runtime, T: Send + 'static>(
     app: &AppHandle<R>,
     work: impl FnOnce() -> T + Send + 'static,
@@ -106,6 +112,7 @@ async fn on_main<R: Runtime, T: Send + 'static>(
 
 /// macOS takes a twentieth of a second over a word, on the main thread, and nobody can type meanwhile. So it is asked
 /// about one after the other, and again only when something in the line has changed.
+#[cfg(mac)]
 async fn offered<R: Runtime>(
     app: &AppHandle<R>,
     line: &str,
@@ -136,6 +143,7 @@ async fn offered<R: Runtime>(
     Ok(answer)
 }
 
+#[cfg(mac)]
 #[tauri::command]
 pub async fn spell_check<R: Runtime>(
     app: AppHandle<R>,
@@ -153,7 +161,22 @@ pub async fn spell_check<R: Runtime>(
     Ok(found)
 }
 
-#[cfg(test)]
+/// Only the Mac has a spelling checker that can be asked. Elsewhere nothing is found here, and the fields underline
+/// what the system itself takes for a typo.
+#[cfg(not(mac))]
+#[tauri::command]
+pub async fn spell_check<R: Runtime>(
+    _app: AppHandle<R>,
+    texts: Vec<String>,
+    _ignore: Vec<String>,
+) -> Result<Vec<Misspelling>, String> {
+    if texts.iter().map(String::len).sum::<usize>() > 400_000 {
+        return Err("Too much text to spell check.".into());
+    }
+    Ok(Vec::new())
+}
+
+#[cfg(all(test, mac))]
 mod tests {
     use super::*;
 

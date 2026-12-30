@@ -40,6 +40,7 @@ static TEST_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::
 /// Where the tests write: one folder for the whole run, gone when it ends.
 #[cfg(test)]
 pub(crate) fn test_dir() -> std::path::PathBuf {
+    #[cfg(unix)]
     extern "C" fn clear() {
         if let Some(dir) = TEST_DIR.get() {
             let _ = std::fs::remove_dir_all(dir);
@@ -48,7 +49,11 @@ pub(crate) fn test_dir() -> std::path::PathBuf {
     let make = || {
         let dir = std::env::temp_dir().join(format!("resumiere-tests-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        unsafe { libc::atexit(clear) };
+        // Where there is no such hook, the system's own tidying of its temporary folder has to do.
+        #[cfg(unix)]
+        unsafe {
+            libc::atexit(clear)
+        };
         dir
     };
     TEST_DIR.get_or_init(make).clone()
@@ -56,6 +61,7 @@ pub(crate) fn test_dir() -> std::path::PathBuf {
 
 /// Opens a window where it was left, and as large. macOS keeps that by the window's name, and sees to it
 /// that it is on a screen that is there.
+#[cfg(mac)]
 fn remember_place<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
     let w = window.clone();
     let _ = window.run_on_main_thread(move || {
@@ -67,7 +73,12 @@ fn remember_place<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
     });
 }
 
+/// Elsewhere the window opens at the size it was made with.
+#[cfg(not(mac))]
+fn remember_place<R: tauri::Runtime>(_window: &tauri::WebviewWindow<R>) {}
+
 /// Something is to happen in the main window: it comes to the front for that, also from the Dock.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn bring_up<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let Some(w) = app.get_webview_window("main") else {
         return;
@@ -76,6 +87,21 @@ fn bring_up<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
+}
+
+/// What the self-test finds, printed, and also written to the file RB_SMOKE_LOG names: an app for Windows
+/// has no window of text to print in.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        let line = format!($($arg)*);
+        println!("{line}");
+        if let Some(log) = std::env::var_os("RB_SMOKE_LOG") {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
+                let _ = writeln!(f, "{line}");
+            }
+        }
+    }};
 }
 
 async fn smoke(app: tauri::AppHandle) -> i32 {
@@ -87,18 +113,18 @@ async fn smoke(app: tauri::AppHandle) -> i32 {
             let bytes = compile::last_pdf(&state, "smoke")
                 .map(|p| p.len())
                 .unwrap_or(0);
-            println!("[smoke] ok in {duration_ms:.0} ms ({bytes} bytes)");
+            say!("[smoke] ok in {duration_ms:.0} ms ({bytes} bytes)");
             // Double-click in the PDF needs the SyncTeX map stored beside it.
             let sync = compile::read_synctex(state.clone(), "smoke".into()).unwrap_or_default();
             if !sync.starts_with("SyncTeX Version:1") {
-                println!("[smoke] failed: no SyncTeX map beside the PDF");
+                say!("[smoke] failed: no SyncTeX map beside the PDF");
                 return 1;
             }
-            println!("[smoke] synctex: {} lines", sync.lines().count());
+            say!("[smoke] synctex: {} lines", sync.lines().count());
             smoke_extras(app).await
         }
         other => {
-            println!("[smoke] failed: {other:?}");
+            say!("[smoke] failed: {other:?}");
             1
         }
     }
@@ -124,7 +150,12 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
             other => return Err(format!("{}: {other:?}", dir.display())),
         }
     }
-    let glyphs = "\\documentclass{article}\\usepackage{fontspec}\\IfFileExists{NotoEmoji.ttf}{\\newfontfamily\\e{NotoEmoji.ttf}}{\\let\\e\\relax}\\newfontfamily\\cjk{Arial Unicode.ttf}[Path=/System/Library/Fonts/Supplemental/]\\begin{document}{\\e 🚀 👩‍💻 🇯🇵} {\\cjk 日本語 한국어}\\end{document}";
+    // The font for Chinese, Japanese and Korean is one every Mac has. Other systems are tried with emoji alone.
+    let glyphs = if cfg!(target_os = "macos") {
+        "\\documentclass{article}\\usepackage{fontspec}\\IfFileExists{NotoEmoji.ttf}{\\newfontfamily\\e{NotoEmoji.ttf}}{\\let\\e\\relax}\\newfontfamily\\cjk{Arial Unicode.ttf}[Path=/System/Library/Fonts/Supplemental/]\\begin{document}{\\e 🚀 👩‍💻 🇯🇵} {\\cjk 日本語 한국어}\\end{document}"
+    } else {
+        "\\documentclass{article}\\usepackage{fontspec}\\IfFileExists{NotoEmoji.ttf}{\\newfontfamily\\e{NotoEmoji.ttf}}{\\let\\e\\relax}\\begin{document}{\\e 🚀 👩‍💻 🇯🇵} Résumé\\end{document}"
+    };
     match compile::compile_doc(app, &state, "smoke-glyphs", glyphs, false).await? {
         compile::Outcome::Ok { diagnostics, .. } if diagnostics.is_empty() => {}
         other => return Err(format!("emoji/CJK: {other:?}")),
@@ -161,8 +192,12 @@ async fn smoke_end_to_end(app: &tauri::AppHandle) -> Result<String, String> {
     )
     .await?;
     let recents = files::read_recents(app);
-    // Finder writes an accent as two characters.
-    let asked = dir.join("Re\u{301}sume\u{301} – test.resume");
+    // Finder writes an accent as two characters. Only a Mac's disk takes the two spellings for one file.
+    let asked = if cfg!(target_os = "macos") {
+        dir.join("Re\u{301}sume\u{301} – test.resume")
+    } else {
+        path.clone()
+    };
     let opened = files::open_path_impl(app, &asked);
     let listed = menu::recents_shown(app);
     files::write_recents(app, &recents);
@@ -235,7 +270,7 @@ async fn smoke_extras(app: tauri::AppHandle) -> i32 {
         .as_ref()
         .map(|t| t.iter().map(|m| m.word.clone()).collect())
         .unwrap_or_default();
-    println!("[smoke] spell check (main thread): {words:?}");
+    say!("[smoke] spell check (main thread): {words:?}");
     let dir = std::env::temp_dir().join(format!("rb-smoke-ws-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let w = workspace::Ws::new(dir.clone());
@@ -250,7 +285,7 @@ async fn smoke_extras(app: tauri::AppHandle) -> i32 {
     })();
     let tree: Vec<String> = fn_paths(&w.tree());
     let _ = std::fs::remove_dir_all(&dir);
-    println!("[smoke] workspace ops: {steps:?} -> tree {tree:?}");
+    say!("[smoke] workspace ops: {steps:?} -> tree {tree:?}");
     if updates::UPDATE_URL.is_some() {
         let install = std::env::var("RB_SMOKE_UPDATE").as_deref() == Ok("install");
         match updates::update(app.clone(), install).await {
@@ -258,16 +293,16 @@ async fn smoke_extras(app: tauri::AppHandle) -> i32 {
                 "[smoke] update: {}",
                 serde_json::to_string(&s).unwrap_or_default()
             ),
-            Err(e) => println!("[smoke] update error: {e}"),
+            Err(e) => say!("[smoke] update error: {e}"),
         }
     }
     let e2e = smoke_end_to_end(&app).await;
-    println!("[smoke] end to end: {e2e:?}");
+    say!("[smoke] end to end: {e2e:?}");
     let ok = words == ["migratoin"]
         && steps.is_ok()
         && tree == ["Applications", "Applications/Backend.resume"]
         && e2e.is_ok();
-    println!("[smoke] extras {}", if ok { "ok" } else { "FAILED" });
+    say!("[smoke] extras {}", if ok { "ok" } else { "FAILED" });
     if ok {
         0
     } else {
@@ -342,6 +377,14 @@ pub fn run() {
                 drops::listen(&w);
             }
             quit::ask_before_ending(app.handle());
+            // Where a file is opened by starting the app with its name, as Windows does on a double click.
+            #[cfg(not(target_os = "macos"))]
+            for arg in std::env::args_os().skip(1) {
+                let path = std::path::PathBuf::from(arg);
+                if path.is_file() {
+                    files::handle_open_request(app.handle(), path);
+                }
+            }
             compile::clear_work_dirs(app.handle());
             menu::show_recents(app.handle(), &files::read_recents(app.handle()));
             let handle = app.handle().clone();

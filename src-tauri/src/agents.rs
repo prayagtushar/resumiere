@@ -1,3 +1,5 @@
+// On Windows only Claude Code is run, so what the sandbox for the others needs lies unused there.
+#![cfg_attr(windows, allow(dead_code, unused_imports))]
 use regex::Regex;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -102,6 +104,37 @@ fn folders(home: &Path, pattern: &str) -> Vec<PathBuf> {
     found
 }
 
+/// Between the folders of a PATH. On Windows a colon is part of a folder's name.
+const SEP: char = if cfg!(windows) { ';' } else { ':' };
+
+/// Where Windows has an app look for programs: its own PATH, and where Claude Code, npm and Bun put theirs.
+#[cfg(windows)]
+fn login_path() -> &'static str {
+    static PATH: OnceLock<String> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let var = |name: &str| std::env::var(name).unwrap_or_default();
+        let (home, roaming, local) = (var("USERPROFILE"), var("APPDATA"), var("LOCALAPPDATA"));
+        let mut parts: Vec<String> = var("PATH")
+            .split(SEP)
+            .filter(|p| !p.is_empty())
+            .map(String::from)
+            .collect();
+        for extra in [
+            format!("{home}\\.local\\bin"),
+            format!("{home}\\.claude\\local"),
+            format!("{home}\\.bun\\bin"),
+            format!("{roaming}\\npm"),
+            format!("{local}\\pnpm"),
+        ] {
+            if !parts.iter().any(|p| p.eq_ignore_ascii_case(&extra)) {
+                parts.push(extra);
+            }
+        }
+        parts.join(";")
+    })
+}
+
+#[cfg(not(windows))]
 fn login_path() -> &'static str {
     static PATH: OnceLock<String> = OnceLock::new();
     PATH.get_or_init(|| {
@@ -146,9 +179,24 @@ fn login_path() -> &'static str {
     })
 }
 
+/// On Windows it is Claude Code or none. The others can run commands of their own, and are kept on the Mac in a
+/// sandbox that Windows has no like of.
+#[cfg(windows)]
 pub(crate) fn find(id: &str) -> Option<PathBuf> {
     let name = binary_name(id);
-    let all = login_path().split(':').map(|d| Path::new(d).join(name));
+    if name != "claude" {
+        return None;
+    }
+    let dirs = login_path().split(SEP);
+    let mut all =
+        dirs.flat_map(|d| ["exe", "cmd"].map(|e| Path::new(d).join(format!("{name}.{e}"))));
+    all.find(|p| p.is_file())
+}
+
+#[cfg(not(windows))]
+pub(crate) fn find(id: &str) -> Option<PathBuf> {
+    let name = binary_name(id);
+    let all = login_path().split(SEP).map(|d| Path::new(d).join(name));
     let mut all = all.filter(|p| p.is_file()).peekable();
     let first = all.peek().cloned();
     all.find(|p| name == "claude" || program(name, p).is_some())
@@ -368,6 +416,32 @@ fn sandbox_profile(name: &str, real: &Path, cwd: &Path, home: &Path) -> String {
     )
 }
 
+/// A program that is started as it is, with no sandbox around it: Claude Code.
+#[cfg(not(windows))]
+fn plain(bin: &Path) -> Command {
+    Command::new(bin)
+}
+
+/// What npm installs on Windows is a .cmd file, and Windows won't hand such a file words with quotes in them, as
+/// every question has. The script behind it is started with Node instead. No black window comes up for it.
+#[cfg(windows)]
+fn plain(bin: &Path) -> Command {
+    let script = bin.with_file_name("node_modules/@anthropic-ai/claude-code/cli.js");
+    let by_npm = bin
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("cmd"))
+        && script.is_file();
+    let mut cmd = if by_npm {
+        let mut node = Command::new("node");
+        node.arg(script);
+        node
+    } else {
+        Command::new(bin)
+    };
+    cmd.creation_flags(0x0800_0000);
+    cmd
+}
+
 struct Output {
     ok: bool,
     stdout: String,
@@ -392,7 +466,7 @@ async fn run(
         c.arg("-p").arg(profile).arg(program);
         c
     } else {
-        Command::new(bin)
+        plain(bin)
     };
     if name == "opencode" {
         cmd.env("OPENCODE_CONFIG_CONTENT", OPENCODE_LOCKDOWN)
@@ -682,19 +756,31 @@ pub fn agent_sign_in(id: String) -> Result<(), String> {
         "antigravity" => "",
         _ => "auth login",
     };
-    let line = format!(
-        "'{}' {sub}",
-        bin.display().to_string().replace('\'', "'\\''")
-    );
-    let script = format!(
-        "tell application \"Terminal\"\nactivate\ndo script \"{}\"\nend tell",
-        line.replace('\\', "\\\\").replace('"', "\\\"")
-    );
-    std::process::Command::new("/usr/bin/osascript")
-        .args(["-e", &script])
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    // A window of its own to sign in in, which stays open afterwards.
+    #[cfg(windows)]
+    {
+        let mut cmd = std::process::Command::new("cmd");
+        cmd.args(["/C", "start", "", "cmd", "/K"]).arg(&bin);
+        cmd.args(sub.split_whitespace());
+        cmd.spawn().map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    #[cfg(not(windows))]
+    {
+        let line = format!(
+            "'{}' {sub}",
+            bin.display().to_string().replace('\'', "'\\''")
+        );
+        let script = format!(
+            "tell application \"Terminal\"\nactivate\ndo script \"{}\"\nend tell",
+            line.replace('\\', "\\\\").replace('"', "\\\"")
+        );
+        std::process::Command::new("/usr/bin/osascript")
+            .args(["-e", &script])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
 }
 
 /// Where each one is installed from. The page sent to the browser is always one of these.
@@ -710,10 +796,14 @@ fn page(id: &str) -> Option<&'static str> {
 
 #[tauri::command]
 pub fn agent_page(id: String) -> Result<(), String> {
+    let page = page(&id).ok_or("Unknown agent.")?;
+    #[cfg(mac)]
     std::process::Command::new("/usr/bin/open")
-        .arg(page(&id).ok_or("Unknown agent.")?)
+        .arg(page)
         .spawn()
         .map_err(|e| e.to_string())?;
+    #[cfg(not(mac))]
+    tauri_plugin_opener::open_url(page, None::<&str>).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -1020,7 +1110,8 @@ fn strict(schema: &serde_json::Value) -> serde_json::Value {
     s
 }
 
-#[cfg(test)]
+// The tests make links and scripts as a Mac has them.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

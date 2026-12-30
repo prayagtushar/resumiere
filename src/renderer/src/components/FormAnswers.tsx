@@ -3,6 +3,7 @@ import { Pencil, Plus } from 'lucide-react'
 import type { FormAnswer } from '../../../shared/ipc'
 import { newId } from '../../../shared/resume/types'
 import { withGaps } from './Gaps'
+import { cmd } from '../lib/platform'
 
 /** What forms ask again and again, each with an example of an answer. */
 const OFTEN: [string, string][] = [
@@ -120,7 +121,7 @@ function Answer({ from, example, onKeep, onCancel, onDrop }: { from: FormAnswer;
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') onCancel()
-        else if (e.key === 'Enter' && e.metaKey) save()
+        else if (e.key === 'Enter' && cmd(e)) save()
         else return
         e.preventDefault()
         e.stopPropagation()

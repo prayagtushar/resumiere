@@ -3,7 +3,10 @@ use regex::Regex;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(mac)]
+use std::path::PathBuf;
+#[cfg(mac)]
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::LazyLock;
 use tauri::{AppHandle, Runtime};
@@ -541,6 +544,12 @@ fn lines(all: &[Para]) -> (String, Vec<String>) {
 const UNREADABLE: &str =
     "That file couldn’t be read. Save it as a PDF in the app it was made in, then import that.";
 
+/// macOS has programs that read the files of other word processors. Without them, only what this app reads itself.
+#[cfg(not(mac))]
+const NOT_WORD: &str =
+    "That file couldn’t be read here. Save it as .docx or PDF first, then import that.";
+
+#[cfg(mac)]
 fn work_dir() -> Option<PathBuf> {
     static RUNS: AtomicU32 = AtomicU32::new(0);
     let (id, run) = (std::process::id(), RUNS.fetch_add(1, Ordering::Relaxed));
@@ -551,6 +560,7 @@ fn work_dir() -> Option<PathBuf> {
 
 /// Runs one of macOS's converters on a file, for ten seconds at most, in a folder of its own.
 /// `to` is what it is told to write there, `made` what it then wrote.
+#[cfg(mac)]
 fn convert(program: &str, args: &[&str], to: &str, path: &Path, made: &str) -> Option<String> {
     let out = work_dir()?;
     let child = std::process::Command::new(program)
@@ -575,12 +585,14 @@ fn convert(program: &str, args: &[&str], to: &str, path: &Path, made: &str) -> O
     (read.ok()? > 0).then(|| String::from_utf8_lossy(&text).into_owned())
 }
 
+#[cfg(mac)]
 fn textutil(path: &Path, args: &[&str]) -> Option<String> {
     let args = [args, &["-encoding", "UTF-8", "-noload", "-output"]].concat();
     convert("/usr/bin/textutil", &args, "text", path, "text")
 }
 
 /// Quick Look reads Word files from before 2007 best: `textutil` loses their bullets.
+#[cfg(mac)]
 fn quick_look(path: &Path) -> Option<String> {
     static TAB: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new("<span style=\"padding-left:[^\"]*\">\u{200b}</span>").unwrap()
@@ -593,6 +605,7 @@ fn quick_look(path: &Path) -> Option<String> {
 
 /// The same zip, packed anew from what is in it. None when it holds more than a resume could:
 /// measured, as a small one can hide gigabytes, or show the next program something else.
+#[cfg(mac)]
 fn repack(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).ok()?;
     let mut clean = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -613,6 +626,7 @@ fn repack(bytes: &[u8]) -> Option<Vec<u8>> {
 
 /// Word files from before 2007, and those of other word processors, by way of a web page:
 /// `textutil` keeps lists and links in one, and drops them when it writes .docx.
+#[cfg(mac)]
 fn converted(path: &Path, bytes: &[u8]) -> Option<(String, Vec<String>)> {
     let web = ["-convert", "html"];
     let old_word = bytes.starts_with(b"\xd0\xcf\x11\xe0");
@@ -633,13 +647,45 @@ fn converted(path: &Path, bytes: &[u8]) -> Option<(String, Vec<String>)> {
     Some(lines(&all))
 }
 
+/// What Windows has in the places where Latin-1 has nothing to print, from 0x80 on.
+#[cfg(any(not(mac), test))]
+const WINDOWS_1252: &str = "€\u{81}‚ƒ„…†‡ˆ‰Š‹Œ\u{8d}Ž\u{8f}\u{90}‘’“”•–—˜™š›œ\u{9d}žŸ";
+
+/// The letters of a text file that is not UTF-8: two bytes each after a mark that says so, else as Windows has them.
+#[cfg(any(not(mac), test))]
+fn letters(bytes: &[u8]) -> String {
+    let pairs = |big: bool| -> Vec<u16> {
+        let one = |p: &[u8]| match big {
+            true => u16::from_be_bytes([p[0], p[1]]),
+            false => u16::from_le_bytes([p[0], p[1]]),
+        };
+        bytes.chunks_exact(2).map(one).collect()
+    };
+    if bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff") {
+        return String::from_utf16_lossy(&pairs(bytes[0] == 0xfe));
+    }
+    let one = |b: &u8| match b {
+        0x80..=0x9f => WINDOWS_1252.chars().nth((b - 0x80) as usize).unwrap_or('?'),
+        _ => *b as char,
+    };
+    bytes.iter().map(one).collect()
+}
+
 /// Text files made on Windows are often not UTF-8.
 fn plain_text(path: &Path, bytes: Vec<u8>) -> Option<String> {
-    let wide = bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff");
-    let from = if wide { "UTF-16" } else { "windows-1252" };
-    let text = String::from_utf8(bytes)
-        .ok()
-        .or_else(|| textutil(path, &["-convert", "txt", "-inputencoding", from]))?;
+    #[cfg(mac)]
+    let text = {
+        let wide = bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff");
+        let from = if wide { "UTF-16" } else { "windows-1252" };
+        String::from_utf8(bytes)
+            .ok()
+            .or_else(|| textutil(path, &["-convert", "txt", "-inputencoding", from]))?
+    };
+    #[cfg(not(mac))]
+    let text = {
+        let _ = path;
+        String::from_utf8(bytes).unwrap_or_else(|not| letters(not.as_bytes()))
+    };
     let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
     Some(text.replace('\r', "\n"))
 }
@@ -702,10 +748,13 @@ pub fn read_import(path: &Path) -> Result<ImportFile, String> {
         }),
         // The name often lies: a web page saved as .doc, an old .doc renamed to .docx.
         Some("docx" | "doc" | "rtf" | "odt") => {
+            #[cfg(mac)]
             let (text, looks) = docx_lines(&bytes)
                 .ok()
                 .or_else(|| converted(path, &bytes))
                 .ok_or(UNREADABLE)?;
+            #[cfg(not(mac))]
+            let (text, looks) = docx_lines(&bytes).map_err(|_| NOT_WORD)?;
             Ok(ImportFile::Docx { name, text, looks })
         }
         Some("png" | "jpg" | "jpeg" | "heic" | "tif" | "tiff") => Ok(ImportFile::Image {
@@ -1029,6 +1078,7 @@ mod tests {
     }
 
     /// Files made to stall or fill the machine are turned away.
+    #[cfg(mac)]
     #[test]
     fn refuses_a_file_that_swells() {
         let dir = crate::test_dir().join(format!("rb-swell-{}", std::process::id()));
@@ -1064,7 +1114,34 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Where macOS doesn't do it, the app reads old text files itself.
+    #[test]
+    fn reads_text_that_is_not_utf8() {
+        let want = "Ana Ruiz\r\nRésumé – 2020 “€”";
+        let wide = |big: bool| -> Vec<u8> {
+            let bytes = |u: u16| {
+                if big {
+                    u.to_be_bytes()
+                } else {
+                    u.to_le_bytes()
+                }
+            };
+            format!("\u{feff}{want}")
+                .encode_utf16()
+                .flat_map(bytes)
+                .collect()
+        };
+        assert_eq!(
+            letters(b"Ana Ruiz\r\nR\xe9sum\xe9 \x96 2020 \x93\x80\x94"),
+            want
+        );
+        assert_eq!(letters(&wide(false)), format!("\u{feff}{want}"));
+        assert_eq!(letters(&wide(true)), format!("\u{feff}{want}"));
+        assert_eq!(WINDOWS_1252.chars().count(), 32);
+    }
+
     /// An old Word file, or one from another word processor, reads like the .docx it was made from.
+    #[cfg(mac)]
     #[test]
     fn reads_files_of_other_word_processors() {
         let dir = crate::test_dir().join(format!("rb-import-{}", std::process::id()));

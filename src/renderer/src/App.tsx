@@ -138,6 +138,7 @@ import { beyondPage, forgetKept, isSaved, keep, readKept, savesItself, type Kept
 import { pdfText, pictureText, type FileText as Read } from './lib/pdfText'
 import { textOf } from './lib/pasted'
 import { fromLinkedInPage, unmarked, wordHeadings } from '../../shared/resume/importer'
+import { cmd, notCmd, WIN } from './lib/platform'
 
 const LAST_KEY = 'rb-last-files'
 type LastFiles = { global?: string; byRoot?: Record<string, string> }
@@ -319,6 +320,8 @@ export default function App(): React.JSX.Element {
   const [renamingPath, setRenamingPath] = useState<string | null>(null)
   const [themePref, setThemePref] = useTheme()
   const [fullScreen, setFullScreen] = useState(false)
+  // No buttons of the window's own in the corner: on a full screen, and on Windows, which has them in a bar above.
+  const bare = fullScreen || WIN
   useEffect(() => window.api.onFullScreen(setFullScreen), [])
   const dialogRef = useRef(dialog)
   dialogRef.current = dialog
@@ -589,7 +592,7 @@ export default function App(): React.JSX.Element {
   const onReplaced = useCallback((n: number) => (n ? undoable(`Replaced ${n === 1 ? 'one place' : `${n} places`}.`) : notify('Nothing to replace: it already reads that way.', 'hint')), [undoable, notify])
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (!e.metaKey || e.key.toLowerCase() !== 'z') return
+      if (!cmd(e) || e.key.toLowerCase() !== 'z') return
       const t = e.target as HTMLElement | null
       if (!e.shiftKey && compareUndo.current) return (e.preventDefault(), compareUndo.current())
       // A menu has nothing of its own to undo, but what it was just used for may have.
@@ -875,7 +878,7 @@ export default function App(): React.JSX.Element {
       // ⌘R was Review's key once.
       const to = ({ 1: 'write', 2: 'design', 3: 'review', r: 'review', 4: 'letter', 5: 'assistant' } as const)[e.key as '1' | '2' | '3' | 'r' | '4' | '5']
       if ((to === 'letter' && !resumeRef.current) || (to === 'assistant' && aiOff(settingsRef.current))) return
-      if (!to || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || !docKeyRef.current || dialogRef.current) return
+      if (!to || !cmd(e) || e.shiftKey || e.altKey || notCmd(e) || !docKeyRef.current || dialogRef.current) return
       e.preventDefault()
       setView('doc')
       setPane(to)
@@ -3027,7 +3030,7 @@ export default function App(): React.JSX.Element {
       )}
       {/* One button in one place: over the file list when that is open, in the bar when it is not. */}
           <button
-            className={`btn btn-icon fixed top-[10px] z-10 ${fullScreen ? 'left-3' : 'left-[84px]'}`}
+            className={`btn btn-icon fixed top-[10px] z-10 ${bare ? 'left-3' : 'left-[84px]'}`}
             onClick={() => setSidebar((v) => !v)}
             title={sidebar ? 'Hide files (⌃⌘S)' : 'Show files (⌃⌘S)'}
             aria-label={sidebar ? 'Hide files' : 'Show files'}
@@ -3038,7 +3041,7 @@ export default function App(): React.JSX.Element {
           </button>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Room for the window's own buttons, which a full screen doesn't show, and for the button above. */}
-      <header data-tauri-drag-region className={`t-colors grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-surface pr-3 transition-[padding] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${sidebar ? 'pl-3' : fullScreen ? 'pl-[52px]' : 'pl-[124px]'}`}>
+      <header data-tauri-drag-region className={`t-colors grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-surface pr-3 transition-[padding] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${sidebar ? 'pl-3' : bare ? 'pl-[52px]' : 'pl-[124px]'}`}>
         <div data-tauri-drag-region className="flex min-w-0 items-center gap-2">
           {doc && view === 'doc' && (
             <div data-tauri-drag-region className="flex min-w-0 flex-col leading-tight" title={doc.path ?? undefined}>

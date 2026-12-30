@@ -1,4 +1,5 @@
-//! Deleting: things go to the Mac's Trash, and can be taken back from the app for as long as it runs.
+//! Deleting: things go to the Mac's Trash, or to the Recycle Bin on Windows, and can be taken back from the app
+//! for as long as it runs.
 
 use crate::workspace::{copy_tree, Budget, Ws};
 use std::path::{Path, PathBuf};
@@ -15,6 +16,7 @@ pub fn aside<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
 static THERE: Mutex<Vec<(String, PathBuf)>> = Mutex::new(Vec::new());
 
 /// Says where it is now. (Having Finder do this would make macOS ask whether the app may control Finder.)
+#[cfg(mac)]
 fn throw(p: &Path) -> Result<PathBuf, String> {
     use objc2_foundation::{NSFileManager, NSString, NSURL};
     let url = NSURL::fileURLWithPath(&NSString::from_str(&p.to_string_lossy()));
@@ -27,6 +29,27 @@ fn throw(p: &Path) -> Result<PathBuf, String> {
         .map(|p| PathBuf::from(p.to_string()))
         .unwrap_or_default())
 }
+
+/// Where it is now isn't told here. It is put back from the copy, and the one in the bin stays there.
+#[cfg(not(mac))]
+fn throw(p: &Path) -> Result<PathBuf, String> {
+    #[allow(unused_mut)]
+    let mut bin = trash::TrashContext::default();
+    // Not by way of Finder, which macOS would ask about.
+    #[cfg(target_os = "macos")]
+    trash::macos::TrashContextExtMacos::set_delete_method(
+        &mut bin,
+        trash::macos::DeleteMethod::NsFileManager,
+    );
+    bin.delete(p)
+        .map_err(|e| format!("Could not move to the {BIN}: {e}"))?;
+    Ok(PathBuf::new())
+}
+
+#[cfg(windows)]
+const BIN: &str = "Recycle Bin";
+#[cfg(not(windows))]
+const BIN: &str = "Trash";
 
 /// Moves something of the folder to the Trash. The answer is what to ask for to get it back;
 /// none if it was too large to keep a copy of.
@@ -65,12 +88,13 @@ fn remove_with(
 
 /// Puts it back where it was. Another by that name may be there by now, so the answer says where it is.
 pub fn put_back(w: &Ws, rel: &str, id: &str, aside: &Path) -> Result<String, String> {
-    const GONE: &str = "That can’t be put back any more. It is in the Trash.";
+    let gone = format!("That can’t be put back any more. It is in the {BIN}.");
+    let gone = || gone.clone();
     if !crate::paths::safe_component(id) || !aside.join(id).is_dir() {
-        return Err(GONE.into());
+        return Err(gone());
     }
     let to = w.resolve(rel)?;
-    let dir = to.parent().ok_or(GONE)?;
+    let dir = to.parent().ok_or_else(gone)?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let to = if to.exists() {
         w.free_name(dir, &to, "")
@@ -87,7 +111,7 @@ pub fn put_back(w: &Ws, rel: &str, id: &str, aside: &Path) -> Result<String, Str
         let copy = aside.join(id).join("it");
         std::fs::rename(&copy, &to)
             .or_else(|_| copy_tree(&copy, &to, &mut Budget::default()))
-            .map_err(|_| GONE)?;
+            .map_err(|_| gone())?;
     }
     let _ = std::fs::remove_dir_all(aside.join(id));
     Ok(w.rel(&to))

@@ -1,7 +1,9 @@
 //! Reads the words off a picture of a page, with the Mac's own text recognition. Nothing leaves the Mac.
 
+#[cfg(mac)]
 use base64::Engine;
 use serde::Serialize;
+#[cfg(mac)]
 use std::time::Duration;
 
 /// A line of words: the middle of its left and right end, and its height. All are parts of the
@@ -19,6 +21,7 @@ pub struct Seen {
 }
 
 /// With `page`, the file is a PDF, and it is that page of it, counted from 0, that gets read.
+#[cfg(mac)]
 #[tauri::command]
 pub async fn read_picture(base64: String, page: Option<usize>) -> Result<Vec<Seen>, String> {
     let file = base64::engine::general_purpose::STANDARD
@@ -30,13 +33,28 @@ pub async fn read_picture(base64: String, page: Option<usize>) -> Result<Vec<See
         .map_err(|e| e.to_string())?
 }
 
+/// Only the Mac has a reader of its own that this app knows how to ask.
+#[cfg(not(mac))]
+#[tauri::command]
+pub async fn read_picture(base64: String, page: Option<usize>) -> Result<Vec<Seen>, String> {
+    let _ = (base64, page);
+    let system = if cfg!(windows) {
+        "Windows"
+    } else {
+        "this computer"
+    };
+    Err(format!("Reading pictures isn’t available on {system} yet."))
+}
+
 /// Where the words start after a bullet, counted as macOS counts letters.
+#[cfg(mac)]
 fn after_bullet(text: &str) -> Option<usize> {
     let mark: String = text.chars().take_while(|c| !c.is_alphanumeric()).collect();
     (mark.contains(char::is_whitespace) && mark.len() < text.len())
         .then(|| mark.encode_utf16().count())
 }
 
+#[cfg(mac)]
 #[derive(Debug)]
 enum No {
     /// macOS refuses while it is still getting its reader ready, which takes many seconds the first time.
@@ -45,6 +63,7 @@ enum No {
 }
 
 /// Asks again after each of the waits, as long as the answer is "not yet".
+#[cfg(mac)]
 fn patiently<T>(waits: &[u64], ask: impl Fn() -> Result<T, No>) -> Result<T, String> {
     let mut waits = waits.iter();
     loop {
@@ -59,6 +78,7 @@ fn patiently<T>(waits: &[u64], ask: impl Fn() -> Result<T, No>) -> Result<T, Str
     }
 }
 
+#[cfg(mac)]
 mod mac {
     use super::{after_bullet, patiently, No, Seen};
     use objc2::msg_send;
@@ -175,7 +195,7 @@ mod mac {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, mac))]
 mod tests {
     use super::*;
 

@@ -1,4 +1,4 @@
-//! File > Print: the finished PDF goes to macOS's own print window.
+//! File > Print: the finished PDF goes to macOS's own print window. On Windows it goes to whatever prints PDFs there.
 
 use crate::compile::{last_pdf, CompileState};
 use std::path::PathBuf;
@@ -6,6 +6,7 @@ use tauri::{AppHandle, Runtime, State, WebviewWindow};
 
 /// Where the pages go: the print window over the app's own, or straight into a file (the self-test).
 pub enum To {
+    #[cfg_attr(not(mac), allow(dead_code))]
     Window(usize),
     File(PathBuf),
 }
@@ -19,10 +20,18 @@ pub async fn print_pdf<R: Runtime>(
     title: String,
 ) -> Result<(), String> {
     let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to print yet.")?;
+    #[cfg(mac)]
     let over = window.ns_window().map_err(|e| e.to_string())? as usize;
+    // Only the Mac's print window hangs on the app's own.
+    #[cfg(not(mac))]
+    let over = {
+        let _ = window;
+        0
+    };
     print(&app, pdf, title, To::Window(over)).await
 }
 
+#[cfg(mac)]
 pub async fn print<R: Runtime>(
     app: &AppHandle<R>,
     pdf: Vec<u8>,
@@ -37,6 +46,51 @@ pub async fn print<R: Runtime>(
     rx.await.map_err(|e| e.to_string())?
 }
 
+/// Into a file the pages go as they are. To paper they go through the program that shows PDFs.
+#[cfg(not(mac))]
+pub async fn print<R: Runtime>(
+    app: &AppHandle<R>,
+    pdf: Vec<u8>,
+    title: String,
+    to: To,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if let To::File(path) = to {
+        return tokio::fs::write(&path, &pdf)
+            .await
+            .map_err(|e| e.to_string());
+    }
+    // It is called what is printed, as that is what the list of the printer shows.
+    let file = crate::share::write(&title, &pdf)
+        .await
+        .map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    if sent_to_printer(&file).await {
+        return Ok(());
+    }
+    // Whatever opens PDFs here can print them.
+    app.opener()
+        .open_path(file.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// Asks Windows to print the file, which the program for PDFs then does. False when there is none that prints.
+#[cfg(windows)]
+async fn sent_to_printer(file: &std::path::Path) -> bool {
+    // Without this a black window comes up for a moment.
+    const NO_WINDOW: u32 = 0x0800_0000;
+    // The name is not part of the command: a quote in it would end the command there.
+    let done = tokio::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg("Start-Process -FilePath $env:RB_PRINT -Verb Print -ErrorAction Stop")
+        .env("RB_PRINT", file)
+        .creation_flags(NO_WINDOW)
+        .status()
+        .await;
+    done.is_ok_and(|s| s.success())
+}
+
+#[cfg(mac)]
 mod mac {
     use super::To;
     use objc2::rc::{Allocated, Retained};

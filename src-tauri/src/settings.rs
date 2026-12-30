@@ -95,10 +95,56 @@ pub fn stored<R: Runtime>(app: &AppHandle<R>) -> Stored {
 }
 
 /// For the commands only: they run on the main thread, where macOS is to be asked about paper.
+#[cfg(mac)]
 fn with_paper(mut s: Stored) -> Settings {
     let paper = objc2_app_kit::NSPrintInfo::sharedPrintInfo().paperSize();
     s.paper = if paper.width < 600.0 { "a4" } else { "letter" }.into();
     s
+}
+
+#[cfg(not(mac))]
+fn with_paper(mut s: Stored) -> Settings {
+    s.paper = if letter_here() { "letter" } else { "a4" }.into();
+    s
+}
+
+/// Windows knows the paper of the region it is set to.
+#[cfg(windows)]
+fn letter_here() -> bool {
+    const PAPER_AS_A_NUMBER: u32 = 0x100A | 0x2000_0000;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetLocaleInfoEx(locale: *const u16, what: u32, data: *mut u16, len: i32) -> i32;
+    }
+    // The number takes the room of two of the characters this is counted in.
+    let mut paper = 0_u32;
+    let user = std::ptr::null();
+    let room = std::ptr::addr_of_mut!(paper).cast();
+    let got = unsafe { GetLocaleInfoEx(user, PAPER_AS_A_NUMBER, room, 2) };
+    // 1 is Letter and 5 is Legal; 8 and 9 are A3 and A4.
+    got != 0 && matches!(paper, 1 | 5)
+}
+
+/// Elsewhere the region is in the language the system is set to, as in "en_US.UTF-8".
+#[cfg(not(any(mac, windows)))]
+fn letter_here() -> bool {
+    let set = ["LC_ALL", "LC_PAPER", "LANG"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()));
+    set.is_some_and(|lang| letter_in(&lang))
+}
+
+/// The countries that print on Letter; everybody else has A4.
+#[cfg(not(any(mac, windows)))]
+fn letter_in(lang: &str) -> bool {
+    const LETTER: [&str; 12] = [
+        "US", "CA", "MX", "PH", "CL", "CO", "VE", "CR", "GT", "PA", "DO", "PR",
+    ];
+    let region = lang
+        .split(['.', '@'])
+        .next()
+        .and_then(|l| l.split('_').nth(1));
+    region.is_some_and(|r| LETTER.contains(&r))
 }
 
 #[tauri::command]

@@ -10,6 +10,7 @@ import { holdBack } from '../../../../shared/resume/redact'
 import { heldNow, rulesNow } from '../../lib/ai'
 import { Spinner, useMenu } from '../ui'
 import { Marks } from './Marks'
+import { cmd, notCmd } from '../../lib/platform'
 
 /** Who does the rewriting, and the job post to rewrite towards. Null while there is no AI. */
 export const PenContext = createContext<{ jd: string; onMac: boolean; ask?(line: string): void } | null>(null)
@@ -185,7 +186,7 @@ export function RichText({ value, rows, label, target, placeholder, rewrite = tr
             e.preventDefault()
             return selectGap(next, here ?? gaps(next.value)[0])
           }
-          if (!e.metaKey || e.ctrlKey || e.altKey) return
+          if (!cmd(e) || notCmd(e) || e.altKey) return
           const key = e.key.toLowerCase()
           const mark: FormatMark | null = !e.shiftKey && key === 'b' ? 'bold' : !e.shiftKey && key === 'i' ? 'italic' : e.shiftKey && key === 'k' ? 'link' : null
           if (!mark) return

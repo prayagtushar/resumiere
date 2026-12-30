@@ -1,4 +1,5 @@
 //! Space on a file of the list: a look at it in the panel Finder has for that. A resume is shown as the page it prints as.
+//! Where there is no such panel, the file opens in the app that is set for its kind.
 
 use crate::compile::{last_pdf, CompileState};
 use tauri::{AppHandle, State};
@@ -21,15 +22,27 @@ pub async fn quick_look(
             .await
             .map_err(|e| e.to_string())?;
     }
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    let handle = app.clone();
-    app.run_on_main_thread(move || {
-        let _ = tx.send(mac::show(&handle, path, &file, follow));
-    })
-    .map_err(|e| e.to_string())?;
-    rx.await.map_err(|e| e.to_string())?
+    #[cfg(mac)]
+    {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let handle = app.clone();
+        app.run_on_main_thread(move || {
+            let _ = tx.send(mac::show(&handle, path, &file, follow));
+        })
+        .map_err(|e| e.to_string())?;
+        rx.await.map_err(|e| e.to_string())?
+    }
+    // Moving along the list is for a panel that follows it. Another window for every file passed would be a nuisance.
+    #[cfg(not(mac))]
+    {
+        if follow {
+            return Ok(());
+        }
+        crate::files::open_with_its_app(&file)
+    }
 }
 
+#[cfg(mac)]
 mod mac {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};

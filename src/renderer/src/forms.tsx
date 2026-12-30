@@ -1,5 +1,6 @@
 import './assets/main.css'
 import './lib/api'
+import { nameKeys } from './lib/platform'
 import { guardSelection } from './lib/selecting'
 
 import { StrictMode } from 'react'
@@ -12,6 +13,7 @@ const follow = (): void => void document.documentElement.classList.toggle('dark'
 follow()
 document.documentElement.classList.add('themed')
 guardSelection()
+nameKeys()
 dark.addEventListener('change', follow)
 
 createRoot(document.getElementById('root')!).render(

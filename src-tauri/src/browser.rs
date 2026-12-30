@@ -48,6 +48,7 @@ fn job_in(url: &Url) -> Option<SentJob> {
 }
 
 /// A post that somebody selected themselves, as the button sends one.
+#[cfg_attr(not(mac), allow(dead_code))]
 fn picked(text: &str) -> Option<SentJob> {
     let text = text.trim();
     let safe = text
@@ -67,6 +68,7 @@ pub fn received<R: Runtime>(app: &AppHandle<R>, url: &Url) {
 }
 
 /// From the Services menu of another app: see services.rs.
+#[cfg_attr(not(mac), allow(dead_code))]
 pub fn selected<R: Runtime>(app: &AppHandle<R>, text: &str) {
     hand_over(app, picked(text));
 }
@@ -102,6 +104,7 @@ pub async fn job_button<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
 
 /// Tells macOS that links to a job are for this app. It knows by itself once it has seen the app, but after an update
 /// that may take a while.
+#[cfg(mac)]
 fn claim() {
     #[link(name = "CoreServices", kind = "framework")]
     extern "C" {
@@ -111,6 +114,10 @@ fn claim() {
     // An NSURL is a CFURL.
     unsafe { LSRegisterURL(objc2::rc::Retained::as_ptr(&bundle).cast(), 1) };
 }
+
+/// Elsewhere the links are claimed when the app is put on the computer, or not at all.
+#[cfg(not(mac))]
+fn claim() {}
 
 #[cfg(test)]
 mod tests {

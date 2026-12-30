@@ -3,7 +3,7 @@
 
 use tauri::{AppHandle, Runtime};
 
-#[cfg(target_os = "macos")]
+#[cfg(mac)]
 pub fn offer<R: Runtime>(app: &AppHandle<R>) {
     use objc2::rc::Retained;
     use objc2::MainThreadMarker;
@@ -35,14 +35,15 @@ pub fn offer<R: Runtime>(app: &AppHandle<R>) {
     // Otherwise the menu has it only after the next login.
     std::thread::spawn(|| unsafe { NSUpdateDynamicServices() });
 }
-#[cfg(not(target_os = "macos"))]
+/// Only the Mac has such a menu.
+#[cfg(not(mac))]
 pub fn offer<R: Runtime>(_app: &AppHandle<R>) {}
 
 /// `NSPortName` in `Info.plist`.
-#[cfg(target_os = "macos")]
+#[cfg(mac)]
 const PORT: &str = "resumiere";
 
-#[cfg(target_os = "macos")]
+#[cfg(mac)]
 mod mac {
     use objc2::rc::Retained;
     use objc2::runtime::{NSObject, NSObjectProtocol};
@@ -82,7 +83,7 @@ mod mac {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, mac))]
 mod tests {
     #[test]
     fn the_menu_asks_for_what_this_app_answers() {

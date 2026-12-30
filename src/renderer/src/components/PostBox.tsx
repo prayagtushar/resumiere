@@ -3,6 +3,7 @@ import { Check, ExternalLink, RotateCw } from 'lucide-react'
 import { justPost } from '../../../shared/resume/readPost'
 import { closedSite, hostOf, onlyLink, postLink, postOf, type PagePost } from '../lib/postPage'
 import { getButton, hasButton, openPost, Spinner } from './ui'
+import { cmd } from '../lib/platform'
 
 interface Props {
   value: string
@@ -118,7 +119,7 @@ export function PostBox({ value, link = '', readNow, onChange, onRead, onLink, p
           if (link) read(link)
         }}
         onKeyDown={(e) => {
-          if (e.key !== 'Enter' || e.metaKey || !offer) return
+          if (e.key !== 'Enter' || cmd(e) || !offer) return
           e.preventDefault()
           read(offer)
         }}

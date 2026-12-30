@@ -110,6 +110,7 @@ fn are_answers(content: &str) -> bool {
 }
 
 /// Puts text on the clipboard. A web page may only do that while its window is in front.
+#[cfg(mac)]
 #[tauri::command]
 pub fn copy_text(pieces: State<'_, Pieces>, text: String) -> Result<(), String> {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
@@ -128,6 +129,67 @@ pub fn copy_text(pieces: State<'_, Pieces>, text: String) -> Result<(), String> 
         Ok(())
     } else {
         Err("macOS didn’t take the text. Try again.".into())
+    }
+}
+
+/// Puts text on the clipboard. A web page may only do that while its window is in front.
+#[cfg(not(mac))]
+#[tauri::command]
+pub async fn copy_text(pieces: State<'_, Pieces>, text: String) -> Result<(), String> {
+    copied(&text).await?;
+    pieces.took_from();
+    Ok(())
+}
+
+/// Windows has no small program that takes any text for the clipboard, so its PowerShell does it. The text goes
+/// over in letters and digits only: what PowerShell makes of others depends on how the computer is set up.
+#[cfg(windows)]
+async fn copied(text: &str) -> Result<(), String> {
+    use base64::Engine;
+    // Without this a black window comes up for a moment.
+    const NO_WINDOW: u32 = 0x0800_0000;
+    const TAKE: &str = "$t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd())); \
+        if ($t.Length) { Set-Clipboard -Value $t } else { Set-Clipboard -Value $null }";
+    let mut command = tokio::process::Command::new("powershell.exe");
+    command
+        .args(["-NoProfile", "-NonInteractive", "-Command", TAKE])
+        .creation_flags(NO_WINDOW);
+    let text = base64::engine::general_purpose::STANDARD.encode(text);
+    piped(command, text.as_bytes()).await
+}
+
+#[cfg(all(not(mac), target_os = "macos"))]
+async fn copied(text: &str) -> Result<(), String> {
+    piped(
+        tokio::process::Command::new("/usr/bin/pbcopy"),
+        text.as_bytes(),
+    )
+    .await
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+async fn copied(_text: &str) -> Result<(), String> {
+    Err("Copying from this window doesn’t work on this system yet.".into())
+}
+
+/// Runs a program that reads what it is given and puts it on the clipboard.
+#[cfg(all(not(mac), any(windows, target_os = "macos")))]
+async fn piped(mut command: tokio::process::Command, text: &[u8]) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt;
+    const FAILED: &str = "The text didn’t get to the clipboard. Try again.";
+    let mut child = command
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|_| FAILED)?;
+    let mut to = child.stdin.take().ok_or(FAILED)?;
+    to.write_all(text).await.map_err(|_| FAILED)?;
+    // It reads until there is no more.
+    drop(to);
+    match child.wait().await {
+        Ok(done) if done.success() => Ok(()),
+        _ => Err(FAILED.into()),
     }
 }
 

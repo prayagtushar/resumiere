@@ -1,7 +1,7 @@
 use std::path::Path;
-use tauri::menu::{
-    AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
-};
+#[cfg(mac)]
+use tauri::menu::WINDOW_SUBMENU_ID;
+use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_opener::OpenerExt;
 
@@ -68,6 +68,7 @@ pub fn recents_shown<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
 }
 
 /// The Mac's own lists of recent files: the Dock icon's menu, and Recent Items.
+#[cfg(mac)]
 pub fn note_recent<R: Runtime>(app: &AppHandle<R>, path: &str) {
     let passing = std::env::temp_dir();
     if [passing.canonicalize().ok(), Some(passing)]
@@ -88,9 +89,14 @@ pub fn note_recent<R: Runtime>(app: &AppHandle<R>, path: &str) {
     });
 }
 
+/// Elsewhere File > Open Recent is the only list.
+#[cfg(not(mac))]
+pub fn note_recent<R: Runtime>(_app: &AppHandle<R>, _path: &str) {}
+
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let item =
         |id: &str, label: &str, accel: Option<&str>| MenuItem::with_id(app, id, label, true, accel);
+    #[cfg(mac)]
     let app_menu = Submenu::with_items(
         app,
         "Résumière",
@@ -159,6 +165,15 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &PredefinedMenuItem::close_window(app, None)?,
         ],
     )?;
+    // Where no menu is called after the app, what the Mac has in that one goes where Windows has it: settings and
+    // the way out under File, the rest under Help.
+    #[cfg(not(mac))]
+    file.append_items(&[
+        &PredefinedMenuItem::separator(app)?,
+        &item("settings", "Settings…", Some("CmdOrCtrl+,"))?,
+        &PredefinedMenuItem::separator(app)?,
+        &item(QUIT, "Exit", None)?,
+    ])?;
     let edit = Submenu::with_items(
         app,
         "Edit",
@@ -205,7 +220,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("job-match", "Job Match", Some("CmdOrCtrl+J"))?,
             &PredefinedMenuItem::separator(app)?,
             &item("applications", "Applications", Some("CmdOrCtrl+Shift+A"))?,
+            // On Windows the key with its flag on it belongs to Windows.
+            #[cfg(mac)]
             &item("sidebar", "Show/Hide Files", Some("Ctrl+Cmd+S"))?,
+            #[cfg(not(mac))]
+            &item("sidebar", "Show/Hide Files", Some("Ctrl+Alt+S"))?,
             &item("palette", "Search Commands…", Some("CmdOrCtrl+K"))?,
             &PredefinedMenuItem::separator(app)?,
             &item("zoom-in", "Zoom In", Some("CmdOrCtrl+="))?,
@@ -213,11 +232,16 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("zoom-reset", "Fit to Width", Some("CmdOrCtrl+0"))?,
             &item("show-in-pdf", "Show in PDF", Some("CmdOrCtrl+Shift+J"))?,
             &PredefinedMenuItem::separator(app)?,
+            #[cfg(mac)]
             &PredefinedMenuItem::fullscreen(app, None)?,
+            // The system's own item for this is on the Mac only.
+            #[cfg(not(mac))]
+            &item(FULL_SCREEN, "Full Screen", Some("F11"))?,
         ],
     )?;
     // By these names macOS finds them: it adds its own window commands to the one, and to the other a
     // field that searches every menu.
+    #[cfg(mac)]
     let window = Submenu::with_id_and_items(
         app,
         WINDOW_SUBMENU_ID,
@@ -242,10 +266,54 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("report", "Report a Problem…", None)?,
         ],
     )?;
-    Menu::with_items(
+    #[cfg(mac)]
+    return Menu::with_items(
         app,
         &[&app_menu, &file, &edit, &format, &view, &window, &help],
-    )
+    );
+    #[cfg(not(mac))]
+    {
+        // The Mac fills this window in from the app itself. Elsewhere it shows what it is given.
+        let about = AboutMetadata {
+            name: Some(app.package_info().name.clone()),
+            version: Some(app.package_info().version.to_string()),
+            website: Some(HOME.into()),
+            ..Default::default()
+        };
+        help.append_items(&[
+            &item("check-updates", "Check for Updates…", None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::about(app, Some("About Résumière"), Some(about))?,
+        ])?;
+        // No Window menu: a window's own buttons do all of that.
+        Menu::with_items(app, &[&file, &edit, &format, &view, &help])
+    }
+}
+
+/// Items the Mac has of its own, and that are made here where it hasn't.
+#[cfg(not(mac))]
+const QUIT: &str = "quit";
+#[cfg(not(mac))]
+const FULL_SCREEN: &str = "full-screen";
+
+/// Does what such an item is for. True if it was one of them.
+#[cfg(not(mac))]
+fn done_here<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
+    match id {
+        // Like closing the window: what was typed last is saved first, and the window says when it has been.
+        QUIT => {
+            if !crate::quit::first_save(app) {
+                app.exit(0);
+            }
+        }
+        FULL_SCREEN => {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.set_fullscreen(!w.is_fullscreen().unwrap_or(false));
+            }
+        }
+        _ => return false,
+    }
+    true
 }
 
 /// The page a Help item opens in the browser.
@@ -261,6 +329,10 @@ fn page(id: &str) -> Option<String> {
 pub fn forward<R: Runtime>(app: &AppHandle<R>, id: &str) {
     if let Some(url) = page(id) {
         let _ = app.opener().open_url(url, None::<&str>);
+        return;
+    }
+    #[cfg(not(mac))]
+    if done_here(app, id) {
         return;
     }
     if id == "clear-recents" {

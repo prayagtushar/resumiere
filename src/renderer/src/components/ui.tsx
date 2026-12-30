@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { ExternalLink, FileText, X } from 'lucide-react'
 import { dayFile } from '../../../shared/resume/calendar'
 import type { JobInfo } from '../../../shared/resume/types'
+import { cmd } from '../lib/platform'
 
 interface DialogProps {
   title: ReactNode
@@ -32,7 +33,7 @@ export function Dialog({ title, subtitle, onClose, children, width = 'max-w-lg',
       if (e.key === 'Escape') return close.current()
       // Return presses the main button, as in any window on a Mac. Where it means something else, ⌘Return does.
       const own = (e.target as Element).closest('a,button,input,select,textarea,summary,[tabindex="0"]')
-      if (e.key === 'Enter' && !e.repeat && (e.metaKey || !own)) foot.current?.querySelector<HTMLElement>('.btn-primary:not(:disabled)')?.click()
+      if (e.key === 'Enter' && !e.repeat && (cmd(e) || !own)) foot.current?.querySelector<HTMLElement>('.btn-primary:not(:disabled)')?.click()
     }
     // A field that asked for focus already has it; keep it, and what had focus before is gone from view.
     const inside = ref.current?.contains(document.activeElement)

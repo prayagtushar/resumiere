@@ -33,11 +33,11 @@ pub fn inside(root: &Path, path: &Path) -> bool {
 /// be reached through a link: taken for two files, one that was renamed would come back with the next save.
 /// In the open folder that is the name the list has for it.
 pub fn one_name(folder: Option<&Path>, path: &Path) -> PathBuf {
-    let Ok(real) = path.canonicalize() else {
+    let Ok(real) = paths::real(path) else {
         return path.to_path_buf();
     };
     let listed = folder.and_then(|f| {
-        let rest = real.strip_prefix(f.canonicalize().ok()?).ok()?;
+        let rest = real.strip_prefix(paths::real(f).ok()?).ok()?;
         Some(f.components().chain(rest.components()).collect())
     });
     listed.unwrap_or(real)
@@ -51,20 +51,20 @@ impl Granted {
     pub fn grant(&self, path: &Path) {
         let mut files = self.files.lock().unwrap();
         if !files.contains(path) {
-            files.extend(path.canonicalize().ok());
+            files.extend(paths::real(path).ok());
             files.insert(path.to_path_buf());
         }
     }
     /// Under whichever of its names it is asked for.
     fn granted(&self, path: &Path) -> bool {
-        let real = path.canonicalize().ok();
+        let real = paths::real(path).ok();
         let files = self.files.lock().unwrap();
         files.contains(path) || real.is_some_and(|p| files.contains(&p))
     }
     pub fn grant_root(&self, root: &Path) {
         let mut r = self.roots.lock().unwrap();
         r.clear();
-        r.push(root.canonicalize().unwrap_or_else(|_| root.to_path_buf()));
+        r.push(paths::real(root).unwrap_or_else(|_| root.to_path_buf()));
     }
     pub fn clear_roots(&self) {
         self.roots.lock().unwrap().clear();
@@ -77,10 +77,10 @@ impl Granted {
         {
             return false;
         }
-        let real = match path.canonicalize() {
+        let real = match paths::real(path) {
             Ok(p) => p,
             Err(_) => match (
-                path.parent().and_then(|p| p.canonicalize().ok()),
+                path.parent().and_then(|p| paths::real(p).ok()),
                 path.file_name(),
             ) {
                 (Some(d), Some(n)) => d.join(n),
@@ -371,6 +371,7 @@ pub async fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 
 fn replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
+    #[cfg(unix)]
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     let name = called(path);
     let old = match std::fs::symlink_metadata(path) {
@@ -382,9 +383,13 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
         Ok(m) if !m.is_file() => return Err(format!("{name} is not a regular file.")),
         // A new file in its place would get around that.
         Ok(_) if read_only(path) => {
+            #[cfg(mac)]
+            let allow = "in Finder with Get Info";
+            #[cfg(not(mac))]
+            let allow = "to it in the file's properties";
             return Err(format!(
-                "{name} is read-only. Save it under a new name, or allow changes in Finder with Get Info."
-            ))
+                "{name} is read-only. Save it under a new name, or allow changes {allow}."
+            ));
         }
         Ok(m) => Some(m),
         Err(_) => None,
@@ -395,20 +400,30 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let part = path.with_file_name(format!(".{name}.part"));
     let _ = std::fs::remove_file(&part);
     let written = || -> std::io::Result<()> {
-        let mut f = std::fs::File::options()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&part)?;
+        let mut new = std::fs::File::options();
+        new.write(true).create_new(true);
+        // Nobody else reads it while it is half written.
+        #[cfg(unix)]
+        new.mode(0o600);
+        let mut f = new.open(&part)?;
         f.write_all(bytes)?;
+        #[cfg(mac)]
         if let Some(old) = &old {
             hand_down(path, old, &f);
         }
-        let mode = old
-            .as_ref()
-            .map_or(0o644, |m| m.permissions().mode() & 0o777);
-        f.set_permissions(std::fs::Permissions::from_mode(mode))?;
+        // Who may read and write it stays as it was. Windows keeps that with the folder, not the file.
+        #[cfg(unix)]
+        {
+            let mode = old
+                .as_ref()
+                .map_or(0o644, |m| m.permissions().mode() & 0o777);
+            f.set_permissions(std::fs::Permissions::from_mode(mode))?;
+        }
+        #[cfg(not(unix))]
+        let _ = &old;
         f.sync_all()?;
+        // Windows moves no file that is still open.
+        drop(f);
         std::fs::rename(&part, path)
     };
     written().map_err(|e| {
@@ -425,6 +440,7 @@ fn read_only(path: &Path) -> bool {
 
 /// What Finder has with a file goes on to the one that takes its place: its tags and comment, who else may use it, the
 /// day it was made. Not every disk can hold all of that, and that is no reason not to save.
+#[cfg(mac)]
 fn hand_down(path: &Path, old: &std::fs::Metadata, new: &std::fs::File) {
     use std::os::{fd::AsRawFd, macos::fs::FileTimesExt};
     if let Ok(from) = std::fs::File::open(path) {
@@ -439,6 +455,7 @@ fn hand_down(path: &Path, old: &std::fs::Metadata, new: &std::fs::File) {
 }
 
 /// Some of it belongs to the old text alone, such as its encoding: TextEdit goes by that. macOS knows which.
+#[cfg(mac)]
 fn leave_out_of_date(file: std::os::fd::RawFd) {
     const SAVE: u32 = 2;
     extern "C" {
@@ -608,7 +625,7 @@ pub async fn export_file<R: Runtime>(
     Ok(Some(path.to_string_lossy().to_string()))
 }
 
-/// Shows an exported file in Finder.
+/// Shows an exported file in Finder, or in whatever lists the files where this runs.
 #[tauri::command]
 pub fn reveal_file(granted: State<'_, Granted>, path: String) -> Result<(), String> {
     let p = Path::new(&path);
@@ -616,12 +633,49 @@ pub fn reveal_file(granted: State<'_, Granted>, path: String) -> Result<(), Stri
     if !p.exists() {
         return Err(format!("{} isn’t there any more.", called(p)));
     }
+    show_in_folder(p)
+}
+
+#[cfg(mac)]
+pub fn show_in_folder(p: &Path) -> Result<(), String> {
     std::process::Command::new("/usr/bin/open")
         .arg("-R")
         .arg(p)
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+#[cfg(not(mac))]
+pub fn show_in_folder(p: &Path) -> Result<(), String> {
+    tauri_plugin_opener::reveal_item_in_dir(p).map_err(|e| e.to_string())
+}
+
+/// Opens a file with the app that is set for its kind.
+#[cfg(mac)]
+pub fn open_with_its_app(p: &Path) -> Result<(), String> {
+    std::process::Command::new("/usr/bin/open")
+        .arg(p)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Only documents and pictures. To Windows, opening a program or a script is running it, and a folder of resumes
+/// that came from somebody else may hold one.
+#[cfg(not(mac))]
+pub fn open_with_its_app(p: &Path) -> Result<(), String> {
+    const KINDS: [&str; 17] = [
+        "pdf", "docx", "doc", "rtf", "odt", "txt", "md", "tex", "json", "csv", "png", "jpg",
+        "jpeg", "gif", "webp", "heic", "tiff",
+    ];
+    let kind = p.extension().map(|e| e.to_string_lossy().to_lowercase());
+    if !p.is_file() || !kind.is_some_and(|k| KINDS.contains(&k.as_str())) {
+        return Err(
+            "Résumière doesn’t open this kind of file. Show it in its folder instead.".into(),
+        );
+    }
+    tauri_plugin_opener::open_path(p, None::<&str>).map_err(|e| e.to_string())
 }
 
 pub fn export_bytes(
@@ -761,6 +815,7 @@ mod tests {
         std::fs::remove_dir_all(&home).unwrap();
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn atomic_write_replaces_content_and_keeps_permissions() {
         use std::os::unix::fs::PermissionsExt;
@@ -788,6 +843,7 @@ mod tests {
     }
 
     /// Tried in a process of its own, in which no file can grow beyond 4 KB: the same as a disk with no more room.
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_save_without_room_for_it_leaves_the_file_as_it_was() {
         if let Some(d) = std::env::var_os("RB_TEST_NO_ROOM") {
@@ -811,6 +867,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[cfg(mac)]
     #[tokio::test]
     async fn what_finder_has_with_a_file_stays_with_it() {
         let d = scratch("finder");
@@ -858,6 +915,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    // The two ways to write an accent are one name only on a Mac's disk.
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_file_has_one_name_however_it_is_reached() {
         let d = scratch("name");
@@ -905,6 +964,7 @@ mod tests {
         assert_eq!(decode(b""), "");
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn atomic_write_refuses_links_and_folders() {
         let d = scratch("awl");
@@ -922,6 +982,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[cfg(unix)]
     #[test]
     fn only_granted_resume_files_can_be_opened_or_saved() {
         let g = Granted::default();
@@ -980,6 +1041,8 @@ mod tests {
         assert!(export_bytes(&state, "exe", None, None, None).is_err());
     }
 
+    // With the engine built for the Mac.
+    #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn exports_the_last_compiled_pdf() {
         use crate::compile;

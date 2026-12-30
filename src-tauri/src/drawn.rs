@@ -100,7 +100,6 @@ impl OnDisk {
     }
 
     pub fn keep(&self, page: &Page) -> std::io::Result<()> {
-        use std::os::unix::fs::PermissionsExt;
         let head = Head {
             stamp: self.stamp.clone(),
             source: page.source.clone(),
@@ -116,7 +115,11 @@ impl OnDisk {
         bytes.extend_from_slice(&page.pdf);
         bytes.extend_from_slice(&page.synctex);
         std::fs::create_dir_all(&self.dir)?;
-        std::fs::set_permissions(&self.dir, std::fs::Permissions::from_mode(0o700))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&self.dir, std::fs::Permissions::from_mode(0o700))?;
+        }
         crate::files::write_whole(&self.file(&page.source), &bytes)
     }
 }

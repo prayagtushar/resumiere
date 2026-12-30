@@ -3,6 +3,7 @@ use crate::drawn::{self, AtHand, OnDisk, Page};
 use crate::{paths, programs};
 use serde::Serialize;
 use std::collections::HashMap;
+#[cfg(mac)]
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::Stdio;
@@ -71,6 +72,7 @@ fn err(message: String, started: Instant) -> Outcome {
     }
 }
 
+#[cfg(mac)]
 const SANDBOX: &str = r#"(version 1)
 (allow default)
 (deny network*)
@@ -81,6 +83,7 @@ const SANDBOX: &str = r#"(version 1)
   (subpath (param "HOMEFONTS")) (subpath (param "CACHE")) (subpath (param "WORK")) (subpath (param "FONTS")) (subpath (param "EXEDIR")))))
 "#;
 
+#[cfg(mac)]
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
 /// What no document comes near, not even a book on a slow Mac. LaTeX that calls itself goes on for ever, and what it
@@ -88,6 +91,7 @@ const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 #[derive(Clone, Copy)]
 struct Limits {
     /// Of work, not of waiting. The system sees to this one and the next, also when the app is gone.
+    /// Away from the Mac nothing does, so the app counts the seconds it waits and measures the folder.
     seconds: u64,
     file: u64,
     memory: u64,
@@ -102,6 +106,7 @@ const TOO_LONG: &str =
 const TOO_LARGE: &str =
     "This grew too large to draw, so it was stopped. Something in it may repeat without an end.";
 
+#[cfg(mac)]
 fn keep_to(limits: Limits, cmd: &mut Command) {
     let set = move || {
         for (what, most) in [
@@ -120,6 +125,28 @@ fn keep_to(limits: Limits, cmd: &mut Command) {
     unsafe { cmd.pre_exec(set) };
 }
 
+/// Without a sandbox: `--untrusted` still keeps a document from starting programs.
+#[cfg(not(mac))]
+fn engine(tectonic: &Path, _cache: &Path, _work_dir: &Path) -> Command {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(tectonic);
+    #[cfg(windows)]
+    cmd.creation_flags(programs::NO_WINDOW);
+    cmd
+}
+
+/// How much the engine has written so far, in bytes.
+#[cfg(not(mac))]
+fn written(work_dir: &Path) -> u64 {
+    let all = std::fs::read_dir(work_dir).into_iter().flatten().flatten();
+    // Not what a link leads to: the fonts are no work of the engine's.
+    all.filter_map(|e| e.metadata().ok())
+        .filter(|m| m.is_file())
+        .map(|m| m.len())
+        .sum()
+}
+
+#[cfg(mac)]
 fn engine(tectonic: &Path, cache: &Path, work_dir: &Path) -> Command {
     if !Path::new(SANDBOX_EXEC).exists() {
         return Command::new(tectonic);
@@ -181,6 +208,7 @@ async fn run_within(
     }
     link_emoji_font(work_dir, cache);
     let mut engine = engine(tectonic, cache, work_dir);
+    #[cfg(mac)]
     keep_to(limits, &mut engine);
     let mut child = match engine
         .args([
@@ -223,11 +251,23 @@ async fn run_within(
         s
     });
 
+    #[cfg(mac)]
     let too_large = async {
         while running.memory() < limits.memory {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
     };
+    #[cfg(not(mac))]
+    let too_large = async {
+        while running.memory() < limits.memory && written(work_dir) < limits.file {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    };
+    // The Mac counts the seconds of work itself, and ends the engine when they are used up.
+    #[cfg(mac)]
+    let too_long = std::future::pending::<()>();
+    #[cfg(not(mac))]
+    let too_long = tokio::time::sleep(Duration::from_secs(limits.seconds));
     let status = tokio::select! {
         status = child.wait() => status,
         _ = cancel.notified() => {
@@ -238,7 +278,12 @@ async fn run_within(
             let _ = child.kill().await;
             return (err(TOO_LARGE.into(), started), None);
         }
+        _ = too_long => {
+            let _ = child.kill().await;
+            return (err(TOO_LONG.into(), started), None);
+        }
     };
+    #[cfg(mac)]
     match status.as_ref().ok().and_then(|s| s.signal()) {
         Some(libc::SIGXCPU) => return (err(TOO_LONG.into(), started), None),
         Some(libc::SIGXFSZ) => return (err(TOO_LARGE.into(), started), None),
@@ -287,9 +332,22 @@ fn link_emoji_font(work_dir: &Path, cache: &Path) {
     {
         return;
     }
+    // A copy that is already there is not made again for every page.
+    #[cfg(windows)]
+    {
+        let size = |p: &Path| p.metadata().map(|m| m.len()).ok();
+        if size(&link).is_some() && size(&link) == size(&target) {
+            return;
+        }
+    }
     let _ = std::fs::remove_file(&link);
     #[cfg(unix)]
     let _ = std::os::unix::fs::symlink(&target, &link);
+    // Windows lets few people make links, so the font is copied where it can't be linked.
+    #[cfg(windows)]
+    if std::os::windows::fs::symlink_file(&target, &link).is_err() {
+        let _ = std::fs::copy(&target, &link);
+    }
 }
 
 fn link_fonts(work_dir: &Path, fonts: &Path) {
@@ -303,6 +361,27 @@ fn link_fonts(work_dir: &Path, fonts: &Path) {
     let _ = std::fs::remove_file(&link);
     #[cfg(unix)]
     let _ = std::os::unix::fs::symlink(fonts, &link);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // What links to a folder is itself a folder there. Only the link goes: this never empties what it leads to.
+        let _ = std::fs::remove_dir(&link);
+        if std::os::windows::fs::symlink_dir(fonts, &link).is_ok() {
+            return;
+        }
+        // Few people may make such a link, but everybody may make a junction, and only `mklink` knows how.
+        // The names come from the app's own folders. A quote can't be in a file name on Windows.
+        let _ = std::process::Command::new("cmd")
+            .raw_arg(format!(
+                "/D /C mklink /J \"{}\" \"{}\"",
+                link.display(),
+                fonts.display()
+            ))
+            .creation_flags(programs::NO_WINDOW)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
 }
 
 /// A page that stood this long is one to come back to, not a word half typed.
@@ -487,12 +566,22 @@ mod tests {
             .unwrap()
     }
 
+    /// The engine as it lies in the project, named after the computer it is for.
+    fn tectonic() -> PathBuf {
+        let name = if cfg!(windows) {
+            "tectonic-x86_64-pc-windows-msvc.exe"
+        } else {
+            "tectonic-aarch64-apple-darwin"
+        };
+        root().join("src-tauri/binaries").join(name)
+    }
+
     async fn compile(source: &str, cancel: Arc<Notify>) -> (Outcome, Option<Vec<u8>>) {
         let work = crate::test_dir()
             .join(format!("rb-test-{}", std::process::id()))
             .join(format!("{:p}", &cancel));
         run(
-            &root().join("src-tauri/binaries/tectonic-aarch64-apple-darwin"),
+            &tectonic(),
             &root().join("resources/tex-cache"),
             &work,
             source,
@@ -508,6 +597,8 @@ mod tests {
         assert!(pdf.unwrap().starts_with(b"%PDF-"));
     }
 
+    // The memory is only measured on the Mac.
+    #[cfg(mac)]
     #[tokio::test]
     async fn what_has_no_end_is_stopped() {
         let few = Limits {
@@ -519,7 +610,7 @@ mod tests {
             let work = crate::test_dir().join(format!("rb-{name}-{}", std::process::id()));
             let (o, pdf) = run_within(
                 limits,
-                &root().join("src-tauri/binaries/tectonic-aarch64-apple-darwin"),
+                &tectonic(),
                 &root().join("resources/tex-cache"),
                 &work,
                 &source,
@@ -635,7 +726,7 @@ mod tests {
             .join(format!("rb-test-{}", std::process::id()))
             .join(format!("{:p}", &cancel));
         let (o, _) = run(
-            &root().join("src-tauri/binaries/tectonic-aarch64-apple-darwin"),
+            &tectonic(),
             &root().join("resources/tex-cache"),
             &work,
             &template("classic"),
@@ -680,6 +771,7 @@ mod tests {
         }
     }
 
+    #[cfg(mac)]
     #[tokio::test]
     async fn sandbox_blocks_reading_private_files() {
         let secret_dir = crate::test_dir().join(format!("rb-secret-{}", std::process::id()));

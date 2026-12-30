@@ -1,4 +1,5 @@
-//! Share…: the finished PDF goes to Mail, Messages, AirDrop and so on, through the Mac's own menu.
+//! Share…: the finished PDF goes to Mail, Messages, AirDrop and so on, through the Mac's own menu. Where there is no
+//! such menu, the folder with the file opens, and it is sent from there.
 
 use crate::compile::{last_pdf, CompileState};
 use crate::workspace::valid_name;
@@ -6,7 +7,7 @@ use base64::Engine;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Runtime, State, WebviewWindow};
+use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
 
 /// `at` is where the button is that opens the menu: left, top, width and height in the page.
@@ -20,10 +21,19 @@ pub async fn share_pdf<R: Runtime>(
 ) -> Result<(), String> {
     let pdf = last_pdf(&state, &doc_id).ok_or("There is nothing to share yet.")?;
     let file = write(&name, &pdf).await.map_err(|e| e.to_string())?;
-    let view = window.ns_view().map_err(|e| e.to_string())? as usize;
-    window
-        .run_on_main_thread(move || unsafe { mac::show(view as *const _, &file, at) })
-        .map_err(|e| e.to_string())
+    #[cfg(mac)]
+    {
+        let view = window.ns_view().map_err(|e| e.to_string())? as usize;
+        window
+            .run_on_main_thread(move || unsafe { mac::show(view as *const _, &file, at) })
+            .map_err(|e| e.to_string())
+    }
+    // From its folder the file can be dragged or sent anywhere.
+    #[cfg(not(mac))]
+    {
+        let _ = at;
+        in_finder(window.app_handle(), &file)
+    }
 }
 
 /// The file stays until macOS empties its folder for temporary files: a message may be sent much later.
@@ -99,7 +109,14 @@ pub struct MailApp {
 
 #[tauri::command]
 pub fn mail_app() -> MailApp {
-    mac::mail_app()
+    #[cfg(mac)]
+    return mac::mail_app();
+    // Which program writes the mail is not asked here, and none is handed a file: the folder with it opens instead.
+    #[cfg(not(mac))]
+    MailApp {
+        name: String::new(),
+        attaches: false,
+    }
 }
 
 /// A new message to send a resume with. The file is attached where the mail app takes one; otherwise
@@ -117,6 +134,7 @@ pub async fn mail_pdf<R: Runtime>(
     word: Option<String>,
 ) -> Result<bool, String> {
     let file = outgoing(&state, &doc_id, &name, word).await?;
+    #[cfg(mac)]
     if mac::mail_app().attaches {
         let (tx, rx) = tokio::sync::oneshot::channel();
         let (file, to, subject, body) = (file.clone(), to.clone(), subject.clone(), body.clone());
@@ -128,10 +146,10 @@ pub async fn mail_pdf<R: Runtime>(
             return Ok(true);
         }
     }
-    write_mail(app, to, subject, body)?;
+    write_mail(app.clone(), to, subject, body)?;
     // The browser comes to the front first, then the file on top of it.
     tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-    in_finder(&file)?;
+    in_finder(&app, &file)?;
     Ok(false)
 }
 
@@ -154,7 +172,7 @@ pub async fn chat_pdf<R: Runtime>(
         .open_url(link, None::<&str>)
         .map_err(|e| e.to_string())?;
     tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-    in_finder(&file)
+    in_finder(&app, &file)
 }
 
 /// The finished file in Finder, called what it is sent as.
@@ -171,7 +189,7 @@ pub async fn show_pdf<R: Runtime>(
     if window.label() == crate::forms::LABEL {
         pieces.took_from();
     }
-    in_finder(&file)
+    in_finder(window.app_handle(), &file)
 }
 
 /// The finished file on its way to another window, with the pointer.
@@ -191,12 +209,21 @@ pub async fn drag_pdf<R: Runtime>(
     crate::finder::drag_out(&window, vec![file])
 }
 
-fn in_finder(file: &std::path::Path) -> Result<(), String> {
-    std::process::Command::new("/usr/bin/open")
-        .arg("-R")
-        .arg(file)
-        .spawn()
-        .map(|_| ())
+/// The folder the file is in, with the file picked out.
+fn in_finder<R: Runtime>(app: &AppHandle<R>, file: &std::path::Path) -> Result<(), String> {
+    #[cfg(mac)]
+    {
+        let _ = app;
+        std::process::Command::new("/usr/bin/open")
+            .arg("-R")
+            .arg(file)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(mac))]
+    app.opener()
+        .reveal_item_in_dir(file)
         .map_err(|e| e.to_string())
 }
 
@@ -233,7 +260,13 @@ async fn day_file(name: &str, event: &str) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
+#[cfg(mac)]
 pub use mac::opener_of;
+/// The app that takes such links. Only the Mac tells; elsewhere it is left to the system to find one.
+#[cfg(not(mac))]
+pub fn opener_of(_link: &str) -> Option<String> {
+    None
+}
 /// Whether an app on this Mac takes such links.
 pub fn opens(link: &str) -> bool {
     opener_of(link).is_some()
@@ -272,6 +305,7 @@ fn mail_link(to: &str, subject: &str, body: &str) -> String {
     )
 }
 
+#[cfg(mac)]
 mod mac {
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
@@ -395,9 +429,11 @@ mod tests {
             chat_link("98765 43210&text=x#/../", "", false).unwrap(),
             "https://wa.me/9876543210?text="
         );
+        #[cfg(mac)]
         assert!(opens("https://example.com") && !opens("no-such-scheme-0417://x"));
     }
 
+    #[cfg(mac)]
     #[test]
     fn only_mail_is_trusted_with_a_file() {
         let app = mac::mail_app();

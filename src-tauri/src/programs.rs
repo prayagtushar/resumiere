@@ -4,6 +4,10 @@
 use std::sync::Mutex;
 use tokio::process::Child;
 
+/// Windows opens a black window for every program that writes text, unless it is started with this.
+#[cfg(windows)]
+pub const NO_WINDOW: u32 = 0x0800_0000;
+
 static RUNNING: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 
 /// Holds a program's place on the list, for as long as it is waited for.
@@ -17,6 +21,7 @@ pub fn running(child: &Child) -> Running {
 
 impl Running {
     /// How much memory it takes up, in bytes.
+    #[cfg(mac)]
     pub fn memory(&self) -> u64 {
         let mut used: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
         let to = std::ptr::from_mut(&mut used).cast();
@@ -27,6 +32,42 @@ impl Running {
             0
         }
     }
+
+    /// How much memory it takes up, in bytes. Not known here, so never too much.
+    #[cfg(not(mac))]
+    pub fn memory(&self) -> u64 {
+        0
+    }
+
+    /// Ends it now, with all it has started: a program found through a script runs below that script.
+    #[cfg(not(mac))]
+    pub fn end(&self) {
+        end(self.0);
+    }
+}
+
+#[cfg(not(mac))]
+fn end(pid: i32) {
+    if pid <= 0 {
+        return;
+    }
+    #[cfg(windows)]
+    let mut kill = {
+        use std::os::windows::process::CommandExt;
+        let mut kill = std::process::Command::new("taskkill");
+        kill.args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(NO_WINDOW);
+        kill
+    };
+    #[cfg(not(windows))]
+    let mut kill = {
+        let mut kill = std::process::Command::new("kill");
+        kill.args(["-9", &pid.to_string()]);
+        kill
+    };
+    let quiet = std::process::Stdio::null;
+    // Waited for: the app may be gone a moment after this.
+    let _ = kill.stdin(quiet()).stdout(quiet()).stderr(quiet()).status();
 }
 
 impl Drop for Running {
@@ -37,12 +78,18 @@ impl Drop for Running {
 
 /// The app is about to end.
 pub fn end_all() {
-    for pid in RUNNING.lock().unwrap().drain(..).filter(|pid| *pid > 0) {
-        unsafe { libc::kill(pid, libc::SIGKILL) };
+    let all: Vec<i32> = RUNNING.lock().unwrap().drain(..).collect();
+    for pid in all.into_iter().filter(|pid| *pid > 0) {
+        #[cfg(mac)]
+        unsafe {
+            libc::kill(pid, libc::SIGKILL)
+        };
+        #[cfg(not(mac))]
+        end(pid);
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, mac))]
 mod tests {
     use super::*;
 

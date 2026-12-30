@@ -28,6 +28,9 @@ base64 = "0.22"
 flate2 = "1"
 woff2-patched = "0.4"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# Used where the Mac's own frameworks are not: the system's bin for deleted files, and two PDFs made one.
+trash = "5"
+lopdf = { version = "0.48", default-features = false }
 
 [profile.release]
 opt-level = 3

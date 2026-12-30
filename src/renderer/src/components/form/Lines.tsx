@@ -4,6 +4,7 @@ import { Archive, Lightbulb, Plus, X } from 'lucide-react'
 import { GLYPH, splitBullets } from '../../../../shared/resume/editing'
 import { Grip, useReorder } from './reorder'
 import { RichText } from './RichText'
+import { cmd, cmd2 } from '../../lib/platform'
 
 interface Props<T> {
   items: T[]
@@ -91,7 +92,7 @@ export function Lines<T>({ items, text, make, onChange, what, rows, target, plac
                       const next = [...items]
                       next.splice(i - 1, 2, make(above + gap + value, items[i - 1]))
                       apply(next, i - 1, above.length + gap.length)
-                    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.metaKey && e.ctrlKey) {
+                    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && cmd(e) && cmd2(e)) {
                       e.preventDefault()
                       const to = i + (e.key === 'ArrowUp' ? -1 : 1)
                       if (to >= 0 && to < items.length) apply(moved(items, i, to), to, a)

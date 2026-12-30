@@ -63,14 +63,20 @@ fn note(dir: &Path, doc: &Path) -> std::io::Result<()> {
 /// Deleted or moved away. One on a drive that isn't connected may be as it was, and so may one that can't be looked at.
 fn is_gone(doc: &Path) -> bool {
     let there = |p: &Path| p.try_exists().unwrap_or(true);
-    let mut from_top = doc.ancestors().collect::<Vec<_>>().into_iter().rev();
-    // "/Volumes/USB", "~/Library/CloudStorage/Dropbox", or iCloud Drive
-    let drives = |d: &Path| {
-        d == Path::new("/Volumes")
-            || d.ends_with("Library/CloudStorage")
-            || d.ends_with("Library/Mobile Documents")
+    #[cfg(not(windows))]
+    let drive = {
+        let mut from_top = doc.ancestors().collect::<Vec<_>>().into_iter().rev();
+        // "/Volumes/USB", "~/Library/CloudStorage/Dropbox", or iCloud Drive
+        let drives = |d: &Path| {
+            d == Path::new("/Volumes")
+                || d.ends_with("Library/CloudStorage")
+                || d.ends_with("Library/Mobile Documents")
+        };
+        from_top.find(|p| p.parent().is_some_and(drives))
     };
-    let drive = from_top.find(|p| p.parent().is_some_and(drives));
+    // "E:\\", or a folder shared by another computer: where the path starts.
+    #[cfg(windows)]
+    let drive = doc.ancestors().last();
     !there(doc) && drive.map_or(true, there)
 }
 
@@ -98,10 +104,14 @@ impl Store {
     }
 
     fn write(&self, doc: &Path, id: u64, content: &[u8]) -> std::io::Result<()> {
-        use std::os::unix::fs::PermissionsExt;
         let dir = self.dir(doc);
         std::fs::create_dir_all(&dir)?;
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+        // For nobody else on this computer. On Windows the folder it lies in is the user's own already.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+        }
         note(&dir, doc)?;
         crate::files::write_whole(&dir.join(id.to_string()), content)
     }
@@ -447,6 +457,7 @@ mod tests {
         assert_eq!(texts(&s, b), ["b"]);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn a_drive_that_is_not_connected_keeps_its_history() {
         let s = tmp("drives");

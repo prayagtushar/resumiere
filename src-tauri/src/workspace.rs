@@ -68,10 +68,15 @@ pub struct Workspace {
 
 /// The folder for the copies made for one job each.
 const APPLICATIONS: &str = "Job applications";
+#[cfg(not(windows))]
 const BAD_NAME: &str = "A name can’t have a slash or a colon in it, start with a dot or be longer than 120 characters.";
+#[cfg(windows)]
+const BAD_NAME: &str = "A name can’t have any of \\ / : * ? \" < > | in it, start or end with a dot or be longer than 120 characters.";
 pub fn valid_name(name: &str) -> bool {
     let n = name.trim();
-    !n.is_empty()
+    // Windows takes fewer characters than a Mac does, and drops a dot at the end without a word.
+    let here = !cfg!(windows) || !(n.contains(['*', '?', '"', '<', '>', '|']) || n.ends_with('.'));
+    here && !n.is_empty()
         && n.len() <= 120
         && !n.starts_with('.')
         && !n.contains(['/', '\\', ':', '\0'])
@@ -95,11 +100,13 @@ impl Ws {
         {
             return Err("Invalid path.".into());
         }
-        let p = if rel.is_empty() {
-            self.root.clone()
-        } else {
-            self.root.join(rel)
-        };
+        // The list names everything with "/". On Windows a "\\" or a drive's colon would be a way around that.
+        if cfg!(windows) && rel.contains(['\\', ':']) {
+            return Err("Invalid path.".into());
+        }
+        // Part by part, so the path has the disk's own separators.
+        let parts = rel.split('/').filter(|c| !c.is_empty());
+        let p = parts.fold(self.root.clone(), |p, c| p.join(c));
         if p != self.root && !inside(&self.root, &p) {
             return Err("That path is outside your folder.".into());
         }
@@ -302,12 +309,18 @@ impl Ws {
             }
         }
         let to = from.with_file_name(&name);
+        // "cv" to "CV": on most disks that is the file itself, not another one in the way.
+        #[cfg(unix)]
         let same = |a: &Path, b: &Path| -> bool {
             use std::os::unix::fs::MetadataExt;
             match (std::fs::symlink_metadata(a), std::fs::symlink_metadata(b)) {
                 (Ok(x), Ok(y)) => x.dev() == y.dev() && x.ino() == y.ino(),
                 _ => false,
             }
+        };
+        #[cfg(not(unix))]
+        let same = |a: &Path, b: &Path| -> bool {
+            matches!((crate::paths::real(a), crate::paths::real(b)), (Ok(x), Ok(y)) if x == y)
         };
         if to.exists() && !same(&from, &to) {
             return Err(format!("“{name}” already exists here."));
@@ -524,9 +537,17 @@ pub async fn choose_workspace<R: Runtime>(
         .blocking_pick_folder()
         .and_then(|p| p.into_path().ok());
     let Some(dir) = picked else { return Ok(None) };
-    let real = dir.canonicalize().unwrap_or(dir.clone());
+    let real = crate::paths::real(&dir).unwrap_or(dir.clone());
+    #[cfg(mac)]
     let home = std::env::var_os("HOME").map(PathBuf::from);
-    if real.components().count() < 3 || Some(&real) == home.as_ref() {
+    #[cfg(not(mac))]
+    let home = tauri::Manager::path(&app)
+        .home_dir()
+        .ok()
+        .map(|h| crate::paths::real(&h).unwrap_or(h));
+    // A disk itself, or a folder right on it such as "/Users" or "C:\\Users".
+    let named = |c: &std::path::Component| matches!(c, std::path::Component::Normal(_));
+    if real.components().filter(named).count() < 2 || Some(&real) == home.as_ref() {
         return Err(
             "Choose a dedicated folder for your resumes, not your home or a system folder.".into(),
         );
@@ -586,7 +607,9 @@ fn workspace_op_sync<R: Runtime>(
             } else {
                 w.move_to(&path, &name)?
             };
-            crate::versions::moved(&app, &from, &w.root.join(&to));
+            // Spelled as the disk spells it: the history is kept under that.
+            let now = w.resolve(&to).unwrap_or_else(|_| w.root.join(&to));
+            crate::versions::moved(&app, &from, &now);
             Ok(Some(to))
         }
         "duplicate" => w.duplicate(&path).map(Some),
@@ -595,10 +618,11 @@ fn workspace_op_sync<R: Runtime>(
             let sources: Vec<String> = serde_json::from_str(&content.unwrap_or_default())
                 .map_err(|_| "Invalid file list.".to_string())?;
             if !crate::finder::user_supplied(&sources) {
-                return Err(
-                    "Those files can't be added. Drop them here or copy them in Finder first."
-                        .into(),
-                );
+                #[cfg(mac)]
+                let how = "Drop them here or copy them in Finder first.";
+                #[cfg(not(mac))]
+                let how = "Drop them onto the list.";
+                return Err(format!("Those files can't be added. {how}"));
             }
             let added = w.bring_in(&path, &sources)?;
             serde_json::to_string(&added)
@@ -614,10 +638,7 @@ fn workspace_op_sync<R: Runtime>(
             if !p.is_file() || !matches!(ext.as_deref(), Some("pdf" | "docx" | "doc")) {
                 return Err("Only PDF and Word files open in another app.".into());
             }
-            std::process::Command::new("/usr/bin/open")
-                .arg(&p)
-                .spawn()
-                .map_err(|e| e.to_string())?;
+            crate::files::open_with_its_app(&p)?;
             Ok(None)
         }
         "trash" => crate::trash::remove(&w, &path, &crate::trash::aside(&app)),
@@ -627,11 +648,7 @@ fn workspace_op_sync<R: Runtime>(
         }
         "reveal" => {
             let p = w.resolve(&path)?;
-            std::process::Command::new("/usr/bin/open")
-                .arg("-R")
-                .arg(&p)
-                .spawn()
-                .map_err(|e| e.to_string())?;
+            crate::files::show_in_folder(&p)?;
             Ok(None)
         }
         "abs" => Ok(Some(w.resolve(&path)?.to_string_lossy().to_string())),
@@ -818,8 +835,11 @@ mod tests {
         assert!(w.rename("", "y").is_err());
         assert!(!valid_name(".hidden"));
 
-        std::os::unix::fs::symlink("/etc", w.root.join("link")).unwrap();
-        assert!(w.resolve("link/hosts").is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/etc", w.root.join("link")).unwrap();
+            assert!(w.resolve("link/hosts").is_err());
+        }
         let f = w.create_folder("", "A").unwrap();
         assert!(w.move_to(&f, &f).is_err(), "folder into itself");
     }

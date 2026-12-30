@@ -222,6 +222,8 @@ mod tests {
             .unwrap()
     }
 
+    // With the fonts every Mac has.
+    #[cfg(target_os = "macos")]
     #[test]
     fn splits_collections_into_loadable_faces() {
         let data = std::fs::read("/System/Library/Fonts/Avenir.ttc").unwrap();
@@ -232,6 +234,8 @@ mod tests {
         }
     }
 
+    // With the fonts every Mac has.
+    #[cfg(target_os = "macos")]
     #[test]
     fn round_trips_plain_fonts() {
         let data = std::fs::read("/System/Library/Fonts/Supplemental/Georgia.ttf").unwrap();
@@ -240,6 +244,8 @@ mod tests {
         assert_eq!(family(&out[0]), "Georgia");
     }
 
+    // With the fonts every Mac has.
+    #[cfg(target_os = "macos")]
     #[test]
     fn decodes_woff1() {
         use std::io::Write;

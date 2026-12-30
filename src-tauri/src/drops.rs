@@ -2,8 +2,8 @@
 //! could be dropped into a text box, nor moved from one place in it to another. Words and links go to the page again.
 //! And Tauri knows only files that exist. Those attached to an email are written when they are let go of.
 
-use std::path::{Path, PathBuf};
-use tauri::{Emitter, Manager, WebviewWindow};
+use std::path::Path;
+use tauri::WebviewWindow;
 
 /// What the folders for files that were only promised are called. macOS clears them away after some days.
 const FOR_NOW: &str = "resumiere-drop-";
@@ -14,13 +14,20 @@ pub fn for_now(path: &Path) -> bool {
         .any(|c| c.as_os_str().to_string_lossy().starts_with(FOR_NOW))
 }
 
+#[cfg(mac)]
 pub fn listen(window: &WebviewWindow) {
     let main = window.clone();
     let _ = window.with_webview(move |w| mac::teach(w.inner().cast(), main));
 }
 
+/// Elsewhere Tauri's own handling of dropped files is all there is.
+#[cfg(not(mac))]
+pub fn listen(_window: &WebviewWindow) {}
+
 /// Files that were only promised are there now: told to the page as any others are.
-fn arrived(window: &WebviewWindow, paths: &[PathBuf], (x, y): (f64, f64)) {
+#[cfg(mac)]
+fn arrived(window: &WebviewWindow, paths: &[std::path::PathBuf], (x, y): (f64, f64)) {
+    use tauri::{Emitter, Manager};
     crate::finder::record_drop(paths);
     let granted = window.state::<crate::files::Granted>();
     for p in paths {
@@ -33,6 +40,7 @@ fn arrived(window: &WebviewWindow, paths: &[PathBuf], (x, y): (f64, f64)) {
     );
 }
 
+#[cfg(mac)]
 mod mac {
     use block2::RcBlock;
     use objc2::rc::Retained;

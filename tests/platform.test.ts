@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+import { winKeys, winWords } from '../src/renderer/src/lib/platform'
+
+describe('shortcuts as a Windows keyboard names them', () => {
+  it('puts Ctrl first', () => {
+    expect(winKeys('⌘S')).toBe('Ctrl+S')
+    expect(winKeys('Undo (⇧⌘Z)')).toBe('Undo (Ctrl+Shift+Z)')
+    expect(winKeys('Hide files (⌃⌘S)')).toBe('Hide files (Ctrl+Alt+S)')
+    expect(winKeys('⌥⌘C')).toBe('Ctrl+Alt+C')
+    expect(winKeys('⌘⌫')).toBe('Ctrl+Backspace')
+  })
+  it('leaves other text alone', () => {
+    expect(winKeys('Save')).toBe('Save')
+  })
+})
+
+describe('what the app says about the computer, on Windows', () => {
+  it('names Explorer and the Recycle Bin', () => {
+    expect(winWords('Show in Finder')).toBe('Show in Explorer')
+    expect(winWords('Move to Trash')).toBe('Move to Recycle Bin')
+    expect(winWords('Moved “Base” to the Trash.')).toBe('Moved “Base” to the Recycle Bin.')
+    expect(winWords('Your files stay on your Mac.')).toBe('Your files stay on your PC.')
+  })
+  it('keeps what a resume says', () => {
+    expect(winWords('Windows, macOS, Linux')).toBe('Windows, macOS, Linux')
+    expect(winWords('Mac support engineer')).toBe('Mac support engineer')
+  })
+})

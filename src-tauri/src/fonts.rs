@@ -592,6 +592,14 @@ const SYMBOL_FONTS: &[&str] = &[
     "LastResort",
     "Noto Sans Symbols",
     "Noto Sans Symbols 2",
+    // Those of Windows.
+    "Marlett",
+    "MT Extra",
+    "Segoe MDL2 Assets",
+    "Segoe Fluent Icons",
+    "Segoe UI Symbol",
+    "Segoe UI Emoji",
+    "HoloLens MDL2 Assets",
 ];
 
 #[tauri::command]
@@ -617,6 +625,8 @@ pub async fn system_fonts() -> Result<Vec<String>, String> {
 mod tests {
     use super::*;
 
+    // With the fonts every Mac has.
+    #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn lists_fonts_installed_on_this_mac() {
         let list = system_fonts().await.unwrap();
@@ -680,6 +690,8 @@ mod tests {
         );
     }
 
+    // With the fonts every Mac has.
+    #[cfg(target_os = "macos")]
     #[test]
     fn imports_real_font_files_by_internal_name() {
         let tmp = crate::test_dir().join(format!("rb-fonts-{}", std::process::id()));
@@ -705,6 +717,8 @@ mod tests {
         assert_eq!(list_installed_in(&tmp).len(), 1);
     }
 
+    // With the fonts every Mac has.
+    #[cfg(target_os = "macos")]
     #[test]
     fn font_files_get_names_that_latex_can_read() {
         for (was, is) in [
@@ -741,6 +755,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
+    // With the fonts every Mac has.
+    #[cfg(target_os = "macos")]
     #[test]
     fn imports_a_collection_as_one_family_with_styles() {
         let tmp = crate::test_dir().join(format!("rb-ttc-{}", std::process::id()));

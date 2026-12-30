@@ -25,6 +25,7 @@ import {
 import { createPortal } from 'react-dom'
 import { OWN_COPY, UNLISTED, type FileDrag, type FileNode, type Workspace } from '../../../shared/ipc'
 import { quoted, useMenu } from './ui'
+import { cmd as cmdKey } from '../lib/platform'
 
 interface Props {
   ws: Workspace | null
@@ -534,7 +535,7 @@ const Files = memo(function Files(p: Props) {
           if (e.target === e.currentTarget) setSelected(null)
         }}
         onKeyDown={(e) => {
-          if (e.metaKey && e.key.toLowerCase() === 'v') {
+          if (cmdKey(e) && e.key.toLowerCase() === 'v') {
             e.preventDefault()
             void paste(dirFor(selectedNode(p.ws!.tree, anchor)))
           }
@@ -712,7 +713,7 @@ function Nodes(n: NodesProps) {
               }}
               onClick={(e) => {
                 if (dragged.current) return
-                if (e.metaKey) {
+                if (cmdKey(e)) {
                   const next = new Set(n.selection)
                   if (next.has(node.path)) next.delete(node.path)
                   else next.add(node.path)
@@ -739,7 +740,7 @@ function Nodes(n: NodesProps) {
                   el.scrollIntoView({ block: 'nearest' })
                 }
                 const key = e.key.toLowerCase()
-                const cmd = e.metaKey
+                const cmd = cmdKey(e)
                 if (e.key === 'F2' || (e.key === 'Enter' && !cmd)) {
                   e.preventDefault()
                   n.setRenaming(node.path)

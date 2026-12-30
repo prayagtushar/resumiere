@@ -1,18 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Résumière: your résumé, typeset while you type</title>
-<meta name="description" content="A free Mac app for writing résumés. A form on the left, the finished page on the right. No account, and it works without the internet.">
-<meta property="og:title" content="Résumière: your résumé, typeset while you type">
-<meta property="og:description" content="A free Mac app for writing résumés. A form on the left, the finished page on the right. No account, and it works without the internet.">
+<title>Résumière: professionally typeset résumés, as you type</title>
+<meta name="description" content="A native Mac app that pairs a structured editor with a live, print-ready page. Free and open source, with no account, and fully offline.">
+<meta property="og:title" content="Résumière: professionally typeset résumés, as you type">
+<meta property="og:description" content="A native Mac app that pairs a structured editor with a live, print-ready page. Free and open source, with no account, and fully offline.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://prayagtushar.github.io/resumiere/media/write.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f6f6f4">
 <link rel="icon" type="image/png" href="media/icon.png">
 <link rel="preload" href="fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin>
+<script>document.documentElement.className="js"</script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -21,42 +22,91 @@
 <header class="top">
   <a class="mark" href="#" aria-label="Résumière, top of page"><img src="media/icon.png" alt="" width="28" height="28">Résumière</a>
   <nav aria-label="Sections">
+    <a href="#apart">Why</a>
     <a href="#write">Write</a>
     <a href="#design">Design</a>
     <a href="#apply">Apply</a>
-    <a href="#install">Install</a>
+    <a href="#assistant">Assistant</a>
     <a href="https://github.com/prayagtushar/resumiere">GitHub</a>
+    <a class="get" data-download href="https://github.com/prayagtushar/resumiere/releases/latest">Download</a>
   </nav>
 </header>
 
 <main id="main">
   <section class="hero">
-    <h1>Your résumé, typeset <em>while you type.</em></h1>
-    <p class="lede">Résumière is a Mac app with a form on the left and the finished page on the right. No account, no subscription, and it works without the internet.</p>
-    <p class="actions">
+    <div class="glow" aria-hidden="true"></div>
+    <h1 aria-label="Professionally typeset résumés, as you type."><span class="w">Professionally</span> <span class="w">typeset</span> <span class="w">résumés,</span> <em><span class="typed" data-typed="as you type.">as you type.</span><i class="caret" aria-hidden="true"></i></em></h1>
+    <p class="lede rise">Résumière is a native Mac app that pairs a structured editor with a live, print-ready page. No account, no subscription, and fully offline.</p>
+    <p class="actions rise">
       <a class="btn primary" data-download href="https://github.com/prayagtushar/resumiere/releases/latest">Download for Mac</a>
-      <a class="btn" href="https://github.com/prayagtushar/resumiere">Read the source</a>
+      <a class="btn" href="https://github.com/prayagtushar/resumiere">View the source</a>
     </p>
-    <p class="contact"><span data-version>Version 1.3</span><span>Free, MIT license</span><span>macOS 13.3 or later</span><span>Apple Silicon</span></p>
+    <p class="contact rise"><span data-version>Version 1.3</span><span>Free and open source</span><span>macOS 13.3 or later</span><span>Apple Silicon</span></p>
 
-    <figure class="film">
+    <figure class="film lead">
       <div class="window">
-        <video muted loop playsinline preload="metadata" poster="media/write.jpg" width="1920" height="1200" aria-label="A new bullet point is typed into the form, and it appears on the page beside it letter by letter.">
+        <video muted loop playsinline preload="metadata" poster="media/write.jpg" width="1920" height="1200" aria-label="A new bullet point is typed into the editor, and it appears on the page beside it letter by letter.">
           <source src="media/write.mp4" type="video/mp4">
         </video>
       </div>
     </figure>
   </section>
 
+  <section class="apart" id="apart" aria-labelledby="apart-h">
+    <div class="inner">
+      <p class="kicker">What sets it apart</p>
+      <h2 id="apart-h">Four things other résumé tools <em>don't do.</em></h2>
+      <div class="tiles">
+        <article class="tile t-speed">
+          <div class="demo" aria-hidden="true">
+            <div class="meter"><b data-count="0.2" data-decimals="1">0.2</b><span>seconds</span></div>
+            <div class="track"><i></i></div>
+            <div class="ends"><span>Keystroke</span><span>Typeset page</span></div>
+          </div>
+          <h3>Real typesetting, in real time.</h3>
+          <p>A full TeX engine ships inside the app. Every change is set again with proper kerning, hyphenation and spacing, on your Mac, with no cloud render to wait for.</p>
+        </article>
+        <article class="tile t-private">
+          <div class="demo" aria-hidden="true">
+            <p class="sent"><span class="label">What the AI receives</span>
+              Dana Whitlock, Warehouse Supervisor<br>
+              <span class="swap"><s>dana.whitlock@mail.example</s><u>&lt;email&gt;</u></span> · <span class="swap"><s>(503) 555-0148</s><u>&lt;phone&gt;</u></span><br>
+              <span class="swap"><s>18 Alder Lane</s><u>&lt;street&gt;</u></span>, Portland, OR
+            </p>
+          </div>
+          <h3>Your contact details never reach the AI.</h3>
+          <p>Email address, phone number and street are replaced before anything is sent, and put back when the answer returns. The AI itself is optional.</p>
+        </article>
+        <article class="tile t-honest">
+          <div class="demo" aria-hidden="true">
+            <p class="line">Cut picking errors by <mark>45%</mark> in one year</p>
+            <p class="ask"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 1.6 15 14H1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.4v3.4M8 11.6v.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>Is 45% right? It isn’t in your résumé.</p>
+          </div>
+          <h3>It never invents your results.</h3>
+          <p>Every figure in an AI suggestion is checked against what you wrote. One you never gave is held back and asked about, so nothing false goes out under your name.</p>
+        </article>
+        <article class="tile t-match">
+          <div class="demo" aria-hidden="true">
+            <svg class="ring" viewBox="0 0 80 80" width="96" height="96"><circle cx="40" cy="40" r="34"/><circle class="arc" cx="40" cy="40" r="34" pathLength="100"/></svg>
+            <b class="score" data-count="95" data-from="86">95</b>
+            <ul class="chips"><li>Team leadership</li><li>Forklift</li><li class="new">Warehouse management system</li></ul>
+          </div>
+          <h3>A tailored copy for every role.</h3>
+          <p>Paste a job post, or a screenshot of one. Résumière creates a copy for that role, measures the match, and shows which of your own lines to lead with.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
   <section class="entry" id="write">
     <h2 class="rule"><span>Write</span><span>Typeset in 0.2 seconds</span></h2>
     <div class="say">
-      <h3>You fill in a form. The page takes care of itself.</h3>
+      <h3>A structured editor. A print-ready page.</h3>
       <ul>
-        <li>A real typesetting engine lives inside the app. It needs about a fifth of a second to set your page again.</li>
-        <li>Bullets can be dragged, folded, hidden for one job, or set aside for the next one.</li>
-        <li>Typos and weak lines show up in the line they are in, with the fix one press away.</li>
-        <li>Prefer LaTeX? The source is one click away, and you can go on from there.</li>
+        <li>Enter your experience once, in clearly labelled fields. Layout, alignment and spacing are handled for you.</li>
+        <li>Reorder, fold or hide any bullet, or set it aside for a later application.</li>
+        <li>Spelling and weak phrasing are flagged in place, each with a one-click correction.</li>
+        <li>Full LaTeX source is available whenever you want direct control.</li>
       </ul>
     </div>
   </section>
@@ -64,11 +114,11 @@
   <section class="entry" id="design">
     <h2 class="rule"><span>Design</span><span>11 templates</span></h2>
     <div class="say">
-      <h3>Change the whole look without touching a word.</h3>
+      <h3>Eleven templates. One source of truth.</h3>
       <ul>
-        <li>Every template is shown with your own résumé in it, not somebody else's.</li>
-        <li>Nine accent colors, three text sizes, your own fonts or any Google font.</li>
-        <li>“Keep on one page” tightens or loosens the spacing for you as you write.</li>
+        <li>Preview every template with your own content, not placeholder text.</li>
+        <li>Nine accent colours, three text sizes, and your own fonts or any Google font.</li>
+        <li>“Keep on one page” adjusts spacing automatically as you write.</li>
       </ul>
     </div>
     <figure class="film">
@@ -96,12 +146,12 @@
   <section class="entry" id="apply">
     <h2 class="rule"><span>Apply</span><span>One copy for each job</span></h2>
     <div class="say">
-      <h3>Paste the job post. Get a copy of your résumé made for it.</h3>
+      <h3>Tailored to every role, tracked to the offer.</h3>
       <ul>
-        <li>The company, the role and the last day to apply are read from the post. A screenshot of an ad works too.</li>
-        <li>You see what the post asks for that your résumé doesn't show, and which of your lines to put first.</li>
-        <li>What the post says about how to apply is quoted back to you, so nothing gets missed.</li>
-        <li>Every application is tracked from preparing to offer, with a nudge after a quiet week.</li>
+        <li>Company, role and closing date are extracted from the job post automatically.</li>
+        <li>See which requirements your résumé does not yet address, and which of your lines to lead with.</li>
+        <li>Application instructions in the post are quoted back to you, so nothing is overlooked.</li>
+        <li>Every application is tracked from preparation to offer, with a reminder to follow up.</li>
       </ul>
     </div>
     <figure class="film">
@@ -116,12 +166,12 @@
   <section class="entry" id="assistant">
     <h2 class="rule"><span>Assistant</span><span>Optional</span></h2>
     <div class="say">
-      <h3>Say what should change. See exactly what did.</h3>
+      <h3>AI that edits, and shows its work.</h3>
       <ul>
-        <li>It runs through an AI app you already have, such as Claude Code or Codex, on the plan you already pay for. There is no extra subscription and no API key.</li>
-        <li>Each change is listed with the old line struck through, and one press takes it back.</li>
-        <li>A number you never gave is asked about before it goes in. It doesn't invent your results.</li>
-        <li>Your email address, phone number and street are held back from the AI.</li>
+        <li>Works through an AI app you already have, such as Claude Code or Codex. No additional subscription and no API key.</li>
+        <li>Every change is itemised with the original wording, and reversed with one click.</li>
+        <li>Figures you never supplied are queried before they are used.</li>
+        <li>Your email address, phone number and street are withheld from the AI.</li>
       </ul>
     </div>
     <figure class="film">
@@ -130,48 +180,53 @@
           <source src="media/assistant.mp4" type="video/mp4">
         </video>
       </div>
-      <figcaption>The answer is a real one from Claude Code. The twelve seconds it took are cut to three.</figcaption>
+      <figcaption>A genuine response from Claude Code. Response time shortened from twelve seconds.</figcaption>
     </figure>
   </section>
 
   <section class="entry" id="more">
     <h2 class="rule"><span>Also inside</span><span></span></h2>
     <dl class="skills">
-      <div><dt>Import</dt><dd>PDF, Word, LinkedIn's own PDF, plain text, JSON Resume, and scans or photos of a paper résumé.</dd></div>
-      <div><dt>Export</dt><dd>PDF, Word, plain text, LaTeX, Markdown, JSON Resume, and a web page in one file.</dd></div>
-      <div><dt>Review</dt><dd>A score with one list of what to fix, and a view of what an applicant tracking system reads.</dd></div>
-      <div><dt>Letters</dt><dd>Cover letters in the design of the résumé, with a warning if one still names another employer.</dd></div>
-      <div><dt>Forms</dt><dd>A small window over the browser with your résumé in pieces, to copy into online application forms.</dd></div>
-      <div><dt>Interviews</dt><dd>What to have ready, and practice questions for the job you applied to.</dd></div>
-      <div><dt>History</dt><dd>Every version is kept, and any two can be compared word by word.</dd></div>
+      <div><dt>Import</dt><dd>PDF, Word, LinkedIn exports, plain text, JSON Resume, and scans or photographs of a printed résumé.</dd></div>
+      <div><dt>Export</dt><dd>PDF, Word, plain text, LaTeX, Markdown, JSON Resume, and a single-file web page.</dd></div>
+      <div><dt>Review</dt><dd>A quality score with a prioritised list of improvements, and a view of what applicant tracking systems read.</dd></div>
+      <div><dt>Letters</dt><dd>Cover letters in the same design as your résumé, with a warning if one still names another employer.</dd></div>
+      <div><dt>Forms</dt><dd>A companion window that sits over your browser, with every field of your résumé ready to copy into online application forms.</dd></div>
+      <div><dt>Interviews</dt><dd>A preparation checklist and practice questions specific to the role.</dd></div>
+      <div><dt>History</dt><dd>Every version is retained, and any two can be compared word by word.</dd></div>
     </dl>
   </section>
 
   <section class="entry" id="privacy">
     <h2 class="rule"><span>Privacy</span><span></span></h2>
     <div class="say wide">
-      <h3>Your résumé is a file on your Mac.</h3>
-      <p>There is no account and no server of ours for it to go to. The app goes online only for what you ask of it: reading a job post from its link, fetching a Google font, looking for an update. The spelling check, the score, the import of scans and the typesetting all happen on your Mac.</p>
+      <h3>Private by architecture.</h3>
+      <p>Your résumé is a file on your Mac. There is no account and no Résumière server for it to be sent to. The app connects to the internet only at your request: to read a job post from a link, download a font, or check for an update. Spell-checking, scoring, scan recognition and typesetting all run locally.</p>
     </div>
   </section>
 
   <section class="entry" id="install">
     <h2 class="rule"><span>Install</span><span data-version-short>1.3</span></h2>
     <div class="say wide">
-      <h3>Free, and it takes a minute.</h3>
+      <h3>Install in under a minute.</h3>
       <ol class="steps">
         <li><a data-download href="https://github.com/prayagtushar/resumiere/releases/latest">Download the disk image</a>, open it, and drag Résumière into Applications.</li>
-        <li>The first time you open it, macOS says it could not check the app. That is because it isn't signed with a paid Apple developer account yet. Click <b>Done</b>.</li>
+        <li>On first launch, macOS reports that it could not verify the app, because Résumière is not yet notarised by Apple. Click <b>Done</b>.</li>
         <li>Open System Settings, go to Privacy &amp; Security, scroll down and click <b>Open Anyway</b>. On macOS 14 and earlier, right-click the app and choose <b>Open</b> instead.</li>
       </ol>
-      <p class="fine">You need a Mac with Apple Silicon (M1 or later) and macOS 13.3 or later. Updates install from inside the app. The <a href="https://github.com/prayagtushar/resumiere">whole source</a> is on GitHub, so you can read what it does or build it yourself.</p>
+      <p class="fine">Requires a Mac with Apple Silicon (M1 or later) and macOS 13.3 or later. Updates install from within the app. The <a href="https://github.com/prayagtushar/resumiere">complete source code</a> is on GitHub, so you can audit it or build it yourself.</p>
       <p class="actions"><a class="btn primary" data-download href="https://github.com/prayagtushar/resumiere/releases/latest">Download for Mac</a></p>
     </div>
+  </section>
+  <section class="finale">
+    <h2>Your next application <em>starts here.</em></h2>
+    <p class="actions"><a class="btn light" data-download href="https://github.com/prayagtushar/resumiere/releases/latest">Download for Mac</a></p>
+    <p class="note">Free and open source. No account required.</p>
   </section>
 </main>
 
 <footer class="foot">
-  <p>Résumière is made by <a href="https://github.com/prayagtushar">prayagtushar</a>. The people and companies in the videos are invented.</p>
+  <p>Résumière is made by <a href="https://github.com/prayagtushar">prayagtushar</a>. All names and companies shown are fictional.</p>
   <p><a href="https://github.com/prayagtushar/resumiere/releases">All versions</a><a href="https://github.com/prayagtushar/resumiere/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/prayagtushar/resumiere/issues">Report a problem</a></p>
 </footer>
 

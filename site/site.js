@@ -39,3 +39,85 @@ fetch('https://api.github.com/repos/prayagtushar/resumiere/releases/latest')
     document.querySelectorAll('[data-version-short]').forEach((e) => (e.textContent = `Version ${version}, ${Math.round(image.size / 1e6)} MB`))
   })
   .catch(() => {})
+
+// ——— Motion ———
+const still = calm.matches
+const root = document.documentElement
+
+// The headline's last words are typed
+const typed = document.querySelector('[data-typed]')
+if (typed && !still) {
+  const words = typed.dataset.typed
+  typed.textContent = ''
+  let n = 0
+  const next = () => {
+    typed.textContent = words.slice(0, ++n)
+    if (n < words.length) setTimeout(next, 55 + Math.random() * 70)
+  }
+  setTimeout(next, 750)
+}
+
+// The first film tips up as the page moves, and the bar at the top learns where it is
+const lead = document.querySelector('.film.lead')
+const hero = document.querySelector('.hero')
+let waiting = false
+const place = () => {
+  waiting = false
+  if (lead && !still) {
+    const r = lead.getBoundingClientRect()
+    const p = Math.min(1, Math.max(0, (innerHeight - r.top) / (innerHeight * 0.62)))
+    lead.style.setProperty('--p', p.toFixed(3))
+  }
+  document.body.classList.toggle('scrolled', scrollY > 8)
+  document.body.classList.toggle('past-hero', hero ? hero.getBoundingClientRect().bottom < 120 : false)
+}
+addEventListener('scroll', () => { if (!waiting) { waiting = true; requestAnimationFrame(place) } }, { passive: true })
+addEventListener('resize', place)
+place()
+
+// Sections arrive as they are reached
+const arriving = [...document.querySelectorAll('.rule, .say, .film:not(.lead), .skills > div, .steps li, .apart .kicker, .apart h2, .tile, .finale h2, .finale .actions')]
+arriving.forEach((e, i) => {
+  if (!e.matches('.rule, .film')) e.classList.add('reveal')
+  if (e.matches('.tile, .skills > div, .steps li')) e.style.setProperty('--d', `${([...e.parentNode.children].indexOf(e) % 4) * 0.08}s`)
+})
+const arrive = new IntersectionObserver((all) => {
+  for (const e of all) if (e.isIntersecting) { e.target.classList.add('in'); arrive.unobserve(e.target) }
+}, { threshold: 0.18, rootMargin: '0px 0px -6% 0px' })
+arriving.forEach((e) => arrive.observe(e))
+
+// The four claims play while they are looked at, and their figures count up
+const count = (el) => {
+  const to = Number(el.dataset.count), from = Number(el.dataset.from ?? 0), places = Number(el.dataset.decimals ?? 0)
+  if (still) return void (el.textContent = to.toFixed(places))
+  const t0 = performance.now(), ms = el.dataset.from ? 900 : 1100, wait = el.dataset.from ? 2300 : 0
+  el.textContent = from.toFixed(places)
+  const step = (now) => {
+    const u = Math.min(1, Math.max(0, (now - t0 - wait) / ms)), e = 1 - Math.pow(1 - u, 3)
+    el.textContent = (from + (to - from) * e).toFixed(places)
+    if (u < 1) requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
+const playing = new IntersectionObserver((all) => {
+  for (const e of all) {
+    e.target.classList.toggle('on', e.isIntersecting)
+    if (e.isIntersecting && !e.target.dataset.counted) { e.target.dataset.counted = '1'; e.target.querySelectorAll('[data-count]').forEach(count) }
+  }
+}, { threshold: 0.4 })
+document.querySelectorAll('.tile').forEach((t) => {
+  playing.observe(t)
+  t.addEventListener('pointermove', (e) => { const r = t.getBoundingClientRect(); t.style.setProperty('--mx', `${e.clientX - r.left}px`); t.style.setProperty('--my', `${e.clientY - r.top}px`) })
+})
+
+// The eleven pages pass by
+const pages = document.querySelector('.pages')
+if (pages && !still) {
+  const belt = document.createElement('div')
+  belt.className = 'belt'
+  const own = [...pages.children]
+  belt.append(...own, ...own.map((f) => { const c = f.cloneNode(true); c.setAttribute('aria-hidden', 'true'); c.removeAttribute('role'); return c }))
+  pages.append(belt)
+  pages.classList.add('moving')
+  pages.removeAttribute('tabindex')
+}

@@ -15,6 +15,7 @@ import { sidebar } from './sidebar'
 import { timeline } from './timeline'
 import { engineer } from './engineer'
 import { bold } from './bold'
+import { ours } from '../ours'
 
 export const renderers: Record<string, TemplateRenderer> = Object.fromEntries(
   [classic, executive, twoColumn, modern, compact, academic, minimal, sidebar, timeline, engineer, bold].map((r) => [r.id, r])
@@ -89,6 +90,10 @@ function about(tex: string, person: string, what: string): string {
 }
 
 export function renderResume(doc: ResumeDoc, what = 'Resume'): string {
+  return ours(rendered(doc, what))
+}
+
+function rendered(doc: ResumeDoc, what: string): string {
   const r = renderers[doc.template] ?? classic
   // Roomy margins leave Sidebar's panel a little narrower too.
   const scale = doc.page?.size === 'large' || doc.page?.fit === -1 ? TEXT_SIZES[doc.page.size ?? 'normal'].by * (doc.page.fit === -1 ? 1.05 : 1) : 1

@@ -140,6 +140,7 @@ import { textOf } from './lib/pasted'
 import { fromLinkedInPage, unmarked, wordHeadings } from '../../shared/resume/importer'
 import { cmd, notCmd, WIN } from './lib/platform'
 import { texTrusted, trustTex } from './lib/trust'
+import { ours } from '../../shared/resume/ours'
 
 const LAST_KEY = 'rb-last-files'
 type LastFiles = { global?: string; byRoot?: Record<string, string> }
@@ -260,6 +261,8 @@ interface Doc {
 }
 
 const basename = (p: string): string => p.split('/').pop() ?? p
+/** How often LaTeX reaches for a file, a package or the making of commands. */
+const risky = (tex: string): number => tex.match(/\\(?:input|include|openin|read|verbatiminput|lstinputlisting|includegraphics|includepdf|InputIfFileExists|IfFileExists|file|usepackage|RequirePackage|documentclass|catcode|csname|expandafter|def|edef|gdef|xdef|let|newcommand|renewcommand|directlua|write|special|font|setmainfont|newfontfamily|fontspec)(?![A-Za-z])|\^\^/g)?.length ?? 0
 const stem = (p: string): string => basename(p).replace(/\.[^.]+$/, '')
 const typingName = (): boolean => document.activeElement?.getAttribute('data-at') === 'basics.name'
 /** Whether a file is called that. The second of two has a number behind it, and "Harbor Dental 2025" is a name of its own. */
@@ -339,6 +342,8 @@ export default function App(): React.JSX.Element {
   /** The LaTeX documents that may be drawn: made here from the form, or said yes to. */
   const [texOk, setTexOk] = useState<ReadonlySet<string>>(new Set())
   const texHeld = WIN && doc?.mode === 'latex' && !texOk.has(doc.key)
+  // What its owner writes in a document that may be drawn may be drawn too.
+  if (WIN && doc?.mode === 'latex' && !texHeld) ours(tex)
   const { pdf, pdfSource, diagnostics, status, finish: finishPdf } = useCompile(texHeld ? null : (doc?.key ?? null), source, doc?.mode === 'form')
   // The letter compiles under its own id, so it never stands in for the resume's PDF.
   /** Beside the assistant is the page it is at work on: the one shown before, then the one it changed last. */
@@ -2648,6 +2653,7 @@ export default function App(): React.JSX.Element {
     const r = form ? parseResume(text, Object.keys(renderers)) : null
     if (form && !r) return notify(`${n.name} is not a valid resume file.`, true)
     if (!r && !(await texTrusted(path, text))) return notify(`Open ${n.name} to see its page.`, 'hint')
+    if (!r) ours(text)
     const { status } = await window.api.compile('look', r ? renderResume(r) : text, form)
     if (status === 'error') return notify(`${n.name} has mistakes in it, so there is no page to show. Open it to see them.`, true)
     if (status === 'ok') await window.api.quickLook(n.path, 'look', follow)
@@ -2755,6 +2761,9 @@ export default function App(): React.JSX.Element {
         editor.current?.setText(text)
         texRef.current = text
       }
+      // On Windows LaTeX can read any file, and the assistant's words may come from a job post or a web page.
+      // So there it adds no command that reads a file or makes new commands.
+      if (WIN && risky(after) > risky(before)) return { done: edits.map(() => false), undo: () => false }
       if (after !== before) put(after)
       return { done, undo: () => texRef.current === after && (put(before), true) }
     }

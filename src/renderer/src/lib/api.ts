@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { CompileResult, Diagnostic, FormAnswer, FormsContent, MenuCommand, OpenedFile, RendererApi } from '../../../shared/ipc'
+import { isOurs } from '../../../shared/resume/ours'
 import { plain } from './plain'
 import { backslashes, slashes, WIN } from './platform'
 
@@ -42,6 +43,8 @@ function toBase64(bytes?: Uint8Array): string | undefined {
 
 export const api: RendererApi = {
   async compile(docId, source, lasting = false): Promise<CompileResult> {
+    // On Windows the engine is not shut in. Only the app's own LaTeX, and what its owner said yes to, gets there.
+    if (WIN && !isOurs(source)) return { status: 'error', durationMs: 0, diagnostics: [{ severity: 'error', file: null, line: null, message: 'This LaTeX is waiting for your yes before it is drawn.' }] }
     const r = await invoke<Outcome>('compile', { docId, source, lasting })
     if (r.status !== 'ok') return r
     const pdf = new Uint8Array(await invoke<ArrayBuffer>('read_pdf', { docId }))

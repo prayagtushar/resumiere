@@ -10,6 +10,7 @@ import { paragraphs } from './paragraphs'
 import { prettyUrl } from './tex'
 import { sentOn } from './job'
 import type { JobInfo, Letter, ResumeDoc } from './types'
+import { ours } from './ours'
 
 export const GREETING = 'Dear Hiring Manager,'
 export const newLetter = (body = ''): Letter => ({ to: '', greeting: GREETING, body, closing: 'Sincerely,' })
@@ -88,6 +89,10 @@ const SIZE: Record<string, number> = { academic: 12, bold: 10.4 }
 /** The letter as LaTeX. Its letterhead is the resume's own: the same page with nothing on it but the
  *  name and contact details, and with the margins and text size of a letter. */
 export function renderLetter(raw: ResumeDoc, now = new Date()): string {
+  return ours(renderedLetter(raw, now))
+}
+
+function renderedLetter(raw: ResumeDoc, now: Date): string {
   const doc = tidyAll(raw)
   const letter = doc.letter ?? newLetter()
   const name = doc.data.basics.name.trim() || 'Your Name'

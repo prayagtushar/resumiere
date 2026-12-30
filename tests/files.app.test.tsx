@@ -194,9 +194,10 @@ describe('what is asked about one application is answered for that one', () => {
   it('the window for online forms has what an answer is written from, and never their number', async () => {
     const shown: FormsContent[] = []
     const over = (): Record<string, unknown> => ({ showPieces: async (c: FormsContent) => (shown.push(c), true) })
-    await launch({ [H]: harbor({ post: 'Shift Lead\n\nPlease answer the questions in your own words, without the use of AI tools.\nCall (503) 555-0199.' }) }, H, { over, settings: { memory: ['Has a forklift license.'] } }).then((w) => w.menu('forms'))
+    await launch({ [H]: harbor({ post: 'Shift Lead\n\nPlease answer the questions in your own words, without the use of AI tools.\nCall (503) 555-0199.' }), [`${ROOT}/Applications/Cedar.resume`]: harbor({ company: 'Cedar Bakery' }) }, H, { over, settings: { memory: ['Has a forklift license.'] } }).then((w) => w.menu('forms'))
     await until(() => shown.length > 0)
-    const { knows } = shown.at(-1)!
+    const { knows, slips } = shown.at(-1)!
+    expect(slips).toMatchObject({ job: { company: 'Harbor Point' }, others: ['Cedar Bakery'] })
     expect(knows).toMatchObject({ company: 'Harbor Point', role: 'Night Shift Supervisor', contact: ['dana@mail.example', '(503) 555-0148'] })
     expect(knows!.resume).toContain('Lead 14 pickers')
     expect(knows!.resume).not.toContain('555-0148')

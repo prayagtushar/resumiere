@@ -2589,7 +2589,7 @@ interface AiParsed {
   sections: { title: string; kind: 'text' | 'entries' | 'skills' | 'list'; body: string; entries: Omit<Entry, 'id' | 'urlLabel'>[]; skills: { label: string; value: string }[]; items: string[] }[]
 }
 
-export function fromAiParse(p: AiParsed): ResumeData {
+function fromAiParse(p: AiParsed): ResumeData {
   return {
     basics: { ...p.basics, links: (p.basics.links ?? []).map((l) => ({ id: newId(), ...l })) },
     sections: (p.sections ?? []).map((s): Section => {

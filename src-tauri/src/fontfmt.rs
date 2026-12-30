@@ -291,7 +291,7 @@ mod web_font_files {
     #[ignore]
     fn web_fonts() {
         let dir = std::path::PathBuf::from(std::env::var("RB_WEBFONT_DIR").unwrap());
-        let out = std::env::temp_dir().join(format!("rb-web-{}", std::process::id()));
+        let out = crate::test_dir().join(format!("rb-web-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&out);
         std::fs::create_dir_all(&out).unwrap();
         let files: Vec<_> = std::fs::read_dir(&dir)

@@ -3,7 +3,7 @@ import { Check, Copy, Mail } from 'lucide-react'
 import { and } from '../../../shared/resume/draft'
 import { partsOf } from '../../../shared/resume/reply'
 import { withGaps } from './Gaps'
-import { useCopy } from './ui'
+import { sayError, useCopy } from './ui'
 
 /** `doubt`: figures in the words to use that nobody gave. */
 export function Reply({ text, doubt = [] }: { text: string; doubt?: string[] }) {
@@ -45,7 +45,7 @@ function Words({ text, doubt }: { text: string; doubt: string[] }) {
       {check.length > 0 && <p className="px-3 pb-2 text-[11px] text-warning">{check.length > 1 ? `Are ${and(check)}` : `Is ${check[0]}`} right? You haven’t said that.</p>}
       <footer className="flex justify-end gap-1 border-t border-line px-1.5 py-1">
         {subject && (
-          <button className="btn h-7 px-2 text-[11.5px]" onClick={() => void window.api.writeMail('', subject, body).catch(() => {})}>
+          <button className="btn h-7 px-2 text-[11.5px]" onClick={() => void window.api.writeMail('', subject, body).catch(sayError)}>
             <Mail size={12} /> Open as an email
           </button>
         )}

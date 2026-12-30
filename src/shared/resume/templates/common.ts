@@ -44,7 +44,7 @@ export const breakable = (text: string): string => text.split(/(?<=[./@\-_])/).m
 
 export const font = (input: RenderInput, fallback: string): string => input.fontLine ?? fallback
 
-export function contacts(b: Basics, opts: { pretty?: boolean } = {}): string[] {
+function contacts(b: Basics, opts: { pretty?: boolean } = {}): string[] {
   const parts: string[] = []
   if (nonEmpty(b.email)) parts.push(href(`mailto:${b.email}`, esc(b.email)))
   if (nonEmpty(b.phone)) parts.push(esc(b.phone))

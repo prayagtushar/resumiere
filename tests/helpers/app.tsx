@@ -51,7 +51,7 @@ export const person = (name: string, more: Partial<ResumeDoc> = {}): ResumeDoc =
 export const file = (d: ResumeDoc): string => fileText(d)
 
 /** Files that know when they were written. */
-export class Files extends Map<string, string> {
+class Files extends Map<string, string> {
   at = new Map<string, number>()
   tick = 1
   override set(k: string, v: string): this {
@@ -271,7 +271,7 @@ export const stop = async (): Promise<void> => {
 export const titled = (): string => document.querySelector('[data-testid="doc-title"]')?.textContent ?? ''
 export const state = (): string => document.querySelector('[data-testid="doc-title"]')?.nextElementSibling?.textContent ?? ''
 export const toast = (): string => [...document.querySelectorAll('.anim-toast')].map((t) => t.textContent).join(' || ')
-export const set = (el: Element, text: string): void => {
+const set = (el: Element, text: string): void => {
   const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
   Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, text)
   el.dispatchEvent(new Event('input', { bubbles: true }))

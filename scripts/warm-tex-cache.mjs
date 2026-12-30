@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, rmSync, existsSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { sizeOf, thin, whole } from './thin-tex-cache.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const tectonic = join(root, 'src-tauri/binaries/tectonic-aarch64-apple-darwin')
@@ -11,6 +12,7 @@ const env = { ...process.env, TECTONIC_CACHE_DIR: cache }
 
 const templates = readdirSync(templatesDir).filter((t) => existsSync(join(templatesDir, t, 'main.tex')))
 const out = mkdtempSync(join(tmpdir(), 'tex-warm-'))
+whole(cache)
 try {
   for (const t of templates) {
     process.stdout.write(`warming ${t}... `)
@@ -43,6 +45,10 @@ try {
     execFileSync(tectonic, ['-C', '--outdir', out, 'plain.tex'], { cwd: out, env, stdio: 'pipe' })
   }
   console.log('default-font documents ok (offline verified)')
+
+  thin(cache)
+  for (const t of templates) execFileSync(tectonic, ['-C', '--outdir', out, 'main.tex'], { cwd: join(templatesDir, t), env, stdio: 'pipe' })
+  console.log(`thinned out to ${(sizeOf(cache) / 1e6).toFixed(0)} MB, templates ok (offline verified)`)
 } finally {
   rmSync(out, { recursive: true, force: true })
 }

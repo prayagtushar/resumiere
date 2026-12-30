@@ -39,7 +39,7 @@ export const fontName = (family: string): string => BUNDLED_FONTS.find((b) => b.
 const f = (s: string): string => s.replace(/[\\{}%#&$^_~\[\],=\/\r\n]/g, '').replace(/\.\.+/g, '.').trim()
 const safeDir = (s: string): string => s.replace(/[^A-Za-z0-9_-]/g, '')
 
-export const FONTS_DIR = 'fonts'
+const FONTS_DIR = 'fonts'
 
 export function mainFontLine(font: FontChoice | null): string | null {
   if (!font || font.source === 'template') return null

@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn a_page_comes_back_for_the_same_text_only() {
-        let dir = std::env::temp_dir().join(format!("rb-drawn-{}", std::process::id()));
+        let dir = crate::test_dir().join(format!("rb-drawn-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let fonts = dir.join("fonts");
         std::fs::create_dir_all(&fonts).unwrap();

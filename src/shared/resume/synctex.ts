@@ -125,7 +125,7 @@ export function linesAt(map: SyncMap, page: number, x: number, y: number): numbe
 /** Where a main.tex line was typeset. A line with no record of its own (inside a
  *  macro argument, or printing nothing like \begin{itemize}) falls back to the
  *  nearest line below that has one, where the macro closed, then to one above. */
-export function spotFor(map: SyncMap, line: number): SyncSpot | null {
+function spotFor(map: SyncMap, line: number): SyncSpot | null {
   const exact = spotOf(map, line)
   if (exact) return { ...exact, exact: true }
   for (const l of [...Array.from({ length: 40 }, (_, i) => line + 1 + i), ...Array.from({ length: 12 }, (_, i) => line - 1 - i)]) {
@@ -323,7 +323,7 @@ export interface TextRun {
 /** Where a LaTeX line's words were printed, found by the PDF's own text: for
  *  lines SyncTeX recorded elsewhere. Of several matches, the one nearest `near`
  *  (the spot SyncTeX gave, usually just below the text) wins. */
-export function findPrinted(pages: TextRun[][], texLine: string, near: { page: number; y: number } = { page: 1, y: 0 }): Omit<SyncSpot, 'exact'> | null {
+function findPrinted(pages: TextRun[][], texLine: string, near: { page: number; y: number } = { page: 1, y: 0 }): Omit<SyncSpot, 'exact'> | null {
   const want = texWords(texLine).slice(0, 5)
   if (want.length < 2 && !(want.length === 1 && want[0].length >= 4)) return null
   let best: { spot: Omit<SyncSpot, 'exact'>; cost: number } | null = null

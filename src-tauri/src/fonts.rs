@@ -682,7 +682,7 @@ mod tests {
 
     #[test]
     fn imports_real_font_files_by_internal_name() {
-        let tmp = std::env::temp_dir().join(format!("rb-fonts-{}", std::process::id()));
+        let tmp = crate::test_dir().join(format!("rb-fonts-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         let sys = Path::new("/System/Library/Fonts/Supplemental");
@@ -716,7 +716,7 @@ mod tests {
         ] {
             assert_eq!(plain_name(was), is);
         }
-        let tmp = std::env::temp_dir().join(format!("rb-font-names-{}", std::process::id()));
+        let tmp = crate::test_dir().join(format!("rb-font-names-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         let (odd, plain) = ("Georgia_18pt,x.ttf", "Georgia18ptx.ttf");
@@ -743,7 +743,7 @@ mod tests {
 
     #[test]
     fn imports_a_collection_as_one_family_with_styles() {
-        let tmp = std::env::temp_dir().join(format!("rb-ttc-{}", std::process::id()));
+        let tmp = crate::test_dir().join(format!("rb-ttc-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         let r = import_into(
@@ -780,7 +780,7 @@ mod network {
                 .unwrap(),
         )
         .unwrap();
-        let tmp = std::env::temp_dir().join(format!("rb-dl-{}", std::process::id()));
+        let tmp = crate::test_dir().join(format!("rb-dl-{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
 
         let picks = ["playfair-display", "noto-sans-jp"];

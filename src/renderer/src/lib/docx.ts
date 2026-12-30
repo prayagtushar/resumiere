@@ -209,7 +209,7 @@ const pack = async (doc: Document): Promise<Uint8Array> => new Uint8Array(await 
 
 export const letterToDocx = (doc: ResumeDoc): Promise<Uint8Array> => pack(letterDocument(doc))
 
-export function letterDocument(raw: ResumeDoc): Document {
+function letterDocument(raw: ResumeDoc): Document {
   const doc = tidyAll(raw)
   const h = letterHead(doc)
   const letter = doc.letter!
@@ -231,7 +231,7 @@ export function letterDocument(raw: ResumeDoc): Document {
  *  the first fit step, from the resume's own on, that needs no more pages than that. */
 export const resumeToDocx = (raw: ResumeData, page?: PageSetup, pages?: number): Promise<Uint8Array> => pack(resumeDocument(raw, page, pages))
 
-export function resumeDocument(raw: ResumeData, page?: PageSetup, pages = page?.onePage ? 1 : 0): Document {
+function resumeDocument(raw: ResumeData, page?: PageSetup, pages = page?.onePage ? 1 : 0): Document {
   const at = (fit: PageSetup['fit']): PageSetup => ({ paper: 'letter', ...page, fit })
   const own = page?.fit ?? 0
   // With a line to spare, as no two copies of Word wrap quite alike.

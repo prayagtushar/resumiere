@@ -9,7 +9,7 @@
 // (src/shared/resume/assist.ts), and calls Claude Code with the arguments the app passes (src-tauri/src/agents.rs).
 // Nothing here is mocked: every case is one real call through the Claude Code you are signed in to.
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -291,6 +291,8 @@ await Promise.all(
     }
   })
 )
+
+rmSync(cwd, { recursive: true, force: true })
 
 const categories = [...new Set(todo.map(({ c }) => c.category))]
 const tally = categories.map((category) => {

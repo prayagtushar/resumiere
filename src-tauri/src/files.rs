@@ -741,7 +741,7 @@ mod tests {
     use super::*;
 
     fn scratch(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("rb-test-{tag}-{}", std::process::id()));
+        let d = crate::test_dir().join(format!("rb-test-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -940,7 +940,7 @@ mod tests {
             "never a non-document, even if granted"
         );
         assert!(g.check(Path::new("/Users/me/.zshrc")).is_err());
-        let tmp = std::env::temp_dir().join(format!("rb-grant-{}", std::process::id()));
+        let tmp = crate::test_dir().join(format!("rb-grant-{}", std::process::id()));
         let (ws, secret) = (tmp.join("Resumes"), tmp.join("Secrets"));
         std::fs::create_dir_all(ws.join("2026")).unwrap();
         std::fs::create_dir_all(&secret).unwrap();
@@ -987,7 +987,7 @@ mod tests {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let src =
             std::fs::read_to_string(root.join("resources/templates/classic/main.tex")).unwrap();
-        let work = std::env::temp_dir().join(format!("rb-export-{}", std::process::id()));
+        let work = crate::test_dir().join(format!("rb-export-{}", std::process::id()));
         let (_, pdf) = compile::run(
             &root.join("src-tauri/binaries/tectonic-aarch64-apple-darwin"),
             &root.join("resources/tex-cache"),

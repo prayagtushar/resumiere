@@ -153,7 +153,7 @@ mod tests {
         let cases: Vec<serde_json::Value> =
             serde_json::from_str(&std::fs::read_to_string(cases).unwrap()).unwrap();
         let only = std::env::var("RB_LIVE_AGENTS").unwrap_or_default();
-        let dir = std::env::temp_dir().join("rb-agent-live");
+        let dir = crate::test_dir().join("rb-agent-live");
         let _ = std::fs::create_dir_all(&dir);
         let schema =
             json!({"type":"object","properties":{"text":{"type":"string"}},"required":["text"]});

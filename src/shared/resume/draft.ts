@@ -41,7 +41,7 @@ const NOT_SKILLS = /interest|hobb|activit|award|hono[u]?r|licen[cs]e|certif|memb
 const LEVEL = /^(?:(?:highly |very )?(?:advanced|intermediate|proficient|basic|expert|experienced|skilled|strong)(?: (?:in|with|at|knowledge of|user of))? )+/i
 const EVERYDAY = new Set(SKILLS.map((s) => s.name).filter((n) => !/\p{Lu}/u.test(n)))
 /** A skill as it is written inside a sentence: "Patient assessment" and "Scheduling" only had a capital because they came first. */
-export const inside = (skill: string): string =>
+const inside = (skill: string): string =>
   EVERYDAY.has(skill.toLowerCase()) || /^\p{Lu}\p{Ll}+(?:ing|tion|sion|ment|ance|ence)$|^\p{Lu}\p{Ll}+(?: (?:and |or )?\p{Ll}+)+$/u.test(skill) ? skill[0].toLowerCase() + skill.slice(1) : skill
 
 /** Three skills, or as many as asked for, one from each group while there are groups to take from. */

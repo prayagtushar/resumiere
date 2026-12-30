@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, cpSync } from 'node:fs'
+import { mkdtempSync, readFileSync, cpSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -27,6 +27,7 @@ for (const t of templates) {
       execFileSync(tectonic, [...flags, 'main.tex'], { cwd: dir, env, stdio: 'pipe' })
       if (i > 0) times.push(performance.now() - t0)
     }
+    rmSync(dir, { recursive: true, force: true })
     cells.push(`${median(times).toFixed(0)} ms`.padStart(16))
   }
   console.log(`${t.padEnd(14)}${cells.join('')}`)

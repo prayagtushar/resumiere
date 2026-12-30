@@ -31,7 +31,7 @@ export const interviewed = (j: JobInfo, now = new Date()): boolean => j.status =
 export const ahead = (day: string | undefined, now = new Date()): boolean => (daysSince(day ?? '', now) ?? 1) <= 0
 
 /** Quiet for this long since they had it, talked to you or were written to: time to follow up. */
-export const FOLLOW_UP_DAYS = 7
+const FOLLOW_UP_DAYS = 7
 const heard = (j: JobInfo, now: Date): string => (interviewed(j, now) ? j.interview! : j.sent)
 export const hasFollowed = (j: JobInfo, now = new Date()): boolean => !!j.followed && j.followed >= heard(j, now)
 export const needsFollowUp = (j: JobInfo, now = new Date()): boolean =>
@@ -48,7 +48,7 @@ export function sentLabel(j: JobInfo, now = new Date()): string {
 /** Days left to apply, for one that isn't sent; below zero it has closed. */
 const daysLeft = (j: JobInfo, now: Date): number | null => (j.status === 'preparing' ? ((d) => (d === null ? null : -d))(daysSince(j.closes ?? '', now)) : null)
 /** Near enough to do it now. */
-export const CLOSING_DAYS = 3
+const CLOSING_DAYS = 3
 export const closingSoon = (j: JobInfo, now = new Date()): boolean => ((d) => d !== null && d >= 0 && d <= CLOSING_DAYS)(daysLeft(j, now))
 /** "Closes tomorrow", "Closed on Mon, Jan 4"; empty for one that is sent, or has no such day. */
 export function closesWhen(j: JobInfo, a4 = false, now = new Date()): string {

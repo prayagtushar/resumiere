@@ -28,7 +28,7 @@ ${CSEP}
 `
 
 /** First letters of the first and last words of a name: "Jordan A. Blake" -> "JB". */
-export function initials(name: string): string {
+function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter((w) => /\p{L}/u.test(w))
   if (!words.length) return ''
   const first = (w: string): string => [...w].find((c) => /\p{L}/u.test(c))!.toUpperCase()

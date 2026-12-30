@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn one_that_is_damaged_is_set_aside() {
-        let dir = std::env::temp_dir().join(format!("rb-damaged-{}", std::process::id()));
+        let dir = crate::test_dir().join(format!("rb-damaged-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.json");
         std::fs::write(&path, r#"{"memory":["Led 14 people"#).unwrap();
@@ -267,7 +267,7 @@ mod tests {
             (2, 600, 100)
         );
 
-        let dir = std::env::temp_dir().join(format!("rb-settings-{}", std::process::id()));
+        let dir = crate::test_dir().join(format!("rb-settings-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.json");
         keep(&path, &s).unwrap();

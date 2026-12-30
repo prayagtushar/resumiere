@@ -42,7 +42,8 @@ const UNIT = String.raw`(word|char(?:acter)?)s?\b`
 const LEAST = /(?:at least|min(?:imum)?(?: of)?|(?:(?<!no |not )more|(?:no|not) (?:less|fewer)) than|over)[\s.:]*(?:\d+\s*(?:-|–|to)\s*)?$/i
 
 /** How long the answer may be, where the question says: "max. 500 characters", "in 150 words or less", "0/500". */
-export function roomIn(ask: string): Room | null {
+export function roomIn(question: string): Room | null {
+  const ask = question.replace(/\s+/g, ' ')
   const room = (n: string, unit = ''): Room => ({ most: Number(n.replace(/\D/g, '')), of: /^w/i.test(unit) ? 'words' : 'characters' })
   for (const m of ask.matchAll(new RegExp(String.raw`${MANY}[\s-]*(?:max(?:imum)?\.?\s*|or (?:less|fewer)\s+)?${UNIT}(?!\W*(?:min(?:imum)?\b|or more|at least|(?:per|a|each|every) ))`, 'gi')))
     if (!LEAST.test(ask.slice(0, m.index))) return room(m[1], m[2])

@@ -35,6 +35,25 @@ mod workspace;
 
 use tauri::{Manager, RunEvent};
 
+#[cfg(test)]
+static TEST_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+/// Where the tests write: one folder for the whole run, gone when it ends.
+#[cfg(test)]
+pub(crate) fn test_dir() -> std::path::PathBuf {
+    extern "C" fn clear() {
+        if let Some(dir) = TEST_DIR.get() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+    let make = || {
+        let dir = std::env::temp_dir().join(format!("resumiere-tests-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        unsafe { libc::atexit(clear) };
+        dir
+    };
+    TEST_DIR.get_or_init(make).clone()
+}
+
 /// Opens a window where it was left, and as large. macOS keeps that by the window's name, and sees to it
 /// that it is on a screen that is there.
 fn remember_place<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {

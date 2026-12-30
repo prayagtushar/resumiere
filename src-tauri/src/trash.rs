@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn puts_back_what_was_deleted() {
-        let d = std::env::temp_dir().join(format!("rb-trash-{}", std::process::id()));
+        let d = crate::test_dir().join(format!("rb-trash-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("folder")).unwrap();
         let d = std::fs::canonicalize(d).unwrap();

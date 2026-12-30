@@ -1031,7 +1031,7 @@ mod tests {
     /// Files made to stall or fill the machine are turned away.
     #[test]
     fn refuses_a_file_that_swells() {
-        let dir = std::env::temp_dir().join(format!("rb-swell-{}", std::process::id()));
+        let dir = crate::test_dir().join(format!("rb-swell-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("x.pages/QuickLook")).unwrap();
         let mut buf = std::io::Cursor::new(Vec::new());
         let mut z = zip::ZipWriter::new(&mut buf);
@@ -1067,7 +1067,7 @@ mod tests {
     /// An old Word file, or one from another word processor, reads like the .docx it was made from.
     #[test]
     fn reads_files_of_other_word_processors() {
-        let dir = std::env::temp_dir().join(format!("rb-import-{}", std::process::id()));
+        let dir = crate::test_dir().join(format!("rb-import-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../tests/fixtures/import/nurse.docx");

@@ -488,7 +488,7 @@ mod tests {
     }
 
     async fn compile(source: &str, cancel: Arc<Notify>) -> (Outcome, Option<Vec<u8>>) {
-        let work = std::env::temp_dir()
+        let work = crate::test_dir()
             .join(format!("rb-test-{}", std::process::id()))
             .join(format!("{:p}", &cancel));
         run(
@@ -516,7 +516,7 @@ mod tests {
             memory: 400 << 20,
         };
         let why = |name: &'static str, limits: Limits, source: String| async move {
-            let work = std::env::temp_dir().join(format!("rb-{name}-{}", std::process::id()));
+            let work = crate::test_dir().join(format!("rb-{name}-{}", std::process::id()));
             let (o, pdf) = run_within(
                 limits,
                 &root().join("src-tauri/binaries/tectonic-aarch64-apple-darwin"),
@@ -631,7 +631,7 @@ mod tests {
     #[tokio::test]
     async fn writes_a_synctex_map_for_the_source() {
         let cancel = Arc::new(Notify::new());
-        let work = std::env::temp_dir()
+        let work = crate::test_dir()
             .join(format!("rb-test-{}", std::process::id()))
             .join(format!("{:p}", &cancel));
         let (o, _) = run(
@@ -682,7 +682,7 @@ mod tests {
 
     #[tokio::test]
     async fn sandbox_blocks_reading_private_files() {
-        let secret_dir = std::env::temp_dir().join(format!("rb-secret-{}", std::process::id()));
+        let secret_dir = crate::test_dir().join(format!("rb-secret-{}", std::process::id()));
         std::fs::create_dir_all(&secret_dir).unwrap();
         let secret = secret_dir.join("secret.tex");
         std::fs::write(&secret, "TOPSECRETTOKEN").unwrap();

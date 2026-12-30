@@ -268,7 +268,7 @@ function openingIn(post: string): string {
 }
 
 /** A post without the stars a chat puts around bold words. */
-export const unstarred = (post: string): string => post.replace(/(?<![\w*])\*{1,3}(?=\S)([^*\n]*[^*\s])\*{1,3}(?!\w)/g, '$1').replace(/(?<![\w_])_(?=\S)([^_\n]*[^_\s])_(?!\w)/g, '$1')
+const unstarred = (post: string): string => post.replace(/(?<![\w*])\*{1,3}(?=\S)([^*\n]*[^*\s])\*{1,3}(?!\w)/g, '$1').replace(/(?<![\w_])_(?=\S)([^_\n]*[^_\s])_(?!\w)/g, '$1')
 
 /** "Office Manager at Harbor House, Inc." */
 const AT = /\s(?:at|@)\s/

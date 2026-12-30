@@ -656,7 +656,7 @@ mod tests {
     use super::*;
 
     fn tmp() -> Ws {
-        let d = std::env::temp_dir().join(format!(
+        let d = crate::test_dir().join(format!(
             "rb-ws-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
@@ -741,7 +741,7 @@ mod tests {
             "Apps/One copy.resume"
         );
 
-        let outside = std::env::temp_dir().join(format!("rb-out-{}", std::process::id()));
+        let outside = crate::test_dir().join(format!("rb-out-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&outside);
         std::fs::create_dir_all(outside.join("Folder")).unwrap();
         std::fs::write(outside.join("CV.pdf"), b"%PDF").unwrap();

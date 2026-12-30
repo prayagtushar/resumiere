@@ -305,7 +305,7 @@ mod tests {
     use super::*;
 
     fn tmp(name: &str) -> Store {
-        let d = std::env::temp_dir().join(format!("rb-versions-{}-{name}", std::process::id()));
+        let d = crate::test_dir().join(format!("rb-versions-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         Store(d)
     }

@@ -54,6 +54,8 @@ describe('a question in an online form', () => {
     for (const [ask, most, of] of says) expect(roomIn(ask), ask).toEqual({ most, of })
     for (const ask of ['Why do you want to work here?', 'Write at least 200 words.', 'Minimum 300 characters. Why this role?', 'Tell us more (200 words minimum)', 'What did you do in 2024?', 'Do you have 5 years of experience?', 'Can you type 60 words per minute?', 'Sind 24/7 shifts fine?', 'In your own words, why us? 2-3 sentences.'])
       expect(roomIn(ask), ask).toBeNull()
+    // Pasted from a page with a lot of nothing in it.
+    expect(roomIn(`Words${' '.repeat(3900)}max. 300`)).toEqual({ most: 300, of: 'words' })
     expect([takes('I lead  14 pickers.', 'words'), takes('I lead 14', 'characters')]).toEqual([4, 9])
   })
   it('says how much room there is, and what is too long for it', () => {

@@ -119,10 +119,11 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   to apply, goes to your calendar with a reminder. Type a day the way you'd say it ("12/29", "Friday", "in two weeks") or
   pick it in the calendar. ⌘F filters a long list, and Copy list gives you a table for a spreadsheet or a work-search
   report. It's all in your `.resume` files.
-- **Interviews and offers.** "Get ready" puts your own results next to what the post asks for, with questions to expect and
-  to ask. "Practice with the assistant" asks you those one at a time and tells you what your answer still needs. The emails
-  around it are written for you to look over: confirming the day, the thank-you after it, your references when they ask for
-  them, and your answer to an offer (yes, time to think, a higher salary, or a polite no), or withdrawing elsewhere.
+- **Interviews and offers.** "Get ready" puts your own results next to what the post asks for, with questions to expect
+  and to ask. "Practice with the assistant" plays the interviewer: one question at a time, and after each answer what it
+  still needs. The emails around it are written for you to look over: confirming the day, the thank-you after it, your
+  references when they ask for them, and your answer to an offer (yes, time to think, a higher salary, or a polite no),
+  or withdrawing elsewhere.
 - **The messages around a job.** Ask somebody you know there for a referral, with your resume attached. Write back after a
   no, so they think of you next time. And once you have said yes: the resignation for the job you have now, with your last
   day counted from your notice period.
@@ -200,7 +201,7 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 | App shell | [Tauri 2](https://tauri.app) (Rust) | Native WebKit window, small app, low memory, fast start |
 | Backend | Rust (`src-tauri/`) | Compile queue, files, fonts, HTTP |
 | On-device model | Swift (`src-tauri/apple/`), Apple's Foundation Models | A 70 KB program of its own, only started where macOS has the model |
-| LaTeX engine | [Tectonic](https://tectonic-typesetting.github.io) (Rust/XeTeX), bundled | Offline, ~0.5 s compiles from a pre-warmed package cache |
+| LaTeX engine | [Tectonic](https://tectonic-typesetting.github.io) (Rust/XeTeX), bundled | Offline, ~0.2 s a page from a package cache that comes with the app |
 | UI | React 19, Vite, Tailwind 4 | |
 | Editor | CodeMirror 6 (loaded on first use) | |
 | Preview | pdf.js, rendered off-screen then swapped | No flicker, keeps scroll position |
@@ -230,7 +231,9 @@ uses light debug info so `bun run dev` links fast.
 
 ### Performance
 
-- Preview compiles take about 0.3 s per template (`node scripts/bench-compile.mjs` to measure).
+- Preview compiles take about 0.2 s per template (`node scripts/bench-compile.mjs` to measure). The engine reads the
+  index of its packages and its table of fonts from top to bottom every time, so both list only what comes with the app
+  (`scripts/thin-tex-cache.mjs`).
   The compiler keeps intermediate files between runs, so the second LaTeX pass only runs when
   cross-references change, and templates avoid slow packages (Font Awesome icons are loaded
   straight from the font, the Modern header band uses a page hook instead of TikZ).

@@ -7,6 +7,7 @@
 <p align="center"><b>The résumé maker.</b> Typeset-quality resumes on your Mac. No account, no internet needed.</p>
 
 <p align="center">
+  <a href="https://prayagtushar.github.io/resumiere/">Website</a> ·
   <a href="https://github.com/prayagtushar/resumiere/releases/latest">Download</a> ·
   <a href="#features">Features</a> ·
   <a href="#development">Development</a> ·

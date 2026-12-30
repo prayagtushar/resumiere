@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { emptyJob, needsFollowUp } from '../src/shared/resume/job'
-import { newLetter } from '../src/shared/resume/letter'
-import { afterNote, chatWhole, firstGap, note, noteKinds, type Note, type NoteKind } from '../src/shared/resume/note'
+import { draftLetter } from '../src/shared/resume/draft'
+import { letterOutline, newLetter } from '../src/shared/resume/letter'
+import { afterNote, chatWhole, firstGap, note, noteKinds, NOTES, type Note, type NoteKind } from '../src/shared/resume/note'
 import { parseResume, resumeLosses } from '../src/shared/resume/parse'
 import { blankData } from '../src/shared/resume/blank'
 import type { JobInfo, Letter, ResumeDoc } from '../src/shared/resume/types'
@@ -27,6 +28,22 @@ describe('notes to an employer', () => {
 
   it('knows when it is not the first time, and writes dates the way the paper’s readers do', () => {
     expect(note('follow-up', doc({ followed: '2026-12-18' }, { page: { paper: 'a4', fit: 0 } })).body).toContain('on 10 December and wrote again on 18 December.')
+  })
+
+  it('has one full stop after a name that brings its own', () => {
+    const [has, was] = [{ id: 'a', title: 'Shift Lead', subtitle: 'Alder & Finch Supply Co.', location: '', date: '2021 – Present', url: '', urlLabel: '', bullets: ['Lead a team of 14'] }, { id: 'b', title: 'Picker', subtitle: 'Juniper Freight Inc.', location: '', date: '2018 – 2021', url: '', urlLabel: '', bullets: [] }]
+    const at = (job: Partial<JobInfo>): ResumeDoc => {
+      const d = doc({ company: 'Northwind Foods Inc.', post: 'Clinic Coordinator', ...job })
+      return { ...d, data: { ...d.data, sections: [{ id: 's', title: 'Experience', kind: 'entries', items: [has, was] }] } }
+    }
+    for (const kind of Object.keys(NOTES) as NoteKind[])
+      for (const job of [{}, { interview: '2026-12-10', status: 'interview' as const }]) {
+        const { body } = note(kind, at(job), [{ id: 'n', ask: 'Notice period', say: '30 days' }])
+        expect(body, kind).not.toMatch(/[^.]\.\.(?!\.)/)
+      }
+    expect(note('resign', at({})).body).toContain('as Shift Lead at Alder & Finch Supply Co. My last working day')
+    expect(draftLetter(at({}).data, at({}).job!)).not.toMatch(/[^.]\.\.(?!\.)/)
+    expect(letterOutline({ role: '', company: 'Northwind Inc.' })).toMatch(/at Northwind Inc\. \[One/)
   })
 
   it('makes do with what it is given', () => {
@@ -101,7 +118,8 @@ describe('the rest of the way', () => {
     const now = new Date(2026, 11, 27)
     const kinds = (job: Partial<JobInfo>) => noteKinds(doc(job).job!, now)
     expect(kinds({ status: 'preparing' })).toEqual([])
-    expect(kinds({ status: 'closed' })).toEqual([])
+    expect(kinds({ status: 'closed' })).toEqual(['feedback'])
+    expect(kinds({ status: 'closed', sent: '' })).toEqual([])
     expect(kinds({ status: 'sent' })).toEqual(['follow-up', 'withdraw'])
     expect(kinds({ status: 'interview' })[0]).toBe('confirm')
     expect(kinds({ status: 'interview', interview: '2027-01-05' })).toEqual(['confirm', 'references', 'withdraw'])

@@ -102,6 +102,7 @@ export function PostBox({ value, link = '', readNow, onChange, onRead, onLink, p
         ref={area}
         aria-label="Job post"
         data-testid="jd-input"
+        data-post
         className={`field h-36 [field-sizing:fixed] ${className}`}
         autoFocus={autoFocus}
         placeholder={placeholder}

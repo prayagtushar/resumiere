@@ -1,6 +1,7 @@
-import type { PageSetup } from './resume/types'
+import type { JobInfo, PageSetup, ResumeData } from './resume/types'
 import type { CatalogFont, FontImportResult, InstalledFont } from './fonts'
 import type { PieceGroup } from './resume/pieces'
+import type { Knows } from './resume/question'
 import type { Seen } from './resume/seen'
 
 export interface Diagnostic {
@@ -217,6 +218,10 @@ export interface FormsContent {
   files: { docId: string; name: string }[]
   /** The title of the group to begin at. */
   first?: string
+  /** What it takes to see that a kept answer names the employer of another application. */
+  slips?: { job: Pick<JobInfo, 'company' | 'role' | 'post'>; others: string[]; data: ResumeData }
+  /** What an AI app answers the form's own questions from. Not there without one. */
+  knows?: Knows
 }
 
 /** One of the user's own answers to what forms ask every time. */

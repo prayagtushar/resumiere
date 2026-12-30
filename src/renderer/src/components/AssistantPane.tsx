@@ -5,7 +5,9 @@ import { streetOf } from '../../../shared/resume/address'
 import { ASSISTANT_SCHEMA, assistantPrompt, cameWith, GONE, inLetter, LONGEST_FACT, LONGEST_RULES, MOST_FACTS, outline, recap, rulesText, texWords, toRemember, understand, understandTex, unsaid, whereIs, wordsIn, type Ask, type Edit, type Turn } from '../../../shared/resume/assist'
 import { holdBack } from '../../../shared/resume/redact'
 import { howToApply } from '../../../shared/resume/howToApply'
+import { signedName } from '../../../shared/resume/name'
 import { justPost, readPost } from '../../../shared/resume/readPost'
+import { saidBy, toUse } from '../../../shared/resume/reply'
 import type { ResumeDoc } from '../../../shared/resume/types'
 import { aiLabel, aiReady } from '../lib/ai'
 import { readChat, saveChat } from '../lib/chats'
@@ -13,6 +15,7 @@ import { against, closedSite, hostOf, isJobSite, jobLinkIn, namedJobLink, onlyLi
 import { agreed, apart, isForOneJob, isPost, needsAJob, saysCopy, saysHere, vouched } from '../lib/wish'
 import { POST_FILE } from './PostBox'
 import { FromPost } from './PostSays'
+import { bold, Reply } from './Reply'
 import { openPost, Segmented, Spinner, useStartIn } from './ui'
 
 /** What they asked for one job, and the post when it isn't the one this resume has. */
@@ -34,6 +37,8 @@ interface Msg {
   /** A link in it turned out to be no job. */
   asIs?: boolean
   steps?: Step[]
+  /** Figures in words to use elsewhere that nobody gave. */
+  doubt?: string[]
   remembered?: string[]
   /** A job post that has to be opened in the browser. */
   link?: string
@@ -61,6 +66,8 @@ interface Props {
   job: string
   /** It isn't for one job already, so the next post can be for this one. */
   main: boolean
+  /** They have been asked to an interview. */
+  invited: boolean
   /** It has gone to its employer: another job never takes its place. */
   sent: boolean
   settings: Settings | null
@@ -86,6 +93,8 @@ interface Props {
   name: string
 }
 
+/** How it goes stands in the assistant's own rules, so it goes the same way when they ask in their own words. */
+export const PRACTICE = 'Practice the interview with me, one question at a time'
 const WITH_JOB = ['Tailor my resume to this job', 'Write the cover letter for this job', 'What do they ask for that I don’t show?', 'Ask me questions to find better results for this job']
 const WITHOUT_JOB = ['Make my three weakest bullets stronger', 'Tighten my summary', 'Ask me questions about my last job, then add what’s missing', 'Make it look calmer and fit on one page']
 const IN_TEX = ['Make my three weakest bullets stronger', 'Fix spelling and grammar', 'Ask me questions about my last job, then add what’s missing']
@@ -313,7 +322,12 @@ export function AssistantPane(p: Props) {
       if (now?.directEdits ?? true) steps = carry(steps, (s) => !s.check.length, n)
       const remembered = toRemember(r.remember, memory, word.at(-1)!.post ? '' : q, doc ? written : texWords(tex))
       if (remembered.length) void latest.current.onSettings({ memory: [...memory, ...remembered] })
-      say(restore(String(r.reply ?? '')).trim() || (steps.length ? 'Done.' : 'I have nothing to add to that.'), { ...(steps.length ? { steps } : {}), ...(remembered.length ? { remembered } : {}) })
+      // Who they are is never told, so an email comes with a place for the name.
+      const me = doc?.data.basics.name.trim() ? signedName(doc.data.basics.name) : '$&'
+      const reply = restore(String(r.reply ?? '')).trim().replace(/\[your (?:full )?name\]/gi, me)
+      // An email or a message is held to what a letter is.
+      const doubt = unsaid({ do: 'change', spot: { on: 'letter' }, was: '', text: toUse(reply), why: '' }, `${facts}\n${doc?.letter?.body ?? ''}`, typed, posts, source, said)
+      say(reply || (steps.length ? 'Done.' : 'I have nothing to add to that.'), { ...(steps.length ? { steps } : {}), ...(doubt.length ? { doubt } : {}), ...(remembered.length ? { remembered } : {}) })
     } catch (e) {
       if (id === run.current) setError(String(e).replace(/^Error: /, ''))
     } finally {
@@ -398,10 +412,12 @@ export function AssistantPane(p: Props) {
     return () => window.clearTimeout(t)
   }, [p.ask, ready])
 
+  /** It has asked them something, maybe with a word of help after the question. A question in a message to somebody else is none for them. */
+  const asked = msgs.at(-1)?.role === 'assistant' && /\?[^?]{0,200}$/.test(saidBy(msgs.at(-1)!.text))
   const kinds = useMemo(() => msgs.map(kindOf), [msgs])
   const lastPost = kinds.findLastIndex((k) => k === 'post' || k === 'link')
   const told = msgs[lastPost]?.text ?? ''
-  const ideasNow = p.jd.trim() ? (p.doc ? WITH_JOB : WITH_JOB.filter((x) => !/letter/.test(x))) : p.doc ? WITHOUT_JOB : IN_TEX
+  const ideasNow = [...(p.invited ? [PRACTICE] : []), ...(p.jd.trim() ? (p.doc ? WITH_JOB : WITH_JOB.filter((x) => !/letter/.test(x))) : p.doc ? WITHOUT_JOB : IN_TEX)]
   const aboutAi = useMemo(() => howToApply(p.jd).filter((d) => d.about === 'ai'), [p.jd])
   const offers = <Offers own={requests} ideas={ideasNow} onPick={(t) => void send(t)} />
   const kept = useMemo(() => !!p.jd.trim() && !!told && (kinds[lastPost] === 'post' ? !!against(p.jd, justPost(apart(told).post)) : jobLinkIn(told) === (p.jdLink || readFrom)), [p.jd, p.jdLink, readFrom, told])
@@ -525,7 +541,7 @@ export function AssistantPane(p: Props) {
                 </div>
               ) : (
                 <div key={at} className="anim-rise scroll-mt-3 space-y-2">
-                  <Reply text={m.text} />
+                  <Reply text={m.text} doubt={m.doubt} />
                   {m.steps && (
                     <Steps
                       steps={m.steps}
@@ -632,8 +648,9 @@ export function AssistantPane(p: Props) {
             <textarea
               ref={box}
               className="field block max-h-40 min-h-[64px] resize-none pr-10 text-[12.5px]"
-              placeholder={quote ? 'What should be different?' : p.doc ? 'Change my summary to…' : 'What should change in the LaTeX?'}
+              placeholder={quote ? 'What should be different?' : asked ? 'Your answer…' : p.doc ? 'Change my summary to…' : 'What should change in the LaTeX?'}
               aria-label="Message to the assistant"
+              data-post
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -919,41 +936,3 @@ function Knows({ settings, here, onHere, onSettings, onDone }: { settings: Setti
     </div>
   )
 }
-
-/** What the assistant says, with its lists set as lists. */
-function Reply({ text }: { text: string }) {
-  const parts: { kind: 'ul' | 'ol' | 'p'; lines: string[]; from?: number }[] = []
-  for (const raw of text.split('\n')) {
-    const item = /^\s*(?:([-•*])|(\d{1,2})[.)])\s+(?=\S)/.exec(raw)
-    const kind = !item ? 'p' : item[1] ? 'ul' : 'ol'
-    const line = (item ? raw.slice(item[0].length) : raw.replace(/^#{1,4}\s+(.+)$/, '**$1**')).trim()
-    const last = parts.at(-1)
-    if (!line) {
-      // A list with a blank line between its items is still one list.
-      if (last?.kind === 'p') parts.push({ kind: 'p', lines: [] })
-    } else if (!item && last && last.kind !== 'p' && /^\s{2}/.test(raw)) last.lines.push(`${last.lines.pop()}\n${line}`)
-    else if (last?.kind === kind) last.lines.push(line)
-    else parts.push({ kind, lines: [line], from: item?.[2] ? Number(item[2]) : undefined })
-  }
-  return (
-    <div className="space-y-2 text-[12.5px] leading-relaxed [overflow-wrap:anywhere]">
-      {parts
-        .filter((x) => x.lines.length)
-        .map(({ kind: Kind, lines, from }, i) =>
-          Kind === 'p' ? (
-            <p key={i} className="whitespace-pre-wrap">
-              {bold(lines.join('\n'))}
-            </p>
-          ) : (
-            <Kind key={i} start={from} className={`space-y-1 whitespace-pre-wrap pl-4 marker:text-fg-muted ${Kind === 'ul' ? 'list-disc' : 'list-decimal'}`}>
-              {lines.map((l, n) => (
-                <li key={n}>{bold(l)}</li>
-              ))}
-            </Kind>
-          )
-        )}
-    </div>
-  )
-}
-
-const bold = (text: string): ReactNode[] => text.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith('**') && part.endsWith('**') && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : part))

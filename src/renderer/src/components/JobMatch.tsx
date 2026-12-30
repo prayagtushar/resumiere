@@ -5,7 +5,7 @@ import { cameIn, kin, onlyLink, samePost, withPost, type Kin, type PagePost } fr
 import { PostBox } from './PostBox'
 import { PostSays, type Does } from './PostSays'
 import { DayField } from './DayField'
-import { addDay, OpenLink, openPost, quoted, Ring, thenNext, useStartIn } from './ui'
+import { addDay, OpenLink, openPost, quoted, Ring, thenNext, useCopy, useStartIn } from './ui'
 import { worked } from '../../../shared/resume/askedFor'
 import { applyAddress, chatNumber } from '../../../shared/resume/byMail'
 import { and } from '../../../shared/resume/draft'
@@ -13,6 +13,7 @@ import { unmark } from '../../../shared/resume/exports'
 import { howToApply, type Demand } from '../../../shared/resume/howToApply'
 import { fitFirst, written, type Tip } from '../../../shared/resume/ownLines'
 import { STATUSES, ahead, closesWhen, emptyJob, interviewWhen, isApplication, needsFollowUp, sentLabel, sentOn, today, webLink, withStatus } from '../../../shared/resume/job'
+import { jobNow } from '../../../shared/resume/leaving'
 import { noteKinds, NOTES, type NoteKind } from '../../../shared/resume/note'
 import { closingDay, readPost } from '../../../shared/resume/readPost'
 import type { JobInfo, JobStatus, ResumeData, ResumeDoc } from '../../../shared/resume/types'
@@ -79,7 +80,7 @@ export function JobMatch({ job, onJobChange, onOtherPost, onUnsurePost, jd, onJd
   const deferredJd = useDeferredValue(jd)
   const deferredResume = useDeferredValue(resume)
   const m = useMemo(() => (isPost(deferredJd) ? matchJob(deferredJd, deferredResume) : null), [deferredJd, deferredResume])
-  const [copied, setCopied] = useState(false)
+  const [copied, copyText] = useCopy()
   const post = useRef<HTMLTextAreaElement>(null)
   const results = useRef<HTMLDivElement>(null)
   useStartIn(post, !isPost(jd))
@@ -173,15 +174,7 @@ export function JobMatch({ job, onJobChange, onOtherPost, onUnsurePost, jd, onJd
     <button
       className="btn -my-1 ml-auto h-6 px-2 text-[11.5px] text-fg-muted"
       title="Copy everything that is missing"
-      onClick={() => {
-        navigator.clipboard
-          .writeText(missing.map((k) => `- ${skillLabel(k.name)}`).join('\n'))
-          .then(() => {
-            setCopied(true)
-            setTimeout(() => setCopied(false), 1500)
-          })
-          .catch(() => {})
-      }}
+      onClick={() => void copyText(missing.map((k) => `- ${skillLabel(k.name)}`).join('\n'))}
     >
       {copied ? <Check size={12} /> : <ClipboardCopy size={12} />} {copied ? 'Copied' : 'Copy list'}
     </button>
@@ -291,8 +284,29 @@ export function JobMatch({ job, onJobChange, onOtherPost, onUnsurePost, jd, onJd
                   )
                 }
               : null
+  /** Something else that is worth writing now, to somebody they may not have thought of. */
+  const [aside, to] =
+    !mine || !onWrite
+      ? []
+      : job.status === 'preparing'
+        ? (['Know somebody there?', 'referral'] as const)
+        : job.status === 'offer' && deferredData && jobNow(deferredData)
+          ? (['Said yes?', 'resign'] as const)
+          : noteKinds(job)[0] === 'feedback'
+            ? (['Was it a no?', 'feedback'] as const)
+            : []
+  const also = to && onWrite && (
+    <p className="w-full px-2 pb-0.5 pt-1 text-xs text-fg-muted" data-testid="also">
+      {aside}{' '}
+      <button className="rounded text-accent hover:underline" onClick={() => onWrite(to)}>
+        {NOTES[to]}
+      </button>
+    </p>
+  )
   const foot = (className: string): ReactNode =>
-    step && (
+    !step ? (
+      also && <div className={`px-1.5 py-1.5 ${className}`}>{also}</div>
+    ) : (
       <div className={`flex flex-wrap items-center gap-x-1 bg-accent-soft px-1.5 pb-1.5 pt-2 [&_.btn:hover]:bg-accent/10 ${className}`} data-testid={step.id}>
         <div className="flex w-full items-center gap-1 px-2 text-[12.5px] font-medium">
           <span>{step.title}</span>
@@ -303,6 +317,7 @@ export function JobMatch({ job, onJobChange, onOtherPost, onUnsurePost, jd, onJd
           )}
         </div>
         {step.ways}
+        {also}
       </div>
     )
 
@@ -413,7 +428,7 @@ export function JobMatch({ job, onJobChange, onOtherPost, onUnsurePost, jd, onJd
             <PostBox
               box={post}
               className="resize-y font-[inherit] text-[12.5px]"
-              placeholder="Paste the job post here, or just the link to it."
+              placeholder="Paste the job post here, a picture of it, or just the link."
               value={jd}
               link={job?.link || postAt}
               onChange={(text) => {

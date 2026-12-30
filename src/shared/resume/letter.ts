@@ -4,7 +4,7 @@ import { aiNote, aiText, sealer, unmark } from './exports'
 import { forLetter, howToApply } from './howToApply'
 import { holdBack } from './redact'
 import { renderResume, TEXT_SIZES, withFallback } from './templates'
-import { signedName } from './name'
+import { oneStop, signedName } from './name'
 import { bullets, esc, inline, tidyAll } from './templates/common'
 import { paragraphs } from './paragraphs'
 import { prettyUrl } from './tex'
@@ -34,16 +34,21 @@ export function greetingFor(letter: Letter, company = ''): string | null {
 /** A starting point with its gaps in [brackets], so an unfinished letter shows. */
 export const letterOutline = (job?: Pick<JobInfo, 'company' | 'role'>): string => {
   const company = job?.company.trim() || '[Company]'
-  return [
-    `I am applying for the ${job?.role.trim() || '[Role]'} position at ${company}. [One sentence: why this job, in your own words.]`,
-    `[Your most relevant result, with a number, and how it helps ${company}.]`,
-    '[A second result, or a skill the job post asks for and where you used it.]',
-    `I would be glad to talk through how I can help ${company}. Thank you for your time.`
-  ].join('\n\n')
+  return oneStop(
+    [
+      `I am applying for the ${job?.role.trim() || '[Role]'} position at ${company}. [One sentence: why this job, in your own words.]`,
+      `[Your most relevant result, with a number, and how it helps ${company}.]`,
+      '[A second result, or a skill the job post asks for and where you used it.]',
+      `I would be glad to talk through how I can help ${company}. Thank you for your time.`
+    ].join('\n\n')
+  )
 }
 
+const GAP = /\[[^\][]+\](?!\()/g
 /** Bits still in [brackets]. A [text](link) is not a gap. */
-export const letterGaps = (body: string): { text: string; at: number }[] => [...body.matchAll(/\[[^\][]+\](?!\()/g)].map((m) => ({ text: m[0], at: m.index }))
+export const letterGaps = (body: string): { text: string; at: number }[] => [...body.matchAll(GAP)].map((m) => ({ text: m[0], at: m.index }))
+/** What is said without them: a gap tells the writer what to fill in, and claims nothing. */
+export const withoutGaps = (body: string): string => body.replace(GAP, ' ')
 
 /** What is left to fill in anywhere on the page: "Dear [Name]," too. */
 export const gapsIn = (l: Letter): string[] => [l.to, l.greeting, l.body, l.closing].flatMap((t) => letterGaps(t).map((g) => g.text))

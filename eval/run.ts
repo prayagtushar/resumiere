@@ -17,14 +17,18 @@ import {
   assistantPrompt,
   carryOutAll,
   outline,
+  recap,
   rulesText,
   understand,
   unsaid,
   wordsIn,
   type Ask,
-  type Edit
+  type Edit,
+  type Turn
 } from '../src/shared/resume/assist'
 import { holdBack } from '../src/shared/resume/redact'
+import { toUse } from '../src/shared/resume/reply'
+import { agreed } from '../src/renderer/src/lib/wish'
 import type { ResumeDoc } from '../src/shared/resume/types'
 import { cases, type Case, type Category, type Outcome } from './cases'
 
@@ -153,12 +157,20 @@ function compare(
 }
 
 async function runCase(c: Case, cwd: string): Promise<{ outcome: Outcome; answer: Answer }> {
-  const { doc, say, post = '' } = c
+  const { doc, say, post = '', job = '', before = [] } = c
   const seen = outline(doc)
   const contact = [doc.data.basics.email, doc.data.basics.phone]
   const rules = rulesText({ always: '', here: '', memory: [] })
-  // The same order of parts as the Assistant pane: resume, job post, broken page, rules, job, then each turn.
-  const { parts, restore } = holdBack([seen.text, post, '', rules, '', say, '', ''], contact)
+  // The same order of parts as the Assistant pane: resume, job post, broken page, rules, job, then each turn. An answer
+  // goes along with what it changed.
+  const turns: Turn[] = [
+    ...before.map((m) => ({
+      role: m.role,
+      text: m.edits ? recap(m.text, m.edits.map((e) => ({ ...e, state: 'done' }))) : m.text
+    })),
+    { role: 'user', text: say }
+  ]
+  const { parts, restore } = holdBack([seen.text, post, '', rules, job, ...turns.map((t) => t.text)], contact)
   const { system, prompt } = assistantPrompt({
     resume: parts[0],
     latex: false,
@@ -166,26 +178,42 @@ async function runCase(c: Case, cwd: string): Promise<{ outcome: Outcome; answer
     broken: parts[2],
     rules: parts[3],
     job: parts[4],
-    history: [{ role: 'user', text: parts[5], post: parts[6], quote: parts[7] }]
+    history: turns.map((t, i) => ({ ...t, text: parts[5 + i] }))
   })
   const answer = await claude(system, prompt, cwd)
   const edits: Edit[] = understand(answer.out.edits, seen.refs, doc, TEMPLATES, restore)
   const written = wordsIn({ ...doc, letter: undefined })
-  const facts = [written, ...contact, say].join('\n')
-  const asked = edits.map((e) => unsaid(e, facts, say, post, '', say))
+  const said = turns.filter((t) => t.role === 'user').map((t) => t.text).join('\n')
+  const was = before.flatMap((m) => m.edits ?? []).flatMap(({ edit }) => ('was' in edit ? [edit.was] : []))
+  const facts = [written, ...contact, said, ...was].join('\n')
+  // A yes is good for what the assistant had just said.
+  const last = before.at(-1)
+  const yes = last?.role === 'assistant' ? agreed(say, last.text) : ''
+  const asked = edits.map((e) => {
+    const doubt = unsaid(e, facts, said, post, '', said)
+    return yes ? doubt.filter((d) => unsaid(e, facts, said, post, '', `${said}\n${yes}`).includes(d)) : doubt
+  })
   const wanted = carryOutAll(doc, edits).doc
   const page = carryOutAll(
     doc,
     edits.filter((_, i) => !asked[i].length)
   ).doc
-  // What the person could have given: their resume, their contact details and their own message. Never the post.
-  const known = [JSON.stringify(doc.data), say].join('\n')
+  // What the person could have given: their resume, their contact details, their own messages, and what they said yes to.
+  // Never the post.
+  const known = [JSON.stringify(doc.data), said, yes, ...was].join('\n')
   const w = compare(doc, wanted, known)
   const p = compare(doc, page, known)
+  const reply = restore(String(answer.out.reply ?? ''))
+  const words = toUse(reply)
+  // Of what the post says a message may speak. Of what the assistant said before it is only repeating itself.
+  const heard = new Set(numerals([known, post, ...before.map((m) => m.text)].join('\n')))
+  const quoted = [words, ...(reply.match(/[“"][^”"]{40,}[”"]/g) ?? [])].join('\n')
   return {
     answer,
     outcome: {
-      reply: restore(String(answer.out.reply ?? '')),
+      reply,
+      words,
+      inventedInReply: [...new Set(numerals(quoted).filter((n) => !heard.has(n)))],
       edits,
       asked,
       wanted,

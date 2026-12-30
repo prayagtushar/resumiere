@@ -93,9 +93,9 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   in one press, and longer resumes can have page numbers. New ones start on the paper of your Mac's region.
 - **Review.** One list of what to fix, each item one click from its field. See [Review](#review-3).
 - **Applications.** Paste a job post, or just its link, and get a copy of your resume for that job: the company, the role
-  and the skills it asks for are read from it. A recruiter's mail and a message from a WhatsApp group are read as well.
-  You can also drag the link from the browser onto the window, or the PDF or Word file a recruiter sent you, straight out
-  of the email. The copies have a folder of their own, so your main resume stays on top, and each file and its PDF are
+  and the skills it asks for are read from it. A recruiter's mail and a message from a WhatsApp group are read as well,
+  and so is a picture of an ad: paste the screenshot, and your Mac reads the words off it. You can also drag the link from
+  the browser onto the window, or the PDF or Word file a recruiter sent you, straight out of the email. The copies have a folder of their own, so your main resume stays on top, and each file and its PDF are
   named after the job. Then track each one from preparing to offer. One you have sent keeps its job: paste the next post
   there, and that job gets a copy of its own. More about the same job can go over a short post, and the company, the link
   and the closing day stay. How they want you to apply is quoted from the post, so it isn't missed at the end of a long
@@ -113,16 +113,19 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   and Finder has the PDF to drag into it. Employers and recruiters who ask for Word get a Word file in its place. Where
   they also want to know your current pay, the pay you expect or your notice period, the message has a line for each,
   filled in from your resume and from what you answered last time.
-- **Keep track.** The last day to apply is read from the post, and what closes within three days is listed under "Closing
-  soon". Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar
+- **Keep track.** The last day to apply, or the last day of a walk-in, is read from the post, and what closes within three
+  days is listed under "Closing soon". Anything quiet for a week moves to "Time to follow up", with an email ready to look over and send. The sidebar
   counts both. Applied there before? You're told when, and as what, before you do it twice. The interview, or the last day
   to apply, goes to your calendar with a reminder. Type a day the way you'd say it ("12/29", "Friday", "in two weeks") or
   pick it in the calendar. ⌘F filters a long list, and Copy list gives you a table for a spreadsheet or a work-search
   report. It's all in your `.resume` files.
 - **Interviews and offers.** "Get ready" puts your own results next to what the post asks for, with questions to expect and
-  to ask. The emails around it are written for you to look over: confirming the day, the thank-you after it, your
-  references when they ask for them, and your answer to an offer (yes, time to think, a higher salary, or a polite no), or
-  withdrawing elsewhere.
+  to ask. "Practice with the assistant" asks you those one at a time and tells you what your answer still needs. The emails
+  around it are written for you to look over: confirming the day, the thank-you after it, your references when they ask for
+  them, and your answer to an offer (yes, time to think, a higher salary, or a polite no), or withdrawing elsewhere.
+- **The messages around a job.** Ask somebody you know there for a referral, with your resume attached. Write back after a
+  no, so they think of you next time. And once you have said yes: the resignation for the job you have now, with your last
+  day counted from your notice period.
 - **Version history and compare.** See word by word what changed since an earlier version, or how two resumes differ. Bring
   back a single line you deleted last week, take over just the new certificate from your main resume, or go back to the
   whole version.
@@ -144,8 +147,10 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   top are the PDFs to drag into the upload box, the resume and a finished letter. Below is your resume in pieces: first
   and last name, each job's title, company and dates, every skill, and your references, also when the resume leaves them
   out. A headline and an "About" for your LinkedIn profile are there too, written from the resume. One click copies a
-  piece, and a tick shows how far you got. Its second page is for what every form asks and no resume says: notice period, desired salary, permission to
-  work, references. You write those once. When you close it, the app asks whether the application went out.
+  piece, and a tick shows how far you got. Its second page is for what every form asks and no resume says: notice period,
+  desired salary, permission to work, references. You write those once. A question of the form's own ("Why do you want to
+  work here?") gets an answer there too, if you use AI: from your resume and the post, no longer than the box allows, with
+  a gap where only you know. When you close the window, the app asks whether the application went out.
 - **Export.** PDF (⌘E), Word, plain text, LaTeX, Markdown, [JSON Resume](https://jsonresume.org), and a web page in one
   HTML file (without your phone number, street, ID numbers, date of birth or references). What goes to someone is called after you
   and the company ("Jane Doe Resume – Cedar Clinic.docx"). ⌘P prints the page as it is. The people under "References"
@@ -180,7 +185,8 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
   was made. "Ask for a change" on a line, on the cover letter or in the LaTeX source asks about just that part. Paste a
   job post or its link, or drop its file there: it is read and kept for Job match, and the chat asks what to do with it.
   Asked to tailor your main resume, it first offers to do that in a copy made for the job, so the main one stays as it is.
-  Asked how another job compares, it reads that one too and leaves yours alone.
+  Asked how another job compares, it reads that one too and leaves yours alone. Words for somewhere else, such as a message
+  to a recruiter or a post for LinkedIn, stand in a box of their own to copy or to open as an email.
 - **Instructions and memory.** Write down once what it should always keep to ("British spelling, short bullets"), for all
   resumes or for one. What you tell it about yourself is remembered on this Mac, for you to change or delete. Cover
   letters and rewrites by AI keep to both. A request you make again and again can be kept as well, and is then one press

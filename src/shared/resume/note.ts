@@ -2,25 +2,28 @@ import type { FormAnswer } from '../ipc'
 import { detailLines, detailsFor } from './askedFor'
 import { mentions, saysKind } from './company'
 import { applyAddress, askedSubject, chatNumber, filledSubject, referenceIn, shownNumber, signedBy, wholeNumber } from './byMail'
-import { draftChat, draftMail } from './draft'
+import { draftChat, draftMail, draftMe } from './draft'
 import { daysSince, hasFollowed, interviewed, today, withStatus } from './job'
 import { greetingFor, isAnybody, letterGaps, letterText } from './letter'
+import { resignation } from './leaving'
 import { isFinished } from './letterReuse'
-import { signedName } from './name'
+import { oneStop, signedName } from './name'
 import { refereesOf } from './referees'
 import type { JobInfo, ResumeDoc } from './types'
 import { clock } from './when'
 
 /** What to write to them: the application itself, by email or in a chat, after a week of silence, before and after an interview, who can tell
- *  more, the four answers to an offer, and to step back. */
-export type NoteKind = 'apply' | 'chat' | 'follow-up' | 'confirm' | 'thanks' | 'references' | 'accept' | 'time' | 'more' | 'decline' | 'withdraw'
+ *  more, the four answers to an offer, to step back, and after a no. Two go to somebody else: whoever can put in a word
+ *  there, and the present employer. */
+export type NoteKind = 'apply' | 'chat' | 'referral' | 'follow-up' | 'confirm' | 'thanks' | 'references' | 'accept' | 'time' | 'more' | 'decline' | 'withdraw' | 'feedback' | 'resign'
 /** On a button. */
-export const NOTES: Record<NoteKind, string> = { apply: 'Apply', chat: 'Apply', 'follow-up': 'Ask for news', confirm: 'Confirm', thanks: 'Say thanks', references: 'References', accept: 'Accept', time: 'Ask for time', more: 'Ask for more', decline: 'Decline', withdraw: 'Withdraw' }
+export const NOTES: Record<NoteKind, string> = { apply: 'Apply', chat: 'Apply', referral: 'Ask for a referral', 'follow-up': 'Ask for news', confirm: 'Confirm', thanks: 'Say thanks', references: 'References', accept: 'Accept', time: 'Ask for time', more: 'Ask for more', decline: 'Decline', withdraw: 'Withdraw', feedback: 'Write back', resign: 'Write your resignation' }
 
 /** What there is to write at this point, the likeliest first. */
 export function noteKinds(job: JobInfo, now = new Date()): NoteKind[] {
   if (job.status === 'sent') return ['follow-up', 'withdraw']
   if (job.status === 'offer') return ['accept', 'time', 'more', 'decline']
+  if (job.status === 'closed') return job.sent ? ['feedback'] : []
   if (job.status !== 'interview') return []
   if (interviewed(job, now)) return hasFollowed(job, now) ? ['follow-up', 'references', 'withdraw'] : ['thanks', 'follow-up', 'references', 'withdraw']
   return !job.interview ? ['confirm', 'thanks', 'references', 'withdraw'] : job.interview === today(now) ? ['thanks', 'references', 'withdraw'] : ['confirm', 'references', 'withdraw']
@@ -50,6 +53,12 @@ function chatTo(doc: ResumeDoc): string {
 
 /** A short email about an application, ready to send but for its [gaps]. `answers` are your own to what forms ask. */
 export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = []): Note {
+  const n = written(kind, doc, answers)
+  // The one to apply with can be a letter of their own.
+  return kind === 'apply' || kind === 'chat' ? n : { ...n, body: oneStop(n.body) }
+}
+
+function written(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[]): Note {
   const { job, letter, data } = doc
   const role = job?.role.trim() ?? ''
   const company = job?.company.trim() ?? ''
@@ -62,7 +71,7 @@ export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = [])
   // Nobody writes "Dear Harbor House" or "To Whom It May Concern" to somebody they have met.
   const nobody = isAnybody(named) || letterGaps(named).length > 0 || (company !== '' && mentions(named, company).length > 0)
   const met = daysSince(job?.interview ?? '')
-  const first = ['apply', 'chat'].includes(kind) || (['follow-up', 'withdraw'].includes(kind) && !job?.interview)
+  const first = ['apply', 'chat'].includes(kind) || (['follow-up', 'withdraw', 'feedback'].includes(kind) && !job?.interview)
   const hello = named && !/hiring manager/i.test(named) && (first ? !letterGaps(named).length : !nobody) ? named : ''
   const name = signedName(data.basics.name)
   const phone = data.basics.phone.trim()
@@ -91,6 +100,27 @@ export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = [])
         ? [[letterText(doc).trim(), phone].filter(Boolean).join('\n'), details].filter(Boolean).join('\n\n')
         : [hello || (from ? `Dear ${from},` : 'Dear Hiring Manager,'), draftMail(data, { company, role, post: job?.post ?? '' }, undefined, details), sign].join('\n\n')
     }
+  }
+  // Neither goes to the employer, so their address has no place in it.
+  if (kind === 'referral') {
+    const link = job?.link.trim()
+    const known = referenceIn(job?.post ?? '')
+    const about = draftMe(data)
+    return {
+      to: '',
+      subject: `Could you refer me?${role ? ` ${role}` : ''}${company ? `${role ? ' at' : ''} ${company}` : ''}`,
+      body: [
+        'Hi [name],',
+        `I hope you are well. I would like to apply for ${post}${known && !role.includes(known) ? ` (job number ${known})` : ''}. Would you be willing to refer me?`,
+        `${about ? `${about} ` : ''}My resume is attached${link ? `, and here is the post:\n${link}` : '.'}`,
+        'If somebody else is the better person to ask, I would be glad of a name. Thank you either way.',
+        name
+      ].filter(Boolean).join('\n\n')
+    }
+  }
+  if (kind === 'resign') {
+    const { subject, body } = resignation(data, answers, doc.page?.paper === 'a4')
+    return { to: '', subject, body: ['Dear [your manager],', ...body, sign].join('\n\n') }
   }
   /** "Tuesday, January 6 at 2:30 PM" */
   const when = (): string => {
@@ -130,6 +160,13 @@ export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = [])
       subject: 'Your offer',
       body: [`${offered} I enjoyed getting to know you and the team.`, 'After careful thought I have decided not to accept. It was not an easy decision, and I am grateful for the time you gave me.', 'I wish you all the best, and hope our paths cross again.']
     },
+    feedback: {
+      subject: 'Thank you for letting me know',
+      body: [
+        `Thank you for letting me know, and for ${job?.interview ? `talking with me about ${post}. I enjoyed getting to know you and the team.` : `the time you gave my application for ${post}.`}`,
+        `If you can spare a line on what would have made ${job?.interview ? 'me' : 'it'} a stronger choice, I would be glad to hear it. And if something similar opens up, please keep me in mind.`
+      ]
+    },
     withdraw: {
       subject: 'Withdrawing my application',
       body: [`I would like to withdraw my application for ${post}.`, 'Thank you for considering me and for your time. I wish you every success in finding the right person.']
@@ -140,7 +177,7 @@ export function note(kind: NoteKind, doc: ResumeDoc, answers: FormAnswer[] = [])
     return {
       to: to || (applyAddress(job?.post ?? '') ?? ''),
       subject: `${other.subject}${role ? `: ${role}` : ''}`,
-      body: [hello || (kind === 'withdraw' && !job?.interview ? 'Dear Hiring Manager,' : 'Dear [Name],'), ...other.body, sign].join('\n\n')
+      body: [hello || (/^(?:withdraw|feedback)$/.test(kind) && !job?.interview ? 'Dear Hiring Manager,' : 'Dear [Name],'), ...other.body, sign].join('\n\n')
     }
   const body =
     kind === 'thanks'

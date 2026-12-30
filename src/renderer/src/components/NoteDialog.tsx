@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, CircleAlert, Copy, Mail, MessageCircle } from 'lucide-react'
 import { answersKept, asksAgain } from '../../../shared/resume/askedFor'
 import { helpWith, howToApply } from '../../../shared/resume/howToApply'
+import { jobNow } from '../../../shared/resume/leaving'
 import { letterGaps } from '../../../shared/resume/letter'
 import { chatWhole, firstGap, note, noteKinds, NOTES, type Note, type NoteKind } from '../../../shared/resume/note'
 import { refereesOf } from '../../../shared/resume/referees'
 import { newId, type ResumeDoc } from '../../../shared/resume/types'
 import { forgetLeft, leave, leftIn } from '../lib/left'
-import { Dialog, FileChip, Segmented, Spinner, StartOver, Switch } from './ui'
+import { Dialog, FileChip, Segmented, Spinner, StartOver, Switch, useCopy } from './ui'
 
 /** The file that goes with a message: a PDF, or a Word file where they ask for `word`. */
 export interface Attachment {
@@ -28,6 +29,7 @@ export interface Attachment {
 const TITLES: Record<NoteKind, string> = {
   apply: 'Apply by email',
   chat: 'Apply on WhatsApp',
+  referral: 'Ask for a referral',
   'follow-up': 'Follow up',
   confirm: 'Confirm the interview',
   thanks: 'Thank-you note',
@@ -36,7 +38,9 @@ const TITLES: Record<NoteKind, string> = {
   time: 'Ask for time to decide',
   more: 'Ask for more',
   decline: 'Decline the offer',
-  withdraw: 'Withdraw your application'
+  withdraw: 'Withdraw your application',
+  feedback: 'Write back after a no',
+  resign: 'Your resignation'
 }
 
 const helloOf = (body: string): string => body.split('\n')[0]
@@ -91,7 +95,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   }
   const [app, setApp] = useState({ name: '', attaches: true })
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [copied, copyText] = useCopy(onError)
   const to = useRef<HTMLInputElement>(null)
   const subject = useRef<HTMLInputElement>(null)
   const text = useRef<HTMLTextAreaElement>(null)
@@ -108,7 +112,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   const [keep, setKeep] = useState(true)
   const [mine, setMine] = useState(false)
   useEffect(() => {
-    if (!again || kept) return
+    if (!(again || first === 'resign') || kept) return
     const plain = made.body
     void window.api.answers().then((answers) => {
       if (!answers.length) return
@@ -146,6 +150,7 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   }
   useEffect(() => void window.api.mailApp().then(setApp, () => {}), [])
   const company = doc.job?.company.trim()
+  const about = kind === 'resign' ? jobNow(doc.data) : null
   const send = (how: Promise<unknown>): void =>
     void how.then(() => {
       sent.current = true
@@ -166,17 +171,13 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
   }
   const copy = (): void => {
     keepAnswers()
-    const done = navigator.clipboard.writeText(v.body)
-    if (!attach) return send(done)
-    void done.then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    }, onError)
+    if (!attach) return send(navigator.clipboard.writeText(v.body))
+    void copyText(v.body)
   }
   return (
     <Dialog
       title={TITLES[kind]}
-      subtitle={[doc.job?.role.trim(), company].filter(Boolean).join(', ')}
+      subtitle={(about ? [about.title, about.company] : [doc.job?.role.trim(), company]).filter(Boolean).join(', ')}
       width="max-w-xl"
       onClose={onClose}
       footer={
@@ -272,6 +273,8 @@ export function NoteDialog({ kind: first, doc, attach, onSent, onError, onClose 
             {refereesOf(doc.data).length ? 'From the “References” section of this resume.' : 'Tip: put them in a “References” section and hide it from the resume. The next time they are filled in for you.'} Let them know first that somebody may call.
           </p>
         )}
+        {kind === 'referral' && <p className="text-xs leading-relaxed text-fg-muted">To somebody you know there. For LinkedIn or WhatsApp, press Copy and drag the file into the chat.</p>}
+        {kind === 'resign' && <p className="text-xs leading-relaxed text-fg-muted">Send it once the new contract is signed, and tell your manager in person first.</p>}
         {(kind === 'decline' || kind === 'withdraw') && <p className="text-xs text-fg-muted">{company || 'It'} then moves to “Closed”.</p>}
       </div>
     </Dialog>

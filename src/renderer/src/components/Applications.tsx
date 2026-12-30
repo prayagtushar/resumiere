@@ -222,7 +222,7 @@ export function Applications(p: Props) {
                           </button>
                         )}
                         {/* Nothing to do now, but there may be something to say. */}
-                        {(r.job.status === 'sent' || r.job.status === 'interview') && !needsFollowUp(r.job) && !(interviewed(r.job) && !hasFollowed(r.job)) && (
+                        {(r.job.status === 'sent' || r.job.status === 'interview' || r.job.status === 'closed') && noteKinds(r.job).length > 0 && !needsFollowUp(r.job) && !(interviewed(r.job) && !hasFollowed(r.job)) && (
                           <button className="btn btn-icon h-7 w-7 shrink-0 text-fg-muted" title="Write to them" aria-label={`Write to ${r.job.company || r.file}`} onClick={() => writeTo(r)}>
                             <Mail size={13} />
                           </button>

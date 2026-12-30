@@ -176,7 +176,7 @@ What you'll do:
 describe('the last day to apply, said the Indian way', () => {
   it('is read, and other days are not', () => {
     for (const l of ['Last date: 10/01/2027', 'Last date of application is 10th January 2027', 'Last date for submission of application: 10-01-2027', 'Apply on or before 10 Jan 2027', 'Last Date to Register - 10 January 2027']) expect(day(`Clerk\nCedar Bank\n\n${l}`), l).toBe('2027-01-10')
-    for (const l of ['Walk-in date: 10 January 2027', 'Age as on 10.01.2027', 'The last day of employment is 10 January 2027']) expect(day(l), l).toBe('')
+    for (const l of ['Age as on 10.01.2027', 'The last day of employment is 10 January 2027']) expect(day(l), l).toBe('')
   })
 })
 
@@ -224,4 +224,26 @@ describe('what Indian posts ask for by name', () => {
     expect(asked('Bank Teller\nHarbor Bank\n\nYou will tally cash drawers at the end of the day.')).not.toContain('Tally')
     expect(asked('Requirements:\n- Knowledge of TDS and pH of drinking water')).not.toContain('TDS')
   })
+})
+
+describe('the last day of a walk-in', () => {
+  it.each([
+    ['Walk-in Date: 2 Jan 2027\nTime: 10 AM to 4 PM\nVenue: 12, Lake Road, Pune', '2027-01-02'],
+    ['WALK IN 2nd Jan 2027 (10 A.M TO 1.00 P.M)', '2027-01-02'],
+    ['Candidates can attend the walk in at our office. Date: 30.12.2026 to 5.1.2027 Time: 10am to 4pm', '2027-01-05'],
+    ['Please come directly for the walk-in. Date: 30.12.2026 (Wednesday) and 02.01.2027 (Saturday), 10 am', '2027-01-02'],
+    ['Walk-in interviews from 30th December to 2nd January', '2027-01-02'],
+    ['Walkin 28th, 29th & 30th Dec 2026, 10 am onwards', '2026-12-30'],
+    // A poster, as the Mac reads it: the little calendar became a number.
+    [`WALK-IN DRIVE\nMeridian Precision Pvt. Ltd.\n${'CNC machining for the auto industry. '.repeat(7)}\nSalary: 18,000 - 26,000 per month\n17 Date: 11 Jan to 13 Jan 2027\nTime: 10 AM to 4 PM`, '2027-01-13'],
+    // The last day to apply is said, so that is it.
+    ['Last date to apply: 9 January 2027. Walk-in on 2 January 2027', '2027-01-09']
+  ])('%s', (post, last) => expect(day(post)).toBe(last))
+  it.each([
+    'Walk-in, Monday to Saturday between 10 am and 4 pm.',
+    'Walk-in for the 2026 batch only, joining on 4 January 2027',
+    'Clean the walk-in cooler every evening. New shifts from 4 January 2027',
+    'Long periods of walking and standing.\nPosted on 27/12/2026',
+    `Shift Lead\n${'We sell tools. '.repeat(20)}\nDate: 4 January 2027`
+  ])('none in: %s', (post) => expect(day(post)).toBe(''))
 })

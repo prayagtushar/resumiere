@@ -107,7 +107,8 @@ const NOT_HEADING = '\u2060'
 const SEAM = '\u2063'
 /** Ends a line that is a heading, whatever it says: a Word file tells by its styles, or by how the line is set. */
 const IS_HEADING = '\u2062'
-const unmarked = (s: string): string => s.replace(/[\u2060\u2062\u2063]/g, '')
+/** Without those marks, for whoever reads the text as it is. */
+export const unmarked = (s: string): string => s.replace(/[\u2060\u2062\u2063]/g, '')
 
 const clean = (s: string): string =>
   unmarked(s)

@@ -2,6 +2,7 @@
  *  with files in memory. */
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FormsContent } from '../src/shared/ipc'
 import type { JobInfo, ResumeDoc } from '../src/shared/resume/types'
 import { at, button, click, dialog, file, key, launch, open, person, rename, ROOT, row, saved, sleep, state, stop, titled, toast, type, until, wait, type World } from './helpers/app'
 
@@ -135,6 +136,80 @@ describe('what is asked about one application is answered for that one', () => {
     expect(mailed[2].slice(1, 3)).toEqual(['Dana Whitlock Resume – Cedar Bakery', 'jobs@harborpoint.example'])
     expect(mailed[2][5]).toBeUndefined()
     expect(toast()).toContain('with the PDF attached')
+  })
+
+  it('a referral goes to somebody they know, with the resume, and is no application yet', async () => {
+    const mailed: unknown[][] = []
+    const w = await launch({ [H]: harbor({ link: 'https://harborpoint.example/4471' }) }, H, { over: () => ({ mailPdf: async (...a: unknown[]) => (mailed.push(a), true) }) })
+    await w.menu('job-match')
+    await click('Ask for a referral')
+    await until(() => !!dialog())
+    // Not the address in the post.
+    expect(dialog()!.querySelector<HTMLInputElement>('input[type=email]')!.value).toBe('')
+    const words = dialog()!.querySelector('textarea')!
+    expect(words.value).toMatch(/^Hi \[name\],[^]*https:\/\/harborpoint\.example\/4471/)
+    await type(words, words.value.replace('[name]', 'Ben'))
+    await click(/Open in Mail/, dialog()!)
+    await until(() => mailed.length > 0 && !dialog())
+    expect(mailed[0].slice(1, 4)).toEqual(['Dana Whitlock Resume – Harbor Point', '', 'Could you refer me? Night Shift Supervisor at Harbor Point'])
+    expect(mailed[0][4]).toMatch(/^Hi Ben,/)
+    expect(toast()).toBe('Your email is open, with the PDF attached.')
+    expect(saved(w, H).job!.status).toBe('preparing')
+  })
+
+  it('a no can be answered from the list, and there is nothing to answer where nothing was sent', async () => {
+    const w = await launch({ [H]: harbor({ status: 'closed', sent: '2026-12-01' }), [C]: file({ ...JSON.parse(cedar), job: { ...JSON.parse(cedar).job, status: 'closed', sent: '', interview: '' } }) }, H)
+    await w.menu('applications')
+    await wait(60)
+    expect(button('Write to Cedar Bakery')).toBeUndefined()
+    await click('Write to Harbor Point')
+    expect(dialog()!.textContent).toContain('Write back after a no')
+    expect(dialog()!.querySelector('textarea')!.value).toContain('please keep me in mind')
+  })
+
+  it('a resignation follows a yes: to nobody at the new place, with the notice they told before', async () => {
+    const mailed: unknown[][] = []
+    const over = (): Record<string, unknown> => ({ writeMail: async (...a: unknown[]) => void mailed.push(a), answers: async () => [{ id: '1', ask: 'Notice period', say: '30 days' }] })
+    const w = await launch({ [H]: harbor({ status: 'offer', sent: '2026-12-01', notes: 'ana@harborpoint.example' }) }, H, { over })
+    await w.menu('job-match')
+    await click('Accept')
+    await click(/Open in Mail/, dialog()!, 60)
+    await until(() => !dialog())
+    expect(mailed[0][0]).toBe('ana@harborpoint.example')
+    expect(toast()).toContain('Congratulations')
+    await click('Write your resignation', document.querySelector('.anim-toast')!)
+    await until(() => /30 days/.test(dialog()?.querySelector('textarea')?.value ?? ''))
+    expect(dialog()!.textContent).toContain('Warehouse Supervisor, Alder & Finch')
+    expect(dialog()!.textContent).not.toContain('Harbor Point')
+    await click(/Open in Mail/, dialog()!, 60)
+    expect(mailed[1].slice(0, 2)).toEqual(['', 'My resignation'])
+    expect(mailed[1][2]).toMatch(/With my notice period of 30 days, my last working day will be \w+ \d+, 20\d\d\./)
+    expect(mailed[1][2]).not.toContain('Harbor')
+    // It stays within reach as long as there is an offer.
+    await until(() => !dialog())
+    expect(button('Write your resignation', document.querySelector('[data-testid="also"]')!)).toBeTruthy()
+    expect(saved(w, H).job!.status).toBe('offer')
+  })
+
+  it('the window for online forms has what an answer is written from, and never their number', async () => {
+    const shown: FormsContent[] = []
+    const over = (): Record<string, unknown> => ({ showPieces: async (c: FormsContent) => (shown.push(c), true) })
+    await launch({ [H]: harbor({ post: 'Shift Lead\n\nPlease answer the questions in your own words, without the use of AI tools.\nCall (503) 555-0199.' }) }, H, { over, settings: { memory: ['Has a forklift license.'] } }).then((w) => w.menu('forms'))
+    await until(() => shown.length > 0)
+    const { knows } = shown.at(-1)!
+    expect(knows).toMatchObject({ company: 'Harbor Point', role: 'Night Shift Supervisor', contact: ['dana@mail.example', '(503) 555-0148'] })
+    expect(knows!.resume).toContain('Lead 14 pickers')
+    expect(knows!.resume).not.toContain('555-0148')
+    expect(knows!.rules).toContain('Has a forklift license.')
+    expect(knows!.ai.map((d) => d.says)).toEqual(['Please answer the questions in your own words, without the use of AI tools.'])
+    await stop()
+    for (const aiProvider of ['none', '', 'apple']) {
+      shown.length = 0
+      await launch({ [H]: harbor() }, H, { over, settings: { aiProvider } }).then((w) => w.menu('forms'))
+      await until(() => shown.length > 0)
+      expect(shown.at(-1)!.knows, aiProvider).toBeUndefined()
+      await stop()
+    }
   })
 
   it('a note typed in Job match stays when the status is changed in the list right after', async () => {

@@ -20,7 +20,7 @@ import type { FindStep } from './components/form/FindBar'
 import type { FormatMark } from './components/form/RichText'
 import { FontPanel } from './components/FontPanel'
 import { SettingsDialog } from './components/SettingsDialog'
-import { AssistantPane } from './components/AssistantPane'
+import { AssistantPane, PRACTICE } from './components/AssistantPane'
 import { ReviewPane, type ReviewTab } from './components/ReviewPane'
 import type { Does } from './components/PostSays'
 import { CommandPalette, type Command } from './components/CommandPalette'
@@ -31,7 +31,7 @@ import { NoteDialog, type Attachment } from './components/NoteDialog'
 import { useResumes } from './hooks/useResumes'
 import { useDetails, type Asked } from './hooks/useDetails'
 import { calledDetails, outdated, withDetails, type Detail } from '../../shared/resume/details'
-import { afterNote, type NoteKind } from '../../shared/resume/note'
+import { afterNote, NOTES, type NoteKind } from '../../shared/resume/note'
 import { NewApplication, type NewApplicationInput } from './components/NewApplication'
 import { POST_FILE } from './components/PostBox'
 import { closingDay, isJobPost, justPost, readPost } from '../../shared/resume/readPost'
@@ -55,7 +55,7 @@ import { addSkill } from '../../shared/resume/addSkill'
 import { useCompile, type CompileStatus } from './hooks/useCompile'
 import { gotJob, quoted, Segmented, Spinner, useExit, useMenu } from './components/ui'
 import { jobLink, kin, sentPost, withPost, type PagePost } from './lib/postPage'
-import { aiOff, aiReady, chooseAi, keepRules } from './lib/ai'
+import { aiOff, aiReady, chooseAi, heldNow, keepRules, rulesNow } from './lib/ai'
 import { keptMoves, newAt } from './lib/chats'
 import { addFormer, formerJobs, keepFormer } from './lib/former'
 import { useProofs } from './lib/proofs'
@@ -115,6 +115,8 @@ import {
 import type { PageSetup } from '../../shared/resume/types'
 import { IMPORTS, OPENS, OWN_COPY, UNLISTED, type FileNode, type FormsContent, type ImportFile, type MacModel, type MenuCommand, type OpenedFile, type Settings, type TemplateInfo, type Workspace, type WorkspaceOp } from '../../shared/ipc'
 import { newId, type FontChoice, type JobInfo, type Letter, type ResumeData, type ResumeDoc } from '../../shared/resume/types'
+import { jobNow } from '../../shared/resume/leaving'
+import { oneStop } from '../../shared/resume/name'
 import { gapsIn, letterGaps, letterText, renderLetter } from '../../shared/resume/letter'
 import { putIn } from '../../shared/resume/ownLines'
 import { employersOf, formerOf, goesAlong, isFinished, isWritten, slipIn, strayInResume, withoutFormer, type Former } from '../../shared/resume/letterReuse'
@@ -125,7 +127,7 @@ import { fileText, parseResume, resumeLosses } from '../../shared/resume/parse'
 import { applyTextEdit } from '../../shared/resume/applyEdit'
 import { carryOutAll, inLetter, placeOf, rulesText, type Edit as AssistantEdit } from '../../shared/resume/assist'
 import { bulletPlace, linesPrinting, movedPlace, place } from '../../shared/resume/places'
-import { helpWith, type Demand, type Help } from '../../shared/resume/howToApply'
+import { helpWith, howToApply, type Demand, type Help } from '../../shared/resume/howToApply'
 import { refereesOf } from '../../shared/resume/referees'
 import { renderReferences } from '../../shared/resume/references'
 import { SMALL_OVERFLOW_LINES, canFit, contentChecks, layoutChecks, type Check as ResumeCheck, type PdfLayout } from '../../shared/resume/checks'
@@ -135,7 +137,7 @@ import { askToSave, confirm } from './lib/confirm'
 import { beyondPage, forgetKept, isSaved, keep, readKept, savesItself, type Kept } from './lib/kept'
 import { pdfText, pictureText, type FileText as Read } from './lib/pdfText'
 import { textOf } from './lib/pasted'
-import { fromLinkedInPage, wordHeadings } from '../../shared/resume/importer'
+import { fromLinkedInPage, unmarked, wordHeadings } from '../../shared/resume/importer'
 
 const LAST_KEY = 'rb-last-files'
 type LastFiles = { global?: string; byRoot?: Record<string, string> }
@@ -457,9 +459,27 @@ export default function App(): React.JSX.Element {
     setNote({ kind, doc: withoutFormer(about, at === doc?.path ? formerNow.current : at ? formerJobs(at) : []), sent })
     setDialog('note')
   }
+  const resign = (about: ResumeDoc): void => writeNote('resign', about, () => undefined)
   const getReady = (about: ResumeDoc, keep: (job: JobInfo) => void, at = doc?.path): void => {
     setInterview({ doc: about, keep, at })
     setDialog('interview')
+  }
+  /** The questions one after the other in the chat, where the resume for that job is. */
+  const practice = async (): Promise<void> => {
+    const at = interview?.at ?? doc?.path
+    setDialog(null)
+    if (at && at !== doc?.path) {
+      if (!(await confirmDiscard())) return
+      try {
+        // Behind the note that was typed last, which is still on its way into that file.
+        loadFile(await inTurn(() => window.api.openPath(at)))
+      } catch (e) {
+        return notify(String(e), true)
+      }
+    }
+    setView('doc')
+    setAsked({ text: PRACTICE, ...(at && { on: at }) })
+    setPane('assistant')
   }
   const readyHere = (): void => {
     const write = jobHere()
@@ -490,7 +510,7 @@ export default function App(): React.JSX.Element {
       .catch((e) => String(e) !== 'Error: cancelled' && notifyRef.current(String(e), true))
   const notifyRef = useRef<(m: string, e?: boolean) => void>(() => {})
   const notify = useCallback((msg: string, how: boolean | 'hint' = false, action?: Answer) => {
-    const t: Toast = { msg: msg.replace(/(\p{L})'(?=\p{L})/gu, '$1’'), kind: how === true ? 'error' : how || 'done', action }
+    const t: Toast = { msg: oneStop(msg).replace(/(\p{L})'(?=\p{L})/gu, '$1’'), kind: how === true ? 'error' : how || 'done', action }
     setToast(t)
     // Long enough to be read.
     if (how !== true) window.setTimeout(() => dismissToast(t), Math.max(action ? 7000 : 3500, msg.length * 65))
@@ -787,11 +807,12 @@ export default function App(): React.JSX.Element {
       setDialog('import')
     }
     if (!isPost && (file.kind === 'json' || !isJobPost(said.text))) return asResume()
-    if (!window.dispatchEvent(new CustomEvent(POST_FILE, { cancelable: true, detail: said.text }))) return
+    const post = unmarked(said.text)
+    if (!window.dispatchEvent(new CustomEvent(POST_FILE, { cancelable: true, detail: post }))) return
     const reads = `${file.name} reads like a job post.`
     const other = { label: 'It’s a resume', run: asResume }
     if (!resume && !onlyResumes.length) return notify(`${reads} Write or import your resume first, then apply with a copy of it.`, 'hint', other)
-    await startApplication('', justPost(said.text))
+    await startApplication('', justPost(post))
     notify(reads, 'hint', other)
   }
   const importRef = useRef(beginImport)
@@ -1023,8 +1044,9 @@ export default function App(): React.JSX.Element {
     const now = (slip.about === 'role' ? job.role : job.company).trim()
     return meansIt(slip.says, `The letter ${slip.says}.\n\n${slip.before ? `This one is for ${now || 'another company'} now` : `That is another application${now ? `; this one is for ${now}` : ''}`}.`)
   }
-  /** The application as an email, or in a WhatsApp chat, for employers who ask for that. */
-  const applyBy = async (kind: 'apply' | 'chat'): Promise<void> => {
+  /** The application as an email, or in a WhatsApp chat, for employers who ask for that; or the resume to somebody who works
+   *  there. */
+  const applyBy = async (kind: 'apply' | 'chat' | 'referral'): Promise<void> => {
     if (!resume) return notify('This needs a resume made with the form.', 'hint')
     if (!(await resumeReady()) || (kind === 'apply' && isFinished(resume.letter) && !(await letterReady()))) return
     setNote({ kind, doc: withoutFormer({ ...resume, job }, formerNow.current), on: doc?.key, sent: () => undefined })
@@ -1050,14 +1072,14 @@ export default function App(): React.JSX.Element {
     return wordMade.current.file
   }
   /** The file that goes with it: the PDF, or Word for who asks for that. */
-  const attachment = (docId: string): Attachment => {
+  const attachment = (docId: string, kind: NoteKind): Attachment => {
     const called = sentAs('Resume')
     const give = async (word: boolean, to: (file?: Uint8Array) => Promise<void>): Promise<boolean> => {
       if (!word && !(await drawnNow(finishPdf, 'Share'))) return false
       await to(word ? await asWord() : undefined)
       return true
     }
-    const opened = (msg: string): void => (isApplication(job) && job.status === 'preparing' ? askSent(msg) : notify(msg))
+    const opened = (msg: string): void => (kind !== 'referral' && isApplication(job) && job.status === 'preparing' ? askSent(msg) : notify(msg))
     const what = (word: boolean): string => (word ? 'Word file' : 'PDF')
     return {
       name: called,
@@ -1092,7 +1114,9 @@ export default function App(): React.JSX.Element {
       name,
       groups: [...formPieces(from.data), ...(letter ? [{ title: 'Cover letter', items: [{ small: [], long: [{ label: 'Cover letter', text: letter }] }] }] : []), ...profilePieces(from.data)],
       text: toPlainText(from.data),
-      files: doc && pdf ? [{ docId: doc.key, name: sentAs('Resume') }] : []
+      files: doc && pdf ? [{ docId: doc.key, name: sentAs('Resume') }] : [],
+      ...(others.length > 0 && { slips: { job: { company: job.company, role: job.role, post: jd }, others, data: from.data } }),
+      ...(aiReady(settings) && { knows: { resume: aiResume, post: jd, company: job.company, role: job.role, rules: rulesNow(), ...heldNow(), ai: howToApply(jd).filter((d) => d.about === 'ai') } })
     }
   }
   const formsOpen = useRef(false)
@@ -1124,7 +1148,7 @@ export default function App(): React.JSX.Element {
     if (!formsOpen.current) return
     const t = window.setTimeout(() => void fillForms(false).catch(() => {}), 500)
     return () => window.clearTimeout(t)
-  }, [resume, formBackup, name, !!pdf])
+  }, [resume, formBackup, name, !!pdf, jd, settings])
   /** Back from filling in a form: the tracker should know if it went out. */
   const formsClosed = useRef((_used: boolean): void => {})
   formsClosed.current = (used) => {
@@ -1376,22 +1400,28 @@ export default function App(): React.JSX.Element {
     }
   })
 
-  // With nothing open, ⌘V imports: a file copied in Finder, a screenshot, or the text of a resume.
+  // With nothing open, ⌘V imports: a file copied in Finder, a screenshot, or the text of a resume. Where a job post goes,
+  // the picture of one is read: many are passed on as that.
   const startShown = useRef(false)
   startShown.current = !doc && view === 'doc'
   useEffect(() => {
     const here = (e: Event): boolean => startShown.current && !dialogRef.current && !ownUndo(e.target as HTMLElement)
-    // WebKit only pastes outside a text box where this says so.
-    const before = (e: Event): void => void (here(e) && e.preventDefault())
+    const forPost = (e: Event): boolean => !!(e.target as HTMLElement).closest?.('[data-post]')
+    // WebKit only pastes outside a text box, or a picture into one, where this says so.
+    const before = (e: Event): void => void ((here(e) || forPost(e)) && e.preventDefault())
     const paste = (e: ClipboardEvent): void => {
-      if (!here(e) || !e.clipboardData) return
-      e.preventDefault()
+      const post = forPost(e)
+      if (!(post || here(e)) || !e.clipboardData) return
       const { files, ...data } = { files: [...e.clipboardData.files], html: e.clipboardData.getData('text/html'), text: e.clipboardData.getData('text/plain') }
+      // Words go in as they are. With a file comes its name at most.
+      if (post && (!files.length || data.html || data.text.trim().includes('\n'))) return
+      e.preventDefault()
       runSafe(async () => {
         const path = (await window.api.pasteboardFiles()).find((p) => IMPORTS.test(p))
-        if (path) return importRef.current(await window.api.importDropped(path))
+        if (path) return importRef.current(await window.api.importDropped(path), post || undefined)
         const picture = files.find((f) => f.type.startsWith('image/'))
-        if (picture) return importRef.current({ kind: 'image', name: 'Pasted picture', bytes: new Uint8Array(await picture.arrayBuffer()) })
+        if (picture) return importRef.current({ kind: 'image', name: 'Pasted picture', bytes: new Uint8Array(await picture.arrayBuffer()) }, post || undefined)
+        if (post) return notify('That can’t be read. Paste the text of the post, a picture of it, or its link.', 'hint')
         const text = (data.html && textOf(data.html)) || data.text
         if (text.split(/\s+/).length < 20) return notify('Copy the whole text of a resume first, then paste it here.', 'hint')
         await importRef.current({ kind: 'docx', name: 'Pasted text', text })
@@ -2420,10 +2450,10 @@ export default function App(): React.JSX.Element {
     }
   }
   /** A yes to one is a no to the others. */
-  const onAccepted = (mine: JobInfo | undefined): void => {
-    const open = applications.filter(({ job: j }) => /^(?:sent|interview|offer)$/.test(j.status) && !(j.company === mine?.company && j.role === mine?.role)).length
+  const onAccepted = (mine: ResumeDoc): void => {
+    const open = applications.filter(({ job: j }) => /^(?:sent|interview|offer)$/.test(j.status) && !(j.company === mine.job?.company && j.role === mine.job?.role)).length
     const said = `Congratulations on the new job!${open ? ` ${open === 1 ? 'One other application is' : `${open} other applications are`} still open. A short message withdraws ${open === 1 ? 'it' : 'them'}.` : ''}`
-    if (!open || view === 'applications') return notify(said)
+    if (!open || view === 'applications') return notify(said, false, jobNow(mine.data) ? { label: NOTES.resign, run: () => resign(mine) } : undefined)
     ask(said, { label: 'Show applications', run: () => setView('applications') }, { label: 'Later', run: () => undefined })
   }
   const newApplication = async (input: NewApplicationInput): Promise<void> => {
@@ -2744,6 +2774,8 @@ export default function App(): React.JSX.Element {
     ...(aiOff(settings) ? [] : [{ id: 'ask', group: 'Go to', label: 'Assistant: say what to change', hint: '⌘5', icon: <MessageSquareText size={14} />, keywords: 'chat ai question help coach instructions memory rules', run: () => setPane('assistant') }]),
     ...(resume ? [{ id: 'email', group: 'File', label: 'Apply by email…', icon: <Mail size={14} />, keywords: 'send mail message attach address recruiter hr', run: applyByMail }, { id: 'chat', group: 'File', label: 'Apply on WhatsApp…', icon: <MessageCircle size={14} />, keywords: 'send chat message phone number recruiter hr', run: () => applyBy('chat') }] : []),
     ...(resume && isApplication(job) ? [{ id: 'interview', group: 'Go to', label: 'Get ready for the interview', icon: <MessagesSquare size={14} />, keywords: 'prepare questions answers', run: () => getReady({ ...resume, job }, setJob) }] : []),
+    ...(resume && isApplication(job) ? [{ id: 'referral', group: 'File', label: 'Ask for a referral…', icon: <Users size={14} />, keywords: 'refer friend colleague employee contact recommend', run: () => applyBy('referral') }] : []),
+    ...(resume && jobNow(resume.data) ? [{ id: 'resign', group: 'File', label: 'Write your resignation…', icon: <Mail size={14} />, keywords: 'resign quit leave job notice period last day letter', run: () => resign({ ...resume, job }) }] : []),
     { id: 'underline', group: 'Edit', label: underline ? 'Don’t underline mistakes while writing' : 'Underline mistakes while writing', icon: <ListChecks size={14} />, keywords: 'spell check spelling typo dictionary grammar red', run: () => setUnderline((v) => !v) },
     { id: 'spell-reset', group: 'Edit', label: `Forget ignored spellings (${learned.length})`, icon: <ListChecks size={14} />, keywords: 'spell dictionary', run: () => { setLearned([]); try { localStorage.removeItem('rb-spell-ignore') } catch {} } },
     { id: 'check-updates', group: 'App', label: 'Check for updates…', icon: <Download size={14} />, keywords: 'update version upgrade', run: () => actions.current['check-updates']() },
@@ -3268,6 +3300,7 @@ export default function App(): React.JSX.Element {
                   onSent={markSent}
                   onInterview={() => resume && readyHere()}
                   onWrite={(kind) => {
+                    if (kind === 'referral') return runSafe(() => applyBy(kind))
                     const write = jobHere()
                     if (resume) writeNote(kind, { ...resume, job }, (sent) => write(job, afterNote(job, sent)))
                   }}
@@ -3304,6 +3337,7 @@ export default function App(): React.JSX.Element {
                   onAsked={() => setAsked(null)}
                   name={name}
                   main={!resume || !isApplication(job)}
+                  invited={job.status === 'interview'}
                   sent={isApplication(job) && job.status !== 'preparing'}
                   onCopy={resume ? copyThenAsk : undefined}
                   onEdits={doEdits}
@@ -3413,10 +3447,10 @@ export default function App(): React.JSX.Element {
       {dialog === 'fonts' && (
         <FontPanel current={doc?.mode === 'form' ? (resume?.font ?? null) : null} sample={[person || 'Alex Morgan', (resume ?? formBackup?.resume)?.data.basics.headline || 'Office Manager', '2019 – 2026'].join('  ·  ')} onUse={useFontLatest} onClose={() => setDialog(null)} />
       )}
-      {dialog === 'note' && note && (!note.on || note.on === doc?.key) && <NoteDialog kind={note.kind} doc={note.doc} attach={note.on ? attachment(note.on) : undefined} onSent={(kind) => (note.sent(kind), kind === 'accept' && onAccepted(note.doc.job))} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />}
+      {dialog === 'note' && note && (!note.on || note.on === doc?.key) && <NoteDialog kind={note.kind} doc={note.doc} attach={note.on ? attachment(note.on, note.kind) : undefined} onSent={(kind) => (note.sent(kind), kind === 'accept' && onAccepted(note.doc))} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />}
       {dialog === 'interview' && interview && (
         <Suspense fallback={null}>
-          <InterviewDialog doc={interview.doc} onJob={interview.keep} onWrite={(kind, j) => writeNote(kind, { ...interview.doc, job: j }, (sent) => interview.keep(afterNote(j, sent)), interview.at)} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />
+          <InterviewDialog doc={interview.doc} onJob={interview.keep} onWrite={(kind, j) => writeNote(kind, { ...interview.doc, job: j }, (sent) => interview.keep(afterNote(j, sent)), interview.at)} onPractice={aiOff(settings) ? undefined : () => void practice()} onError={(e) => notify(String(e), true)} onClose={() => setDialog(null)} />
         </Suspense>
       )}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} onSaved={setSettings} />}

@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Check, ClipboardList } from 'lucide-react'
 import type { FormAnswer, FormsContent } from '../../../shared/ipc'
+import { strayIn } from '../../../shared/resume/letterReuse'
 import type { Piece } from '../../../shared/resume/pieces'
+import { newId } from '../../../shared/resume/types'
 import { FormAnswers, type Said } from './FormAnswers'
+import { FormQuestion } from './FormQuestion'
 import { FileChip, Segmented } from './ui'
 
 /** The window that floats over the browser while an application form is filled in: the resume in
@@ -90,7 +93,18 @@ export function FormsWindow() {
           onChange={keep}
           onCopy={(a) => void copy(`“${a.ask}”`, a.say, `answer/${a.id}`)}
           tick={(id) => tick(`answer/${id}`)}
-        />
+          stray={(text) => (content.slips ? strayIn(text, content.slips) : null)}
+        >
+          {content.knows && (
+            <FormQuestion
+              key={content.name}
+              knows={content.knows}
+              onCopy={(got) => void copy('the answer', got.say, `asked/${got.say}`)}
+              onKeep={(got) => keep([...answers, { id: newId(), ...got }], { text: 'Saved with your answers' })}
+              ticked={(got) => tick(`asked/${got.say}`)}
+            />
+          )}
+        </FormAnswers>
       ) : (
       <main className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-6 pt-3.5" data-testid="pieces">
         {content.files.length > 0 && (

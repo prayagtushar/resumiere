@@ -27,10 +27,14 @@ interface Props {
   onChange(answers: FormAnswer[], said: Said): void
   onCopy(answer: FormAnswer): void
   tick(id: string): ReactNode
+  /** The employer of another application that a text names. */
+  stray(text: string): string | null
+  /** What comes before them: a question that only this form asks. */
+  children?: ReactNode
 }
 
 /** The user's own answers, beside the resume in the window for online forms. */
-export function FormAnswers({ answers, onChange, onCopy, tick }: Props) {
+export function FormAnswers({ answers, onChange, onCopy, tick, stray, children }: Props) {
   const [open, setOpen] = useState<FormAnswer | null>(null)
   const list = useRef<HTMLElement>(null)
   const isNew = open && !answers.some((a) => a.id === open.id)
@@ -53,13 +57,14 @@ export function FormAnswers({ answers, onChange, onCopy, tick }: Props) {
 
   return (
     <main ref={list} className="min-h-0 flex-1 space-y-2.5 overflow-auto px-4 pb-6 pt-3.5" data-testid="answers">
+      {children}
       {!answers.length && !open && (
         <p className="pb-1 text-[12.5px] leading-relaxed text-fg-muted">Forms ask the same things every time. Keep your answers here and copy them with one click. They stay on this Mac and are never part of a resume.</p>
       )}
-      {answers.map((a) =>
-        open?.id === a.id ? (
-          form
-        ) : (
+      {answers.map((a) => {
+        if (open?.id === a.id) return form
+        const other = stray(a.say)
+        return (
           <div key={a.id} className="relative">
             <button data-answer={a.id} className="piece w-full pr-9" title={`Copy: ${a.ask}`} aria-label={`Copy ${a.ask}: ${a.say}`} onClick={() => onCopy(a)}>
               <span className="block truncate text-[11.5px] text-fg-muted">{a.ask}</span>
@@ -69,9 +74,10 @@ export function FormAnswers({ answers, onChange, onCopy, tick }: Props) {
             <button className="btn absolute right-1 top-1 h-7 w-7 justify-center p-0 text-fg-muted" aria-label={`Change ${a.ask}`} title="Change" onClick={() => setOpen(a)}>
               <Pencil size={12} />
             </button>
+            {other && <p className="mt-1 px-0.5 text-[12px] leading-snug text-warning">Names {other}, which is another application.</p>}
           </div>
         )
-      )}
+      })}
       {isNew && form}
       {!open && (
         <button data-add className="btn btn-outline w-full" onClick={() => setOpen({ id: newId(), ask: '', say: '' })}>

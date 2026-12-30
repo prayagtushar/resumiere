@@ -113,7 +113,7 @@ export function goesAlong(letter: Letter, company: string, resume: string, emplo
 
 /** A company from `others` that a text names with no reason to. `known` is where a reason would be: past employers,
  *  the job post. `tools` is where it could be named for what it makes. Both are only read when a name turns up. */
-function stray(text: string, job: JobInfo, others: string[], known: () => string, tools = (): string => ''): string | null {
+function stray(text: string, job: Pick<JobInfo, 'company' | 'role' | 'post'>, others: string[], known: () => string, tools = (): string => ''): string | null {
   const own = short(job.company)
   let by: string | undefined
   // "Harbor House" doesn't name Harbor Foods.
@@ -132,7 +132,10 @@ const isInitials = (c: string): boolean => /^(?=.*[A-Z])[A-Z\d]{2}$/.test(c) && 
 
 /** The company of another application that this letter still names: the slip nobody forgives. */
 export const strayCompany = (letter: Letter, job: JobInfo, others: string[], data: ResumeData): string | null =>
-  stray(`${letter.to}\n${letter.greeting}\n${letter.body}`, job, others, () => employersOf(data), () => pastOf(data))
+  strayIn(`${letter.to}\n${letter.greeting}\n${letter.body}`, { job, others, data })
+/** The same for an answer they keep for online forms. */
+export const strayIn = (text: string, { job, others, data }: { job: Pick<JobInfo, 'company' | 'role' | 'post'>; others: string[]; data: ResumeData }): string | null =>
+  stray(text, job, others, () => employersOf(data), () => pastOf(data))
 
 /** A job that a resume was for before, and whom its letter was written to then. */
 export interface Former extends Pick<JobInfo, 'company' | 'role'> {

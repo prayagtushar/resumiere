@@ -168,6 +168,8 @@ describe('what it may do', () => {
   it('lets a letter speak of a figure in the job post, and nothing else', () => {
     const [letter, line] = get(ask('change', 'letter', 'You lead a team of 65.'), ask('add', 's2.1', 'Led 65 people'))
     expect(unsaid(letter, text, 'Write it', 'A team of 65')).toEqual([])
+    // What a gap asks for is no claim.
+    expect(unsaid(get(ask('change', 'letter', 'I like you because [your 3 reasons, in 40 words].'))[0], text, 'Write it')).toEqual([])
     expect(unsaid(line, text, 'Write it', 'A team of 65')).toEqual(['65'])
     const letterOf = (body: string, known = text): string[] => unsaid(get(ask('change', 'letter', body))[0], known, 'Write it', `A team of 65 since 2019, $1,200,000. Call ${body}`)
     for (const n of ['(900) 555-0666', '9005550666', '1-900-555-0666', '900/555/0666', '900 . 555 . 0666']) expect(letterOf(`Call me at ${n}.`)).not.toEqual([])

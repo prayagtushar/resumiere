@@ -1,5 +1,8 @@
 import { TITLE_WORDS } from './titles'
 
+/** A sentence that ends in "Alder & Finch Co." has its full stop already. */
+export const oneStop = (text: string): string => text.replace(/(?<=[\p{L}\p{N}])\.\.(?!\.)/gu, '.')
+
 /** The name alone, without the ", RN, BSN" after it, for a file or the foot of a page. */
 export const plainName = (person: string): string => calmName(person.split(',')[0].trim())
 

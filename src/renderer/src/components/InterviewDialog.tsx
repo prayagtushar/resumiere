@@ -1,21 +1,30 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { CalendarPlus, Check, Copy, Mail } from 'lucide-react'
+import { CalendarPlus, Check, Copy, Mail, MessageSquareText } from 'lucide-react'
 import { and } from '../../../shared/resume/draft'
 import { prepare, prepText } from '../../../shared/resume/interview'
 import { ahead, today, withStatus } from '../../../shared/resume/job'
 import { noteKinds, type NoteKind } from '../../../shared/resume/note'
 import type { JobInfo, ResumeDoc } from '../../../shared/resume/types'
 import { DayField, TimeField } from './DayField'
-import { addDay, Dialog } from './ui'
+import { addDay, Dialog, useCopy } from './ui'
 
 const upper = (t: string): string => t[0].toUpperCase() + t.slice(1)
 
+interface Props {
+  doc: ResumeDoc
+  onJob(job: JobInfo): void
+  onWrite(kind: NoteKind, job: JobInfo): void
+  /** Goes through the questions in the chat. Not with AI off. */
+  onPractice?(): void
+  onError(e: unknown): void
+  onClose(): void
+}
 /** What to have ready for an interview: your own lines next to what the post asks for, and questions both ways. */
-export function InterviewDialog({ doc, onJob, onWrite, onError, onClose }: { doc: ResumeDoc; onJob(job: JobInfo): void; onWrite(kind: NoteKind, job: JobInfo): void; onError(e: unknown): void; onClose(): void }) {
+export function InterviewDialog({ doc, onJob, onWrite, onPractice, onError, onClose }: Props) {
   const [job, setJob] = useState(doc.job!)
   const a4 = doc.page?.paper === 'a4'
   const p = useMemo(() => prepare(doc), [doc])
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopy(onError)
 
   // Kept as you go, and when the window closes before that.
   const owed = useRef<JobInfo | null>(null)
@@ -37,12 +46,6 @@ export function InterviewDialog({ doc, onJob, onWrite, onError, onClose }: { doc
 
   /** One with a day is being interviewed for, wherever it stood before. */
   const pick = (interview: string): void => change({ ...(interview && /^(?:preparing|sent)$/.test(job.status) && withStatus(job, 'interview')), interview })
-
-  const copy = (): void =>
-    void navigator.clipboard.writeText(prepText(p, job, a4)).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    }, onError)
 
   return (
     <Dialog
@@ -68,7 +71,7 @@ export function InterviewDialog({ doc, onJob, onWrite, onError, onClose }: { doc
               <CalendarPlus size={13} /> Add to Calendar
             </button>
           )}
-          <button className="btn btn-outline ml-auto" title="All of this as text, to print or keep on your phone" onClick={copy}>
+          <button className="btn btn-outline ml-auto" title="All of this as text, to print or keep on your phone" onClick={() => void copy(prepText(p, job, a4))}>
             {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy'}
           </button>
           <button className="btn btn-primary" onClick={onClose}>
@@ -112,7 +115,17 @@ export function InterviewDialog({ doc, onJob, onWrite, onError, onClose }: { doc
           </Part>
         )}
 
-        <Part title="Questions to expect" text="Say your answers out loud once. A minute each is enough.">
+        <Part
+          title="Questions to expect"
+          text="Say your answers out loud once. A minute each is enough."
+          action={
+            onPractice && (
+              <button className="btn btn-outline" title="It asks one question at a time and says how to make each answer better" onClick={() => (save(), onPractice())}>
+                <MessageSquareText size={13} /> Practice with the assistant
+              </button>
+            )
+          }
+        >
           <dl className="space-y-3">
             {p.questions.map((q) => (
               <div key={q.ask}>
@@ -135,11 +148,16 @@ export function InterviewDialog({ doc, onJob, onWrite, onError, onClose }: { doc
   )
 }
 
-function Part({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+function Part({ title, text, action, children }: { title: string; text: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section>
-      <h3 className="text-[13px] font-semibold">{title}</h3>
-      <p className="mb-2.5 mt-0.5 text-[12.5px] text-fg-muted">{text}</p>
+      <div className="mb-2.5 flex items-center justify-between gap-4">
+        <div>
+          <h3 className="text-[13px] font-semibold">{title}</h3>
+          <p className="mt-0.5 text-[12.5px] text-fg-muted">{text}</p>
+        </div>
+        {action}
+      </div>
       {children}
     </section>
   )

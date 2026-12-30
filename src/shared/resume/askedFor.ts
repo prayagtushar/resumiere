@@ -157,6 +157,9 @@ export function detailsFor(post: string, data: ResumeData, answers: FormAnswer[]
   })
 }
 
+/** "30 days", as they have told it before, or empty. */
+export const noticeIn = (answers: FormAnswer[]): string => unmark(answers.find((a) => kindOf(a.ask) === 'notice')?.say ?? '').trim()
+
 /** As lines of an email. */
 export const detailLines = (details: Detail[]): string => details.map((d) => `- ${d.ask}: ${d.say}`).join('\n')
 

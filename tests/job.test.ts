@@ -143,6 +143,39 @@ describe('company and job title the way job sites lay them out', () => {
   for (const [name, [post, company, role]] of Object.entries(pages)) it(name, () => expect(readPost(post)).toEqual({ company, role }))
 })
 
+describe('a post with something else where the title and the employer stand', () => {
+  it('takes the name with its legal form over what they do', () => {
+    expect(readPost('WALK-IN DRIVE\nMeridian Precision Pvt. Ltd.\nCNC machining for the auto industry\nCNC Operator\nExperience: 1 - 4 years\nSalary: 18,000 - 26,000 per month')).toEqual({ company: 'Meridian Precision', role: 'CNC Operator' })
+    // Without one it stays open.
+    expect(readPost('WALK-IN DRIVE\nMeridian Precision\nCNC machining for the auto industry\nCNC Operator\nExperience: 1 - 4 years').company).toBe('')
+  })
+  it('takes “title at company” over a text at its word', () => {
+    const text = '\n\nBe part of something new\nWe have a plan for the next ten years, and want kind people for it.\n\nWhat you bring\n- Two years of experience'
+    for (const [line, company, role] of [
+      ['Office Manager at Harbor House, Inc.', 'Harbor House', 'Office Manager'],
+      ['Product Manager, FP&A at o9 Solutions, Inc.', 'o9 Solutions', 'Product Manager, FP&A'],
+      ['Job Application for Line Cook at The Copper Kettle', 'The Copper Kettle', 'Line Cook'],
+      ['SAP ABAP with Workflow @ Lakewood Technologies Pvt. Ltd.', 'Lakewood Technologies', 'SAP ABAP with Workflow'],
+      ['Field Technician at AT&T', 'AT&T', 'Field Technician']
+    ])
+      expect(readPost(line + text), line).toEqual({ company, role })
+    // The employer has a line of its own.
+    expect(readPost(`Attorney at Law\nHart & Lowe LLP${text}`)).toEqual({ company: 'Hart & Lowe', role: 'Attorney at Law' })
+    expect(readPost(`Store Manager @ Riverside\nCopper Kettle Ltd${text}`).company).toBe('Copper Kettle')
+    // Neither a title nor a name.
+    for (const line of ['Join us at Harbor House', 'Life at Harbor House', 'Nurse at night', 'See yourself at Harbor House']) expect(readPost(line + text).role, line).not.toMatch(/Join|Life|See/)
+  })
+  it('has no title rather than a duty', () => {
+    for (const duty of ['Develop annual sales strategy and goals', 'Providing exceptional customer service in person, over the phone and by email', 'Clean residents’ rooms and shared areas'])
+      expect(readPost(`${duty}\nKeep the records up to date\n\nRequirements\n- Two years of experience`).role, duty).toBe('')
+    for (const title of ['Support worker for young people', 'Early years teaching assistant', 'Customer service advisor – late shifts', 'Leading hand fitter and welder']) expect(readPost(`${title}\nHarbor House\nBristol\n\nWe are looking for somebody kind.`).role, title).not.toBe('')
+  })
+  it('never calls a company by its legal form or by a duty', () => {
+    expect(readPost('Java Developer\nLtd. Lakewood India\nPune\n2-4 years').company).toBe('Lakewood India')
+    expect(readPost('Agile Coach\nSolve complex problems\nBoston, MA').company).toBe('')
+  })
+})
+
 describe('a town under the title', () => {
   const agency = 'Our client supports adults with learning disabilities. You will help with personal care and medication.\n\nRedwell Recruitment is acting as an Employment Agency in relation to this vacancy.'
   it('is no employer', () => {

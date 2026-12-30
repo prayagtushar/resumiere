@@ -136,6 +136,19 @@ export function useStartIn(box: Ref, wanted: boolean): void {
   }, [])
 }
 
+/** Puts text on the clipboard, and is true for a moment after that. */
+export function useCopy(onError: (e: unknown) => void = () => {}): [boolean, (text: string) => Promise<void>] {
+  const [copied, setCopied] = useState(false)
+  return [
+    copied,
+    (text) =>
+      navigator.clipboard.writeText(text).then(() => {
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1500)
+      }, onError)
+  ]
+}
+
 /**
  * What every menu does with the keyboard, with a press elsewhere and when what it belongs to scrolls away.
  * `button` opens and closes it. Left from the keyboard, the focus goes back there, or to `from`.

@@ -159,7 +159,7 @@ export function NewApplication({ files, current, post = '', link = '', sent, rea
           <PostBox
             box={box}
             autoFocus={!post}
-            placeholder="Paste the post or its link here, or drop its file. The company and role are filled in for you. Optional."
+            placeholder="Paste the post, a picture of it or its link here, or drop its file. The company and role are filled in for you. Optional."
             value={v.post}
             link={v.link}
             readNow={readLink}

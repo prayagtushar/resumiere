@@ -1,5 +1,6 @@
 import { CITIES, JOB_TOWNS } from './cities'
 import { COUNTRIES, STATES } from './regions'
+import { isAction } from './verbs'
 import { MONTH, MONTHS } from './when'
 
 /** Words that make a line a job title. */
@@ -100,7 +101,7 @@ const ORG =
 
 const NAME = "(?:[\\p{Lu}0-9]|[a-z]{1,2}(?=\\p{Lu}))[\\p{L}\\p{N}&.'’-]*(?: (?:(?:&|of|the|and|for) )*[\\p{Lu}0-9][\\p{L}\\p{N}&.'’-]*){0,5}"
 const NOT_COMPANY =
-  /^(?:the(?:$| (?:team|company|role|job|position|post|ideal|successful|candidate|university|hospital|school|clinic|client|firm|store|person|department|work|right|opportunity|salary|business|organi[sz]ation|office|shift|schedule|benefits|day|next|following|first|new)\b)|this|our(?! lady)|we|you|your|it|us|he|she|they|a|an|about|role|job|position|company|team|remote|hybrid|on-?site|full|part|what|who|why|how|there|here|benefits|salary|location|share|save|apply|easy|show|new|now|posted|reposted|promoted|urgent|permanent|contract|requirements|responsibilities|qualifications|overview|description|department(?! of)|please|as|if|in|at|join|eeo|eoe|equal|applications?|applicants?|candidates?|interested|eligible|freshers?|walk-?in|venue|date|time|greetings|dear|hi|hello|regards|thanks|qualification|experience|linkedin|indeed|glassdoor|monster|ziprecruiter|reed|totaljobs|naukri|foundit|shine|internshala|seek|handshake)\b/i
+  /^(?:the(?:$| (?:team|company|role|job|position|post|ideal|successful|candidate|university|hospital|school|clinic|client|firm|store|person|department|work|right|opportunity|salary|business|organi[sz]ation|office|shift|schedule|benefits|day|next|following|first|new)\b)|this|our(?! lady)|we|you|your|it|us|he|she|they|a|an|about|role|job|position|company|team|remote|hybrid|on-?site|full|part|what|who|why|how|there|here|benefits|salary|location|share|save|apply|easy|show|new|now|posted|reposted|promoted|urgent|permanent|contract|requirements|responsibilities|qualifications|overview|description|department(?! of)|please|as|if|in|at(?!&)|join|eeo|eoe|equal|applications?|applicants?|candidates?|interested|eligible|freshers?|walk-?in|venue|date|time|greetings|dear|hi|hello|regards|thanks|qualification|experience|linkedin|indeed|glassdoor|monster|ziprecruiter|reed|totaljobs|naukri|foundit|shine|internshala|seek|handshake)\b/i
 
 /** "Aéropostale" begins with an A, not with the word "a". */
 const bare = (c: string): string => c.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
@@ -173,6 +174,14 @@ function forWhom(l: string): string {
   return /\b(?:clients?|leading|reputed|renowned|mncs?|top|based|compan(?:y|ies)|best|various|multiple|well|major|group of|one|us|our|we|an?|firm|industry|position|post|level|banks?|bpos?|kpos?|co|jobs?|role|for|in|with)\b|\d/i.test(who) || JOB_WORD.test(who) || !isFirm(who.replace(LEGAL, '')) ? by : who
 }
 
+/** Four words and more, mostly in small letters: no name. */
+function isPhrase(l: string): boolean {
+  const said = l.split(' ').filter((w) => !/^(?:of|the|and|for|at|in|by|&)$/.test(w))
+  return said.length > 3 && said.filter((w) => /^\p{Ll}{3}/u.test(w)).length > said.length / 2
+}
+/** "Develop annual sales strategy and goals": what there is to do, from a post that came without its title. */
+const isDuty = (l: string): boolean => isPhrase(l) && !JOB_WORD.test(l) && (isAction(l.split(' ')[0].toLowerCase()) || /^\p{Lu}\p{Ll}+ing\b/u.test(l))
+
 /** A name as it stands beside a title or a place: short, begins like one, and asks and says nothing. */
 function nameIn(line: string): string {
   let [c] = bars(forWhom(line.replace(/ logo$| +\d(?:\.\d)? ?[★⭐].*$| +\d\.\d \([\d,.k+]+ reviews?\)$/i, '').trim()))
@@ -188,6 +197,8 @@ function nameIn(line: string): string {
   const firm = LEGAL.test(c) || ORG.test(c)
   c = c.replace(LEGAL, '').replace(LEGAL, '').trim()
   if (!c || c.length > 60 || parts(c).length > 9 || /[!?:;]$|[a-z]{3}\.$|^[\w /#]{3,25}:\s|\b20\d\d\b|['’]s .*\b(?:department|division|team|unit)$/i.test(c) || !(firm ? /^[A-Za-z0-9]/ : /^(?:[A-Z0-9]|[a-z]{1,2}[A-Z]|[a-z][\w-]{2,}$)/).test(bare(c))) return ''
+  // "Precision machining for the auto industry" says what they do.
+  if (!firm && isPhrase(c)) return ''
   if (silent(c) || NOT_COMPANY.test(bare(c)) || (JOB_WORD.test(c) && !ORG.test(c) && !peopleOf(c))) return ''
   return /\b(?:you|your|we|is|are|will|this|please|must|can|has|have|looking|seeking|hiring|who|what|why|how)\b/i.test(c) ? '' : c
 }
@@ -232,6 +243,8 @@ function onCard(lines: string[]): { title: string; by: string; from: number; to:
     while (j > 1 && AROUND.test(lines[j]) && !LEGAL.test(lines[j])) j--
     const [title, by] = [lines[j - 1], lines[j]]
     if ((AROUND.test(title) && !JOB_WORD.test(title)) || /[:!]$/.test(by) || (by.length > 70 && /[a-z]{3}\.$/.test(by.replace(LEGAL, ''))) || by.length > 140 || title.length > 160 || /^[\w /]{3,25}:\s/.test(by) || isPlace(by) || HEADING.test(by) || HEADING.test(title)) continue
+    // Who is wanted stands where the employer would, under what they do.
+    if (JOB_WORD.test(by) && !JOB_WORD.test(title) && !ORG.test(by) && !firmLike(by)) continue
     let to = i + 1
     while (to + 1 < lines.length && silent(lines[to + 1])) to++
     return { title, by, from: j - 1, to }
@@ -257,6 +270,10 @@ function openingIn(post: string): string {
 /** A post without the stars a chat puts around bold words. */
 export const unstarred = (post: string): string => post.replace(/(?<![\w*])\*{1,3}(?=\S)([^*\n]*[^*\s])\*{1,3}(?!\w)/g, '$1').replace(/(?<![\w_])_(?=\S)([^_\n]*[^_\s])_(?!\w)/g, '$1')
 
+/** "Office Manager at Harbor House, Inc." */
+const AT = /\s(?:at|@)\s/
+/** A sentence about work somewhere, and no title: "Join us at", "We are hiring at". */
+const SAYS = /\b(?:i|me|we|you|your|our|us|is|are|join|looking|hiring|work|working|careers?|jobs?|apply|opening|interviews?)\b/i
 /** How somebody ends a mail. */
 const SIGNED = /^(?:(?:(?:many|best|kind|kindest|warm|warmest|with) )*(?:thanks|thank you|regards|wishes|sincerely|cheers|best)(?: (?:and|&) (?:(?:best|kind|warm) )?regards)?|yours (?:sincerely|truly|faithfully)|thanks in advance)[\s,.!–-]*$/i
 
@@ -317,6 +334,16 @@ export function readPost(post: string): { company: string; role: string } {
     return ''
   }
 
+  // "Office Manager at Harbor House, Inc.", and then the text. With another name below it, that is more likely the employer.
+  const [, what = '', where = ''] = (lines.length > 2 && lines[0].length < 170 && lines[0].match(/^(?:job application for )?(.{3,110})\s+(?:at|@)\s+(?!law$)(.{2,90})$/i)) || []
+  const titleLike = JOB_WORD.test(what) || TITLE_WORD.test(what) || (parts(what).length > 1 && !/(?:^|\s)(?!(?:with|and|for|the)\b)\p{Ll}{3,}/u.test(what))
+  const who = !company && !role && titleLike && !silent(what) && !SAYS.test(what) ? nameIn(where) : ''
+  const known = (c: string, l: string): boolean => LEGAL.test(l) || ORG.test(l) || spokenOf(c)
+  if (who && (/\p{Lu}/u.test(who) || spokenOf(who))) {
+    const below = nameIn(lines[1])
+    if (!below || (known(who, where) && !known(below, lines[1]))) [company, role] = [who, calm(onlyTitle(plainTitle(what)))]
+  }
+
   // The top of the post, before its text.
   const start = lines.findIndex((l) => TEXT_STARTS.test(l))
   const top = start > 0 ? lines.slice(Math.max(0, start - 16), start) : lines.slice(0, 8)
@@ -333,7 +360,7 @@ export function readPost(post: string): { company: string; role: string } {
     const [t] = bars(clean(l))
     return dashes(t)[0].length < 90 && t.length < 160 && !(l === lines[0] ? /[!?:]$/ : /[.!?:]$/).test(t) && !(t.length > 60 && (l === lines[0] ? /[!?:]$/ : /[a-z]{3}[.!?:]$/).test(l)) && !/^(?:about|share|save|apply|to|the .* recruiters$)\b|\b(?:is|are|we|you|your|our|hiring|looking)\b|^[\w /#]{3,25}:\s/i.test(t) && !(l !== lines[0] && asks.test(t.replace(/\([^)]*\)/g, ''))) && !silent(t) && !theirs(l)
   }
-  const find = (re: RegExp): number => top.findIndex((l) => could(l) && re.test(bars(clean(l))[0]) && !firmLike(l))
+  const find = (re: RegExp): number => top.findIndex((l) => could(l) && re.test(bars(clean(l))[0]) && (!firmLike(l) || AT.test(l)))
   // "Team Member" over "Circle K", whatever further down sounds more like a title.
   const second = nameIn(top[1] ?? '')
   const paired = !!second && could(top[0]) && !firmLike(top[0]) && (TITLE_WORD.test(top[0]) || ORG.test(top[1]) || LEGAL.test(top[1]) || spokenOf(second))
@@ -346,7 +373,7 @@ export function readPost(post: string): { company: string; role: string } {
   }
   // "Cedar Co-operative Bank Ltd., Satara" over a notice: nobody is hired as a bank.
   const first = top.findIndex((l) => !silent(l) && !theirs(l))
-  if (!company && first >= 0 && first !== at && !/\s(?:at|@)\s/.test(top[first])) {
+  if (!company && first >= 0 && first !== at && !AT.test(top[first])) {
     const name = top[first].replace(/,\s*[A-Z][\w ]+$/, '')
     if (/\b(?:school|college|university|hospital|academy|institute|bank|hotel)$/i.test(name.replace(LEGAL, ''))) company = nameIn(name)
   }
@@ -358,7 +385,7 @@ export function readPost(post: string): { company: string; role: string } {
   if (at >= 0) {
     const [title, ...more] = bars(clean(top[at]))
     // "Platform Engineer at Acme"
-    const [, what, who = ''] = title.match(/^(.+?)\s+(?:at|@)\s+((?:[A-Z0-9]|[a-z]{1,2}[A-Z]).*)$/) ?? ['', title]
+    const [, what, who = ''] = title.match(/^(.+?)\s+(?:at|@)\s+(?!Law$)((?:[A-Z0-9]|[a-z]{1,2}[A-Z0-9]).*)$/) ?? ['', title]
     if (!role) {
       // "Platform Engineer - Acme", "Summer 2027 - Engineering Co-op"
       const pieces = dashes(what)
@@ -369,10 +396,13 @@ export function readPost(post: string): { company: string; role: string } {
     }
     const [next = '', then = ''] = more
     const below = top.slice(at + 1).find((l) => !AROUND.test(bars(l)[0]) && !l.startsWith(what)) ?? ''
-    const above = top.slice(0, at).reverse().find((l) => !silent(l)) ?? ''
+    const over = top.slice(0, at).reverse().filter((l) => !silent(l))
+    // "Meridian Precision Pvt. Ltd.", and under it what they do.
+    const above = over.find((l) => LEGAL.test(l) && !AT.test(l)) ?? over[0] ?? ''
     const known = (ls: string[]): string => ls.map((x) => firm(nameIn(x))).find(Boolean) ?? ''
     company ||= known([who]) || (isPlace(then) && nameIn(next)) || known(more) || nameIn(below.replace(/^at (?=[A-Z])/, '')) || nameIn(who) || nameIn(above) || known([...dashes(what).slice(1), ...top.slice(at + 1, at + 4)])
   }
+  if (isDuty(role)) role = ''
   const label = said(/^(?:(?:job|position|posting|role) (?:title|name)|title|(?:job )?role|(?:job )?position|(?:job )?profile|designation|post(?: name)?|name of (?:the )?post|(?:we(?:'re|’re| are) )?hiring(?: for)?|(?:job )?openings?(?: for)?|vacanc(?:y|ies)|requirement)\s*:\s*(.+)$/i, 15)
   // "Role: To manage the setup of accounts" says what to do, not what the job is called.
   if (label && !silent(label) && !/^to\s/i.test(label)) role ||= calm(onlyTitle(plainTitle(label)))
@@ -380,6 +410,9 @@ export function readPost(post: string): { company: string; role: string } {
   role ||= openingIn(whole.join('\n'))
   company ||= nameIn(said(/^(?:school|hospital|hotel|client)(?: name)?\s*:\s*(.+)$/i, 15)) || namedInText(whole.join('\n'))
   if (!company && sender.length) company = sender.flatMap((l) => bars(l)).map((l) => (firmLike(l) || ORG.test(l) ? nameIn(l) : '')).find(Boolean) ?? ''
+  // "Ltd" alone, "Ltd. Lakewood India", "Solve complex problems".
+  company = company.replace(/^(?:pvt|private|ltd|limited|inc|corp|co|llc)\b\.?\s*/i, '')
+  if (/^\p{L}+(?: \p{Ll}[\p{L}’']*){2,}$/u.test(company) && isAction(company.split(' ')[0].toLowerCase())) company = ''
   return { company: company === role ? '' : company, role }
 }
 
@@ -471,6 +504,45 @@ const SENDING =
 /** All that may stand between that and the day: "is 5 pm on Monday,". */
 const BEFORE_DAY = words('is are will be on by at the of no later than before until through end close business day date dates noon midnight am pm a.m p.m est edt et cst cdt ct pst pdt pt mst gmt bst ist aest aedt acst acdt awst time pacific eastern central local monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun this for position job role posting post advert vacancy anticipated window close closes assuring full consideration and open opening from to midday or online application applications submission submitting receipt receiving registration register form forms resume resumes cv cvs')
 
+/** A match of DATES as YYYY-MM-DD, or nothing where it can't be meant. */
+function dayOf(m: Record<string, string>, dayFirst: boolean, now: Date): string {
+  let [month, day] = m.n ? [MONTHS.indexOf(m.n.slice(0, 3).toLowerCase()) + 1, Number(m.d)] : m.a ? (dayFirst ? [Number(m.b), Number(m.a)] : [Number(m.a), Number(m.b)]) : [Number(m.m), Number(m.d)]
+  // 18/01 can only be read one way.
+  if (m.a && month > 12) [month, day] = [day, month]
+  let year = Number(m.y ?? 0)
+  if (year && year < 100) year += 2000
+  if (!year) {
+    // Without a year it's the next one there is, or one just gone.
+    year = now.getFullYear()
+    if (new Date(year, month - 1, day).getTime() < now.getTime() - 60 * 86_400_000) year++
+  }
+  const at = new Date(year, month - 1, day)
+  // Something else, or a stand-in such as 2099.
+  if (at.getMonth() !== month - 1 || Math.abs(at.getTime() - now.getTime()) > 370 * 86_400_000) return ''
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+const WALK_IN = /\bwalk(?:[- ]in(?:s|g)?|ins?)\b(?! (?:closets?|coolers?|freezers?|fridges?|customers?|clients|patients?|guests?|traffic|clinics?|tubs?|appointments?|leads|cent(?:er|re)s?)\b)([^]{0,240})/gi
+/** "Date: 11 Jan to 13 Jan" further down on the poster of a walk-in. A little picture before it can be read as a number. */
+const ITS_DAYS = /^[^\p{L}\n]{0,8}(?:(?:interview|drive|walk-? ?in|event) )?(?:days? (?:&|and) )?(?:dates?|days?)(?: (?:&|and) time)?\s*[:–-]([^\n]{4,90})/gimu
+/** A walk-in is over with its last day: "Walk-in from 24th to 27th December", "Date: 26.12.2026 and 29.12.2026". */
+function walkInDay(post: string, dayFirst: boolean, now: Date): string {
+  const lastIn = (near: string): string => {
+    let [last, end] = ['', 0]
+    for (;;) {
+      const next = DATES.map((re) => near.slice(end).match(re)).filter((x) => !!x).sort((a, b) => a!.index! - b!.index!)[0]
+      // Days of one walk-in stand close together: "20th Dec till 22nd Dec".
+      if (!next || (last && next.index! > 30)) return last
+      last = dayOf(next.groups!, dayFirst, now) || last
+      end += next.index! + next[0].length
+    }
+  }
+  const all = [...post.matchAll(WALK_IN)]
+  // Not past the next part of the post, where another day may stand.
+  const near = all.map((m) => m[1].split(/\n[^\S\n]*\n|\b(?:about (?:us|the)|posted|joining|batch|pass(?:ed|ing)?[- ]?out|salary|industry|company profile)\b/i)[0])
+  return [...near, ...(all.length ? [...post.matchAll(ITS_DAYS)].map((m) => m[1]) : [])].map(lastIn).find(Boolean) ?? ''
+}
+
 /** The last day to apply, as YYYY-MM-DD, where the post names one. `dayFirst` settles 03/04/2027. */
 export function closingDay(post: string, dayFirst = false, now = new Date()): string {
   const sent = [...post.matchAll(BY)].filter(({ index }) => SENDING.test(post.slice(Math.max(0, index - 330), index).split(/\n|[.!?]\s/).at(-1)!))
@@ -480,22 +552,10 @@ export function closingDay(post: string, dayFirst = false, now = new Date()): st
     const first = DATES.map((re) => near.slice(from).match(re)).filter((x) => !!x).sort((a, b) => a!.index! - b!.index!)[0]
     const m = first?.groups
     if (!m || (!from && !(near.slice(0, first.index).toLowerCase().match(/[a-z.]*[a-z]/g) ?? []).every((w) => BEFORE_DAY.has(w)))) continue
-    let [month, day] = m.n ? [MONTHS.indexOf(m.n.slice(0, 3).toLowerCase()) + 1, Number(m.d)] : m.a ? (dayFirst ? [Number(m.b), Number(m.a)] : [Number(m.a), Number(m.b)]) : [Number(m.m), Number(m.d)]
-    // 18/01 can only be read one way.
-    if (m.a && month > 12) [month, day] = [day, month]
-    let year = Number(m.y ?? 0)
-    if (year && year < 100) year += 2000
-    if (!year) {
-      // Without a year it's the next one there is, or one just gone.
-      year = now.getFullYear()
-      if (new Date(year, month - 1, day).getTime() < now.getTime() - 60 * 86_400_000) year++
-    }
-    const at = new Date(year, month - 1, day)
-    // Something else, or a stand-in such as 2099.
-    if (at.getMonth() !== month - 1 || Math.abs(at.getTime() - now.getTime()) > 370 * 86_400_000) continue
-    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    const day = dayOf(m, dayFirst, now)
+    if (day) return day
   }
-  return ''
+  return walkInDay(post, dayFirst, now)
 }
 
 /** What only an employer writes. */

@@ -7,7 +7,7 @@ import { jobLike } from './ideas'
 import { matchJob, shownBy, SKILLS, skillsLeftOut } from './jd'
 import { letterOutline } from './letter'
 import { takesAn } from './letterReuse'
-import { calmWords } from './name'
+import { calmWords, oneStop } from './name'
 import { hasNumber, opensWithVerb, WEAK } from './score'
 import { clean, visible } from './templates/common'
 import { RARER_TITLE_WORDS, TITLE_WORDS } from './titles'
@@ -66,7 +66,7 @@ export const proof = (t: string): number => (/[$£€]\s?\d|\d\s?%/.test(t) ? 3 
 const best = (lines: { t: string; w: number }[]): string[] => lines.sort((a, b) => b.w - a.w).map((l) => l.t)
 
 /** The first part of "Charge Nurse, Cardiac ICU" or "Editor | Freelance". */
-const plainTitle = (t: string): string => unmark(t).split(/\s*[,|(–—]|\s+-\s/)[0].trim()
+export const plainTitle = (t: string): string => unmark(t).split(/\s*[,|(–—]|\s+-\s/)[0].trim()
 
 const isTitleWord = (w: string): boolean => TITLE_WORDS.has(w) || RARER_TITLE_WORDS.has(w)
 /** A job title inside a sentence: "a registered nurse", "an ICU nurse", "a Java developer". A word that isn't known keeps its capital, for it may be a name. */
@@ -274,7 +274,7 @@ export function draftMail(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role'
   const papers = papersSaid(post ? askedOf(raw, post, now).papers : [])
   const [role, company] = [job.role.trim(), job.company.trim()]
   return [
-    `I would like to apply for ${role ? `the ${role} position` : 'the position you posted'}${company ? ` at ${company}` : ''}. My resume is attached.${person ? ` ${person.said}.` : ''}`,
+    oneStop(`I would like to apply for ${role ? `the ${role} position` : 'the position you posted'}${company ? ` at ${company}` : ''}. My resume is attached.${person ? ` ${person.said}.` : ''}`),
     ...(results.length ? [`${post ? 'What I bring to this job' : 'What I bring'}:\n${results.map((r) => `- ${r.t}`).join('\n')}`] : []),
     ...(papers ? [papers] : []),
     ...(details ? [details] : []),
@@ -286,8 +286,11 @@ export function draftMail(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role'
 export function draftChat(raw: ResumeData, job: Pick<JobInfo, 'company' | 'role'>, now = new Date()): string {
   const person = personIn(visible(clean(raw).sections), now)
   const [role, company] = [job.role.trim(), job.company.trim()]
-  return `I would like to apply for ${role ? `the ${role} position` : 'the position you posted'}${company ? ` at ${company}` : ''}.${person ? ` ${person.said}.` : ''} My resume is attached.`
+  return oneStop(`I would like to apply for ${role ? `the ${role} position` : 'the position you posted'}${company ? ` at ${company}` : ''}.${person ? ` ${person.said}.` : ''} My resume is attached.`)
 }
+
+/** Who they are, for somebody who may put in a word for them. */
+export const draftMe = (raw: ResumeData, now = new Date()): string => ((p) => (p ? oneStop(`${p.said}.`) : ''))(personIn(visible(clean(raw).sections), now))
 
 /** What the post wants to read in the letter and only the person knows, in sentences with their [gaps]. */
 function wantedIn(post: string): string {
@@ -318,10 +321,10 @@ export function draftLetter(raw: ResumeData, job: Pick<JobInfo, 'company' | 'rol
   const wanted = wantedIn(post)
   const has = [papersSaid(papers), more.length > 1 ? `You ${papers.length ? 'also ask' : 'ask'} for ${and(more.map(inside))}. [One sentence: where you used ${more.length > 2 ? 'them' : 'both'}.]` : ''].filter(Boolean).join(' ')
   return [
-    `I am applying for the ${job.role.trim() || '[Role]'} position at ${company}. ${person.said}. [One sentence: why this job, in your own words.]`,
+    oneStop(`I am applying for the ${job.role.trim() || '[Role]'} position at ${company}. ${person.said}. [One sentence: why this job, in your own words.]`),
     `${post ? 'What I bring to this job' : 'What I bring'}:\n${results.map((r) => `- ${r}`).join('\n')}`,
     ...(has ? [has] : []),
     ...(wanted ? [wanted] : []),
-    `I would be glad to talk through how I can help ${company}. Thank you for your time.`
+    oneStop(`I would be glad to talk through how I can help ${company}. Thank you for your time.`)
   ].join('\n\n')
 }

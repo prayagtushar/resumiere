@@ -139,7 +139,7 @@ import { pdfText, pictureText, type FileText as Read } from './lib/pdfText'
 import { textOf } from './lib/pasted'
 import { fromLinkedInPage, unmarked, wordHeadings } from '../../shared/resume/importer'
 import { cmd, notCmd, WIN } from './lib/platform'
-import { changeParts, doubt, doubted, texTrusted, trustTex } from './lib/trust'
+import { changeParts, doubt, doubtAt, doubted, texTrusted, trustTex } from './lib/trust'
 import { ours } from '../../shared/resume/ours'
 
 const LAST_KEY = 'rb-last-files'
@@ -351,6 +351,7 @@ export default function App(): React.JSX.Element {
     if (!WIN || !key) return
     // The first text of several changes in a row is the one its owner last saw drawn.
     if (texWhy.current?.key !== key) texWhy.current = { key, who, before }
+    if (doc?.path) doubtAt(doc.path, who)
     setTexOk((ok) => new Set([...ok].filter((k) => k !== key)))
     setTexTurn((n) => n + 1)
   }
@@ -716,7 +717,7 @@ export default function App(): React.JSX.Element {
           if (docKeyRef.current !== key) return
         }
       } else {
-        const by = await doubted(text)
+        const by = await doubted(path, text)
         const since = by ? `${by} changed this LaTeX and got no yes for it, and that change can’t be shown here. Read the file before you say yes.\n\n` : ''
         ok = await confirm(`Draw ${name}?\n\n${since}${risk} Say yes only if you wrote it, or trust who did.`, 'Draw it', false, 'Close it')
       }

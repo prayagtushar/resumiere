@@ -47,24 +47,32 @@ const doubts = (): Record<string, string> => {
  *  not by where it lies, so it holds through a close, a rename and a copy under another name. */
 export async function doubt(text: string, who: string): Promise<void> {
   const print = await printOf(text)
-  if (!print) return
+  if (print) mark(print, who)
+}
+const mark = (key: string, who: string): void => {
   try {
-    localStorage.setItem(DOUBT, JSON.stringify(Object.fromEntries(Object.entries({ ...doubts(), [print]: who }).slice(-500))))
+    const now = doubts()
+    delete now[key]
+    localStorage.setItem(DOUBT, JSON.stringify(Object.fromEntries(Object.entries({ ...now, [key]: who }).slice(-1000))))
   } catch {
     // Then the plain question is asked.
   }
 }
+/** The same for the file it lies in, set down at once with the change, before any text can be told apart. */
+export const doubtAt = (path: string, who: string): void => mark(`at ${path}`, who)
 /** Who put it there, if no yes has come for it. */
-export async function doubted(text: string): Promise<string | null> {
+export async function doubted(path: string | null | undefined, text: string): Promise<string | null> {
   const print = await printOf(text)
-  const who = print ? doubts()[print] : null
+  const now = doubts()
+  const who = (path ? now[`at ${path}`] : null) ?? (print ? now[print] : null)
   return typeof who === 'string' ? who.slice(0, 80) : null
 }
-const sure = (print: string): void => {
+const sure = (path: string, print: string): void => {
   try {
     const now = doubts()
-    if (!(print in now)) return
+    if (!(print in now) && !(`at ${path}` in now)) return
     delete now[print]
+    delete now[`at ${path}`]
     localStorage.setItem(DOUBT, JSON.stringify(now))
   } catch {
     // Nothing was kept.
@@ -80,7 +88,7 @@ export async function trustTex(path: string, text: string): Promise<void> {
     delete now[path]
     now[path] = print
     localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(Object.entries(now).slice(-500))))
-    sure(print)
+    sure(path, print)
   } catch {
     // Without a place to keep it, the question comes again.
   }

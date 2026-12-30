@@ -97,19 +97,24 @@ describe('what a change did to LaTeX', () => {
   })
 })
 
-import { doubt, doubted, trustTex as yesTo } from '../src/renderer/src/lib/trust'
+import { doubt, doubtAt, doubted, trustTex as yesTo } from '../src/renderer/src/lib/trust'
 
 describe('a change nobody said yes to', () => {
   it('is remembered for the file until a yes comes', async () => {
     const kept = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) })
-    expect(await doubted('\\input{x}')).toBeNull()
+    expect(await doubted(null, '\\input{x}')).toBeNull()
     await doubt('\\input{x}', 'The assistant')
     // Whatever the file is called by then.
-    expect(await doubted('\\input{x}')).toBe('The assistant')
-    expect(await doubted('\\input{y}')).toBeNull()
+    expect(await doubted(null, '\\input{x}')).toBe('The assistant')
+    expect(await doubted(null, '\\input{y}')).toBeNull()
     await yesTo('C:/renamed.tex', '\\input{x}')
-    expect(await doubted('\\input{x}')).toBeNull()
+    expect(await doubted(null, '\\input{x}')).toBeNull()
+    // And by where it lies, from the moment of the change, whatever the text has become since.
+    doubtAt('C:/b.tex', 'The assistant')
+    expect(await doubted('C:/b.tex', 'anything')).toBe('The assistant')
+    await yesTo('C:/b.tex', 'anything')
+    expect(await doubted('C:/b.tex', 'anything')).toBeNull()
     vi.unstubAllGlobals()
   })
 })

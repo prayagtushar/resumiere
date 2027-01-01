@@ -46,10 +46,12 @@ Résumière also runs on Windows 10 and 11 (64-bit Intel or AMD).
    and run it. It installs for your user only and needs no administrator.
 2. The installer isn't signed, so Windows SmartScreen asks before it runs: **More info**, then **Run anyway**.
 
-Updates install from inside the app there too: Help → Check for Updates….
+Updates install from inside the app there too: Help → Check for Updates…. The update is downloaded first and put in
+only when nothing is unsaved.
 
 The installer is made by the [Windows workflow](.github/workflows/windows.yml), which builds it on Windows, runs the
-Rust tests and the app's own end-to-end check there (12 templates, a letter, save, reopen, export, print).
+Rust tests and the app's own end-to-end check there (12 templates, a letter, save, reopen, export, print). It then
+installs the app, opens it, sends it a link and a second file, uninstalls it, and lets an older copy update itself.
 
 What differs from the Mac:
 
@@ -59,7 +61,7 @@ What differs from the Mac:
   asked about too, with every changed line shown first.
 - **Only Claude Code as the assistant.** Codex, OpenCode and Antigravity rely on the Mac sandbox and are left out.
 - **Windows' own helpers stand in for the Mac's:** its text recognition reads photos and scans, its spelling checker
-  finds typos and offers words, and old `.doc`, `.rtf` and `.odt` files are read by the app itself (no encrypted
+  finds typos and offers words, Share… opens its Share window, and old `.doc`, `.rtf` and `.odt` files are read by the app itself (no encrypted
   files, and Word's automatic list numbers are lost).
 - **Not there:** the writing help that runs on the Mac, Quick Look (the file opens in its own app) and the Share
   menu (the folder opens instead).

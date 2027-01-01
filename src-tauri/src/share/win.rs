@@ -17,6 +17,14 @@ pub fn file(path: &Path) -> Result<AgileReference<StorageFile>, Error> {
     AgileReference::new(&file)
 }
 
+/// How the last time went that Windows asked for the file. None: it has not asked.
+static GIVEN: Mutex<Option<Result<(), String>>> = Mutex::new(None);
+
+/// For the self-test.
+pub fn given() -> Option<Result<(), String>> {
+    GIVEN.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// Shows the Share window over the app's own, with the file in it. For the thread the window lives on.
 pub fn show(window: isize, file: AgileReference<StorageFile>, title: &str) -> Result<(), Error> {
     /// What the share before this one left listening: one share, one listener.
@@ -35,10 +43,16 @@ pub fn show(window: isize, file: AgileReference<StorageFile>, title: &str) -> Re
             let Some(asked) = asked.as_ref() else {
                 return Ok(());
             };
-            let data = asked.Request()?.Data()?;
-            data.Properties()?.SetTitle(&title)?;
-            let item: IStorageItem = file.resolve()?.cast()?;
-            data.SetStorageItemsReadOnly(&IIterable::<IStorageItem>::from(vec![Some(item)]))
+            let give = || {
+                let data = asked.Request()?.Data()?;
+                data.Properties()?.SetTitle(&title)?;
+                let item: IStorageItem = file.resolve()?.cast()?;
+                data.SetStorageItemsReadOnly(&IIterable::<IStorageItem>::from(vec![Some(item)]))
+            };
+            let given = give();
+            *GIVEN.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some(given.as_ref().map_err(Error::message).map(|_| ()));
+            given
         },
     );
     *listening = Some(shares.DataRequested(&asked)?);

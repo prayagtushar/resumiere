@@ -80,6 +80,12 @@ pub async fn try_window<R: Runtime>(app: &AppHandle<R>, pdf: &[u8]) -> Result<()
     shown(&window, &file, "Jane Doe").await
 }
 
+/// For the self-test: whether Windows asked for the file, and got it.
+#[cfg(all(not(mac), windows))]
+pub fn given() -> Option<Result<(), String>> {
+    win::given()
+}
+
 /// The file stays until macOS empties its folder for temporary files: a message may be sent much later.
 /// It has a folder of its own there, so what arrives is called just `name`.
 pub async fn write(name: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {

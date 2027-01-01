@@ -580,7 +580,12 @@ async fn smoke(app: tauri::AppHandle) -> i32 {
                     "[smoke] share window: {:?}",
                     share::try_window(&app, &pdf).await
                 );
-                tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                say!(
+                    "[smoke] share window was handed the file: {:?}",
+                    share::given()
+                );
+                tokio::time::sleep(std::time::Duration::from_secs(12)).await;
                 return 0;
             }
             smoke_extras(app).await

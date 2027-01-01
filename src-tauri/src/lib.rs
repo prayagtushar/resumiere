@@ -1065,12 +1065,16 @@ mod tests {
             [Asked::Link(url)]
         );
         assert_eq!(asked(words(&["resumiere://[", &whole]), &dir), []);
-        std::fs::create_dir_all(dir.join("resumiere:")).unwrap();
-        std::fs::write(dir.join("resumiere:").join("job"), "{}").unwrap();
-        assert!(matches!(
-            asked(words(&["resumiere:/job"]), &dir)[..],
-            [Asked::Link(_)]
-        ));
+        // Windows has no file with a colon in its name.
+        #[cfg(unix)]
+        {
+            std::fs::create_dir_all(dir.join("resumiere:")).unwrap();
+            std::fs::write(dir.join("resumiere:").join("job"), "{}").unwrap();
+            assert!(matches!(
+                asked(words(&["resumiere:/job"]), &dir)[..],
+                [Asked::Link(_)]
+            ));
+        }
     }
 
     #[cfg(unix)]

@@ -51,7 +51,9 @@ only when nothing is unsaved.
 
 The installer is made by the [Windows workflow](.github/workflows/windows.yml), which builds it on Windows, runs the
 Rust tests and the app's own end-to-end check there (12 templates, a letter, save, reopen, export, print). It then
-installs the app, opens it, sends it a link and a second file, uninstalls it, and lets an older copy update itself.
+installs the app, opens it, sends it a link and a second file, asks for the Share window, uninstalls it, lets an
+older copy update itself, and installs Claude Code and OpenCode to ask each a question (nobody is signed in there,
+so each says so).
 
 What differs from the Mac:
 
@@ -59,7 +61,11 @@ What differs from the Mac:
   (no shell escape), alone in a job that caps its memory and lets it start no other program, and LaTeX that
   isn't the app's own is drawn only after you say yes to that exact text. A change the assistant makes to LaTeX is
   asked about too, with every changed line shown first.
-- **Only Claude Code as the assistant.** Codex, OpenCode and Antigravity rely on the Mac sandbox and are left out.
+- **Claude Code and OpenCode as the assistant.** Both run with every tool switched off, and OpenCode is also held in
+  a Windows job that lets it start no program but itself. Codex and Antigravity have tools of their own that read
+  files, and no switch that turns all of them off. On the Mac the sandbox keeps them from your files; on Windows that
+  would take an app container for each, which can't be built and tried without a signed-in account on a Windows
+  machine, so there they are left out.
 - **Windows' own helpers stand in for the Mac's:** its text recognition reads photos and scans, its spelling checker
   finds typos and offers words, Share… opens its Share window, and old `.doc`, `.rtf` and `.odt` files are read by the app itself (no encrypted
   files, and Word's automatic list numbers are lost).

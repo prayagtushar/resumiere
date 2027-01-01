@@ -191,7 +191,7 @@
         <span class="n">1</span>
         <div>
           <h2>Show the <span class="bar">bookmarks bar</span></h2>
-          <p>If you don’t see it below the address, press <kbd>⇧⌘B</kbd>.</p>
+          <p>If you don’t see it below the address, press <kbd id="keys">Ctrl+Shift+B</kbd>.</p>
         </div>
       </li>
       <li>
@@ -220,9 +220,9 @@
       </li>
     </ol>
     <footer>
-      <p>The button does nothing until you click it. Then it reads the page you are on and hands it to the app on this Mac, and to nobody else.</p>
+      <p>The button does nothing until you click it. Then it reads the page you are on and hands it to the app on <span id="here">this computer</span>, and to nobody else.</p>
       <p>A page isn’t read right? Select the post on it first, then click the button.</p>
-      <p>A job in an email or a PDF? Select it there and choose <b>Services → Save Job to Résumière</b>, with a right-click or in that app’s menu.</p>
+      <p id="services" hidden>A job in an email or a PDF? Select it there and choose <b>Services → Save Job to Résumière</b>, with a right-click or in that app’s menu.</p>
       <details>
         <summary>If dragging doesn’t work</summary>
         <p>Make a bookmark of any page. Then edit that bookmark: call it “Save to Résumière”, and paste this as its address.</p>
@@ -275,13 +275,15 @@
           picked.length > 200
             ? `<main data-picked>${safe(picked).replace(/\n/g, '<br>')}</main>`
             : `<title>${safe(document.title)}</title>${facts.map((t) => `<script type="application/ld+json">${t.replace(/</g, '\\u003c')}<\/script>`).join('')}${read(document.body)}`
-        // No browser takes a link of any length. Firefox stops at a million signs.
+        // No browser takes a link of any length. Firefox stops at a million signs, and Windows starts no app with
+        // more than 32,767, the app's own place on the disk among them.
+        const most = /Windows/.test(navigator.userAgent) ? 3e4 : 9e5
         let some = page
         let sent = ''
         do {
           sent = encodeURIComponent(some.replace(/[\ud800-\udbff]$/, ''))
           some = some.slice(0, some.length * 0.7)
-        } while (sent.length > 9e5)
+        } while (sent.length > most)
         const link = `resumiere://job?v=1&link=${encodeURIComponent(location.href)}&page=${sent}`
         location.href = link
         // Chrome opens an app once and then, without a word, no more until somebody clicks inside a page. Here they can.
@@ -306,6 +308,12 @@
       const bar = /Edg\//.test(agent) ? 'Favorites bar' : /Firefox\//.test(agent) ? 'bookmarks toolbar' : /Chrome\//.test(agent) ? 'bookmarks bar' : /Safari\//.test(agent) ? 'Favorites bar' : 'bookmarks bar'
       for (const e of document.querySelectorAll('.bar')) e.textContent = bar
       document.getElementById('always').hidden = !/Chrome\//.test(agent)
+      // The page is written for any computer. These are the words for a Mac.
+      if (/Macintosh|Mac OS X/.test(agent)) {
+        document.getElementById('keys').textContent = '⇧⌘B'
+        document.getElementById('here').textContent = 'this Mac'
+        document.getElementById('services').hidden = false
+      }
       button.addEventListener('click', (e) => {
         e.preventDefault()
         document.getElementById('hint').textContent = `Down here it does nothing. Hold it and drag it up onto the ${bar}.`

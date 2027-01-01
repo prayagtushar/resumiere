@@ -28,6 +28,7 @@ base64 = "0.22"
 flate2 = "1"
 woff2-patched = "0.4"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+cfb = "0.14"
 # Used where the Mac's own frameworks are not: the system's bin for deleted files, and two PDFs made one.
 trash = "5"
 lopdf = { version = "0.48", default-features = false }
@@ -55,7 +56,13 @@ debug = false
 
 # The LaTeX engine is held to its limits by Windows itself.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Registry"] }
+# Its own reader of pictures and PDFs, and its spelling checker.
+windows = { version = "0.62", features = ["Data_Pdf", "Foundation", "Foundation_Collections", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "Win32_Foundation", "Win32_Globalization", "Win32_System_Com"] }
+
+# One running copy. macOS sees to that itself.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tauri-plugin-single-instance = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"

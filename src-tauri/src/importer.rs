@@ -12,6 +12,11 @@ use std::sync::LazyLock;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::DialogExt;
 
+#[cfg(not(mac))]
+mod portable;
+#[cfg(not(mac))]
+use portable::converted;
+
 const MAX_IMPORT_BYTES: u64 = 20 * 1024 * 1024;
 /// Per part of a Word file, unzipped.
 const MAX_PART_BYTES: u64 = 20 * 1024 * 1024;
@@ -544,7 +549,9 @@ fn lines(all: &[Para]) -> (String, Vec<String>) {
 const UNREADABLE: &str =
     "That file couldn’t be read. Save it as a PDF in the app it was made in, then import that.";
 
-/// macOS has programs that read the files of other word processors. Without them, only what this app reads itself.
+#[cfg(mac)]
+const NOT_WORD: &str = UNREADABLE;
+
 #[cfg(not(mac))]
 const NOT_WORD: &str =
     "That file couldn’t be read here. Save it as .docx or PDF first, then import that.";
@@ -651,6 +658,15 @@ fn converted(path: &Path, bytes: &[u8]) -> Option<(String, Vec<String>)> {
 #[cfg(any(not(mac), test))]
 const WINDOWS_1252: &str = "€\u{81}‚ƒ„…†‡ˆ‰Š‹Œ\u{8d}Ž\u{8f}\u{90}‘’“”•–—˜™š›œ\u{9d}žŸ";
 
+/// One letter in the encoding used by older Windows programs.
+#[cfg(any(not(mac), test))]
+fn windows_letter(b: u8) -> char {
+    match b {
+        0x80..=0x9f => WINDOWS_1252.chars().nth((b - 0x80) as usize).unwrap_or('?'),
+        _ => b as char,
+    }
+}
+
 /// The letters of a text file that is not UTF-8: two bytes each after a mark that says so, else as Windows has them.
 #[cfg(any(not(mac), test))]
 fn letters(bytes: &[u8]) -> String {
@@ -664,11 +680,7 @@ fn letters(bytes: &[u8]) -> String {
     if bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff") {
         return String::from_utf16_lossy(&pairs(bytes[0] == 0xfe));
     }
-    let one = |b: &u8| match b {
-        0x80..=0x9f => WINDOWS_1252.chars().nth((b - 0x80) as usize).unwrap_or('?'),
-        _ => *b as char,
-    };
-    bytes.iter().map(one).collect()
+    bytes.iter().copied().map(windows_letter).collect()
 }
 
 /// Text files made on Windows are often not UTF-8.
@@ -748,13 +760,10 @@ pub fn read_import(path: &Path) -> Result<ImportFile, String> {
         }),
         // The name often lies: a web page saved as .doc, an old .doc renamed to .docx.
         Some("docx" | "doc" | "rtf" | "odt") => {
-            #[cfg(mac)]
             let (text, looks) = docx_lines(&bytes)
                 .ok()
                 .or_else(|| converted(path, &bytes))
-                .ok_or(UNREADABLE)?;
-            #[cfg(not(mac))]
-            let (text, looks) = docx_lines(&bytes).map_err(|_| NOT_WORD)?;
+                .ok_or(NOT_WORD)?;
             Ok(ImportFile::Docx { name, text, looks })
         }
         Some("png" | "jpg" | "jpeg" | "heic" | "tif" | "tiff") => Ok(ImportFile::Image {

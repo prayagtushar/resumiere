@@ -46,6 +46,9 @@ jobs:
         continue-on-error: true
       - name: Installer
         shell: bash
+        # The installer is signed for updates afterwards, on the machine that holds the key.
+        env:
+          RB_UPDATE_URL: https://github.com/prayagtushar/resumiere/releases/latest/download/latest.json
         run: bunx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
       # The built app compiles every template, saves, reopens and exports, and says how that went.
       - name: Self-test

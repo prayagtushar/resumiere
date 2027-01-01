@@ -267,8 +267,12 @@ pub use mac::opener_of;
 pub fn opener_of(_link: &str) -> Option<String> {
     None
 }
-/// Whether an app on this Mac takes such links.
+/// Whether an app on this computer takes such links. Off the Mac that is known only of the app's own, on Windows.
 pub fn opens(link: &str) -> bool {
+    #[cfg(windows)]
+    if crate::browser::is_link(link) {
+        return crate::browser::claimed();
+    }
     opener_of(link).is_some()
 }
 

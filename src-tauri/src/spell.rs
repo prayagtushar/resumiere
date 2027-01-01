@@ -161,9 +161,27 @@ pub async fn spell_check<R: Runtime>(
     Ok(found)
 }
 
-/// Only the Mac has a spelling checker that can be asked. Elsewhere nothing is found here, and the fields underline
-/// what the system itself takes for a typo.
-#[cfg(not(mac))]
+/// Windows is asked on a thread of its own: its checker needs no main thread.
+#[cfg(all(not(mac), windows))]
+#[tauri::command]
+pub async fn spell_check<R: Runtime>(
+    _app: AppHandle<R>,
+    texts: Vec<String>,
+    ignore: Vec<String>,
+) -> Result<Vec<Misspelling>, String> {
+    if texts.iter().map(String::len).sum::<usize>() > 400_000 {
+        return Err("Too much text to spell check.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || win::find(&texts, &ignore))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(all(not(mac), windows))]
+mod win;
+
+/// Only the Mac and Windows have a spelling checker that can be asked. Elsewhere nothing is found here.
+#[cfg(all(not(mac), not(windows)))]
 #[tauri::command]
 pub async fn spell_check<R: Runtime>(
     _app: AppHandle<R>,

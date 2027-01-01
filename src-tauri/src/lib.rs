@@ -73,9 +73,460 @@ fn remember_place<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
     });
 }
 
-/// Elsewhere the window opens at the size it was made with.
+/// Elsewhere the app keeps that itself: see `place`. The self-test leaves the window as it was made.
 #[cfg(not(mac))]
-fn remember_place<R: tauri::Runtime>(_window: &tauri::WebviewWindow<R>) {}
+fn remember_place<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
+    if !self_test() {
+        place::restore(&window.as_ref().window());
+    }
+}
+
+/// Whether the app was started to try itself out and end, not for somebody to use.
+fn self_test() -> bool {
+    std::env::var("RB_SMOKE").as_deref() == Ok("1")
+}
+
+/// What a word the app is started with asks for.
+#[cfg(not(mac))]
+#[derive(Debug, PartialEq)]
+enum Asked {
+    /// A job from the browser: see browser.rs.
+    Link(tauri::Url),
+    /// A file to open, which is there.
+    File(std::path::PathBuf),
+}
+
+/// All that the words the app is started with ask for. A name that isn't a whole path is one in the folder `from`.
+/// Windows starts the app for a link with that link alone, so beside a link nothing else is believed: what
+/// looks like a file's name there was put into the link by whoever wrote it.
+#[cfg(not(mac))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn asked<I>(words: I, from: &std::path::Path) -> Vec<Asked>
+where
+    I: IntoIterator<Item = std::ffi::OsString>,
+{
+    let words: Vec<_> = words.into_iter().collect();
+    let mut links = words
+        .iter()
+        .filter_map(|w| w.to_str())
+        .filter(|w| browser::is_link(w))
+        .peekable();
+    if links.peek().is_some() {
+        let link = links.find_map(|w| tauri::Url::parse(w).ok());
+        return link.map(Asked::Link).into_iter().collect();
+    }
+    let files = words.iter().map(|w| from.join(w)).filter(|p| p.is_file());
+    files.map(Asked::File).collect()
+}
+
+/// Does what the app is asked for at its start, or what a second copy was asked for before it ended.
+#[cfg(not(mac))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn open_asked<R, I>(app: &tauri::AppHandle<R>, words: I, from: &std::path::Path)
+where
+    R: tauri::Runtime,
+    I: IntoIterator<Item = std::ffi::OsString>,
+{
+    for one in asked(words, from) {
+        match one {
+            Asked::Link(url) => browser::received(app, &url),
+            Asked::File(path) => files::handle_open_request(app, path),
+        }
+    }
+}
+
+/// Keeps the app to one running copy. A second one hands over what it was started with and ends; the first
+/// comes to the front and opens that as if it were its own.
+#[cfg(not(target_os = "macos"))]
+fn one_copy<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri_plugin_single_instance::init(|app, words, folder| {
+        bring_up(app);
+        // The first word is the program itself.
+        let words = words.into_iter().skip(1).map(std::ffi::OsString::from);
+        open_asked(app, words, std::path::Path::new(&folder));
+    })
+}
+
+/// Where the main window was left and how large, on systems that don't keep that for an app. All of it is in the
+/// screens' own points, which a window's place and a screen's are both given in.
+#[cfg(not(mac))]
+mod place {
+    use serde::{Deserialize, Serialize};
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Runtime, Window};
+
+    const FILE: &str = "window.json";
+    /// A window that is dragged says where it is many times a second. It is written down once it rests.
+    const WAIT: Duration = Duration::from_millis(400);
+    /// No window is smaller or larger than these, and none is further out. Windows puts one it has made
+    /// small at -32000.
+    const SIDES: std::ops::RangeInclusive<u32> = 200..=20_000;
+    const FAR: i32 = 30_000;
+
+    /// A window as it is when it is neither made small nor fills its screen, and whether it filled it.
+    #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+    pub struct Place {
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+        #[serde(default)]
+        maximized: bool,
+        /// How many points the screen it was on had to one of the app's.
+        scale: f64,
+    }
+
+    /// A screen that is attached now.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct Screen {
+        pub x: i32,
+        pub y: i32,
+        pub width: u32,
+        pub height: u32,
+        pub scale: f64,
+    }
+
+    /// What a window says of itself at one moment.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub enum Seen {
+        /// Made small, or over the whole screen with nothing around it: nothing to keep.
+        Away,
+        Maximized,
+        At(Place),
+    }
+
+    #[derive(Default)]
+    struct Last {
+        /// Not in the self-test, and not before the window is where it is to be.
+        on: bool,
+        file: PathBuf,
+        place: Option<Place>,
+        written: Option<Place>,
+        /// Not to be written before this.
+        due: Option<Instant>,
+        waiting: bool,
+    }
+
+    #[derive(Default)]
+    pub struct Kept(Mutex<Last>);
+
+    /// Whether a place can be one of a window at all.
+    fn sane(p: &Place) -> bool {
+        let scale = p.scale.is_finite() && (0.5..=10.0).contains(&p.scale);
+        let near = (-FAR..=FAR).contains(&p.x) && (-FAR..=FAR).contains(&p.y);
+        scale && near && SIDES.contains(&p.width) && SIDES.contains(&p.height)
+    }
+
+    /// The place a file holds. None if it is damaged or says what no window is.
+    pub fn read(text: &str) -> Option<Place> {
+        serde_json::from_str::<Place>(text).ok().filter(sane)
+    }
+
+    /// How much of a stretch from `a`, `len` long, lies in the stretch from `b`, `within` long.
+    fn shared(a: i32, len: u32, b: i32, within: u32) -> i64 {
+        let (a, b) = (i64::from(a), i64::from(b));
+        let end = (a + i64::from(len)).min(b + i64::from(within));
+        (end - a.max(b)).max(0)
+    }
+
+    /// The screen a window is on: it is no larger, more than half of it lies there, and so does its upper edge,
+    /// which it is moved by.
+    fn screen_of(p: &Place, screens: &[Screen]) -> Option<Screen> {
+        let all = i64::from(p.width) * i64::from(p.height);
+        let on = |s: &&Screen| {
+            let part = shared(p.x, p.width, s.x, s.width) * shared(p.y, p.height, s.y, s.height);
+            // A window at the very top stands a little above it, where its edge can't be seen.
+            let top = shared(p.y + 16, 1, s.y, s.height) > 0;
+            // Its frame is a little wider than what is seen of it.
+            let fits = p.width <= s.width + 32 && p.height <= s.height + 32;
+            top && fits && part * 2 > all
+        };
+        screens.iter().find(on).copied()
+    }
+
+    /// The place to open at, if it is still on a screen. Where that screen now shows everything larger or smaller
+    /// than it did, the window keeps its size as somebody sees it, not its count of points.
+    pub fn fitted(p: Place, screens: &[Screen]) -> Option<Place> {
+        let screen = screen_of(&p, screens)?;
+        if !(screen.scale.is_finite() && screen.scale > 0.0) || screen.scale == p.scale {
+            return Some(p);
+        }
+        let by = |side: u32| (f64::from(side) * screen.scale / p.scale).round() as u32;
+        let scaled = Place {
+            width: by(p.width),
+            height: by(p.height),
+            scale: screen.scale,
+            ..p
+        };
+        (sane(&scaled) && screen_of(&scaled, screens).is_some()).then_some(scaled)
+    }
+
+    /// What to keep after a window has changed. One that fills its screen keeps the place it had before, and so
+    /// goes back to it later.
+    pub fn next(before: Option<Place>, seen: Seen) -> Option<Place> {
+        match seen {
+            Seen::Away => before,
+            Seen::Maximized => before.map(|p| Place {
+                maximized: true,
+                ..p
+            }),
+            Seen::At(p) if sane(&p) => Some(p),
+            Seen::At(_) => before,
+        }
+    }
+
+    /// Asks the window how it is.
+    fn seen<R: Runtime>(w: &Window<R>) -> Seen {
+        if w.is_minimized().unwrap_or(true) || w.is_fullscreen().unwrap_or(true) {
+            return Seen::Away;
+        }
+        if w.is_maximized().unwrap_or(false) {
+            return Seen::Maximized;
+        }
+        match (w.outer_position(), w.inner_size(), w.scale_factor()) {
+            (Ok(at), Ok(size), Ok(scale)) => Seen::At(Place {
+                x: at.x,
+                y: at.y,
+                width: size.width,
+                height: size.height,
+                maximized: false,
+                scale,
+            }),
+            _ => Seen::Away,
+        }
+    }
+
+    /// The screens that are attached.
+    fn screens<R: Runtime>(w: &Window<R>) -> Vec<Screen> {
+        let all = w.available_monitors().unwrap_or_default();
+        let one = |m: &tauri::Monitor| Screen {
+            x: m.position().x,
+            y: m.position().y,
+            width: m.size().width,
+            height: m.size().height,
+            scale: m.scale_factor(),
+        };
+        all.iter().map(one).collect()
+    }
+
+    /// Puts the window where it was left, if that is written down and is still on a screen. From then on its
+    /// place is kept.
+    pub fn restore<R: Runtime>(w: &Window<R>) {
+        let app = w.app_handle();
+        let Some(kept) = app.try_state::<Kept>() else {
+            return;
+        };
+        let file = crate::paths::data(app).join(FILE);
+        // The file is a line long. A longer one is not this app's.
+        let small = file.metadata().is_ok_and(|m| m.len() < 4096);
+        let text = small.then(|| std::fs::read_to_string(&file).ok()).flatten();
+        let written = text.as_deref().and_then(read);
+        let place = written.and_then(|p| fitted(p, &screens(w)));
+        if let Some(p) = place {
+            // First to its screen, which may make it larger or smaller, then to its size there.
+            let _ = w.set_position(PhysicalPosition::new(p.x, p.y));
+            let _ = w.set_size(PhysicalSize::new(p.width, p.height));
+            if p.maximized {
+                let _ = w.maximize();
+            }
+        }
+        // Not held while the window is moved: it says so on the way, and is heard further down.
+        let mut last = kept.0.lock().unwrap();
+        last.place = place.or_else(|| next(None, seen(w)));
+        last.written = written;
+        last.file = file;
+        last.on = true;
+    }
+
+    /// The window was moved or made larger or smaller: that is written down once it rests, or `now`.
+    pub fn changed<R: Runtime>(w: &Window<R>, now: bool) {
+        let Some(kept) = w.try_state::<Kept>() else {
+            return;
+        };
+        let (on, before) = {
+            let last = kept.0.lock().unwrap();
+            (last.on, last.place)
+        };
+        if !on {
+            return;
+        }
+        let place = next(before, seen(w));
+        let mut last = kept.0.lock().unwrap();
+        last.place = place;
+        if now {
+            write(&mut last);
+            return;
+        }
+        last.due = Some(Instant::now() + WAIT);
+        if !last.waiting {
+            last.waiting = true;
+            later(w.app_handle().clone());
+        }
+    }
+
+    /// Writes down what is still waiting, as the app ends.
+    pub fn flush<R: Runtime>(app: &AppHandle<R>) {
+        if let Some(kept) = app.try_state::<Kept>() {
+            write(&mut kept.0.lock().unwrap());
+        }
+    }
+
+    /// Waits until the window has rested for a while, and writes then.
+    fn later<R: Runtime>(app: AppHandle<R>) {
+        std::thread::spawn(move || loop {
+            std::thread::sleep(WAIT);
+            let Some(kept) = app.try_state::<Kept>() else {
+                return;
+            };
+            let mut last = kept.0.lock().unwrap();
+            if last.due.is_some_and(|due| due > Instant::now()) {
+                continue;
+            }
+            last.waiting = false;
+            write(&mut last);
+            return;
+        });
+    }
+
+    /// Writes the place to its file, unless that is what the file says.
+    fn write(last: &mut Last) {
+        last.due = None;
+        let Some(place) = last.place.filter(|_| last.on) else {
+            return;
+        };
+        if last.written == Some(place) {
+            return;
+        }
+        let Ok(text) = serde_json::to_string(&place) else {
+            return;
+        };
+        if std::fs::write(&last.file, text).is_ok() {
+            last.written = Some(place);
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        const LEFT: Screen = Screen {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            scale: 1.0,
+        };
+        /// A finer one to the right of it, a little lower.
+        const RIGHT: Screen = Screen {
+            x: 1920,
+            y: 200,
+            width: 3840,
+            height: 2160,
+            scale: 2.0,
+        };
+
+        fn at(x: i32, y: i32, width: u32, height: u32, scale: f64) -> Place {
+            Place {
+                x,
+                y,
+                width,
+                height,
+                maximized: false,
+                scale,
+            }
+        }
+
+        #[test]
+        fn a_window_opens_where_it_was_if_that_is_on_a_screen() {
+            let both = [LEFT, RIGHT];
+            for (x, y) in [(100, 80), (-7, 0), (900, 300), (400, -10)] {
+                let p = at(x, y, 1360, 860, 1.0);
+                assert_eq!(fitted(p, &both), Some(p), "{x} {y}");
+            }
+            let fine = at(2400, 500, 2720, 1720, 2.0);
+            assert_eq!(fitted(fine, &both), Some(fine));
+            // The screen to the right is gone, or most of the window is off every screen, or its upper edge is.
+            assert_eq!(fitted(fine, &[LEFT]), None);
+            for (x, y) in [(1500, 80), (-900, 80), (100, 700), (100, -40), (5000, 5000)] {
+                assert_eq!(fitted(at(x, y, 1360, 860, 1.0), &both), None, "{x} {y}");
+            }
+            // Larger than the only screen there is.
+            assert_eq!(fitted(at(0, 0, 3000, 2000, 1.0), &[LEFT]), None);
+            assert_eq!(fitted(at(100, 80, 1360, 860, 1.0), &[]), None);
+            // Half on each of two screens is on neither.
+            assert_eq!(fitted(at(1240, 250, 1360, 700, 1.0), &both), None);
+        }
+
+        #[test]
+        fn a_window_keeps_its_size_to_the_eye_when_its_screen_shows_things_larger() {
+            let finer = Screen { scale: 1.5, ..LEFT };
+            let p = at(100, 80, 1000, 600, 1.0);
+            let now = fitted(p, &[finer]).unwrap();
+            assert_eq!((now.x, now.y), (100, 80));
+            assert_eq!((now.width, now.height, now.scale), (1500, 900, 1.5));
+            // It doesn't fit any more at that size.
+            assert_eq!(fitted(at(100, 80, 1500, 900, 1.0), &[finer]), None);
+            let odd = Screen {
+                scale: f64::NAN,
+                ..LEFT
+            };
+            assert_eq!(fitted(p, &[odd]), Some(p));
+        }
+
+        #[test]
+        fn a_damaged_file_says_nothing() {
+            let good = r#"{"x":-7,"y":0,"width":1360,"height":860,"maximized":true,"scale":1.25}"#;
+            let p = read(good).unwrap();
+            assert_eq!((p.x, p.y, p.width, p.height), (-7, 0, 1360, 860));
+            assert!(p.maximized && p.scale == 1.25);
+            assert_eq!(read(&serde_json::to_string(&p).unwrap()), Some(p));
+            for bad in [
+                "",
+                "{",
+                "null",
+                "[]",
+                r#"{"x":0,"y":0}"#,
+                r#"{"x":"0","y":0,"width":1360,"height":860,"scale":1}"#,
+                r#"{"x":0,"y":0,"width":-1360,"height":860,"scale":1}"#,
+                r#"{"x":0,"y":0,"width":1360,"height":860,"scale":1"#,
+                // Nothing of a size, and a size no screen has.
+                r#"{"x":0,"y":0,"width":0,"height":0,"scale":1}"#,
+                r#"{"x":0,"y":0,"width":1360,"height":40,"scale":1}"#,
+                r#"{"x":0,"y":0,"width":4000000000,"height":860,"scale":1}"#,
+                // Where Windows puts a window made small, and further than any screen.
+                r#"{"x":-32000,"y":-32000,"width":1360,"height":860,"scale":1}"#,
+                r#"{"x":2147483647,"y":0,"width":1360,"height":860,"scale":1}"#,
+                r#"{"x":0,"y":-2147483648,"width":1360,"height":860,"scale":1}"#,
+                r#"{"x":0,"y":0,"width":1360,"height":860,"scale":0}"#,
+                r#"{"x":0,"y":0,"width":1360,"height":860,"scale":1e999}"#,
+                r#"{"x":0,"y":0,"width":1360,"height":860,"scale":-1}"#,
+            ] {
+                assert_eq!(read(bad), None, "{bad}");
+            }
+        }
+
+        #[test]
+        fn a_window_that_fills_the_screen_keeps_the_place_it_had() {
+            let p = at(100, 80, 1360, 860, 1.0);
+            let full = next(Some(p), Seen::Maximized).unwrap();
+            assert!(full.maximized);
+            assert_eq!(
+                (full.x, full.y, full.width, full.height),
+                (100, 80, 1360, 860)
+            );
+            // Made small from there, and back.
+            assert_eq!(next(Some(full), Seen::Away), Some(full));
+            assert_eq!(next(Some(full), Seen::At(p)), Some(p));
+            // What Windows says of one it is just making small.
+            let small = at(-32000, -32000, 160, 28, 1.0);
+            assert_eq!(next(Some(p), Seen::At(small)), Some(p));
+            assert_eq!(next(None, Seen::Maximized), None);
+            assert_eq!(next(None, Seen::Away), None);
+        }
+    }
+}
 
 /// Something is to happen in the main window: it comes to the front for that, also from the Dock.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -270,7 +721,26 @@ async fn smoke_extras(app: tauri::AppHandle) -> i32 {
         .as_ref()
         .map(|t| t.iter().map(|m| m.word.clone()).collect())
         .unwrap_or_default();
-    say!("[smoke] spell check (main thread): {words:?}");
+    let guesses: Vec<String> = typos
+        .as_ref()
+        .map(|t| t.iter().flat_map(|m| m.guesses.clone()).collect())
+        .unwrap_or_default();
+    say!("[smoke] spell check (main thread): {words:?} could be {guesses:?}");
+    // The page just made, read back as a picture: what a scanned resume goes through.
+    #[cfg(windows)]
+    {
+        use base64::Engine;
+        let state = app.state::<compile::CompileState>();
+        let page = compile::last_pdf(&state, "smoke").unwrap_or_default();
+        let page = base64::engine::general_purpose::STANDARD.encode(page);
+        match ocr::read_picture(page, Some(0)).await {
+            Ok(lines) => {
+                let first: Vec<&str> = lines.iter().take(3).map(|l| l.text.as_str()).collect();
+                say!("[smoke] read picture: {} lines, first {first:?}", lines.len());
+            }
+            Err(e) => say!("[smoke] read picture error: {e}"),
+        }
+    }
     let dir = std::env::temp_dir().join(format!("rb-smoke-ws-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let w = workspace::Ws::new(dir.clone());
@@ -326,7 +796,18 @@ fn fn_paths(nodes: &[workspace::Node]) -> Vec<String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     fontfmt::end_on_panic();
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Before everything else, so a second copy ends before it has begun anything. The self-test is no such copy:
+    // it runs beside the app somebody uses, and must not be handed over to it.
+    #[cfg(not(target_os = "macos"))]
+    let builder = if self_test() {
+        builder
+    } else {
+        builder.plugin(one_copy())
+    };
+    #[cfg(not(mac))]
+    let builder = builder.manage(place::Kept::default());
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -356,6 +837,14 @@ pub fn run() {
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
                 finder::record_drop(paths);
             }
+            #[cfg(not(mac))]
+            match event {
+                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+                    place::changed(window, false)
+                }
+                tauri::WindowEvent::CloseRequested { .. } => place::changed(window, true),
+                _ => {}
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if quit::first_save(window.app_handle()) {
                     api.prevent_close();
@@ -380,16 +869,26 @@ pub fn run() {
                 let color = settings::ground(w.theme().ok());
                 let _ = w.as_ref().window().set_background_color(Some(color));
                 remember_place(&w);
+                // On Windows it is made without being shown, so nobody sees it jump to its place.
+                #[cfg(not(mac))]
+                let _ = w.show();
                 drops::listen(&w);
             }
             quit::ask_before_ending(app.handle());
-            // Where a file is opened by starting the app with its name, as Windows does on a double click.
+            // Where a file is opened by starting the app with its name, as Windows does on a double click, and a
+            // job from the browser by starting it with a link.
             #[cfg(not(target_os = "macos"))]
-            for arg in std::env::args_os().skip(1) {
-                let path = std::path::PathBuf::from(arg);
-                if path.is_file() {
-                    files::handle_open_request(app.handle(), path);
-                }
+            if let Ok(folder) = std::env::current_dir() {
+                open_asked(app.handle(), std::env::args_os().skip(1), &folder);
+            }
+            // The program may lie elsewhere than when it last told Windows where links to a job go.
+            #[cfg(windows)]
+            if !self_test() {
+                std::thread::spawn(|| {
+                    if !browser::claimed() {
+                        browser::claim();
+                    }
+                });
             }
             compile::clear_work_dirs(app.handle());
             menu::show_recents(app.handle(), &files::read_recents(app.handle()));
@@ -400,7 +899,7 @@ pub fn run() {
                 versions::tidy(&handle);
                 let _ = std::fs::remove_dir_all(trash::aside(&handle));
             });
-            if std::env::var("RB_SMOKE").as_deref() == Ok("1") {
+            if self_test() {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let code = smoke(handle.clone()).await;
@@ -511,8 +1010,74 @@ pub fn run() {
             }
         }
         if let RunEvent::Exit = &event {
+            #[cfg(not(mac))]
+            place::flush(handle);
             programs::end_all();
         }
         let _ = (handle, event);
     });
+}
+
+#[cfg(all(test, not(mac)))]
+mod tests {
+    use super::*;
+    use std::ffi::OsString;
+
+    fn words(all: &[&str]) -> Vec<OsString> {
+        all.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn a_word_at_the_start_is_a_file_a_link_or_nothing() {
+        let dir = test_dir().join("asked");
+        std::fs::create_dir_all(dir.join("folder")).unwrap();
+        let file = dir.join("Cook.resume");
+        std::fs::write(&file, "{}").unwrap();
+        let whole = file.to_string_lossy().to_string();
+        let elsewhere = std::env::temp_dir();
+
+        assert_eq!(
+            asked(words(&[&whole]), &elsewhere),
+            [Asked::File(file.clone())]
+        );
+        // A name alone is one in the folder the copy was started in.
+        assert_eq!(
+            asked(words(&["Cook.resume"]), &dir),
+            [Asked::File(file.clone())]
+        );
+        assert_eq!(asked(words(&["Cook.resume"]), &elsewhere), []);
+        for nothing in [
+            "",
+            "folder",
+            "Baker.resume",
+            "--flag",
+            "https://example.com",
+        ] {
+            assert_eq!(asked(words(&[nothing]), &dir), [], "{nothing}");
+        }
+
+        let link = "resumiere://job?v=1&link=https%3A%2F%2Fa.example%2F1&page=Cook";
+        let url = tauri::Url::parse(link).unwrap();
+        assert_eq!(asked(words(&[link]), &dir), [Asked::Link(url.clone())]);
+        // Nothing is opened beside a link, and a file that is called like a link isn't looked for.
+        assert_eq!(
+            asked(words(&[&whole, link, "Cook.resume"]), &dir),
+            [Asked::Link(url)]
+        );
+        assert_eq!(asked(words(&["resumiere://[", &whole]), &dir), []);
+        std::fs::create_dir_all(dir.join("resumiere:")).unwrap();
+        std::fs::write(dir.join("resumiere:").join("job"), "{}").unwrap();
+        assert!(matches!(
+            asked(words(&["resumiere:/job"]), &dir)[..],
+            [Asked::Link(_)]
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_word_that_is_no_text_is_no_link() {
+        use std::os::unix::ffi::OsStringExt;
+        let odd = OsString::from_vec(b"resumiere://job?page=\xff".to_vec());
+        assert_eq!(asked([odd], &std::env::temp_dir()), []);
+    }
 }

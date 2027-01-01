@@ -1,6 +1,7 @@
-//! Reads the words off a picture of a page, with the Mac's own text recognition. Nothing leaves the Mac.
+//! Reads the words off a picture of a page, with the text recognition of the Mac or of Windows. Nothing leaves
+//! the computer.
 
-#[cfg(mac)]
+#[cfg(any(mac, windows))]
 use base64::Engine;
 use serde::Serialize;
 #[cfg(mac)]
@@ -33,21 +34,28 @@ pub async fn read_picture(base64: String, page: Option<usize>) -> Result<Vec<See
         .map_err(|e| e.to_string())?
 }
 
-/// Only the Mac has a reader of its own that this app knows how to ask.
-#[cfg(not(mac))]
+/// Windows reads with the languages it has been given in its settings.
+#[cfg(all(not(mac), windows))]
+#[tauri::command]
+pub async fn read_picture(base64: String, page: Option<usize>) -> Result<Vec<Seen>, String> {
+    let file = base64::engine::general_purpose::STANDARD
+        .decode(base64)
+        .map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || win::read(&file, page))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Only the Mac and Windows have a reader of their own that this app knows how to ask.
+#[cfg(all(not(mac), not(windows)))]
 #[tauri::command]
 pub async fn read_picture(base64: String, page: Option<usize>) -> Result<Vec<Seen>, String> {
     let _ = (base64, page);
-    let system = if cfg!(windows) {
-        "Windows"
-    } else {
-        "this computer"
-    };
-    Err(format!("Reading pictures isn’t available on {system} yet."))
+    Err("Reading pictures isn’t available on this computer yet.".into())
 }
 
 /// Where the words start after a bullet, counted as macOS counts letters.
-#[cfg(mac)]
+#[cfg(any(mac, windows))]
 fn after_bullet(text: &str) -> Option<usize> {
     let mark: String = text.chars().take_while(|c| !c.is_alphanumeric()).collect();
     (mark.contains(char::is_whitespace) && mark.len() < text.len())
@@ -194,6 +202,9 @@ mod mac {
         (middle(tl, bl), middle(tr, br), tl.y - bl.y)
     }
 }
+
+#[cfg(all(not(mac), windows))]
+mod win;
 
 #[cfg(all(test, mac))]
 mod tests {

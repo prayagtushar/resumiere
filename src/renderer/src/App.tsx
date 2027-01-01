@@ -336,6 +336,8 @@ export default function App(): React.JSX.Element {
   const printed = useMemo(() => (resume ? shownResume(resume) : null), [resume])
   const snapshot = doc?.mode === 'form' ? JSON.stringify(resume) : tex
   const dirty = !!doc && snapshot !== saved
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
   // On Windows a LaTeX file from elsewhere waits for a yes before it is drawn (lib/trust.ts).
   /** The LaTeX documents that may be drawn: made here from the form, or said yes to. */
   const [texOk, setTexOk] = useState<ReadonlySet<string>>(new Set())
@@ -1464,8 +1466,12 @@ export default function App(): React.JSX.Element {
         if (s.status === 'notConfigured') return notify('Updates aren’t set up in this build yet.', 'hint')
         if (s.status === 'upToDate') return notify(`You’re up to date (version ${s.current}).`)
         if (s.status !== 'available') return
-        const ok = await confirm(`Version ${s.version} is available.\n\nYou have ${s.current}.${s.notes ? `\n\n${s.notes.slice(0, 600)}` : ''}`, 'Install update', true)
+        // Windows puts the new version in by closing this one: nothing unsaved may be open then.
+        if (WIN && dirty) return notify(`Version ${s.version} is available. Save your changes first: installing it closes Résumière and opens it again.`, 'hint')
+        const closes = WIN ? '\n\nRésumière closes to install it, and opens again.' : ''
+        const ok = await confirm(`Version ${s.version} is available.\n\nYou have ${s.current}.${s.notes ? `\n\n${s.notes.slice(0, 600)}` : ''}${closes}`, 'Install update', true)
         if (!ok) return
+        if (WIN && dirtyRef.current) return notify('Save your changes first, then install the update.', 'hint')
         setToast({ msg: 'Downloading the update…', kind: 'busy' })
         const done = await window.api.update(true)
         if (done.status === 'installed') setToast({ msg: `Version ${done.version} is installed.`, kind: 'done', action: { label: 'Reopen now', run: () => void quitFlow.current(true) }, other: { label: 'Later', run: () => undefined } })

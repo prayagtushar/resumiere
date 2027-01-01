@@ -67,9 +67,20 @@ unsafe fn guesses(checker: &ISpellChecker, word: &str) -> Vec<String> {
 
 /// Whether one word is the other with a letter changed, added, left out, or two neighbours swapped.
 pub(super) fn near(a: &str, b: &str) -> bool {
-    let (a, b): (Vec<char>, Vec<char>) = (a.to_lowercase().chars().collect(), b.to_lowercase().chars().collect());
-    let (short, long) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
-    let same = short.iter().zip(long.iter()).take_while(|(x, y)| x == y).count();
+    let (a, b): (Vec<char>, Vec<char>) = (
+        a.to_lowercase().chars().collect(),
+        b.to_lowercase().chars().collect(),
+    );
+    let (short, long) = if a.len() <= b.len() {
+        (&a, &b)
+    } else {
+        (&b, &a)
+    };
+    let same = short
+        .iter()
+        .zip(long.iter())
+        .take_while(|(x, y)| x == y)
+        .count();
     match long.len() - short.len() {
         0 => {
             let rest = |from: usize| short[from.min(short.len())..] == long[from.min(long.len())..];
@@ -153,10 +164,23 @@ mod tests {
 
     #[test]
     fn a_guess_a_letter_away_is_near() {
-        for (typo, word) in [("migratoin", "migration"), ("succesful", "successful"), ("adress", "address"), ("teh", "the"), ("Recieve", "receive"), ("helllo", "hello"), ("cat", "cot")] {
+        for (typo, word) in [
+            ("migratoin", "migration"),
+            ("succesful", "successful"),
+            ("adress", "address"),
+            ("teh", "the"),
+            ("Recieve", "receive"),
+            ("helllo", "hello"),
+            ("cat", "cot"),
+        ] {
             assert!(near(typo, word), "{typo} {word}");
         }
-        for (typo, word) in [("keeped", "kept"), ("same", "same"), ("abcd", "badc"), ("", "ab")] {
+        for (typo, word) in [
+            ("keeped", "kept"),
+            ("same", "same"),
+            ("abcd", "badc"),
+            ("", "ab"),
+        ] {
             assert!(!near(typo, word), "{typo} {word}");
         }
     }

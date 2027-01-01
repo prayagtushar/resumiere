@@ -4,11 +4,11 @@ use std::path::Path;
 use std::sync::Mutex;
 use windows::core::{factory, AgileReference, Error, Interface, Ref, HSTRING};
 use windows::ApplicationModel::DataTransfer::{DataRequestedEventArgs, DataTransferManager};
-use windows_collections::IIterable;
 use windows::Foundation::TypedEventHandler;
 use windows::Storage::{IStorageItem, StorageFile};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Shell::IDataTransferManagerInterop;
+use windows_collections::IIterable;
 
 /// The file as Windows shares one, held so that another thread may take it. It waits for Windows, so it is not
 /// for the thread the window lives on.

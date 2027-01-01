@@ -8,6 +8,22 @@ use tokio::process::Child;
 #[cfg(windows)]
 pub const NO_WINDOW: u32 = 0x0800_0000;
 
+/// Started held still, so that it is inside its fence before it does a thing. See `hold` and `go`.
+#[cfg(windows)]
+pub const HELD_STILL: u32 = 0x0000_0004;
+
+/// Lets a program that was started held still go on. False when Windows won't.
+#[cfg(windows)]
+pub fn go(child: &Child) -> bool {
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn NtResumeProcess(process: *mut core::ffi::c_void) -> i32;
+    }
+    child
+        .raw_handle()
+        .is_some_and(|process| unsafe { NtResumeProcess(process as _) } >= 0)
+}
+
 static RUNNING: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 
 /// What Windows holds a program to, for as long as this is kept: when it goes, the program ends.

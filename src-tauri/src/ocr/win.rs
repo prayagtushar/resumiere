@@ -99,7 +99,11 @@ fn look(engine: &OcrEngine, bitmap: &SoftwareBitmap) -> Result<Vec<Seen>, Error>
                 bottom: y + r.Height as f64,
             });
         }
-        out.extend(columns(words).iter().filter_map(|part| seen(part, w.max(1.0), h.max(1.0))));
+        out.extend(
+            columns(words)
+                .iter()
+                .filter_map(|part| seen(part, w.max(1.0), h.max(1.0))),
+        );
     }
     Ok(out)
 }
@@ -121,7 +125,11 @@ pub(super) fn columns(words: Vec<Word>) -> Vec<Vec<Word>> {
     let mut out: Vec<Vec<Word>> = Vec::new();
     for word in words {
         match out.last_mut() {
-            Some(part) if part.last().is_some_and(|b| word.left - b.right <= tall * 1.5) => {
+            Some(part)
+                if part
+                    .last()
+                    .is_some_and(|b| word.left - b.right <= tall * 1.5) =>
+            {
                 part.push(word)
             }
             _ => out.push(vec![word]),
@@ -132,13 +140,22 @@ pub(super) fn columns(words: Vec<Word>) -> Vec<Vec<Word>> {
 
 /// A line as the Mac's reader gives it: the middle of both its ends and its height, as parts of the picture.
 pub(super) fn seen(words: &[Word], w: f64, h: f64) -> Option<Seen> {
-    let text = words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
+    let text = words
+        .iter()
+        .map(|w| w.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
     if text.trim().is_empty() {
         return None;
     }
     let least = |of: fn(&Word) -> f64| words.iter().map(of).fold(f64::MAX, f64::min);
     let most = |of: fn(&Word) -> f64| words.iter().map(of).fold(f64::MIN, f64::max);
-    let (left, top, right, bottom) = (least(|b| b.left), least(|b| b.top), most(|b| b.right), most(|b| b.bottom));
+    let (left, top, right, bottom) = (
+        least(|b| b.left),
+        least(|b| b.top),
+        most(|b| b.right),
+        most(|b| b.bottom),
+    );
     let middle = (top + bottom) / 2.0 / h;
     // Behind a bullet, the first word with a letter in it is where the words start.
     let lettered = |w: &&Word| w.text.chars().any(char::is_alphanumeric);
@@ -161,14 +178,31 @@ mod tests {
     use super::*;
 
     fn word(text: &str, left: f64, right: f64) -> Word {
-        Word { text: text.into(), left, top: 100.0, right, bottom: 120.0 }
+        Word {
+            text: text.into(),
+            left,
+            top: 100.0,
+            right,
+            bottom: 120.0,
+        }
     }
 
     #[test]
     fn a_line_across_two_columns_is_two_lines() {
-        let line = vec![word("Skills", 40.0, 110.0), word("•", 300.0, 310.0), word("Led", 325.0, 360.0), word("a", 368.0, 378.0), word("team", 386.0, 440.0), word("2019", 900.0, 950.0)];
+        let line = vec![
+            word("Skills", 40.0, 110.0),
+            word("•", 300.0, 310.0),
+            word("Led", 325.0, 360.0),
+            word("a", 368.0, 378.0),
+            word("team", 386.0, 440.0),
+            word("2019", 900.0, 950.0),
+        ];
         let parts = columns(line);
-        let texts: Vec<String> = parts.iter().filter_map(|p| seen(p, 1000.0, 1000.0)).map(|s| s.text).collect();
+        let texts: Vec<String> = parts
+            .iter()
+            .filter_map(|p| seen(p, 1000.0, 1000.0))
+            .map(|s| s.text)
+            .collect();
         assert_eq!(texts, ["Skills", "• Led a team", "2019"]);
         let bullet = seen(&parts[1], 1000.0, 1000.0).unwrap();
         assert_eq!((bullet.x1, bullet.words), (0.3, Some(0.325)));

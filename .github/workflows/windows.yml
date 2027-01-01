@@ -44,6 +44,19 @@ jobs:
         shell: bash
         run: cargo test --quiet 2>&1 | tail -80; exit ${PIPESTATUS[0]}
         continue-on-error: true
+      # The other AI apps, as someone would install them. Nobody is signed in here, so each is found, started in its
+      # fence and asked, and says that it isn't signed in.
+      - name: The AI apps in their fence
+        shell: pwsh
+        working-directory: src-tauri
+        run: |
+          npm i -g @openai/codex opencode-ai @anthropic-ai/claude-code 2>&1 | Select-Object -Last 3
+          winget install --id Google.AntigravityCLI --accept-source-agreements --accept-package-agreements --disable-interactivity 2>&1 | Select-Object -Last 3
+          Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Links" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "[agents] winget link: $($_.Name)" }
+          Write-Host "[agents] agy on the path: $((Get-Command agy -ErrorAction SilentlyContinue).Source)"
+          cargo test --quiet on_windows -- --ignored --nocapture 2>&1 | Select-String -Pattern "\[agents\]|test result|panicked|assert" | ForEach-Object { Write-Host $_ }
+        timeout-minutes: 20
+        continue-on-error: true
       - name: Installer
         shell: bash
         # The installer is signed for updates afterwards, on the machine that holds the key.
@@ -60,6 +73,29 @@ jobs:
           if (Test-Path smoke.log) { Get-Content smoke.log }
           Write-Host "exit $($p.ExitCode)"
           exit $p.ExitCode
+        continue-on-error: true
+      # The Share window of Windows, asked for over the app's own window, and a picture of what comes up.
+      - name: Share window
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $env:RB_SMOKE = "1"
+          $env:RB_SMOKE_SHARE = "1"
+          $env:RB_SMOKE_LOG = "$PWD\share.log"
+          $before = @(Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "$($_.Name): $($_.MainWindowTitle)" })
+          $p = Start-Process -FilePath "src-tauri\target\release\resumiere.exe" -PassThru
+          foreach ($i in 1..60) { if ((Test-Path share.log) -and (Select-String -Path share.log -Pattern "share window" -Quiet)) { break }; Start-Sleep -Seconds 2 }
+          Start-Sleep -Seconds 6
+          if (Test-Path share.log) { Get-Content share.log | ForEach-Object { Write-Host "[share] $_" } }
+          Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "$($_.Name): $($_.MainWindowTitle)" } | Where-Object { $before -notcontains $_ } | ForEach-Object { Write-Host "[share] a new window: $_" }
+          Get-Process | Where-Object { $_.Name -match "share|ShellExperience|DataExchange|PickerHost" } | ForEach-Object { Write-Host "[share] running: $($_.Name)" }
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $picture.Save("$PWD\window-share.png")
+          [void]$p.WaitForExit(30000)
+          Get-Process resumiere -ErrorAction SilentlyContinue | Stop-Process -Force
+        timeout-minutes: 6
         continue-on-error: true
       # A picture of the app as it opens, since nobody is there to look at it.
       # Installed and used as on a PC: see the script for what it tries.

@@ -1,4 +1,4 @@
-// On Windows only Claude Code is run, so what the sandbox for the others needs lies unused there.
+// On Windows the others are fenced by Windows itself, so what the Mac's sandbox for them needs lies unused there.
 #![cfg_attr(windows, allow(dead_code, unused_imports))]
 use regex::Regex;
 use serde::Serialize;
@@ -125,6 +125,8 @@ fn login_path() -> &'static str {
             format!("{home}\\.bun\\bin"),
             format!("{roaming}\\npm"),
             format!("{local}\\pnpm"),
+            format!("{home}\\.opencode\\bin"),
+            format!("{local}\\Microsoft\\WinGet\\Links"),
         ] {
             if !parts.iter().any(|p| p.eq_ignore_ascii_case(&extra)) {
                 parts.push(extra);
@@ -179,18 +181,39 @@ fn login_path() -> &'static str {
     })
 }
 
-/// On Windows it is Claude Code or none. The others can run commands of their own, and are kept on the Mac in a
-/// sandbox that Windows has no like of.
+/// Claude Code is started as npm or its own installer left it. The others can run commands of their own, and on
+/// Windows they are held in a fence that lets one program start and nothing from there. So the program itself is
+/// looked for, behind the script npm installs. None: only a script was found, and no program behind it.
 #[cfg(windows)]
 pub(crate) fn find(id: &str) -> Option<PathBuf> {
     let name = binary_name(id);
-    if name != "claude" {
-        return None;
+    let mut dirs = login_path().split(SEP).map(Path::new);
+    if name == "claude" {
+        let mut all = dirs.flat_map(|d| ["exe", "cmd"].map(|e| d.join(format!("{name}.{e}"))));
+        return all.find(|p| p.is_file());
     }
-    let dirs = login_path().split(SEP);
-    let mut all =
-        dirs.flat_map(|d| ["exe", "cmd"].map(|e| Path::new(d).join(format!("{name}.{e}"))));
-    all.find(|p| p.is_file())
+    let behind: &[&str] = match name {
+        "codex" => &[
+            "node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe",
+            "node_modules/@openai/codex/node_modules/@openai/codex-win32-arm64/vendor/aarch64-pc-windows-msvc/bin/codex.exe",
+        ],
+        "opencode" => &[
+            "node_modules/opencode-ai/node_modules/opencode-windows-x64/bin/opencode.exe",
+            "node_modules/opencode-ai/node_modules/opencode-windows-x64-baseline/bin/opencode.exe",
+            "node_modules/opencode-ai/node_modules/opencode-windows-arm64/bin/opencode.exe",
+            "node_modules/opencode-ai/bin/opencode.exe",
+        ],
+        _ => &[],
+    };
+    dirs.find_map(|d| {
+        let exe = d.join(format!("{name}.exe"));
+        if exe.is_file() {
+            return Some(exe);
+        }
+        let by_npm = d.join(format!("{name}.cmd")).is_file();
+        let mut all = behind.iter().map(|b| d.join(b));
+        by_npm.then(|| all.find(|p| p.is_file())).flatten()
+    })
 }
 
 #[cfg(not(windows))]
@@ -456,8 +479,19 @@ async fn run(
     limit: Duration,
     cancel: Option<&Arc<Notify>>,
 ) -> Result<Output, String> {
-    let name = bin.file_name().unwrap_or_default().to_string_lossy();
-    let mut cmd = if ["opencode", "codex", "agy"].contains(&&*name) {
+    // Without the ".exe" that Windows adds.
+    let name = bin.file_stem().unwrap_or_default().to_string_lossy();
+    let fenced = ["opencode", "codex", "agy"].contains(&&*name);
+    #[cfg(windows)]
+    let mut cmd = if fenced {
+        let mut c = Command::new(bin);
+        c.creation_flags(crate::programs::NO_WINDOW | crate::programs::HELD_STILL);
+        c
+    } else {
+        plain(bin)
+    };
+    #[cfg(not(windows))]
+    let mut cmd = if fenced {
         let real = |p: PathBuf| p.canonicalize().unwrap_or(p);
         let home = real(std::env::var_os("HOME").unwrap_or_default().into());
         let program = program(&name, bin).unwrap_or_else(|| real(bin.into()));
@@ -488,6 +522,21 @@ async fn run(
         .spawn()
         .map_err(|e| format!("Couldn't start {}: {e}", bin.display()))?;
     let _running = crate::programs::running(&child);
+    // The fence of Windows: the one program, and no other started from it. It is in there before it goes on.
+    #[cfg(windows)]
+    let _fence = if fenced {
+        let fence = crate::programs::hold(&child, 8 << 30);
+        if fence.is_none() || !crate::programs::go(&child) {
+            let _ = child.start_kill();
+            return Err(
+                "Windows wouldn't keep this AI app from starting other programs, so it wasn't run."
+                    .into(),
+            );
+        }
+        fence
+    } else {
+        None
+    };
     if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
         let text = text.to_string();
         tokio::spawn(async move {
@@ -891,8 +940,10 @@ pub async fn ask_in(
     if !IDS.contains(&id) {
         return Err("Unknown AI provider. Pick one in Settings.".into());
     }
-    let bin =
-        find(id).ok_or_else(|| format!("{} isn't installed on this Mac.", display_name(id)))?;
+    let bin = find(id).ok_or_else(|| {
+        let here = if cfg!(windows) { "PC" } else { "Mac" };
+        format!("{} isn't installed on this {here}.", display_name(id))
+    })?;
     let cwd = cwd.to_path_buf();
     let model = model.trim();
     match id {
@@ -1544,5 +1595,98 @@ mod tests {
         assert!(has_other_provider(
             "opencode/big-pickle\nopenrouter/some/model\n"
         ));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod on_windows {
+    use super::*;
+
+    /// Windows' own command line stands in for an AI app: under an AI app's name it is fenced, under another it isn't.
+    async fn said_by(name: &str) -> String {
+        let dir = crate::test_dir().join(format!("rb-fence-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bin = dir.join(format!("{name}.exe"));
+        let windows = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+        std::fs::copy(Path::new(&windows).join("System32/cmd.exe"), &bin).unwrap();
+        let args = ["/d", "/c", "echo inside& whoami& echo done"];
+        let o = run(&bin, &args, None, &dir, Duration::from_secs(30), None).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        let o = o.unwrap();
+        format!("{}\n{}", o.stdout, o.stderr).to_lowercase()
+    }
+
+    #[tokio::test]
+    async fn a_fenced_program_starts_no_other() {
+        let me = std::env::var("USERNAME").unwrap().to_lowercase();
+        let free = said_by("other").await;
+        assert!(free.contains("inside") && free.contains(&me), "{free}");
+        let fenced = said_by("codex").await;
+        assert!(
+            fenced.contains("inside") && fenced.contains("done"),
+            "{fenced}"
+        );
+        assert!(!fenced.contains(&me), "{fenced}");
+    }
+
+    /// The AI apps themselves, as installed on this PC. They are not signed in where this runs, so each gets as far as
+    /// saying so: found, started in its fence, asked, and its answer read.
+    #[tokio::test]
+    #[ignore = "needs the AI apps installed"]
+    async fn the_other_agents_start_in_their_fence() {
+        let dir = crate::test_dir().join(format!("rb-agents-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut found = 0;
+        for id in ["codex", "opencode", "antigravity"] {
+            let Some(bin) = find(id) else {
+                println!("[agents] {id}: not found");
+                continue;
+            };
+            println!("[agents] {id}: found at {}", bin.display());
+            match run(&bin, &["--version"], None, &dir, PROBE_TIMEOUT, None).await {
+                Ok(o) => {
+                    println!(
+                        "[agents] {id}: version {:?} {:?}",
+                        o.stdout.trim(),
+                        o.stderr.trim()
+                    );
+                    found += usize::from(o.ok);
+                }
+                Err(e) => println!("[agents] {id}: version failed: {e}"),
+            }
+            let asked = ask_in(
+                &dir,
+                id,
+                "",
+                "You answer in one word.",
+                "Say hello.",
+                None,
+                None,
+            );
+            println!("[agents] {id}: asked, and it said: {:?}", asked.await);
+        }
+        let codex = find("codex").unwrap();
+        let status = run(
+            &codex,
+            &["login", "status"],
+            None,
+            &dir,
+            PROBE_TIMEOUT,
+            None,
+        )
+        .await;
+        let status = status.unwrap();
+        println!(
+            "[agents] codex: sign-in: {:?} {:?}",
+            status.stdout.trim(),
+            status.stderr.trim()
+        );
+        let opencode = find("opencode").unwrap();
+        println!(
+            "[agents] opencode: a provider connected: {}",
+            opencode_connected(&opencode, &dir).await
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(found >= 2, "{found} of the AI apps started");
     }
 }

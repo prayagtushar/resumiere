@@ -41,8 +41,11 @@ static READY: std::sync::Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>> 
 #[tauri::command]
 pub async fn finish_update() -> Result<(), String> {
     let ready = READY.lock().unwrap_or_else(|e| e.into_inner()).take();
-    let (update, bytes) = ready.ok_or("The update has to be fetched again. Choose Check for Updates.")?;
-    update.install(bytes).map_err(|e| format!("Update failed: {e}"))
+    let (update, bytes) =
+        ready.ok_or("The update has to be fetched again. Choose Check for Updates.")?;
+    update
+        .install(bytes)
+        .map_err(|e| format!("Update failed: {e}"))
 }
 
 /// The Mac puts an update in while the app runs, in one step.

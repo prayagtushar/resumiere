@@ -72,6 +72,14 @@ async fn shown<R: Runtime>(
     rx.await.map_err(|e| e.to_string())?
 }
 
+/// For the self-test: the Share window over the app's own, with a finished page in it.
+#[cfg(all(not(mac), windows))]
+pub async fn try_window<R: Runtime>(app: &AppHandle<R>, pdf: &[u8]) -> Result<(), String> {
+    let window = app.get_webview_window("main").ok_or("no window")?;
+    let file = write("Jane Doe", pdf).await.map_err(|e| e.to_string())?;
+    shown(&window, &file, "Jane Doe").await
+}
+
 /// The file stays until macOS empties its folder for temporary files: a message may be sent much later.
 /// It has a folder of its own there, so what arrives is called just `name`.
 pub async fn write(name: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {

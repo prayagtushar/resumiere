@@ -572,6 +572,17 @@ async fn smoke(app: tauri::AppHandle) -> i32 {
                 return 1;
             }
             say!("[smoke] synctex: {} lines", sync.lines().count());
+            // Asked for by the build on Windows, which takes a picture of what comes up.
+            #[cfg(all(not(mac), windows))]
+            if std::env::var("RB_SMOKE_SHARE").as_deref() == Ok("1") {
+                let pdf = compile::last_pdf(&state, "smoke").unwrap_or_default();
+                say!(
+                    "[smoke] share window: {:?}",
+                    share::try_window(&app, &pdf).await
+                );
+                tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+                return 0;
+            }
             smoke_extras(app).await
         }
         other => {
@@ -736,7 +747,10 @@ async fn smoke_extras(app: tauri::AppHandle) -> i32 {
         match ocr::read_picture(page, Some(0)).await {
             Ok(lines) => {
                 let first: Vec<&str> = lines.iter().take(3).map(|l| l.text.as_str()).collect();
-                say!("[smoke] read picture: {} lines, first {first:?}", lines.len());
+                say!(
+                    "[smoke] read picture: {} lines, first {first:?}",
+                    lines.len()
+                );
             }
             Err(e) => say!("[smoke] read picture error: {e}"),
         }

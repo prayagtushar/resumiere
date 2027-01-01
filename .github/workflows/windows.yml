@@ -124,3 +124,14 @@ jobs:
           if ($new) { Write-Host "[update] ok: installed $($new.FullName), version $($new.VersionInfo.ProductVersion)" } else { Write-Host "[update] FAILED: nothing was installed" }
           Get-Process resumiere -ErrorAction SilentlyContinue | Stop-Process -Force
         continue-on-error: true
+
+  # What the browsers on Windows do with a long link to an app: the button for job posts depends on it.
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Long links
+        shell: pwsh
+        run: ./.github/link-probe.ps1
+        continue-on-error: true
+

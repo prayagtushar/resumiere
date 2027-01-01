@@ -3464,6 +3464,7 @@ dependencies = [
  "trash",
  "ttf-parser",
  "windows",
+ "windows-collections",
  "windows-sys 0.61.2",
  "woff2-patched",
  "zip 2.6.1",

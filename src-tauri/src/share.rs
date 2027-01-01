@@ -1,5 +1,6 @@
-//! Share…: the finished PDF goes to Mail, Messages, AirDrop and so on, through the Mac's own menu. Where there is no
-//! such menu, the folder with the file opens, and it is sent from there.
+//! Share…: the finished PDF goes to Mail, Messages, AirDrop and so on, through the Mac's own menu, or through the
+//! Share window of Windows. Where there is neither, or it fails, the folder with the file opens, and it is sent
+//! from there.
 
 use crate::compile::{last_pdf, CompileState};
 use crate::workspace::valid_name;
@@ -28,12 +29,47 @@ pub async fn share_pdf<R: Runtime>(
             .run_on_main_thread(move || unsafe { mac::show(view as *const _, &file, at) })
             .map_err(|e| e.to_string())
     }
+    #[cfg(all(not(mac), windows))]
+    {
+        let _ = at;
+        match shown(&window, &file, &name).await {
+            Ok(()) => Ok(()),
+            Err(_) => in_finder(window.app_handle(), &file),
+        }
+    }
     // From its folder the file can be dragged or sent anywhere.
-    #[cfg(not(mac))]
+    #[cfg(all(not(mac), not(windows)))]
     {
         let _ = at;
         in_finder(window.app_handle(), &file)
     }
+}
+
+#[cfg(all(not(mac), windows))]
+mod win;
+
+/// The Share window of Windows, over the app's window, with the file in it.
+#[cfg(all(not(mac), windows))]
+async fn shown<R: Runtime>(
+    window: &WebviewWindow<R>,
+    file: &std::path::Path,
+    title: &str,
+) -> Result<(), String> {
+    let path = file.to_path_buf();
+    // Windows is waited for on a thread of its own, never on the window's.
+    let file = tauri::async_runtime::spawn_blocking(move || win::file(&path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.message())?;
+    let over = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    let title = title.to_string();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    window
+        .run_on_main_thread(move || {
+            let _ = tx.send(win::show(over, file, &title).map_err(|e| e.message()));
+        })
+        .map_err(|e| e.to_string())?;
+    rx.await.map_err(|e| e.to_string())?
 }
 
 /// The file stays until macOS empties its folder for temporary files: a message may be sent much later.

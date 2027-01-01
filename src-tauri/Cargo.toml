@@ -57,8 +57,9 @@ debug = false
 # The LaTeX engine is held to its limits by Windows itself.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Registry"] }
-# Its own reader of pictures and PDFs, and its spelling checker.
-windows = { version = "0.62", features = ["Data_Pdf", "Foundation", "Foundation_Collections", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "Win32_Foundation", "Win32_Globalization", "Win32_System_Com"] }
+# Its own reader of pictures and PDFs, its spelling checker and its Share window.
+windows = { version = "0.62", features = ["ApplicationModel_DataTransfer", "Data_Pdf", "Foundation", "Foundation_Collections", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_Globalization", "Win32_System_Com", "Win32_UI_Shell"] }
+windows-collections = "0.3"
 
 # One running copy. macOS sees to that itself.
 [target.'cfg(not(target_os = "macos"))'.dependencies]

@@ -528,7 +528,9 @@ async fn run(
     // The fence of Windows: the one program, and no other started from it. It is in there before it goes on.
     #[cfg(windows)]
     let _fence = if fenced {
-        let fence = crate::programs::hold(&child, 8 << 30);
+        // OpenCode starts itself once more, as its own server, and with the two of them the fence is full.
+        let programs = if name == "opencode" { 2 } else { 1 };
+        let fence = crate::programs::hold(&child, 8 << 30, programs);
         if fence.is_none() || !crate::programs::go(&child) {
             let _ = child.start_kill();
             return Err(

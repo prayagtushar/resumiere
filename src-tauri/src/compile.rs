@@ -240,7 +240,7 @@ async fn run_within(
     let running = programs::running(&child);
     // Windows has no way to ask how much memory the engine takes, so it sets the limit itself.
     #[cfg(windows)]
-    let _held = programs::hold(&child, limits.memory);
+    let _held = programs::hold(&child, limits.memory, 1);
     let mut stdout = child.stdout.take().unwrap();
     let mut stderr = child.stderr.take().unwrap();
     let read_out = tokio::spawn(async move {

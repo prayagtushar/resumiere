@@ -41,10 +41,11 @@ impl Drop for Held {
     }
 }
 
-/// Holds a program to this much memory, and keeps it from starting any other program. Windows ends it when it
-/// asks for more, and when the app is gone. None where Windows doesn't allow that; the other limits still count.
+/// Holds a program to this much memory, and to this many programs running at once, itself among them: with one, it
+/// starts no other. Windows ends it when it asks for more memory, and when the app is gone. None where Windows
+/// doesn't allow that; the other limits still count.
 #[cfg(windows)]
-pub fn hold(child: &Child, memory: u64) -> Option<Held> {
+pub fn hold(child: &Child, memory: u64, programs: u32) -> Option<Held> {
     use windows_sys::Win32::System::JobObjects as job;
     let process = child.raw_handle()?;
     unsafe {
@@ -57,7 +58,7 @@ pub fn hold(child: &Child, memory: u64) -> Option<Held> {
         limits.BasicLimitInformation.LimitFlags = job::JOB_OBJECT_LIMIT_PROCESS_MEMORY
             | job::JOB_OBJECT_LIMIT_ACTIVE_PROCESS
             | job::JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        limits.BasicLimitInformation.ActiveProcessLimit = 1;
+        limits.BasicLimitInformation.ActiveProcessLimit = programs;
         limits.ProcessMemoryLimit = memory as usize;
         let size = std::mem::size_of::<job::JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
         let set = job::SetInformationJobObject(

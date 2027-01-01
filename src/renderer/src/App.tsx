@@ -680,6 +680,13 @@ export default function App(): React.JSX.Element {
 
   const closeRef = useRef<() => void>(() => {})
   const texAsking = useRef<string | null>(null)
+  /** The text that was turned down without a question. Once it is another, by a key or by taking a change back, the question is due again. */
+  const texRefused = useRef<string | null>(null)
+  useEffect(() => {
+    if (texRefused.current === null || texRefused.current === tex) return
+    texRefused.current = null
+    setTexTurn((n) => n + 1)
+  }, [tex])
   useEffect(() => {
     if (!WIN || doc?.mode !== 'latex' || texOk.has(doc.key)) return
     const { key, path } = doc
@@ -694,7 +701,7 @@ export default function App(): React.JSX.Element {
     void (async () => {
       const why = texWhy.current?.key === key ? texWhy.current : null
       // Nothing with a null character in it is LaTeX anyone wrote.
-      if (text.includes('\0')) return notify('This LaTeX holds a character that can’t be shown, so it isn’t drawn.', true)
+      if (text.includes('\0')) return ((texRefused.current = text), notify('This LaTeX holds a character that can’t be shown, so it isn’t drawn.', true))
       if (await texTrusted(path, text)) {
         if (!same()) return again()
         // The text is one its owner said yes to: whatever was changed in between is gone again.
@@ -710,7 +717,7 @@ export default function App(): React.JSX.Element {
         await doubt(text, why.who)
         // All of the change is shown before the yes, a part at a time.
         const parts = changeParts(why.before, text)
-        if (!parts) return notify(`${why.who} changed more of ${name} than can be shown, so it isn’t drawn. Take the change back to see the page again.`, true)
+        if (!parts) return ((texRefused.current = text), notify(`${why.who} changed more of ${name} than can be shown, so it isn’t drawn. Take the change back to see the page again.`, true))
         ok = true
         for (let i = 0; ok && i < parts.length; i++) {
           const last = i === parts.length - 1
@@ -1474,6 +1481,12 @@ export default function App(): React.JSX.Element {
         if (WIN && dirtyRef.current) return notify('Save your changes first, then install the update.', 'hint')
         setToast({ msg: 'Downloading the update…', kind: 'busy' })
         const done = await window.api.update(true)
+        // Windows has it fetched now, and ends the app to put it in. What was typed meanwhile is asked about first.
+        if (done.status === 'downloaded') {
+          dismissToast(null)
+          if (dirtyRef.current) return notify(`Version ${done.version} is ready. Save your changes, then choose Check for Updates again.`, 'hint')
+          return void (await window.api.finishUpdate())
+        }
         if (done.status === 'installed') setToast({ msg: `Version ${done.version} is installed.`, kind: 'done', action: { label: 'Reopen now', run: () => void quitFlow.current(true) }, other: { label: 'Later', run: () => undefined } })
         else dismissToast(null)
       } catch (e) {

@@ -30,6 +30,12 @@ fn rtf_characters() {
     assert_eq!(read(bytes).unwrap(), "é😀–•—–‘’“”\u{a0}\u{2011}\u{ad}");
 }
 
+/// Older programs end an RTF file with a null.
+#[test]
+fn rtf_with_a_null_at_its_end() {
+    assert_eq!(read(b"{\\rtf1 hello\\par}\0\n").unwrap(), "hello\n");
+}
+
 /// A saved web page retains the HTML reader's list marks and line styles.
 #[test]
 fn saved_web_page() {

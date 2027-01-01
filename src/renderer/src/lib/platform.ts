@@ -64,10 +64,12 @@ const WORDS: [RegExp, string][] = [
   [/\byour macOS setting\b/g, 'your Windows setting'],
   [/\bin Terminal\b/g, 'in a command window'],
   [/\bby mail, message or AirDrop\b/g, 'by mail or message'],
-  [/^Quick Look$/g, 'Open']
+  [/^Quick Look$/g, 'Open'],
+  [/Save a copy without one in Preview, then import that\./g, 'Save a copy without one, then import that.'],
+  [/Open it in Preview, export it as a PDF and import that\./g, 'Open it in Photos, print it to a PDF and import that.']
 ]
 export function winWords(text: string): string {
-  if (!/Finder|Trash|Mac|Terminal|AirDrop|Quick Look/.test(text)) return winKeys(text)
+  if (!/Finder|Trash|Mac|Terminal|AirDrop|Quick Look|Preview/.test(text)) return winKeys(text)
   return winKeys(WORDS.reduce((s, [from, to]) => s.replace(from, to), text))
 }
 

@@ -153,6 +153,7 @@ export interface Misspelling {
 
 export type UpdateStatus =
   | { status: 'notConfigured' }
+  | { status: 'downloaded'; version: string }
   | { status: 'upToDate'; current: string }
   | { status: 'available'; current: string; version: string; notes: string | null }
   | { status: 'installed'; version: string }
@@ -327,6 +328,8 @@ export interface RendererApi {
   setSettings(patch: Partial<Omit<Settings, 'workspace'>> & { aiIfUnset?: AiProvider }): Promise<Settings>
   aiRewrite(req: AiRequest): Promise<AiResult>
   update(install: boolean): Promise<UpdateStatus>
+  /** On Windows: puts in the update that `update(true)` fetched. The app ends with it. */
+  finishUpdate(): Promise<void>
   spellCheck(texts: string[], ignore: string[]): Promise<Misspelling[]>
   aiJson<T>(system: string, prompt: string, schema: Record<string, unknown>, request?: string): Promise<T>
   macModel(): Promise<MacModel>

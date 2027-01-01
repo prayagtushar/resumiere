@@ -142,7 +142,7 @@ pub(super) fn text(mut input: &[u8]) -> Option<String> {
                 if stack.is_empty() {
                     return input
                         .iter()
-                        .all(u8::is_ascii_whitespace)
+                        .all(|b| b.is_ascii_whitespace() || *b == 0)
                         .then(|| String::from_utf16_lossy(&units));
                 }
                 continue;

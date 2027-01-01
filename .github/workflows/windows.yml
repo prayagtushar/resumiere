@@ -116,22 +116,24 @@ jobs:
           $env:RB_SMOKE = "1"
           $env:RB_SMOKE_UPDATE = "install"
           $env:RB_SMOKE_LOG = "$PWD\smoke.log"
-          $p = Start-Process -FilePath "src-tauri\target\release\resumiere.exe" -Wait -PassThru
+          $p = Start-Process -FilePath "src-tauri\target\release\resumiere.exe" -PassThru
+          if ($p.WaitForExit(240000)) { Write-Host "[update] the older copy ended with $($p.ExitCode)" } else { Write-Host "[update] the older copy was still running after four minutes" }
           if (Test-Path smoke.log) { Get-Content smoke.log }
-          Write-Host "[update] the older copy ended with $($p.ExitCode)"
-          Start-Sleep -Seconds 60
+          Start-Sleep -Seconds 90
+          # Whatever is on the screen and still running says why, if it went wrong.
+          Get-Process | Where-Object { $_.MainWindowTitle -or $_.Name -match "resum|setup|nsis|msiexec" } | ForEach-Object { Write-Host "[update] running: $($_.Name) '$($_.MainWindowTitle)' $($_.Path)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $picture.Save("$PWD\update.png")
           $new = Get-ChildItem -Path $env:LOCALAPPDATA -Filter resumiere.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($new) { Write-Host "[update] ok: installed $($new.FullName), version $($new.VersionInfo.ProductVersion)" } else { Write-Host "[update] FAILED: nothing was installed" }
-          Get-Process resumiere -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-Process | Where-Object { $_.Name -match "resumiere|setup" } | Stop-Process -Force -ErrorAction SilentlyContinue
+        timeout-minutes: 10
         continue-on-error: true
-
-  # What the browsers on Windows do with a long link to an app: the button for job posts depends on it.
-  probe:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Long links
-        shell: pwsh
-        run: ./.github/link-probe.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: update
+          path: update.png
         continue-on-error: true
-

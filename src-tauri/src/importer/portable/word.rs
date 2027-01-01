@@ -144,7 +144,14 @@ fn visible(units: &[u16]) -> Option<String> {
             '\x15' => hidden = fields.pop()?,
             _ if hidden => {}
             '\r' | '\x0b' | '\x0c' => text.push('\n'),
+            // The mark that ends a cell also ends a row: there it follows another.
+            '\x07' if text.ends_with('\t') => {
+                text.pop();
+                text.push('\n');
+            }
             '\x07' | '\t' => text.push('\t'),
+            // A hyphen that keeps its words on one line. The one that shows only at a line's end is 0x1f, and goes.
+            '\x1e' => text.push('\u{2011}'),
             c if !c.is_control() => text.push(c),
             _ => {}
         }
@@ -153,4 +160,20 @@ fn visible(units: &[u16]) -> Option<String> {
         }
     }
     fields.is_empty().then_some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::visible;
+
+    /// A table comes out a row to a line, and the paragraph after it on its own.
+    #[test]
+    fn a_table_is_read_row_by_row() {
+        let told = "2019\u{7}Charge Nurse\u{7}\u{7}2016\u{7}Staff Nurse\u{7}\u{7}\rLed a team\rNon\u{1e}stop, co\u{1f}operate\r";
+        let units: Vec<u16> = told.encode_utf16().collect();
+        assert_eq!(
+            visible(&units).unwrap(),
+            "2019\tCharge Nurse\n2016\tStaff Nurse\n\nLed a team\nNon\u{2011}stop, cooperate\n"
+        );
+    }
 }

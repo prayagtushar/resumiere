@@ -20,9 +20,36 @@ pub enum UpdateStatus {
         version: String,
         notes: Option<String>,
     },
+    #[cfg_attr(not(mac), allow(dead_code))]
     Installed {
         version: String,
     },
+    /// Off the Mac: fetched and checked, and waiting for `finish_update`.
+    #[cfg_attr(mac, allow(dead_code))]
+    Downloaded {
+        version: String,
+    },
+}
+
+/// The update that was fetched, until the window says nothing unsaved is open. On Windows putting it in ends the
+/// app at once, so that is a step of its own.
+#[cfg(not(mac))]
+static READY: std::sync::Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>> =
+    std::sync::Mutex::new(None);
+
+#[cfg(not(mac))]
+#[tauri::command]
+pub async fn finish_update() -> Result<(), String> {
+    let ready = READY.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let (update, bytes) = ready.ok_or("The update has to be fetched again. Choose Check for Updates.")?;
+    update.install(bytes).map_err(|e| format!("Update failed: {e}"))
+}
+
+/// The Mac puts an update in while the app runs, in one step.
+#[cfg(mac)]
+#[tauri::command]
+pub async fn finish_update() -> Result<(), String> {
+    Ok(())
 }
 
 #[tauri::command]
@@ -61,14 +88,24 @@ pub async fn update<R: Runtime>(app: AppHandle<R>, install: bool) -> Result<Upda
         return Err("Drag Résumière into your Applications folder and open it from there. Then it can update itself.".into());
     }
     let version = update.version.clone();
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|e| match e {
-            tauri_plugin_updater::Error::Reqwest(_) => {
-                "The download stopped. Check your internet connection and try again.".into()
-            }
-            e => format!("Update failed: {e}"),
-        })?;
-    Ok(UpdateStatus::Installed { version })
+    let failed = |e: tauri_plugin_updater::Error| match e {
+        tauri_plugin_updater::Error::Reqwest(_) => {
+            "The download stopped. Check your internet connection and try again.".to_string()
+        }
+        e => format!("Update failed: {e}"),
+    };
+    #[cfg(mac)]
+    {
+        update
+            .download_and_install(|_, _| {}, || {})
+            .await
+            .map_err(failed)?;
+        Ok(UpdateStatus::Installed { version })
+    }
+    #[cfg(not(mac))]
+    {
+        let bytes = update.download(|_, _| {}, || {}).await.map_err(failed)?;
+        *READY.lock().unwrap_or_else(|e| e.into_inner()) = Some((update, bytes));
+        Ok(UpdateStatus::Downloaded { version })
+    }
 }

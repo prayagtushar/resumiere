@@ -765,6 +765,12 @@ async fn smoke_extras(app: tauri::AppHandle) -> i32 {
             ),
             Err(e) => say!("[smoke] update error: {e}"),
         }
+        // Off the Mac the update is put in as a step of its own, and the app ends with it.
+        if install {
+            if let Err(e) = updates::finish_update().await {
+                say!("[smoke] update error: {e}");
+            }
+        }
     }
     let e2e = smoke_end_to_end(&app).await;
     say!("[smoke] end to end: {e2e:?}");
@@ -972,6 +978,7 @@ pub fn run() {
             agents::agent_cancel,
             spell::spell_check,
             updates::update,
+            updates::finish_update,
             github::github_signals,
             page::read_page,
             importer::pick_import_file,

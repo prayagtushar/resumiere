@@ -81,6 +81,7 @@ export const api: RendererApi = {
   setSettings: (patch) => invoke('set_settings', { patch }),
   aiRewrite: (req) => invoke('ai_rewrite', { req }),
   update: (install) => invoke('update', { install }),
+  finishUpdate: () => invoke('finish_update'),
   spellCheck: (texts, ignore) => invoke('spell_check', { texts, ignore }),
   aiJson: (system, prompt, schema, request) => invoke('ai_json', { system, prompt, schema, request: request ?? null }),
   macModel: () => invoke('mac_model'),

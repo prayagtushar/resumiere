@@ -40,10 +40,16 @@ Updates install from inside the app: Résumière → Check for Updates…, or sa
 
 ## Windows
 
-Résumière also builds for Windows 10 and 11 (64-bit Intel or AMD). The installer is made by the
-[Windows workflow](.github/workflows/windows.yml), which builds it on Windows, runs the Rust tests and the app's own
-end-to-end check there (12 templates, a letter, save, reopen, export, print), and keeps the installer with the run.
-It isn't signed, so Windows SmartScreen asks before it runs: **More info**, then **Run anyway**.
+Résumière also runs on Windows 10 and 11 (64-bit Intel or AMD).
+
+1. Download `Resumiere_x64-setup.exe` from the [latest release](https://github.com/prayagtushar/resumiere/releases/latest)
+   and run it. It installs for your user only and needs no administrator.
+2. The installer isn't signed, so Windows SmartScreen asks before it runs: **More info**, then **Run anyway**.
+
+Updates install from inside the app there too: Help → Check for Updates….
+
+The installer is made by the [Windows workflow](.github/workflows/windows.yml), which builds it on Windows, runs the
+Rust tests and the app's own end-to-end check there (12 templates, a letter, save, reopen, export, print).
 
 What differs from the Mac:
 
@@ -52,10 +58,11 @@ What differs from the Mac:
   isn't the app's own is drawn only after you say yes to that exact text. A change the assistant makes to LaTeX is
   asked about too, with every changed line shown first.
 - **Only Claude Code as the assistant.** Codex, OpenCode and Antigravity rely on the Mac sandbox and are left out.
-- **Not there:** the writing help that runs on the Mac, reading text from pictures, Quick Look, the Share menu
-  (the folder opens instead), import of old `.doc` and `.rtf` files, and the list of spelling suggestions (the web
-  view underlines misspelled words itself).
-- **Not yet:** updates from inside the app.
+- **Windows' own helpers stand in for the Mac's:** its text recognition reads photos and scans, its spelling checker
+  finds typos and offers words, and old `.doc`, `.rtf` and `.odt` files are read by the app itself (no encrypted
+  files, and Word's automatic list numbers are lost).
+- **Not there:** the writing help that runs on the Mac, Quick Look (the file opens in its own app) and the Share
+  menu (the folder opens instead).
 - Shortcuts use Ctrl where the Mac uses ⌘.
 
 To build it yourself on Windows: Bun, Rust (stable, MSVC), then put Tectonic 0.17.0 at

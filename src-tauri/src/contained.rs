@@ -3,7 +3,7 @@
 //! through pipes.
 
 use crate::programs::{hold_process, Held};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::os::windows::ffi::OsStrExt;
@@ -11,7 +11,6 @@ use std::os::windows::io::FromRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
-use std::sync::Mutex;
 use windows_sys::Win32::Foundation::{
     CloseHandle, LocalFree, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT,
 };
@@ -124,13 +123,8 @@ fn written(sid: &Sid) -> Option<String> {
     }
 }
 
-/// Lets the container at a folder, with all that is in it, or at one file. Once for each: Windows keeps it.
+/// Lets the container at a folder, with all that is in it, or at one file.
 fn allow(sid: &str, path: &Path, write: bool) -> bool {
-    static DONE: Mutex<Option<HashSet<(String, PathBuf, bool)>>> = Mutex::new(None);
-    let key = (sid.to_string(), path.to_path_buf(), write);
-    if DONE.lock().unwrap().get_or_insert_default().contains(&key) {
-        return true;
-    }
     let rights = if write { "M" } else { "RX" };
     let grant = if path.is_dir() {
         format!("*{sid}:(OI)(CI)({rights})")
@@ -139,7 +133,7 @@ fn allow(sid: &str, path: &Path, write: bool) -> bool {
     };
     let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
     let quiet = std::process::Stdio::null;
-    let done = std::process::Command::new(Path::new(&windows).join("System32\\icacls.exe"))
+    std::process::Command::new(Path::new(&windows).join("System32\\icacls.exe"))
         .arg(path)
         .args(["/grant", &grant, "/Q"])
         .creation_flags(crate::programs::NO_WINDOW)
@@ -147,11 +141,7 @@ fn allow(sid: &str, path: &Path, write: bool) -> bool {
         .stdout(quiet())
         .stderr(quiet())
         .status()
-        .is_ok_and(|s| s.success());
-    if done {
-        DONE.lock().unwrap().get_or_insert_default().insert(key);
-    }
-    done
+        .is_ok_and(|s| s.success())
 }
 
 /// One word of a command line, as the programs of Windows take a line apart.

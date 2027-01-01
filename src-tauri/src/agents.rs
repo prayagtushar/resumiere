@@ -483,9 +483,16 @@ async fn contained(
 ) -> Result<Output, String> {
     use std::io::{Read, Write};
     use tokio::task::spawn_blocking;
+    // Codex keeps its settings, its hooks and its sign-in in one folder. It is not let at that: it gets a folder of
+    // its own with a copy of the sign-in and nothing else, so nothing it writes is met by the Codex the user runs.
     let home = PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default());
-    let theirs = home.join(".codex");
+    let signed_in = home.join(".codex").join("auth.json");
+    let theirs = cwd.join("home");
     let _ = std::fs::create_dir_all(&theirs);
+    let before = std::fs::read(&signed_in).ok();
+    if let Some(before) = &before {
+        let _ = std::fs::write(theirs.join("auth.json"), before);
+    }
     // What npm installs has the program two folders down from all that belongs to it. Found elsewhere, it is let at
     // itself alone, as the folder around it may be anyone's.
     let around = bin.parent().filter(|d| d.ends_with("bin"));
@@ -502,9 +509,10 @@ async fn contained(
             ("NO_COLOR".into(), "1".into()),
             ("TEMP".into(), here.clone()),
             ("TMP".into(), here),
+            ("CODEX_HOME".into(), theirs.to_string_lossy().into_owned()),
         ],
         read: vec![around.unwrap_or(bin).to_path_buf()],
-        write: vec![theirs, cwd.to_path_buf()],
+        write: vec![cwd.to_path_buf()],
         memory: 8 << 30,
     };
     let started = spawn_blocking(move || crate::contained::start(spec))
@@ -551,12 +559,39 @@ async fn contained(
         _ = stop.notified() => Err("Stopped.".into()),
     };
     process.end();
+    // A sign-in Codex has renewed goes back, so that the user's own Codex isn't signed out by it. Only when it is
+    // for the same account: what comes out of the container is not taken at its word.
+    let after = std::fs::read(theirs.join("auth.json")).ok();
+    if let (Some(before), Some(after)) = (before, after) {
+        if before != after && same_account(&before, &after) {
+            let _ = std::fs::write(&signed_in, after);
+        }
+    }
     let (ok, stdout, stderr) = heard?;
     Ok(Output {
         ok,
         stdout: String::from_utf8_lossy(&stdout).into_owned(),
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
     })
+}
+
+/// Whether two of Codex's sign-in files are for one account, and the later one still a sign-in.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn same_account(before: &[u8], after: &[u8]) -> bool {
+    let read = |b: &[u8]| serde_json::from_slice::<serde_json::Value>(b).ok();
+    let (Some(before), Some(after)) = (read(before), read(after)) else {
+        return false;
+    };
+    let account = |v: &serde_json::Value| v["tokens"]["account_id"].as_str().map(String::from);
+    let token = after["tokens"]["refresh_token"].as_str();
+    account(&before).is_some()
+        && account(&before) == account(&after)
+        && before["OPENAI_API_KEY"] == after["OPENAI_API_KEY"]
+        && token.is_some_and(|t| !t.is_empty())
+        && after.as_object().is_some_and(|a| {
+            let known = before.as_object();
+            a.keys().all(|k| known.is_some_and(|b| b.contains_key(k)))
+        })
 }
 
 struct Output {
@@ -693,7 +728,27 @@ async fn probe<R: Runtime>(app: &AppHandle<R>, id: &'static str) -> AgentStatus 
     };
     let Some(bin) = find(id) else { return s };
     s.installed = true;
-    let cwd = work_dir(app);
+    let (cwd, own) = own_dir(&work_dir(app), id);
+    let s = probed(s, id, &bin, &cwd).await;
+    if own {
+        let _ = std::fs::remove_dir_all(&cwd);
+    }
+    s
+}
+
+/// On Windows Codex may change the folder it works in, so it gets one of its own each time, gone afterwards:
+/// nothing it leaves there is met by another program. True when one was made.
+fn own_dir(cwd: &Path, id: &str) -> (PathBuf, bool) {
+    if !cfg!(windows) || id != "codex" {
+        return (cwd.to_path_buf(), false);
+    }
+    let own = cwd.join(format!("codex-{}-{}", std::process::id(), rand_tag()));
+    let _ = std::fs::create_dir_all(&own);
+    (own, true)
+}
+
+async fn probed(mut s: AgentStatus, id: &'static str, bin: &Path, cwd: &Path) -> AgentStatus {
+    let (bin, cwd) = (bin.to_path_buf(), cwd.to_path_buf());
     if let Ok(o) = run(&bin, &["--version"], None, &cwd, PROBE_TIMEOUT, None).await {
         s.version = o
             .stdout
@@ -1094,6 +1149,7 @@ pub async fn ask_in(
             ))
         }
         "codex" => {
+            let (cwd, own) = own_dir(&cwd, id);
             let tag = format!("{}-{}", std::process::id(), rand_tag());
             let out_file = cwd.join(format!("out-{tag}.txt"));
             let schema_file = cwd.join(format!("schema-{tag}.json"));
@@ -1125,6 +1181,9 @@ pub async fn ask_in(
             let text = std::fs::read_to_string(&out_file).unwrap_or_default();
             let _ = std::fs::remove_file(&out_file);
             let _ = std::fs::remove_file(&schema_file);
+            if own {
+                let _ = std::fs::remove_dir_all(&cwd);
+            }
             let o = o?;
             if !o.ok || text.trim().is_empty() {
                 return Err(failure(id, &o, &full));
@@ -1373,6 +1432,24 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_renewed_sign_in_goes_back_only_for_the_same_account() {
+        let file = |account: &str, token: &str, more: &str| {
+            format!(r#"{{"OPENAI_API_KEY":null,"tokens":{{"account_id":"{account}","refresh_token":"{token}"}}{more}}}"#)
+                .into_bytes()
+        };
+        let before = file("acct-1", "old", "");
+        assert!(same_account(&before, &file("acct-1", "new", "")));
+        assert!(!same_account(&before, &file("acct-2", "new", "")));
+        assert!(!same_account(&before, &file("acct-1", "", "")));
+        assert!(!same_account(
+            &before,
+            &file("acct-1", "new", r#","hooks":{}"#)
+        ));
+        assert!(!same_account(&before, b"not a sign-in"));
+        assert!(!same_account(b"{}", b"{}"));
     }
 
     #[test]

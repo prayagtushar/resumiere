@@ -489,10 +489,7 @@ async fn contained(
     let signed_in = home.join(".codex").join("auth.json");
     let theirs = cwd.join("home");
     let _ = std::fs::create_dir_all(&theirs);
-    let before = std::fs::read(&signed_in).ok();
-    if let Some(before) = &before {
-        let _ = std::fs::write(theirs.join("auth.json"), before);
-    }
+    let _ = std::fs::copy(&signed_in, theirs.join("auth.json"));
     // What npm installs has the program two folders down from all that belongs to it. Found elsewhere, it is let at
     // itself alone, as the folder around it may be anyone's.
     let around = bin.parent().filter(|d| d.ends_with("bin"));
@@ -559,39 +556,13 @@ async fn contained(
         _ = stop.notified() => Err("Stopped.".into()),
     };
     process.end();
-    // A sign-in Codex has renewed goes back, so that the user's own Codex isn't signed out by it. Only when it is
-    // for the same account: what comes out of the container is not taken at its word.
-    let after = std::fs::read(theirs.join("auth.json")).ok();
-    if let (Some(before), Some(after)) = (before, after) {
-        if before != after && same_account(&before, &after) {
-            let _ = std::fs::write(&signed_in, after);
-        }
-    }
+    // Nothing goes back from there: a sign-in that comes out of the container can't be told from a stranger's.
     let (ok, stdout, stderr) = heard?;
     Ok(Output {
         ok,
         stdout: String::from_utf8_lossy(&stdout).into_owned(),
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
     })
-}
-
-/// Whether two of Codex's sign-in files are for one account, and the later one still a sign-in.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn same_account(before: &[u8], after: &[u8]) -> bool {
-    let read = |b: &[u8]| serde_json::from_slice::<serde_json::Value>(b).ok();
-    let (Some(before), Some(after)) = (read(before), read(after)) else {
-        return false;
-    };
-    let account = |v: &serde_json::Value| v["tokens"]["account_id"].as_str().map(String::from);
-    let token = after["tokens"]["refresh_token"].as_str();
-    account(&before).is_some()
-        && account(&before) == account(&after)
-        && before["OPENAI_API_KEY"] == after["OPENAI_API_KEY"]
-        && token.is_some_and(|t| !t.is_empty())
-        && after.as_object().is_some_and(|a| {
-            let known = before.as_object();
-            a.keys().all(|k| known.is_some_and(|b| b.contains_key(k)))
-        })
 }
 
 struct Output {
@@ -1435,24 +1406,6 @@ mod tests {
     }
 
     #[test]
-    fn a_renewed_sign_in_goes_back_only_for_the_same_account() {
-        let file = |account: &str, token: &str, more: &str| {
-            format!(r#"{{"OPENAI_API_KEY":null,"tokens":{{"account_id":"{account}","refresh_token":"{token}"}}{more}}}"#)
-                .into_bytes()
-        };
-        let before = file("acct-1", "old", "");
-        assert!(same_account(&before, &file("acct-1", "new", "")));
-        assert!(!same_account(&before, &file("acct-2", "new", "")));
-        assert!(!same_account(&before, &file("acct-1", "", "")));
-        assert!(!same_account(
-            &before,
-            &file("acct-1", "new", r#","hooks":{}"#)
-        ));
-        assert!(!same_account(&before, b"not a sign-in"));
-        assert!(!same_account(b"{}", b"{}"));
-    }
-
-    #[test]
     fn pulls_json_out_of_chatty_replies() {
         assert_eq!(extract_json("```json\n{\"a\":1}\n```").unwrap()["a"], 1);
         assert_eq!(
@@ -1879,6 +1832,11 @@ mod on_windows {
     async fn the_other_agents_start_in_their_fence() {
         let dir = crate::test_dir().join(format!("rb-agents-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        // As the app has it: the folder's whole name, not the short one Windows makes up for a long one.
+        let whole = dir.canonicalize().unwrap();
+        let whole = whole.to_string_lossy();
+        let dir = PathBuf::from(whole.strip_prefix(r"\\?\").unwrap_or(&whole));
+        println!("[agents] working in {}", dir.display());
         let mut found = 0;
         assert!(find("antigravity").is_none());
         for id in ["claude-code", "opencode", "codex"] {

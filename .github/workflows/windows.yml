@@ -217,6 +217,16 @@ jobs:
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           Write-Host "[eleven] $((Get-CimInstance Win32_OperatingSystem).Caption) $([System.Environment]::OSVersion.Version)"
+          # A new Windows asks its first questions over everything else. They are passed, as someone setting up a PC would.
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          foreach ($i in 1..8) {
+            $all = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))
+            $go = $all | Where-Object { $_.Current.Name -match "^(Next|Accept|Skip|Not now|Done|Continue)$" } | Select-Object -First 1
+            if (-not $go) { break }
+            Write-Host "[eleven] first-run screen: pressing $($go.Current.Name)"
+            try { $go.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Write-Host "[eleven] couldn't press it: $_" }
+            Start-Sleep -Seconds 4
+          }
           $setup = Get-ChildItem *.exe | Select-Object -First 1
           Start-Process -FilePath $setup.FullName -ArgumentList "/S" -Wait
           $exe = Get-ChildItem -Path $env:LOCALAPPDATA -Filter resumiere.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -226,8 +236,9 @@ jobs:
           $env:RB_SMOKE_LOG = "$PWD\share.log"
           $p = Start-Process -FilePath $exe.FullName -PassThru
           foreach ($i in 1..90) { if ((Test-Path share.log) -and (Select-String -Path share.log -Pattern "handed the file" -Quiet)) { break }; Start-Sleep -Seconds 2 }
-          Start-Sleep -Seconds 5
+          Start-Sleep -Seconds 8
           if (Test-Path share.log) { Get-Content share.log | ForEach-Object { Write-Host "[eleven] $_" } }
+          Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { Write-Host "[eleven] a window: $($_.Name): $($_.MainWindowTitle)" }
           $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
           [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
@@ -237,7 +248,7 @@ jobs:
           # The language model Windows has for apps is part of the Windows App SDK on a Copilot+ PC.
           $ai = Get-AppxPackage -Name "*WindowsAppRuntime*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -Unique
           Write-Host "[eleven] Windows App SDK here: $($ai -join ', ')"
-          $npu = Get-CimInstance Win32_PnPEntity -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "NPU|Neural" } | Select-Object -ExpandProperty Name
+          $npu = Get-CimInstance Win32_PnPEntity -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "\bNPU\b|Neural" } | Select-Object -ExpandProperty Name
           Write-Host "[eleven] a chip for on-device models: $(if ($npu) { $npu -join ', ' } else { 'none' })"
           $model = Get-AppxPackage -Name "*Phi*", "*AIX*", "*WorkloadsSessionHost*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -Unique
           Write-Host "[eleven] Windows' own language model: $(if ($model) { $model -join ', ' } else { 'not installed' })"

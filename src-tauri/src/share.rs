@@ -1,6 +1,5 @@
-//! Share…: the finished PDF goes to Mail, Messages, AirDrop and so on, through the Mac's own menu, or through the
-//! Share window of Windows. Where there is neither, or it fails, the folder with the file opens, and it is sent
-//! from there.
+//! Share the finished PDF through the Mac's share menu or the Windows Share window.
+//! On other platforms, or if Windows can't share the file, open its folder with the PDF selected.
 
 use crate::compile::{last_pdf, CompileState};
 use crate::workspace::valid_name;
@@ -32,7 +31,7 @@ pub async fn share_pdf<R: Runtime>(
     #[cfg(all(not(mac), windows))]
     {
         let _ = at;
-        match shown(&window, &file, &name).await {
+        match shown(window.app_handle(), &file, &name).await {
             Ok(()) => Ok(()),
             Err(_) => in_finder(window.app_handle(), &file),
         }
@@ -48,25 +47,36 @@ pub async fn share_pdf<R: Runtime>(
 #[cfg(all(not(mac), windows))]
 mod win;
 
-/// The Share window of Windows, over the app's window, with the file in it.
+/// Open Windows Share over the main window once the PDF is ready.
 #[cfg(all(not(mac), windows))]
 async fn shown<R: Runtime>(
-    window: &WebviewWindow<R>,
+    app: &AppHandle<R>,
     file: &std::path::Path,
     title: &str,
 ) -> Result<(), String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or("The main window is closed.")?;
     let path = file.to_path_buf();
-    // Windows is waited for on a thread of its own, never on the window's.
-    let file = tauri::async_runtime::spawn_blocking(move || win::file(&path))
+    let storage = tauri::async_runtime::spawn_blocking(move || win::file(&path))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.message())?;
-    let over = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    let main = window.clone();
+    let app = app.clone();
+    let path = file.to_path_buf();
     let title = title.to_string();
     let (tx, rx) = tokio::sync::oneshot::channel();
     window
         .run_on_main_thread(move || {
-            let _ = tx.send(win::show(over, file, &title).map_err(|e| e.message()));
+            // Windows can ask for the PDF after the Share window has opened.
+            let fallback = move || {
+                let _ = in_finder(&app, &path);
+            };
+            let result = main.hwnd().map_err(|e| e.to_string()).and_then(|hwnd| {
+                win::show(hwnd, storage, &title, fallback).map_err(|e| e.message())
+            });
+            let _ = tx.send(result);
         })
         .map_err(|e| e.to_string())?;
     rx.await.map_err(|e| e.to_string())?
@@ -75,9 +85,8 @@ async fn shown<R: Runtime>(
 /// For the self-test: the Share window over the app's own, with a finished page in it.
 #[cfg(all(not(mac), windows))]
 pub async fn try_window<R: Runtime>(app: &AppHandle<R>, pdf: &[u8]) -> Result<(), String> {
-    let window = app.get_webview_window("main").ok_or("no window")?;
     let file = write("Jane Doe", pdf).await.map_err(|e| e.to_string())?;
-    shown(&window, &file, "Jane Doe").await
+    shown(app, &file, "Jane Doe").await
 }
 
 /// For the self-test: whether Windows asked for the file, and got it.
@@ -86,7 +95,7 @@ pub fn given() -> Option<Result<(), String>> {
     win::given()
 }
 
-/// The file stays until macOS empties its folder for temporary files: a message may be sent much later.
+/// The file stays in the system's temporary folder because a message may be sent much later.
 /// It has a folder of its own there, so what arrives is called just `name`.
 pub async fn write(name: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
     write_as(name, "pdf", pdf).await

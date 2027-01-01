@@ -1,0 +1,33 @@
+name: Probe
+on:
+  push:
+    branches: [windows]
+    paths: [.github/workflows/probe.yml]
+jobs:
+  agents:
+    runs-on: windows-latest
+    steps:
+      - name: How the assistants install on Windows
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          npm i -g @openai/codex opencode-ai 2>&1 | Select-Object -Last 5
+          $g = (npm root -g)
+          Write-Host "[probe] npm root: $g; bin: $(npm prefix -g)"
+          Get-ChildItem (npm prefix -g) -File | ForEach-Object { Write-Host "[probe] bin: $($_.Name)" }
+          Get-ChildItem $g -Recurse -Include *.exe -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "[probe] exe: $($_.FullName.Substring($g.Length)) $($_.Length)" }
+          Write-Host "[probe] codex.cmd:"; Get-Content (Join-Path (npm prefix -g) codex.cmd)
+          Write-Host "[probe] opencode.cmd:"; Get-Content (Join-Path (npm prefix -g) opencode.cmd)
+          foreach ($x in Get-ChildItem $g -Recurse -Include codex.exe, opencode.exe) {
+            Write-Host "[probe] $($x.Name) --version: $(& $x.FullName --version 2>&1)"
+          }
+          $c = Get-ChildItem $g -Recurse -Include codex.exe | Select-Object -First 1
+          Write-Host "[probe] codex login status: $(& $c.FullName login status 2>&1) (exit $LASTEXITCODE)"
+          Write-Host "[probe] codex exec help:"; & $c.FullName exec --help 2>&1 | Select-String -Pattern "sandbox|ephemeral|skip-git|output" | ForEach-Object { Write-Host "[probe]   $_" }
+          Write-Host "[probe] codex features:"; & $c.FullName features list 2>&1 | Select-Object -First 60 | ForEach-Object { Write-Host "[probe]   $_" }
+          $o = Get-ChildItem $g -Recurse -Include opencode.exe | Select-Object -First 1
+          $env:OPENCODE_DISABLE_AUTOUPDATE = "1"
+          Write-Host "[probe] opencode auth list:"; & $o.FullName auth list 2>&1 | Select-Object -First 20 | ForEach-Object { Write-Host "[probe]   $_" }
+          Write-Host "[probe] opencode models:"; & $o.FullName models 2>&1 | Select-Object -First 12 | ForEach-Object { Write-Host "[probe]   $_" }
+          Write-Host "[probe] winget: $((Get-Command winget -ErrorAction SilentlyContinue).Source)"
+          winget search antigravity --accept-source-agreements 2>&1 | Select-Object -Last 6 | ForEach-Object { Write-Host "[probe]   $_" }

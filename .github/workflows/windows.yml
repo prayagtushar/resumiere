@@ -196,7 +196,7 @@ jobs:
         shell: pwsh
         working-directory: src-tauri
         run: |
-          npm i -g @openai/codex@0.180.0 @opencode/cli @anthropic-ai/claude-code 2>&1 | Select-Object -Last 3
+          npm i -g @opencode/cli @anthropic-ai/claude-code 2>&1 | Select-Object -Last 3
           Get-ChildItem (npm root -g) -Recurse -Include opencode.exe, claude.exe -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "[agents] installed: $($_.FullName)" }
           Get-ChildItem (npm prefix -g) -File -Filter "*.cmd" | Where-Object { $_.Name -match "claude|codex|opencode" } | ForEach-Object { Write-Host "[agents] script: $($_.Name)" }
           cargo test --quiet on_windows -- --ignored --nocapture 2>&1 | Select-String -Pattern "\[agents\]|test result|panicked|assert" | ForEach-Object { Write-Host $_ }

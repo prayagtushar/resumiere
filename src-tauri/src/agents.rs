@@ -181,13 +181,16 @@ fn login_path() -> &'static str {
     })
 }
 
-/// Claude Code is started as npm or its own installer left it. The others can run commands of their own, and on
-/// Windows they are held in a fence that lets one program start and nothing from there. So the program itself is
-/// looked for, behind the script npm installs. None: only a script was found, and no program behind it.
+/// Claude Code is started as npm or its own installer left it, with its tools switched off.
 ///
-/// That fence stops commands, not the reading of files. OpenCode is run with every tool switched off, and Codex reads
-/// files only through commands, so neither has a way left to a file. Antigravity reads files by itself and has no
-/// switch for that, so on Windows it is left out.
+/// OpenCode can run commands of its own, and on Windows it is held in a fence that lets one program start and nothing
+/// from there. So the program itself is looked for, behind the script npm installs. None: only a script was found.
+/// That fence stops commands, not the reading of files, and OpenCode is run with every tool switched off, so it has
+/// no way left to a file.
+///
+/// Codex and Antigravity have tools of their own that read files (a picture to look at, a file to view) and no one
+/// switch that turns all of them off. On the Mac the sandbox keeps them from the home folder. Windows would need
+/// each in an app container for that, which can't be tried without a signed-in account, so there they are left out.
 #[cfg(windows)]
 pub(crate) fn find(id: &str) -> Option<PathBuf> {
     let name = binary_name(id);
@@ -196,22 +199,15 @@ pub(crate) fn find(id: &str) -> Option<PathBuf> {
         let mut all = dirs.flat_map(|d| ["exe", "cmd"].map(|e| d.join(format!("{name}.{e}"))));
         return all.find(|p| p.is_file());
     }
-    if name == "agy" {
+    if name != "opencode" {
         return None;
     }
-    let behind: &[&str] = match name {
-        "codex" => &[
-            "node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe",
-            "node_modules/@openai/codex/node_modules/@openai/codex-win32-arm64/vendor/aarch64-pc-windows-msvc/bin/codex.exe",
-        ],
-        "opencode" => &[
-            "node_modules/@opencode/cli/node_modules/@opencode/cli-windows-x64/bin/opencode.exe",
-            "node_modules/@opencode/cli-windows-x64/bin/opencode.exe",
-            "node_modules/@opencode/cli/node_modules/@opencode/cli-windows-arm64/bin/opencode.exe",
-            "node_modules/@opencode/cli-windows-arm64/bin/opencode.exe",
-        ],
-        _ => &[],
-    };
+    let behind = [
+        "node_modules/@opencode/cli/node_modules/@opencode/cli-windows-x64/bin/opencode.exe",
+        "node_modules/@opencode/cli-windows-x64/bin/opencode.exe",
+        "node_modules/@opencode/cli/node_modules/@opencode/cli-windows-arm64/bin/opencode.exe",
+        "node_modules/@opencode/cli-windows-arm64/bin/opencode.exe",
+    ];
     dirs.find_map(|d| {
         let exe = d.join(format!("{name}.exe"));
         if exe.is_file() {
@@ -1644,8 +1640,8 @@ mod on_windows {
         let dir = crate::test_dir().join(format!("rb-agents-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut found = 0;
-        assert!(find("antigravity").is_none());
-        for id in ["claude-code", "codex", "opencode"] {
+        assert!(find("antigravity").is_none() && find("codex").is_none());
+        for id in ["claude-code", "opencode"] {
             let Some(bin) = find(id) else {
                 println!("[agents] {id}: not found");
                 continue;
@@ -1673,22 +1669,6 @@ mod on_windows {
             );
             println!("[agents] {id}: asked, and it said: {:?}", asked.await);
         }
-        let codex = find("codex").unwrap();
-        let status = run(
-            &codex,
-            &["login", "status"],
-            None,
-            &dir,
-            PROBE_TIMEOUT,
-            None,
-        )
-        .await;
-        let status = status.unwrap();
-        println!(
-            "[agents] codex: sign-in: {:?} {:?}",
-            status.stdout.trim(),
-            status.stderr.trim()
-        );
         let opencode = find("opencode").unwrap();
         println!(
             "[agents] opencode: a provider connected: {}",

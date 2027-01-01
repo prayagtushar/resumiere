@@ -759,7 +759,7 @@ async fn smoke_extras(app: tauri::AppHandle) -> i32 {
     if updates::UPDATE_URL.is_some() {
         let install = std::env::var("RB_SMOKE_UPDATE").as_deref() == Ok("install");
         match updates::update(app.clone(), install).await {
-            Ok(s) => println!(
+            Ok(s) => say!(
                 "[smoke] update: {}",
                 serde_json::to_string(&s).unwrap_or_default()
             ),

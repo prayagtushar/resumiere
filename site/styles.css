@@ -270,3 +270,6 @@ h1 em { font-style: italic; letter-spacing: -0.025em; }
 .formats li:hover { background: #f2f1ec; color: var(--ink); }
 .aside { margin-top: auto; padding: 1.3rem clamp(1.2rem, 2.2vw, 1.7rem) clamp(1.2rem, 2.2vw, 1.7rem); font-size: 0.875rem; color: #9a9992; }
 @media (max-width: 60rem) { .cell, .c-forms { grid-column: span 12; grid-row: auto; } .c-forms { max-height: 34rem; } }
+
+/* What is for the other system stays out, whatever its own rule says of how it is laid out. */
+[hidden] { display: none !important; }

@@ -27,16 +27,27 @@ const watch = new IntersectionObserver((all) => {
 }, { threshold: 0.35 })
 films.forEach((f) => watch.observe(f.video))
 
+// A visitor on Windows is offered the Windows installer, and the Mac's as the other one.
+const onWindows = /Windows/.test(navigator.userAgent)
+if (onWindows) {
+  document.querySelectorAll('[data-os]').forEach((e) => (e.hidden = e.dataset.os !== 'win'))
+  document.querySelectorAll('[data-download]').forEach((a) => (a.textContent = a.textContent.replace('for Mac', 'for Windows')))
+  document.querySelectorAll('[data-other]').forEach((a) => (a.textContent = 'Also for Mac'))
+}
+
 // The newest version, straight from GitHub. Without an answer the links lead to the page of the latest release.
 fetch('https://api.github.com/repos/prayagtushar/resumiere/releases/latest')
   .then((r) => (r.ok ? r.json() : null))
   .then((release) => {
-    const image = release?.assets?.find((a) => a.name.endsWith('.dmg'))
-    if (!image) return
+    const mac = release?.assets?.find((a) => a.name.endsWith('.dmg'))
+    const win = release?.assets?.find((a) => a.name.endsWith('-setup.exe'))
+    const [mine, other] = onWindows ? [win, mac] : [mac, win]
+    if (other) document.querySelectorAll('[data-other]').forEach((a) => (a.href = other.browser_download_url))
+    if (!mine) return
     const version = release.tag_name.replace(/^v/, '')
-    document.querySelectorAll('[data-download]').forEach((a) => (a.href = image.browser_download_url))
+    document.querySelectorAll('[data-download]').forEach((a) => (a.href = mine.browser_download_url))
     document.querySelectorAll('[data-version]').forEach((e) => (e.textContent = `Version ${version}`))
-    document.querySelectorAll('[data-version-short]').forEach((e) => (e.textContent = `Version ${version}, ${Math.round(image.size / 1e6)} MB`))
+    document.querySelectorAll('[data-version-short]').forEach((e) => (e.textContent = `Version ${version}, ${Math.round(mine.size / 1e6)} MB`))
   })
   .catch(() => {})
 

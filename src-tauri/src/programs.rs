@@ -46,8 +46,25 @@ impl Drop for Held {
 /// doesn't allow that; the other limits still count.
 #[cfg(windows)]
 pub fn hold(child: &Child, memory: u64, programs: u32) -> Option<Held> {
+    hold_process(child.raw_handle()? as _, memory, programs)
+}
+
+#[cfg(windows)]
+impl Held {
+    /// Ends all that is held, now.
+    pub fn end(&self) {
+        unsafe { windows_sys::Win32::System::JobObjects::TerminateJobObject(self.0, 1) };
+    }
+}
+
+/// The same, for a program Windows was asked for directly.
+#[cfg(windows)]
+pub fn hold_process(
+    process: windows_sys::Win32::Foundation::HANDLE,
+    memory: u64,
+    programs: u32,
+) -> Option<Held> {
     use windows_sys::Win32::System::JobObjects as job;
-    let process = child.raw_handle()?;
     unsafe {
         let held = job::CreateJobObjectW(std::ptr::null(), std::ptr::null());
         if held.is_null() {
@@ -67,7 +84,7 @@ pub fn hold(child: &Child, memory: u64, programs: u32) -> Option<Held> {
             std::ptr::from_ref(&limits).cast(),
             size,
         );
-        if set == 0 || job::AssignProcessToJobObject(held.0, process as _) == 0 {
+        if set == 0 || job::AssignProcessToJobObject(held.0, process) == 0 {
             return None;
         }
         Some(held)

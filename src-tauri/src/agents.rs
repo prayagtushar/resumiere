@@ -183,14 +183,12 @@ fn login_path() -> &'static str {
 
 /// Claude Code is started as npm or its own installer left it, with its tools switched off.
 ///
-/// OpenCode can run commands of its own, and on Windows it is held in a fence that lets one program start and nothing
-/// from there. So the program itself is looked for, behind the script npm installs. None: only a script was found.
-/// That fence stops commands, not the reading of files, and OpenCode is run with every tool switched off, so it has
-/// no way left to a file.
+/// The others can run commands of their own, and each is run where Windows lets one program start and nothing from
+/// there. So the program itself is looked for, behind the script npm installs. None: only a script was found.
 ///
-/// Codex and Antigravity have tools of their own that read files (a picture to look at, a file to view) and no one
-/// switch that turns all of them off. On the Mac the sandbox keeps them from the home folder. Windows would need
-/// each in an app container for that, which can't be tried without a signed-in account, so there they are left out.
+/// OpenCode is run with every tool switched off, so it has no way left to a file, and is held in a job.
+/// Codex has tools of its own that read files, so it goes into an app container, which keeps it to its own folders.
+/// Antigravity would need the same, and keeps its sign-in where an app container can't reach; it is left out.
 #[cfg(windows)]
 pub(crate) fn find(id: &str) -> Option<PathBuf> {
     let name = binary_name(id);
@@ -199,15 +197,19 @@ pub(crate) fn find(id: &str) -> Option<PathBuf> {
         let mut all = dirs.flat_map(|d| ["exe", "cmd"].map(|e| d.join(format!("{name}.{e}"))));
         return all.find(|p| p.is_file());
     }
-    if name != "opencode" {
-        return None;
-    }
-    let behind = [
-        "node_modules/@opencode/cli/node_modules/@opencode/cli-windows-x64/bin/opencode.exe",
-        "node_modules/@opencode/cli-windows-x64/bin/opencode.exe",
-        "node_modules/@opencode/cli/node_modules/@opencode/cli-windows-arm64/bin/opencode.exe",
-        "node_modules/@opencode/cli-windows-arm64/bin/opencode.exe",
-    ];
+    let behind: &[&str] = match name {
+        "codex" => &[
+            "node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe",
+            "node_modules/@openai/codex/node_modules/@openai/codex-win32-arm64/vendor/aarch64-pc-windows-msvc/bin/codex.exe",
+        ],
+        "opencode" => &[
+            "node_modules/@opencode/cli/node_modules/@opencode/cli-windows-x64/bin/opencode.exe",
+            "node_modules/@opencode/cli-windows-x64/bin/opencode.exe",
+            "node_modules/@opencode/cli/node_modules/@opencode/cli-windows-arm64/bin/opencode.exe",
+            "node_modules/@opencode/cli-windows-arm64/bin/opencode.exe",
+        ],
+        _ => return None,
+    };
     dirs.find_map(|d| {
         let exe = d.join(format!("{name}.exe"));
         if exe.is_file() {
@@ -468,6 +470,95 @@ fn plain(bin: &Path) -> Command {
     cmd
 }
 
+/// Codex on Windows, in an app container: it reads and changes its own folder and the one it works in, and nothing
+/// else of the user's. It starts no other program, and may use the internet.
+#[cfg(windows)]
+async fn contained(
+    bin: &Path,
+    args: &[&str],
+    stdin: Option<&str>,
+    cwd: &Path,
+    limit: Duration,
+    cancel: Option<&Arc<Notify>>,
+) -> Result<Output, String> {
+    use std::io::{Read, Write};
+    use tokio::task::spawn_blocking;
+    let home = PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default());
+    let theirs = home.join(".codex");
+    let _ = std::fs::create_dir_all(&theirs);
+    // What npm installs has the program two folders down from all that belongs to it. Found elsewhere, it is let at
+    // itself alone, as the folder around it may be anyone's.
+    let around = bin.parent().filter(|d| d.ends_with("bin"));
+    let around = around.and_then(Path::parent);
+    let around = around.filter(|d| d.parent().is_some_and(|v| v.ends_with("vendor")));
+    let here = cwd.to_string_lossy().into_owned();
+    let spec = crate::contained::Spec {
+        name: "Resumiere.Codex",
+        exe: bin.to_path_buf(),
+        args: args.iter().map(|a| a.to_string()).collect(),
+        cwd: cwd.to_path_buf(),
+        env: vec![
+            ("PATH".into(), login_path().into()),
+            ("NO_COLOR".into(), "1".into()),
+            ("TEMP".into(), here.clone()),
+            ("TMP".into(), here),
+        ],
+        read: vec![around.unwrap_or(bin).to_path_buf()],
+        write: vec![theirs, cwd.to_path_buf()],
+        memory: 8 << 30,
+    };
+    let started = spawn_blocking(move || crate::contained::start(spec))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("Codex couldn't be started in its sandbox: {e}."))?;
+    let crate::contained::Started {
+        process,
+        stdin: mut pipe,
+        mut stdout,
+        mut stderr,
+    } = started;
+    let process = Arc::new(process);
+    let text = stdin.map(String::from);
+    spawn_blocking(move || {
+        if let Some(text) = text {
+            let _ = pipe.write_all(text.as_bytes());
+        }
+    });
+    let out = spawn_blocking(move || {
+        let mut all = Vec::new();
+        let _ = stdout.read_to_end(&mut all);
+        all
+    });
+    let err = spawn_blocking(move || {
+        let mut all = Vec::new();
+        let _ = stderr.read_to_end(&mut all);
+        all
+    });
+    let waited = process.clone();
+    let waited = spawn_blocking(move || waited.wait());
+    let hear = async {
+        let ok = waited.await.unwrap_or(false);
+        (
+            ok,
+            out.await.unwrap_or_default(),
+            err.await.unwrap_or_default(),
+        )
+    };
+    let never = Arc::new(Notify::new());
+    let stop = cancel.cloned().unwrap_or(never);
+    let heard = tokio::select! {
+        r = tokio::time::timeout(limit, hear) => r.map_err(|_| "The agent took too long to answer.".to_string()),
+        _ = stop.notified() => Err("Stopped.".into()),
+    };
+    process.end();
+    let (ok, stdout, stderr) = heard?;
+    Ok(Output {
+        ok,
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+    })
+}
+
 struct Output {
     ok: bool,
     stdout: String,
@@ -485,6 +576,10 @@ async fn run(
     // Without the ".exe" that Windows adds.
     let name = bin.file_stem().unwrap_or_default().to_string_lossy();
     let fenced = ["opencode", "codex", "agy"].contains(&&*name);
+    #[cfg(windows)]
+    if name == "codex" {
+        return contained(bin, args, stdin, cwd, limit, cancel).await;
+    }
     #[cfg(windows)]
     let mut cmd = if fenced {
         let mut c = Command::new(bin);
@@ -1626,12 +1721,78 @@ mod on_windows {
         let me = std::env::var("USERNAME").unwrap().to_lowercase();
         let free = said_by("other").await;
         assert!(free.contains("inside") && free.contains(&me), "{free}");
-        let fenced = said_by("codex").await;
+        let fenced = said_by("agy").await;
         assert!(
             fenced.contains("inside") && fenced.contains("done"),
             "{fenced}"
         );
         assert!(!fenced.contains(&me), "{fenced}");
+    }
+
+    /// What a program in an app container says and leaves behind. `line` is for Windows' own command line.
+    fn contained_said(dir: &Path, exe: &str, args: &[&str]) -> String {
+        use std::io::Read;
+        let windows = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+        let spec = crate::contained::Spec {
+            name: "Resumiere.Test",
+            exe: Path::new(&windows).join("System32").join(exe),
+            args: args.iter().map(|a| a.to_string()).collect(),
+            cwd: dir.to_path_buf(),
+            env: vec![("TEMP".into(), dir.to_string_lossy().into_owned())],
+            read: vec![],
+            write: vec![dir.to_path_buf()],
+            memory: 1 << 30,
+        };
+        let mut started = crate::contained::start(spec).unwrap();
+        drop(started.stdin);
+        let (mut out, mut err) = (String::new(), String::new());
+        let _ = started.stdout.read_to_string(&mut out);
+        let _ = started.stderr.read_to_string(&mut err);
+        started.process.wait();
+        format!("{out}\n{err}").to_lowercase()
+    }
+
+    /// The fence Codex is run in: its own folder is open to it, and nothing else of the user's; it starts no other
+    /// program, and it reaches the internet.
+    #[test]
+    fn a_contained_program_is_kept_to_its_folder() {
+        let root = crate::test_dir().join(format!("rb-contained-{}", std::process::id()));
+        let (inside, outside) = (root.join("inside"), root.join("outside"));
+        std::fs::create_dir_all(&inside).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(inside.join("mine.txt"), "its-own-words").unwrap();
+        std::fs::write(outside.join("secret.txt"), "private-words").unwrap();
+        let secret = outside.join("secret.txt").to_string_lossy().into_owned();
+        let stray = outside.join("made.txt").to_string_lossy().into_owned();
+        let line = format!(
+            "type mine.txt& type \"{secret}\"& echo x> made.txt& echo x> \"{stray}\"& whoami& echo done"
+        );
+        let said = contained_said(&inside, "cmd.exe", &["/d", "/c", &line]);
+        let me = std::env::var("USERNAME").unwrap().to_lowercase();
+        println!("[agents] in an app container: {said:?}");
+        assert!(
+            said.contains("its-own-words") && said.contains("done"),
+            "{said}"
+        );
+        assert!(!said.contains("private-words"), "{said}");
+        assert!(!said.contains(&me), "{said}");
+        assert!(inside.join("made.txt").is_file());
+        assert!(!outside.join("made.txt").exists());
+        let web = [
+            "-s",
+            "-o",
+            "NUL",
+            "-w",
+            "%{http_code}",
+            "https://example.com/",
+        ];
+        let code = contained_said(&inside, "curl.exe", &web);
+        println!(
+            "[agents] the internet from an app container: {:?}",
+            code.trim()
+        );
+        assert!(code.contains("200"), "{code}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The AI apps themselves, as installed on this PC. They are not signed in where this runs, so each gets as far as
@@ -1642,8 +1803,8 @@ mod on_windows {
         let dir = crate::test_dir().join(format!("rb-agents-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut found = 0;
-        assert!(find("antigravity").is_none() && find("codex").is_none());
-        for id in ["claude-code", "opencode"] {
+        assert!(find("antigravity").is_none());
+        for id in ["claude-code", "opencode", "codex"] {
             let Some(bin) = find(id) else {
                 println!("[agents] {id}: not found");
                 continue;
@@ -1671,6 +1832,20 @@ mod on_windows {
             );
             println!("[agents] {id}: asked, and it said: {:?}", asked.await);
         }
+        let codex = find("codex").unwrap();
+        let status = run(
+            &codex,
+            &["login", "status"],
+            None,
+            &dir,
+            PROBE_TIMEOUT,
+            None,
+        )
+        .await;
+        println!(
+            "[agents] codex: sign-in: {:?}",
+            status.map(|s| format!("{} {}", s.stdout.trim(), s.stderr.trim()))
+        );
         let opencode = find("opencode").unwrap();
         println!(
             "[agents] opencode: a provider connected: {}",

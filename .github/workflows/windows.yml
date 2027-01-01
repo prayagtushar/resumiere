@@ -196,9 +196,55 @@ jobs:
         shell: pwsh
         working-directory: src-tauri
         run: |
-          npm i -g @opencode/cli @anthropic-ai/claude-code 2>&1 | Select-Object -Last 3
+          npm i -g @openai/codex@0.180.0 @opencode/cli @anthropic-ai/claude-code 2>&1 | Select-Object -Last 3
           Get-ChildItem (npm root -g) -Recurse -Include opencode.exe, claude.exe -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "[agents] installed: $($_.FullName)" }
           Get-ChildItem (npm prefix -g) -File -Filter "*.cmd" | Where-Object { $_.Name -match "claude|codex|opencode" } | ForEach-Object { Write-Host "[agents] script: $($_.Name)" }
           cargo test --quiet on_windows -- --ignored --nocapture 2>&1 | Select-String -Pattern "\[agents\]|test result|panicked|assert" | ForEach-Object { Write-Host $_ }
         timeout-minutes: 20
+        continue-on-error: true
+
+  # Windows 11 as people have it at home, not the server kind the other jobs run on: the installer from above is put
+  # in, and the Share window asked for. Also whether this Windows has a language model of its own for apps.
+  eleven:
+    needs: build
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: resumiere-windows
+      - name: Share window on Windows 11
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Write-Host "[eleven] $((Get-CimInstance Win32_OperatingSystem).Caption) $([System.Environment]::OSVersion.Version)"
+          $setup = Get-ChildItem *.exe | Select-Object -First 1
+          Start-Process -FilePath $setup.FullName -ArgumentList "/S" -Wait
+          $exe = Get-ChildItem -Path $env:LOCALAPPDATA -Filter resumiere.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          Write-Host "[eleven] installed: $($exe.FullName)"
+          $env:RB_SMOKE = "1"
+          $env:RB_SMOKE_SHARE = "1"
+          $env:RB_SMOKE_LOG = "$PWD\share.log"
+          $p = Start-Process -FilePath $exe.FullName -PassThru
+          foreach ($i in 1..90) { if ((Test-Path share.log) -and (Select-String -Path share.log -Pattern "handed the file" -Quiet)) { break }; Start-Sleep -Seconds 2 }
+          Start-Sleep -Seconds 5
+          if (Test-Path share.log) { Get-Content share.log | ForEach-Object { Write-Host "[eleven] $_" } }
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $picture.Save("$PWD\eleven-share.png")
+          [void]$p.WaitForExit(40000)
+          Get-Process resumiere -ErrorAction SilentlyContinue | Stop-Process -Force
+          # The language model Windows has for apps is part of the Windows App SDK on a Copilot+ PC.
+          $ai = Get-AppxPackage -Name "*WindowsAppRuntime*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -Unique
+          Write-Host "[eleven] Windows App SDK here: $($ai -join ', ')"
+          $npu = Get-CimInstance Win32_PnPEntity -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "NPU|Neural" } | Select-Object -ExpandProperty Name
+          Write-Host "[eleven] a chip for on-device models: $(if ($npu) { $npu -join ', ' } else { 'none' })"
+          $model = Get-AppxPackage -Name "*Phi*", "*AIX*", "*WorkloadsSessionHost*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -Unique
+          Write-Host "[eleven] Windows' own language model: $(if ($model) { $model -join ', ' } else { 'not installed' })"
+        timeout-minutes: 10
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eleven
+          path: eleven-share.png
         continue-on-error: true

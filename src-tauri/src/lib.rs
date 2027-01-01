@@ -3,6 +3,8 @@ mod ai;
 mod apple;
 mod browser;
 mod compile;
+#[cfg(windows)]
+mod contained;
 mod diagnostics;
 mod drawn;
 mod drops;
